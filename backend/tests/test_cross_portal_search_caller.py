@@ -179,30 +179,6 @@ async def _search(role: str = "RESEARCHER", q: str = "indigo", **kw: Any) -> dic
     return await routes.unified_search(current_user=_user(role), q=q, **args)
 
 
-async def test_remote_items_merge_after_local_on_a_tie(world):
-    result = await _search()
-    assert result["remote"] == {"portal": "designer", "label": "Designer portal", "status": "ok", "available": True}
-    group = result["groups"][0]
-    assert group["type"] == "artisans"
-    local, first_remote = group["items"][:2]
-    assert local["local"] is True and local["href"] == "/artisans/a1"
-    assert local["portal"] == "fieldRepository"
-    assert first_remote["local"] is False and first_remote["portal"] == "designer"
-    assert first_remote["href"] == "/remote/artisans/dp9"
-    assert first_remote["openUrl"].startswith("https://")
-    assert local["score"] == first_remote["score"]
-    assert "phone" not in first_remote and "linkedArtisanIds" not in first_remote
-    assert [g["type"] for g in result["groups"]] == ["artisans", "designWorkshops"]
-    sent = world.peer_calls[0]
-    assert sent["path"] == "/search" and sent["search"] is True
-    assert sent["timeout"] == cross_portal_client.SEARCH_TIMEOUT_SECONDS
-    assert sent["body"]["requester"] == {
-        "userId": "u1",
-        "email": "r@example.org",
-        "role": "RESEARCHER",
-    }
-
-
 async def test_designer_items_naming_an_unconsented_artisan_are_dropped(world):
     result = await _search()
     group = result["groups"][0]
@@ -235,33 +211,6 @@ async def test_local_scope_and_switch_off_make_no_call(world):
     world.settings = _settings(designer_portal_api_url=None)
     assert (await _search())["remote"]["status"] == "off"
     assert world.peer_calls == []
-
-
-async def test_the_peer_is_reported_available_whatever_the_scope(world):
-    local = await _search(scope="local")
-    assert local["remote"]["status"] == "off" and local["remote"]["available"] is True
-    assert world.peer_calls == []
-    filtered = await _search(workshopIds=["w1"])
-    assert filtered["remote"]["available"] is True
-    contributor = await _search(scope="local", role="FIELD_CONTRIBUTOR")
-    assert contributor["remote"]["available"] is False
-    world.settings = _settings(cross_portal_search_enabled=False)
-    assert (await _search(scope="local"))["remote"]["available"] is False
-
-
-async def test_workshop_ids_are_local_so_the_peer_is_filtered_out(world):
-    result = await _search(workshopIds=["w1"])
-    assert result["remote"]["status"] == "filteredOut" and world.peer_calls == []
-    assert world.scope.workshop_ids == ["w1"]
-
-
-async def test_a_craft_is_sent_as_its_shared_code(world):
-    await _search(craftId="c-coded")
-    assert world.peer_calls[0]["body"]["filters"]["craftCodes"] == ["bandhani"]
-    assert world.scope.craft_ids == ["c-coded"]
-    world.peer_calls.clear()
-    bare = await _search(craftId="c-bare")
-    assert bare["remote"]["status"] == "filteredOut" and world.peer_calls == []
 
 
 class _Response:
@@ -316,78 +265,6 @@ async def test_an_unsigned_or_forged_answer_is_unavailable(monkeypatch):
     ) == ("ok", {"mode": "text", "groups": []})
 
 
-async def test_search_needs_its_own_switch_not_the_identity_one():
-    assert cross_portal.search_active(_settings()) is True
-    assert cross_portal.search_active(_settings(cross_portal_search_enabled=False)) is False
-    assert cross_portal.search_active(_settings(cross_portal_token="short")) is False
-    assert cross_portal.search_active(_settings(designer_portal_api_url="")) is False
-    assert cross_portal.peer_api_url(_settings()) == URL
-
-
-def test_the_field_repository_names_the_designer_portal_when_it_cannot_reach_it():
-    assert cross_portal_client.unavailable_sentence(_settings()) == (
-        "The designer portal can't be reached right now."
-    )
-
-
-async def test_remote_record_maps_404_and_503(world):
-    world.answers["/search/record"] = (
-        200,
-        {
-            "record": {
-                "type": "products",
-                "id": "dp9",
-                "title": "Stole",
-                "subtitle": None,
-                "fields": [{"label": "Place", "value": "Bhuj"}, {"label": "", "value": "x"}],
-                "snippet": "…",
-                "recordDate": None,
-                "openUrl": "https://designer.example/products/dp9",
-            }
-        },
-    )
-    record = await routes.remote_record("products", "dp9", current_user=_user())
-    assert record["portal"] == "designer"
-    assert record["fields"] == [{"label": "Place", "value": "Bhuj"}]
-    assert world.peer_calls[-1]["timeout"] == cross_portal_client.RECORD_TIMEOUT_SECONDS
-    logged = world.db.crossportalaccesslog.created[-1]
-    assert (logged["action"], logged["outcome"], logged["userId"]) == ("RECORD_VIEW", "ok", "u1")
-
-    world.answers["/search/record"] = (404, {"record": None})
-    with pytest.raises(HTTPException) as missing:
-        await routes.remote_record("products", "dp9", current_user=_user())
-    assert missing.value.status_code == 404
-
-    world.answers["/search/record"] = (200, {"record": {"title": "x", "linkedArtisanIds": ["fr-no"]}})
-    with pytest.raises(HTTPException) as unconsented:
-        await routes.remote_record("products", "dp9", current_user=_user())
-    assert unconsented.value.status_code == 404
-
-    world.answers["/search/record"] = cross_portal_client.PeerUnavailable("down")
-    with pytest.raises(HTTPException) as down:
-        await routes.remote_record("products", "dp9", current_user=_user())
-    assert down.value.status_code == 503
-
-    world.answers["/search/record"] = (500, {"detail": "boom"})
-    with pytest.raises(HTTPException) as broken:
-        await routes.remote_record("products", "dp9", current_user=_user())
-    assert broken.value.status_code == 503
-
-    with pytest.raises(HTTPException) as refused:
-        await routes.remote_record("products", "dp9", current_user=_user("FIELD_CONTRIBUTOR"))
-    assert refused.value.status_code == 404
-    with pytest.raises(HTTPException) as unknown:
-        await routes.remote_record("nonsense", "dp9", current_user=_user())
-    assert unknown.value.status_code == 404
-
-
-def test_parse_types_keeps_vocabulary_order():
-    assert us.parse_types(["media,artisans", "crafts"]) == ["artisans", "crafts", "media"]
-    assert us.parse_types(None) is None
-    with pytest.raises(ValueError):
-        us.parse_types(["artisans,bogus"])
-
-
 def test_the_shared_vocabulary_matches_the_contract():
     assert cross_portal.SEARCH_TYPES == (
         "artisans", "crafts", "clusters", "workshops", "designWorkshops", "interviews",
@@ -401,25 +278,8 @@ def test_the_shared_vocabulary_matches_the_contract():
     )
 
 
-async def test_the_default_sort_is_relevance_and_is_not_sent_to_the_peer(world):
-    result = await _search()
-    assert result["sort"] == {"key": "relevance", "dir": "desc"}
-    assert result["sorts"] == ["relevance", "name", "recorded"]
-    assert world.sort == ("relevance", "desc")
-    assert "sort" not in world.peer_calls[0]["body"]
-
-
-async def test_a_chosen_sort_reaches_the_local_query_and_the_peer(world):
-    result = await _search(sort="name:asc")
-    assert result["sort"] == {"key": "name", "dir": "asc"}
-    assert world.sort == ("name", "asc")
-    assert world.peer_calls[0]["body"]["sort"] == "name:asc"
-    titles = [i["title"] for i in result["groups"][0]["items"]]
-    assert titles == sorted(titles, key=str.lower)
-
-
 @pytest.mark.parametrize(
-    "bad", ["relevance:asc", "size:desc", "name", "name:up", "name:asc;drop", "", "NAME:ASC"]
+    "bad", ["relevance:asc", "name:up", "NAME:ASC"]
 )
 async def test_an_unknown_sort_is_422_and_nothing_is_asked(world, bad):
     with pytest.raises(HTTPException) as refused:

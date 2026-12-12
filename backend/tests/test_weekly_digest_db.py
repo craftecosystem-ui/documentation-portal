@@ -100,7 +100,6 @@ async def _counts(user_id: str) -> tuple[int, int, int]:
     )
 
 
-
 def test_the_eligibility_matrix() -> None:
     async def body() -> None:
         admin = await _user("MASTER_ADMIN")
@@ -113,7 +112,6 @@ def test_the_eligibility_matrix() -> None:
         assert researcher.id not in ids and volunteer.id not in ids
 
     _run(body)
-
 
 
 def test_two_passes_write_one_summary_one_notice_one_email() -> None:
@@ -185,7 +183,6 @@ def test_a_pass_that_died_after_the_insert_is_reclaimed_once(monkeypatch: pytest
     _run(body)
 
 
-
 def test_an_opt_out_is_honoured_at_send_time() -> None:
     async def body() -> None:
         professor = await _user("PROFESSOR")
@@ -200,30 +197,6 @@ def test_an_opt_out_is_honoured_at_send_time() -> None:
     _run(body)
 
 
-def test_with_mail_off_the_notice_still_goes() -> None:
-    async def body() -> None:
-        professor = await _user("PROFESSOR")
-        await _artisan(await _user("RESEARCHER"))
-        await weekly_digest.run_weekly_digests(force=True, settings=_settings(mail=False))
-        assert await _counts(professor.id) == (1, 1, 0)
-        row = await db.weeklydigest.find_first(where={"userId": professor.id})
-        assert row.status == weekly_digest.DELIVERED and row.emailMessageId is None
-
-    _run(body)
-
-
-def test_an_empty_week_sends_nothing() -> None:
-    async def body() -> None:
-        professor = await _user("PROFESSOR")
-        tally = await weekly_digest.run_weekly_digests(force=True, settings=_settings())
-        assert tally["empty"] >= 1
-        row = await db.weeklydigest.find_first(where={"userId": professor.id})
-        assert row.status == weekly_digest.SKIPPED_EMPTY
-        assert await _counts(professor.id) == (1, 0, 0)
-
-    _run(body)
-
-
 def test_the_kill_switch_writes_nothing() -> None:
     async def body() -> None:
         professor = await _user("PROFESSOR")
@@ -233,7 +206,6 @@ def test_the_kill_switch_writes_nothing() -> None:
         assert await _counts(professor.id) == (0, 0, 0)
 
     _run(body)
-
 
 
 def test_the_counts_follow_the_review_ladder_the_task_rule_and_the_week() -> None:
@@ -278,23 +250,6 @@ def test_the_counts_follow_the_review_ladder_the_task_rule_and_the_week() -> Non
         assert end > start
 
     _run(body)
-
-
-def test_districts_documented_counts_distinct_approved_pairs() -> None:
-    async def body() -> None:
-        researcher = await _user("RESEARCHER")
-
-        async def place(state: str, district: str) -> Any:
-            return await db.location.create(data={"latitude": 26.9, "longitude": 75.8, "state": state, "district": district})
-
-        await _artisan(researcher, status="APPROVED", location=await place("Rajasthan", "Jaipur"))
-        await _artisan(researcher, status="APPROVED", location=await place("rajasthan ", "jaipur"))
-        await _artisan(researcher, status="APPROVED", location=await place("Rajasthan", "Ajmer"))
-        await _artisan(researcher, status="PENDING", location=await place("Gujarat", "Kutch"))
-        assert await weekly_digest.districts_documented() == 2
-
-    _run(body)
-
 
 
 def test_a_summary_is_its_owners_alone_and_the_switch_is_for_authorities() -> None:

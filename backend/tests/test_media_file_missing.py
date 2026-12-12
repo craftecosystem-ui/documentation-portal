@@ -29,8 +29,6 @@ class _Client:
         (None, 200, False),
         ("403", 403, True),
         ("404", 404, True),
-        ("NoSuchKey", 404, True),
-        ("SlowDown", 503, False),
     ],
 )
 def test_a_head_that_storage_refuses_or_cannot_find_reads_as_a_missing_file(

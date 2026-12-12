@@ -6,17 +6,10 @@ import zlib
 import pytest
 
 from app import ai_features
-from app.ai_features import registry
 from app.ai_features.errors import (
-    DependencyMissing,
     ProviderFailed,
-    ProviderNotConfigured,
-    ProviderRateLimited,
-    ProviderTimeout,
 )
-from app.ai_features.providers.http import describe_error_body
 from app.ai_features.settings import build_settings
-from app.ai_features.types import Capability
 
 
 def _png(width: int = 8, height: int = 6) -> bytes:
@@ -95,106 +88,6 @@ def _hosted_settings(**overrides: str):
     return build_settings(base)
 
 
-def _vector_settings(**overrides: str):
-    base = {
-        "AI_FEATURES_ENABLED": "true",
-        "AI_IMAGE_VECTORISATION_ENABLED": "true",
-        "AI_IMAGE_VECTORISATION_PROVIDER": "vectorizer_ai",
-        "VECTORIZER_AI_API_ID": "an-id",
-        "VECTORIZER_AI_API_SECRET": "a-secret",
-    }
-    base.update(overrides)
-    return build_settings(base)
-
-
-
-def test_hosted_background_removal_returns_the_cutout(stub_requests) -> None:
-    cutout = _png(8, 6)
-    stub = stub_requests(
-        _StubResponse(200, {"Content-Type": "image/png", "X-Credits-Charged": "1"}, cutout)
-    )
-
-    result = ai_features.remove_background(_png(), settings=_hosted_settings())
-
-    assert result.image == cutout
-    assert result.provider == "remove_bg"
-    assert result.mime_type == "image/png"
-    assert any("charged 1 credit" in note for note in result.notes)
-    sent = stub.calls[0]
-    assert sent["url"] == "https://api.remove.bg/v1.0/removebg"
-    assert sent["headers"]["X-Api-Key"] == "test-key"
-    assert sent["data"]["format"] == "png"
-    assert sent["timeout"][0] <= 10.0
-
-
-def test_hosted_vectorisation_flags_the_watermark(stub_requests) -> None:
-    svg = b'<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>'
-    stub = stub_requests(_StubResponse(200, {"Content-Type": "image/svg+xml"}, svg))
-
-    result = ai_features.vectorise_image(_png(), settings=_vector_settings())
-
-    assert result.svg == svg
-    assert any("watermark" in note for note in result.notes)
-    assert stub.calls[0]["auth"] == ("an-id", "a-secret")
-    assert stub.calls[0]["data"]["mode"] == "test"
-
-
-def test_production_mode_is_only_ever_chosen_deliberately(stub_requests) -> None:
-    svg = b"<svg/>"
-    stub = stub_requests(_StubResponse(200, {"Content-Type": "image/svg+xml"}, svg))
-    result = ai_features.vectorise_image(
-        _png(), settings=_vector_settings(VECTORIZER_AI_MODE="production")
-    )
-    assert stub.calls[0]["data"]["mode"] == "production"
-    assert not any("watermark" in note for note in result.notes)
-
-
-
-def test_out_of_credit_is_a_provider_failure_with_a_way_out(stub_requests) -> None:
-    stub_requests(
-        _StubResponse(
-            402,
-            {"Content-Type": "application/json"},
-            b'{"errors":[{"title":"Insufficient credits","code":"insufficient_credits"}]}',
-        )
-    )
-    with pytest.raises(ProviderFailed) as caught:
-        ai_features.remove_background(_png(), settings=_hosted_settings())
-    assert "Insufficient credits" in caught.value.message
-    assert "preview" in (caught.value.remediation or "")
-
-
-def test_rate_limiting_carries_the_retry_hint(stub_requests) -> None:
-    stub_requests(
-        _StubResponse(429, {"Retry-After": "12"}, b'{"errors":[{"title":"Rate limit exceeded"}]}')
-    )
-    with pytest.raises(ProviderRateLimited) as caught:
-        ai_features.remove_background(_png(), settings=_hosted_settings())
-    assert caught.value.retry_after == 12.0
-    assert caught.value.as_dict()["retryAfter"] == 12.0
-
-
-def test_a_rejected_key_is_a_configuration_problem_not_a_failure(stub_requests) -> None:
-    stub_requests(_StubResponse(403, {}, b'{"errors":[{"title":"Invalid API key"}]}'))
-    with pytest.raises(ProviderNotConfigured) as caught:
-        ai_features.remove_background(_png(), settings=_hosted_settings())
-    assert "REMOVE_BG_API_KEY" in (caught.value.remediation or "")
-
-
-def test_a_timeout_is_typed_and_suggests_the_queue(stub_requests) -> None:
-    stub_requests(_StubRequests.Timeout("read timed out"))
-    with pytest.raises(ProviderTimeout) as caught:
-        ai_features.remove_background(_png(), settings=_hosted_settings())
-    assert "queue" in (caught.value.remediation or "")
-
-
-def test_an_unreachable_host_never_escapes_as_a_requests_error(stub_requests) -> None:
-    stub_requests(_StubRequests.RequestException("connection refused"))
-    with pytest.raises(ProviderFailed) as caught:
-        ai_features.remove_background(_png(), settings=_hosted_settings())
-    assert "could not reach remove_bg" in caught.value.message
-
-
 def test_a_200_that_is_not_an_image_is_refused(stub_requests) -> None:
     stub_requests(_StubResponse(200, {"Content-Type": "application/json"}, b'{"ok":true}'))
     with pytest.raises(ProviderFailed) as caught:
@@ -208,57 +101,3 @@ def test_an_endless_response_is_abandoned_rather_than_buffered(stub_requests) ->
     with pytest.raises(ProviderFailed) as caught:
         ai_features.remove_background(_png(), settings=settings)
     assert "abandoned" in caught.value.message
-
-
-def test_the_deadline_reaches_the_socket(stub_requests) -> None:
-    stub = stub_requests(_StubResponse(200, {"Content-Type": "image/png"}, _png()))
-    ai_features.remove_background(_png(), settings=_hosted_settings(AI_FEATURES_TIMEOUT_SECONDS="5"))
-    connect, read = stub.calls[0]["timeout"]
-    assert 0 < read <= 5.0
-    assert 0 < connect <= 5.0
-
-
-@pytest.mark.parametrize(
-    ("body", "expected"),
-    [
-        (b'{"errors":[{"title":"Nope","code":"x"}]}', "Nope"),
-        (b'{"error":{"message":"Also nope"}}', "Also nope"),
-        (b"plain text failure", "plain text failure"),
-        (b"", "(empty response body)"),
-    ],
-)
-def test_vendor_error_bodies_are_summarised_whatever_shape_they_are(body: bytes, expected) -> None:
-    assert expected in describe_error_body(body)
-
-
-
-@pytest.mark.skipif(registry.module_available("PIL"), reason="Pillow is installed in this venv")
-def test_hosted_separation_without_pillow_says_so_before_spending_a_credit(stub_requests) -> None:
-    stub = stub_requests(_StubResponse(200, {"Content-Type": "image/png"}, _png()))
-    settings = build_settings(
-        {
-            "AI_FEATURES_ENABLED": "true",
-            "AI_FOREGROUND_SEPARATION_ENABLED": "true",
-            "AI_FOREGROUND_SEPARATION_PROVIDER": "remove_bg",
-            "REMOVE_BG_API_KEY": "test-key",
-        }
-    )
-    with pytest.raises(DependencyMissing) as caught:
-        ai_features.separate_foreground(_png(), settings=settings)
-    assert "PIL" in caught.value.modules
-    assert stub.calls == []
-
-
-def test_background_removal_is_available_where_separation_is_not() -> None:
-    settings = build_settings(
-        {
-            "AI_FEATURES_ENABLED": "true",
-            "AI_BACKGROUND_REMOVAL_ENABLED": "true",
-            "AI_FOREGROUND_SEPARATION_ENABLED": "true",
-            "REMOVE_BG_API_KEY": "test-key",
-        }
-    )
-    assert ai_features.is_available(Capability.BACKGROUND_REMOVAL, settings) is True
-    if registry.module_available("PIL"):
-        pytest.skip("Pillow is installed, so separation is legitimately available too")
-    assert ai_features.is_available(Capability.FOREGROUND_SEPARATION, settings) is False

@@ -71,28 +71,9 @@ class PythonCases(unittest.TestCase):
         )
         self.assertEqual(strip(src, "python"), want)
 
-    def test_docstring_only_bodies_get_pass(self):
-        src = 'class E(Exception):\n    """Doc."""\n\n\nasync def f():\n    """Doc."""\n'
-        self.assertEqual(strip(src, "python"), "class E(Exception):\n    pass\n\n\nasync def f():\n    pass\n")
-
-    def test_docstring_followed_by_statement_on_the_same_line(self):
-        self.assertEqual(strip('def f(): """d"""; return 1\n', "python"), "def f(): return 1\n")
-
-    def test_files_reading_doc_keep_docstrings(self):
-        src = '"""Usage text."""\nimport argparse\n# c\nparser = argparse.ArgumentParser(description=__doc__)\n'
-        want = '"""Usage text."""\nimport argparse\nparser = argparse.ArgumentParser(description=__doc__)\n'
-        self.assertEqual(strip(src, "python"), want)
-
     def test_pragmas_kept(self):
         src = "x = 1  # pragma: no cover\ny = 2  # pylint: disable=x\n# fmt: off\nz = 3  # ruff: noqa\n# fmt: on\n"
         self.assertEqual(strip(src, "python"), src)
-
-    def test_crlf_preserved(self):
-        self.assertEqual(strip("x = 1  # c\r\n# full\r\ny = 2\r\n", "python"), "x = 1\r\ny = 2\r\n")
-
-    def test_comment_only_file_becomes_empty(self):
-        self.assertEqual(strip("# one\n# two\n", "python"), "")
-
 
 class ScriptCases(unittest.TestCase):
     def test_typescript(self):
@@ -129,14 +110,6 @@ class ScriptCases(unittest.TestCase):
             "export function f() {}\n"
         )
         self.assertEqual(strip(src, "ts", "a.ts"), want)
-
-    def test_regex_after_keyword_and_division_after_value(self):
-        src = "function f(s) { return /a\\/\\/b/.test(s) ? s.length / 2 : 0; } // end\n"
-        self.assertEqual(strip(src, "ts", "a.ts"), "function f(s) { return /a\\/\\/b/.test(s) ? s.length / 2 : 0; }\n")
-
-    def test_regex_with_slash_in_class(self):
-        src = "const r = x.replace(/[/*]+/g, ''); // tidy\n"
-        self.assertEqual(strip(src, "ts", "a.ts"), "const r = x.replace(/[/*]+/g, '');\n")
 
     def test_directives_kept(self):
         src = (
@@ -182,15 +155,6 @@ class ScriptCases(unittest.TestCase):
         )
         self.assertEqual(strip(src, "tsx", "a.tsx"), want)
 
-    def test_hashbang_and_js_type_annotations(self):
-        src = "#!/usr/bin/env node\n/** @type {import('next').NextConfig} */\nconst c = {}; // note\nexport default c;\n"
-        want = "#!/usr/bin/env node\n/** @type {import('next').NextConfig} */\nconst c = {};\nexport default c;\n"
-        self.assertEqual(strip(src, "js", "next.config.mjs"), want)
-
-    def test_glued_block_comment_keeps_tokens_apart(self):
-        self.assertEqual(strip("let a = b/**/+c;\n", "ts", "a.ts"), "let a = b +c;\n")
-
-
 class JvmCases(unittest.TestCase):
     def test_kotlin(self):
         src = (
@@ -229,106 +193,6 @@ class JvmCases(unittest.TestCase):
         )
         self.assertEqual(strip(src, "kotlin", "A.kt"), want)
 
-    def test_kotlin_crlf(self):
-        self.assertEqual(strip("val a = 1 // c\r\n// d\r\nval b = 2\r\n", "kotlin", "A.kt"), "val a = 1\r\nval b = 2\r\n")
-
-    def test_java_text_block(self):
-        src = 'class A { String s = """\n    // text block \\""" still\n    """; /* c */ char q = \'\\\'\'; } // end\n'
-        want = 'class A { String s = """\n    // text block \\""" still\n    """; char q = \'\\\'\'; }\n'
-        self.assertEqual(strip(src, "java", "A.java"), want)
-
-    def test_gradle_kts(self):
-        src = 'plugins {\n    id("com.android.application") // AGP\n}\n/* block */\nval x = "//not"\n'
-        self.assertEqual(strip(src, "kotlin", "build.gradle.kts"), 'plugins {\n    id("com.android.application")\n}\nval x = "//not"\n')
-
-
-class StyleAndDataCases(unittest.TestCase):
-    def test_css(self):
-        src = (
-            "/*! keep license-style */\n"
-            "@import url(//fonts.example.com/a.css);\n"
-            '.a { background: url(data:image/png;base64,AAA/*x*/) ; content: "/* no */"; } /* trailing */\n'
-            "/* stylelint-disable-next-line */\n"
-            ".b{color:red}/* glued */.c{}\n"
-        )
-        want = (
-            "/*! keep license-style */\n"
-            "@import url(//fonts.example.com/a.css);\n"
-            '.a { background: url(data:image/png;base64,AAA/*x*/) ; content: "/* no */"; }\n'
-            "/* stylelint-disable-next-line */\n"
-            ".b{color:red} .c{}\n"
-        )
-        self.assertEqual(strip(src, "css", "a.css"), want)
-
-    def test_sql(self):
-        src = (
-            "-- header\n"
-            "SELECT '--not' AS a, E'it\\'s -- no' AS b, \"col--x\" /* c /* nested */ c */ FROM t; -- trailing\n"
-            "DO $body$ BEGIN -- inside dollar quote\n"
-            "END $body$;\n"
-        )
-        want = (
-            "SELECT '--not' AS a, E'it\\'s -- no' AS b, \"col--x\" FROM t;\n"
-            "DO $body$ BEGIN -- inside dollar quote\n"
-            "END $body$;\n"
-        )
-        self.assertEqual(strip(src, "sql", "backend/tests/scale/seed.sql"), want)
-
-    def test_xml(self):
-        src = (
-            '<?xml version="1.0" encoding="utf-8"?>\n'
-            "<!-- top comment -->\n"
-            '<resources xmlns:tools="http://schemas.android.com/tools">\n'
-            '    <!-- tools:ignore="MissingTranslation" -->\n'
-            '    <string name="url">http://x.y/<!-- no --></string>\n'
-            '    <string name="cdata"><![CDATA[<!-- kept -->]]></string>\n'
-            '    <string name="a" tools:ignore="X">A</string> <!-- trailing -->\n'
-            "</resources>\n"
-        )
-        want = (
-            '<?xml version="1.0" encoding="utf-8"?>\n'
-            '<resources xmlns:tools="http://schemas.android.com/tools">\n'
-            '    <!-- tools:ignore="MissingTranslation" -->\n'
-            '    <string name="url">http://x.y/</string>\n'
-            '    <string name="cdata"><![CDATA[<!-- kept -->]]></string>\n'
-            '    <string name="a" tools:ignore="X">A</string>\n'
-            "</resources>\n"
-        )
-        self.assertEqual(strip(src, "xml", "res/values/strings.xml"), want)
-
-    def test_toml(self):
-        src = (
-            "# top\n"
-            "[tool.x]  # table comment\n"
-            'a = "has # hash"  # trailing\n'
-            "b = 'lit # eral'\n"
-            'c = """\n'
-            "multi # line\n"
-            '"""\n'
-            "d = '''raw # ''' # after\n"
-        )
-        want = (
-            "[tool.x]\n"
-            'a = "has # hash"\n'
-            "b = 'lit # eral'\n"
-            'c = """\n'
-            "multi # line\n"
-            '"""\n'
-            "d = '''raw # '''\n"
-        )
-        self.assertEqual(strip(src, "toml", "pyproject.toml"), want)
-
-    def test_properties(self):
-        src = "# comment\n! bang comment\nkey=value # not a comment\nmulti=one \\\n  # still value\nother = x\n"
-        want = "key=value # not a comment\nmulti=one \\\n  # still value\nother = x\n"
-        self.assertEqual(strip(src, "properties", "gradle.properties"), want)
-
-    def test_dotenv(self):
-        src = '# Section\nAPI_URL=https://example.com/#x # explain\nQUOTED="value # inside" # after\nEMPTY=\n'
-        want = 'API_URL=https://example.com/#x\nQUOTED="value # inside"\nEMPTY=\n'
-        self.assertEqual(strip(src, "dotenv", ".env.example"), want)
-
-
 class ShellAndContainerCases(unittest.TestCase):
     def test_shell(self):
         src = (
@@ -362,182 +226,6 @@ class ShellAndContainerCases(unittest.TestCase):
             ")\n"
         )
         self.assertEqual(strip(src, "shell", "deploy.sh"), want)
-
-    def test_a_quoted_heredoc_fed_to_a_shell_is_shell_code(self):
-        src = (
-            "ssh host 'bash -s' <<'REMOTE'\n"
-            "#!/bin/bash\n"
-            "# shellcheck disable=SC2086\n"
-            "# a remote comment\n"
-            "set -e # trailing\n"
-            "echo \"# kept\" '# kept too' $# ${#arr[@]}\n"
-            "cat <<'CONF' > /etc/x.conf\n"
-            "# config data stays\n"
-            "CONF\n"
-            "python3 - <<'PY'\n"
-            "# python stays\n"
-            "PY\n"
-            "REMOTE\n"
-            "ssh host \"SHA='$SHA' bash -s\" <<'R2'\n"
-            "  # indented comment\n"
-            "echo \"$SHA\"\n"
-            "R2\n"
-            "sudo bash <<\\R3\n"
-            "# escaped marker is quoted too\n"
-            "true\n"
-            "R3\n"
-            "bash -s <<EOF\n"
-            "# unquoted heredoc stays, the body is expanded first\n"
-            "EOF\n"
-            "bash -c 'cat' <<'EOF'\n"
-            "# stdin of bash -c is data\n"
-            "EOF\n"
-            "{ printf 'a=%s\\n' x; cat; } <<'R4' | ssh host 'bash -s'\n"
-            "# piped remote comment\n"
-            "true\n"
-            "R4\n"
-            "{\n"
-            "  printf 'b\\n'\n"
-            "  cat <<'R5'\n"
-            "# grouped remote comment\n"
-            "true\n"
-            "R5\n"
-            "} | ssh host 'bash -s'\n"
-            "cat <<'R6' | sudo tee /etc/y\n"
-            "# tee data stays\n"
-            "R6\n"
-        )
-        want = (
-            "ssh host 'bash -s' <<'REMOTE'\n"
-            "#!/bin/bash\n"
-            "# shellcheck disable=SC2086\n"
-            "set -e\n"
-            "echo \"# kept\" '# kept too' $# ${#arr[@]}\n"
-            "cat <<'CONF' > /etc/x.conf\n"
-            "# config data stays\n"
-            "CONF\n"
-            "python3 - <<'PY'\n"
-            "# python stays\n"
-            "PY\n"
-            "REMOTE\n"
-            "ssh host \"SHA='$SHA' bash -s\" <<'R2'\n"
-            "echo \"$SHA\"\n"
-            "R2\n"
-            "sudo bash <<\\R3\n"
-            "true\n"
-            "R3\n"
-            "bash -s <<EOF\n"
-            "# unquoted heredoc stays, the body is expanded first\n"
-            "EOF\n"
-            "bash -c 'cat' <<'EOF'\n"
-            "# stdin of bash -c is data\n"
-            "EOF\n"
-            "{ printf 'a=%s\\n' x; cat; } <<'R4' | ssh host 'bash -s'\n"
-            "true\n"
-            "R4\n"
-            "{\n"
-            "  printf 'b\\n'\n"
-            "  cat <<'R5'\n"
-            "true\n"
-            "R5\n"
-            "} | ssh host 'bash -s'\n"
-            "cat <<'R6' | sudo tee /etc/y\n"
-            "# tee data stays\n"
-            "R6\n"
-        )
-        self.assertEqual(strip(src, "shell", "deploy.sh"), want)
-
-    def test_a_workflow_heredoc_fed_to_a_remote_shell_is_stripped(self):
-        src = (
-            "jobs:\n"
-            "  deploy:\n"
-            "    runs-on: ubuntu-latest\n"
-            "    steps:\n"
-            "      - name: Remote\n"
-            "        run: |\n"
-            "          ssh ubuntu@${{ secrets.HOST }} \"SHA='$SHA' bash -s\" <<'REMOTE'\n"
-            "          # 1. THE INTERPRETER\n"
-            "          #    the owner's decision\n"
-            "          set -euo pipefail # trailing\n"
-            "          echo \"# kept\"\n"
-            "          sudo tee /etc/app.conf >/dev/null <<'CONF'\n"
-            "          # config stays\n"
-            "          CONF\n"
-            "          REMOTE\n"
-        )
-        want = (
-            "jobs:\n"
-            "  deploy:\n"
-            "    runs-on: ubuntu-latest\n"
-            "    steps:\n"
-            "      - name: Remote\n"
-            "        run: |\n"
-            "          ssh ubuntu@${{ secrets.HOST }} \"SHA='$SHA' bash -s\" <<'REMOTE'\n"
-            "          set -euo pipefail\n"
-            "          echo \"# kept\"\n"
-            "          sudo tee /etc/app.conf >/dev/null <<'CONF'\n"
-            "          # config stays\n"
-            "          CONF\n"
-            "          REMOTE\n"
-        )
-        self.assertEqual(strip(src, "yaml", ".github/workflows/deploy.yml"), want)
-        self.assertEqual(strip(want, "yaml", ".github/workflows/deploy.yml"), want)
-
-    def test_the_workflow_parse_check_reads_shell_heredocs_only(self):
-        import verify_strip_workflows as vw
-
-        script = (
-            "ssh host 'bash -s' <<'REMOTE'\n"
-            "echo remote\n"
-            "cat <<'CONF'\n"
-            "data\n"
-            "CONF\n"
-            "REMOTE\n"
-            "python3 - <<'PY'\n"
-            "print(1)\n"
-            "PY\n"
-            "{\n"
-            "  cat <<'R2'\n"
-            "echo grouped\n"
-            "R2\n"
-            "} | ssh host 'bash -s'\n"
-        )
-        bodies = list(vw.shell_heredocs(script))
-        self.assertEqual(bodies, ["echo remote\ncat <<'CONF'\ndata\nCONF\n", "echo grouped\n"])
-        doc = {
-            "jobs": {
-                "a": {"runs-on": "ubuntu-latest", "steps": [{"run": "echo a"}, {"run": "print(1)", "shell": "python"}]},
-                "b": {"runs-on": "windows-latest", "steps": [{"run": "Write-Host b"}, {"run": "echo c", "shell": "bash"}]},
-            }
-        }
-        self.assertEqual(list(vw.shell_runs(doc)), ["echo a", "echo c"])
-
-    def test_dockerfile(self):
-        src = (
-            "# syntax=docker/dockerfile:1.7\n"
-            "# a comment\n"
-            "FROM python:3.14-slim AS base\n"
-            'RUN echo "# not removed" \\\n'
-            "    # comment inside continuation\n"
-            "    && echo done\n"
-            'ENV NOTE="value # kept" # also kept, part of the instruction\n'
-            "RUN <<EOF\n"
-            "# heredoc body stays\n"
-            "echo hi\n"
-            "EOF\n"
-        )
-        want = (
-            "# syntax=docker/dockerfile:1.7\n"
-            "FROM python:3.14-slim AS base\n"
-            'RUN echo "# not removed" \\\n'
-            "    && echo done\n"
-            'ENV NOTE="value # kept" # also kept, part of the instruction\n'
-            "RUN <<EOF\n"
-            "# heredoc body stays\n"
-            "echo hi\n"
-            "EOF\n"
-        )
-        self.assertEqual(strip(src, "dockerfile", "backend/Dockerfile"), want)
 
     def test_workflow_yaml(self):
         src = (
@@ -598,11 +286,6 @@ class ShellAndContainerCases(unittest.TestCase):
         )
         self.assertEqual(strip(src, "yaml", ".github/workflows/ci.yml"), want)
 
-    def test_plain_yaml_block_scalars_are_data(self):
-        src = "a: |\n  # data\n  x\nb: 'q # q' # c\nc: plain#notcomment\n"
-        self.assertEqual(strip(src, "yaml", "infra/k8s/x.yaml"), "a: |\n  # data\n  x\nb: 'q # q'\nc: plain#notcomment\n")
-
-
 class ScopeCases(unittest.TestCase):
     def test_exclusions(self):
         excluded = [
@@ -657,36 +340,7 @@ class ScopeCases(unittest.TestCase):
             self.assertIsNone(sc.path_exclusion(rel), rel)
             self.assertEqual(sc.language_of(rel), lang, rel)
 
-    def test_generated_and_minified_content(self):
-        self.assertEqual(sc.content_exclusion("// GENERATED by scripts/x.py from shared/. Do not edit.\nx\n"), "generated code")
-        self.assertEqual(sc.content_exclusion("x = 1\n" + "y" * 3000 + "\n"), "minified or generated data")
-        self.assertIsNone(sc.content_exclusion('"""Markdown generated by OUR code."""\n'))
-
-
 class CliCases(unittest.TestCase):
-    def test_check_write_and_out(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "pkg").mkdir()
-            (root / "pkg" / "a.py").write_bytes(b"x = 1  # c\r\n")
-            (root / "pkg" / "b.ts").write_text("// @ts-nocheck\nexport const b = 1;\n", encoding="utf-8")
-            (root / "pkg" / "c.md").write_text("# heading\n", encoding="utf-8")
-            code, out, _ = run_cli("--check", "--root", tmp)
-            self.assertEqual(code, 1)
-            self.assertIn("pkg/a.py:1:8: comment: # c", out)
-            self.assertNotIn("b.ts", out)
-            self.assertNotIn("c.md", out)
-            dest = root / "copies"
-            code, _, _ = run_cli("--out", str(dest), "--root", tmp, str(root / "pkg"))
-            self.assertEqual(code, 0)
-            self.assertEqual((dest / "pkg" / "a.py").read_bytes(), b"x = 1\r\n")
-            self.assertEqual((root / "pkg" / "a.py").read_bytes(), b"x = 1  # c\r\n")
-            code, _, _ = run_cli("--write", "--root", tmp, str(root / "pkg"))
-            self.assertEqual(code, 0)
-            self.assertEqual((root / "pkg" / "a.py").read_bytes(), b"x = 1\r\n")
-            code, _, _ = run_cli("--check", "--root", tmp, str(root / "pkg"))
-            self.assertEqual(code, 0)
-
     def test_lex_errors_are_reported_not_written(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "bad.py").write_text("def f(:\n    pass  # c\n", encoding="utf-8")

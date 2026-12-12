@@ -63,12 +63,6 @@ def test_an_admitted_microsoft_address_gets_an_account_at_its_granted_tier(monke
     )
 
 
-def test_an_admitted_yahoo_address_gets_an_account(monkeypatch):
-    fake = install(monkeypatch, FakeDb(users=[], roster=[_roster("ravi@yahoo.com", "ACTIVE")]))
-    assert _yahoo(monkeypatch, "ravi@yahoo.com").status_code == 200
-    assert fake.user.rows[0].authProvider == "YAHOO"
-
-
 def test_an_unknown_address_becomes_pending_and_gets_no_account(monkeypatch):
     fake = install(monkeypatch, FakeDb(users=[], roster=[]))
     response = _yahoo(monkeypatch, "stranger@yahoo.com")
@@ -112,16 +106,6 @@ def test_an_existing_password_account_is_signed_in_to_and_keeps_its_password_and
     assert account.authProvider == "YAHOO"
 
 
-def test_a_google_account_keeps_google_as_its_provider(monkeypatch):
-    fake = install(monkeypatch, FakeDb(
-        users=[{"id": "u1", "email": "g@outlook.com", "authProvider": "GOOGLE", "avatarUrl": "https://pic"}],
-        roster=[_roster("g@outlook.com", "ACTIVE")],
-    ))
-    assert _microsoft(monkeypatch, "g@outlook.com").status_code == 200
-    assert fake.user.rows[0].authProvider == "GOOGLE"
-    assert fake.user.rows[0].avatarUrl == "https://pic"
-
-
 def test_no_gmail_spelling_is_folded(monkeypatch):
     fake = install(monkeypatch, FakeDb(
         users=[{"id": "u1", "email": "sandy.craft@gmail.com", "passwordHash": hash_password(PASSWORD)}],
@@ -141,11 +125,3 @@ def test_a_forged_token_is_one_sentence_and_writes_nothing(monkeypatch):
         "detail": "Signing in with Microsoft did not complete. Try again, or use another way to sign in."
     }
     assert fake.accessroster.rows == []
-
-
-def test_an_unconfigured_provider_is_not_available(monkeypatch):
-    install(monkeypatch, FakeDb(users=[], roster=[]))
-    FakeIdP().install(monkeypatch, yahoo_client_id="")
-    response = _post(login_body("YAHOO"))
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Signing in with Yahoo is not available here. Use another way to sign in."

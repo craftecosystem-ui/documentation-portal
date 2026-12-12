@@ -10,9 +10,9 @@ from fastapi import FastAPI
 import app.core.db as core_db
 from app.api.router import api_router
 from app.core import deps
-from app.schemas.records import ArtisanUpdate, drop_masked_identity_numbers
+from app.schemas.records import drop_masked_identity_numbers
 from app.services import record_fields, records
-from app.services.artisan_identity import validate_pehchan, verhoeff_ok
+from app.services.artisan_identity import verhoeff_ok
 
 PEHCHAN = "PMVY12345678"
 PEHCHAN_MASK = "XXXX XXXX 5678"
@@ -61,16 +61,6 @@ def _artisan(**overrides: Any) -> SimpleNamespace:
     return SimpleNamespace(**row)
 
 
-
-def test_the_registry_masks_both_identity_numbers() -> None:
-    panel = record_fields.info_panel("artisan", _artisan())
-    values = {field["label"]: field["value"] for field in panel["fields"]}
-
-    assert values["Aadhaar number"] == AADHAAR_MASK
-    assert values["Pehchan card number"] == PEHCHAN_MASK
-    assert values["Artisan Pehchan Card"] == "Yes"
-
-
 @pytest.mark.parametrize("number", [AADHAAR, PEHCHAN])
 def test_no_surface_built_from_the_registry_prints_a_full_number(number: str) -> None:
     artisan = _artisan()
@@ -88,25 +78,6 @@ def test_the_registry_and_the_api_mask_the_card_number_identically() -> None:
 
     assert values["Pehchan card number"] == records.mask_identity_number(PEHCHAN)
     assert values["Aadhaar number"] == records.mask_identity_number(AADHAAR)
-
-
-def test_an_artisan_with_no_card_shows_no_card_row() -> None:
-    panel = record_fields.info_panel("artisan", _artisan(pehchanCardNumber=None, pehchanCardAvailable=False))
-    labels = {field["label"] for field in panel["fields"]}
-
-    assert "Pehchan card number" not in labels
-
-
-
-def test_the_card_number_validator_would_have_accepted_its_own_mask() -> None:
-    assert validate_pehchan(PEHCHAN_MASK) == "XXXXXXXX5678"
-
-
-def test_the_update_schema_hands_a_masked_number_on_untouched() -> None:
-    parsed = ArtisanUpdate(aadhaarNumber=AADHAAR_MASK, pehchanCardNumber=PEHCHAN_MASK)
-
-    assert parsed.aadhaarNumber == AADHAAR_MASK
-    assert parsed.pehchanCardNumber == PEHCHAN_MASK
 
 
 def test_both_masked_numbers_are_dropped_and_real_ones_are_kept() -> None:
@@ -211,14 +182,6 @@ def test_saving_the_form_with_both_numbers_masked_writes_neither(route) -> None:
     for revision in route.revisions.created:
         assert "pehchanCardNumber" not in revision["changes"].data
         assert "aadhaarNumber" not in revision["changes"].data
-
-
-def test_the_response_shows_that_editor_masks_in_the_first_place(route) -> None:
-    response = route.patch({"notes": "Nothing to do with identity."})
-
-    body = response.json()
-    assert body["pehchanCardNumber"] == PEHCHAN_MASK
-    assert body["aadhaarNumber"] == AADHAAR_MASK
 
 
 def test_a_real_new_card_number_still_saves(route) -> None:

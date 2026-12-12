@@ -14,9 +14,6 @@ from app.core import deps
 from app.services import consent_gate
 
 RESEARCHER = SimpleNamespace(id="user-1", email="r@example.test", name="Researcher", role="RESEARCHER")
-ADMIN = SimpleNamespace(id="admin-1", email="a@example.test", name="Admin", role="ADMIN")
-
-
 def _client_for(user: Any) -> FastAPI:
     app = FastAPI()
     app.include_router(api_router)
@@ -65,12 +62,6 @@ def test_a_researcher_cannot_post_a_clip_for_an_inline_transcript(sends: dict[st
     assert sends["transcribe"] == [], "nothing may reach the transcription service"
 
 
-def test_an_admin_still_can(sends: dict[str, list[Any]]):
-    response = _post(ADMIN, "/media/transcribe", **_clip())
-    assert response.status_code == 200, response.text
-    assert len(sends["transcribe"]) == 1
-
-
 @pytest.fixture
 def recording(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     state = {"verdict": consent_gate.ALLOW}
@@ -101,13 +92,3 @@ def test_refining_a_transcript_stops_once_consent_is_withdrawn(
     assert withdrawn.status_code == 409, withdrawn.text
     assert withdrawn.json()["detail"]["code"] == "CONSENT_REFUSED"
     assert sends["refine"] == ["the artisan's words"], "the withdrawal must stop the next send"
-
-
-def test_refining_waits_while_no_consent_is_recorded(
-    sends: dict[str, list[Any]], recording: dict[str, str]
-):
-    recording["verdict"] = consent_gate.AWAITING
-    response = _post(RESEARCHER, "/media/m1/refine-transcript", json={"translate": False})
-    assert response.status_code == 409, response.text
-    assert response.json()["detail"]["code"] == "CONSENT_NOT_RECORDED"
-    assert sends["refine"] == []

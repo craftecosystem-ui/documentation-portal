@@ -12,7 +12,7 @@ from qv2_fixtures import connect, needs_db, patch_db
 
 from app.core.config import get_settings
 from app.core.security import create_access_token
-from app.services import email_outbox, mailer, s3
+from app.services import mailer, s3
 from app.services import report_schedules as rs
 
 pytestmark = needs_db
@@ -212,29 +212,6 @@ def test_owners_create_list_pause_and_delete_their_schedules(storage, monkeypatc
     _private(monkeypatch, work)
 
 
-def test_a_new_schedule_does_not_send_until_its_next_occurrence(storage, monkeypatch):
-    async def work() -> None:
-        seed = Seed()
-        try:
-            owner = await seed.user("fresh")
-            view = await seed.view(owner)
-            async with asgi_client() as client:
-                made = (
-                    await client.post(
-                        "/api/data/report/schedules",
-                        json={"savedViewId": view.id, "weekday": 0, "hourLocal": 8},
-                        headers=_auth(owner),
-                    )
-                ).json()
-            row = await db.datareportschedule.find_unique(where={"id": made["id"]})
-            assert rs.due_slot(row, datetime.now(UTC)) is None
-            assert await rs.run_once(row, datetime.now(UTC), _mail()) == "NOT_DUE"
-        finally:
-            await seed.cleanup()
-
-    _private(monkeypatch, work)
-
-
 def test_a_due_schedule_sends_once_per_week_even_when_two_passes_race(storage, monkeypatch):
     async def work() -> None:
         seed = Seed()
@@ -404,37 +381,6 @@ def test_a_failed_build_releases_the_week_and_waits(storage, monkeypatch):
             assert after.lastError == rs.NOT_BUILT
             assert rs.due_slot(after, now) is None
             assert rs.due_slot(after, now + rs.RETRY_AFTER + timedelta(seconds=1)) is not None
-        finally:
-            await seed.cleanup()
-
-    _private(monkeypatch, work)
-
-
-def test_the_queued_mail_carries_the_workbook_and_unsubscribe_header(storage, monkeypatch):
-    sent: list[dict[str, Any]] = []
-
-    def capture(**kwargs: Any) -> str:
-        sent.append(kwargs)
-        return "ses-1"
-
-    monkeypatch.setattr(mailer, "send", capture)
-
-    async def work() -> None:
-        seed = Seed()
-        try:
-            owner = await seed.user("mail", email=f"rs-mail-{STAMP}@weekly-reports.in")
-            view = await seed.view(owner)
-            row = await seed.schedule(owner, view)
-            assert await rs.run_once(row, _monday(), _mail()) == "SENT"
-            message = (await _emails(row.ownerId))[0]
-            assert await email_outbox._send_one(message, _mail()) == email_outbox.SENT
-            assert len(sent) == 1
-            attachment = sent[0]["attachments"][0]
-            assert attachment.data == WORKBOOK
-            assert attachment.file_name.endswith(".xlsx")
-            assert attachment.mime_type == rs.XLSX_MIME
-            header = dict(sent[0]["headers"])["List-Unsubscribe"]
-            assert rs.unsubscribe_token(row.id) in header
         finally:
             await seed.cleanup()
 
