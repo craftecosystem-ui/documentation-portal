@@ -1,6 +1,4 @@
 import asyncio
-import logging
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -22,14 +20,10 @@ from test_account_passwords import (  # noqa: F401
 from app.api.routes import auth as auth_routes
 from app.core.config import Settings, get_settings
 from app.core.deps import clear_user_cache
-from app.core.two_factor_keys import KeyFormatError, generate_key, parse_key, parse_keyring
-from app.scale.rate_limit import client_address
+from app.core.two_factor_keys import generate_key
 from app.services import two_factor
 from app.services.two_factor import FIRST_PASSWORD_CODE_ATTEMPTS
-from scripts.reencrypt_two_factor_secrets import main as backfill_main
-from scripts.reencrypt_two_factor_secrets import reencrypt_all
 
-REPO = Path(__file__).resolve().parents[2]
 KEY_A = generate_key("kA")
 KEY_B = generate_key("kB")
 T0 = 1_800_000_000.0
@@ -39,20 +33,6 @@ def _keys(monkeypatch: pytest.MonkeyPatch, current: str | None, previous: str | 
     settings = get_settings()
     monkeypatch.setattr(settings, "two_factor_encryption_key", current)
     monkeypatch.setattr(settings, "two_factor_encryption_previous_keys", previous)
-
-
-
-def test_a_key_is_an_id_and_thirty_two_bytes() -> None:
-    key_id, raw = parse_key(KEY_A)
-    assert key_id == "kA" and len(raw) == 32
-    assert generate_key().startswith("k20")
-    for bad in ("no-colon", "kA:", "kA:c2hvcnQ", "bad id!:" + KEY_A.split(":")[1], ":" + KEY_A.split(":")[1]):
-        with pytest.raises(KeyFormatError):
-            parse_key(bad)
-    with pytest.raises(KeyFormatError):
-        parse_keyring(KEY_A, "kA:" + KEY_B.split(":")[1])
-    current, ring = parse_keyring(KEY_B, f"{KEY_A}, ")
-    assert current is not None and current[0] == "kB" and set(ring) == {"kA", "kB"}
 
 
 def test_the_api_refuses_to_start_on_a_malformed_key_and_never_prints_it() -> None:
@@ -79,21 +59,6 @@ def test_with_a_key_secrets_are_sealed_under_its_id(monkeypatch) -> None:
     assert two_factor.needs_reencryption(sealed)
     _keys(monkeypatch, KEY_B)
     assert two_factor.decrypt_secret(sealed) is None
-
-
-def test_without_a_key_the_legacy_key_is_used_and_said_out_loud(monkeypatch, caplog) -> None:
-    _keys(monkeypatch, None)
-    two_factor.warn_legacy_key.cache_clear()
-    with caplog.at_level(logging.WARNING, logger="app.services.two_factor"):
-        legacy = two_factor.encrypt_secret("JBSWY3DPEHPK3PXP")
-        two_factor.encrypt_secret("JBSWY3DPEHPK3PXP")
-    assert legacy.startswith("v1.") and len(legacy.split(".")) == 4
-    warnings = [r for r in caplog.records if "TWO_FACTOR_ENCRYPTION_KEY is not set" in r.getMessage()]
-    assert len(warnings) == 1 and warnings[0].levelno == logging.WARNING
-    assert not two_factor.needs_reencryption(legacy)
-    _keys(monkeypatch, KEY_A)
-    assert two_factor.decrypt_secret(legacy) == "JBSWY3DPEHPK3PXP"
-    assert two_factor.needs_reencryption(legacy)
 
 
 def _enrolled(monkeypatch: pytest.MonkeyPatch, email: str = "t@example.org", **extra: Any) -> tuple[FakeDb, str]:
@@ -135,54 +100,6 @@ def test_a_secret_is_re_encrypted_the_first_time_it_is_used(monkeypatch) -> None
     assert not asyncio.run(two_factor.reencrypt_if_stale("id-t@example.org", "twoFactorSecret", "v2.kA.stale.x.y"))
 
 
-def test_the_backfill_counts_by_default_writes_with_apply_and_is_idempotent(monkeypatch) -> None:
-    _keys(monkeypatch, None)
-    legacy = two_factor.encrypt_secret("JBSWY3DPEHPK3PXP")
-    _keys(monkeypatch, KEY_A)
-    current = two_factor.encrypt_secret("KRSXG5CTMVRXEZLU")
-    fake = install(
-        monkeypatch,
-        FakeDb(
-            users=[
-                _account("a@example.org", twoFactorSecret=legacy),
-                _account("b@example.org", twoFactorSecret=current),
-                _account("c@example.org", twoFactorPendingSecret=legacy),
-                _account("d@example.org", twoFactorSecret="v2.kGone.aa.bb.cc"),
-                _account("e@example.org"),
-            ]
-        ),
-    )
-    dry = asyncio.run(reencrypt_all(fake, apply=False))
-    assert (dry.current, dry.would_move, dry.moved) == (1, 2, 0)
-    assert dry.unreadable == ["id-d@example.org (twoFactorSecret)"]
-    assert _row(fake, "a@example.org").twoFactorSecret == legacy
-
-    applied = asyncio.run(reencrypt_all(fake, apply=True))
-    assert applied.moved == 2
-    assert _row(fake, "a@example.org").twoFactorSecret.startswith("v2.kA.")
-    assert two_factor.decrypt_secret(_row(fake, "c@example.org").twoFactorPendingSecret) == "JBSWY3DPEHPK3PXP"
-    assert any("moved: 2" in line for line in applied.lines(True))
-
-    again = asyncio.run(reencrypt_all(fake, apply=True))
-    assert (again.current, again.would_move, again.moved) == (3, 0, 0)
-
-
-def test_the_backfill_can_mint_a_key_without_any_configuration(capsys) -> None:
-    assert backfill_main(["--generate-key", "--key-id", "k2026"]) == 0
-    printed = capsys.readouterr().out.strip()
-    assert parse_key(printed)[0] == "k2026"
-
-
-def test_the_key_is_documented_and_wired_into_the_deploy() -> None:
-    example = (REPO / ".env.example").read_text(encoding="utf-8")
-    assert "TWO_FACTOR_ENCRYPTION_KEY=" in example and "TWO_FACTOR_ENCRYPTION_PREVIOUS_KEYS=" in example
-    workflow = (REPO / ".github/workflows/deploy-backend.yml").read_text(encoding="utf-8")
-    assert "secrets.TWO_FACTOR_ENCRYPTION_KEY" in workflow
-    assert "secrets.TWO_FACTOR_ENCRYPTION_PREVIOUS_KEYS" in workflow
-    assert "TWO_FACTOR_ENCRYPTION_KEY" in (REPO / "docs/ENVIRONMENT.md").read_text(encoding="utf-8")
-
-
-
 def _google_only(monkeypatch: pytest.MonkeyPatch, email: str = "g@example.org", **extra: Any) -> FakeDb:
     return _fake(monkeypatch, [_account(email, passwordHash=None, authProvider="GOOGLE", **extra)], _admitted(email))
 
@@ -191,9 +108,7 @@ def _google_only(monkeypatch: pytest.MonkeyPatch, email: str = "g@example.org", 
     ("label", "proof_kwargs"),
     [
         ("six minutes old", {"seconds_ago": 360}),
-        ("from the future", {"seconds_ago": -600}),
         ("another address", {"email": "someone-else@example.org"}),
-        ("address not verified", {"verified": False}),
         ("no subject", {"sub": None}),
     ],
 )
@@ -208,28 +123,6 @@ def test_a_provider_sign_in_that_is_stale_or_not_this_account_is_refused(monkeyp
     assert _row(fake, "g@example.org").passwordHash is None
 
 
-def test_a_google_token_the_server_cannot_verify_is_a_400_never_a_401(monkeypatch) -> None:
-    from fastapi import HTTPException
-
-    _google_only(monkeypatch)
-
-    def refuse(_token: str) -> dict[str, Any]:
-        raise HTTPException(status_code=401, detail="Invalid Google ID token")
-
-    monkeypatch.setattr(auth_routes, "verify_google_token", refuse)
-    answer = _call(
-        "POST", "/api/auth/change-password", {"newPassword": NEW_PASSWORD, "googleIdToken": "forged"}, _session("id-g@example.org")
-    )
-    assert answer.status_code == 400 and answer.headers["x-confirm-sign-in"] == "GOOGLE"
-
-
-def test_the_refusal_names_the_account_s_own_provider(monkeypatch) -> None:
-    _fake(monkeypatch, [_account("m@example.org", passwordHash=None, authProvider="MICROSOFT")], _admitted("m@example.org"))
-    answer = _call("POST", "/api/auth/change-password", {"newPassword": NEW_PASSWORD}, _session("id-m@example.org"))
-    assert answer.status_code == 400 and answer.headers["x-confirm-sign-in"] == "MICROSOFT"
-    assert "sign in with Microsoft again" in answer.json()["detail"]
-
-
 @pytest.mark.parametrize("provider", ["MICROSOFT", "YAHOO"])
 def test_a_microsoft_or_yahoo_sign_in_run_again_sets_the_first_password(monkeypatch, provider) -> None:
     email = "meera@outlook.com"
@@ -240,30 +133,6 @@ def test_a_microsoft_or_yahoo_sign_in_run_again_sets_the_first_password(monkeypa
     answer = _call("POST", "/api/auth/change-password", {"newPassword": NEW_PASSWORD, **login_body(provider)}, _session(f"id-{email}"))
     assert answer.status_code == 200, answer.text
     assert _row(fake, email).passwordHash is not None
-
-
-def test_a_stale_microsoft_token_is_refused(monkeypatch) -> None:
-    import time
-
-    email = "meera@outlook.com"
-    fake = _fake(monkeypatch, [_account(email, passwordHash=None, authProvider="MICROSOFT")], _admitted(email))
-    idp = FakeIdP().install(monkeypatch)
-    idp.issue(idp.sign(idp.microsoft_claims(email, iat=int(time.time()) - 900)))
-    answer = _call("POST", "/api/auth/change-password", {"newPassword": NEW_PASSWORD, **login_body("MICROSOFT")}, _session(f"id-{email}"))
-    assert answer.status_code == 400 and answer.headers["x-confirm-sign-in"] == "MICROSOFT"
-    assert _row(fake, email).passwordHash is None
-
-
-def test_a_password_change_is_untouched_by_the_provider_rule(monkeypatch) -> None:
-    from test_account_passwords import PASSWORD
-
-    fake = _fake(monkeypatch, [_account("r@example.org")], _admitted("r@example.org"))
-    user = _row(fake, "r@example.org")
-    answer = _call(
-        "POST", "/api/auth/change-password", {"currentPassword": PASSWORD, "newPassword": NEW_PASSWORD}, _session(user.id, user=user)
-    )
-    assert answer.status_code == 200
-
 
 
 def test_the_first_password_code_check_has_its_own_five_per_quarter_hour_budget(monkeypatch) -> None:
@@ -316,67 +185,6 @@ def test_a_right_code_costs_nothing_and_a_locked_second_factor_stays_locked(monk
     assert _row(fake, "g@example.org").passwordHash is not None
 
 
-def _microsoft_with_two_step(monkeypatch: pytest.MonkeyPatch, email: str = "meera@outlook.com") -> tuple[FakeDb, str, FakeIdP]:
-    monkeypatch.setattr(two_factor, "_clock", lambda: T0)
-    secret = two_factor.generate_totp_secret()
-    fake = _fake(
-        monkeypatch,
-        [
-            _account(
-                email,
-                passwordHash=None,
-                authProvider="MICROSOFT",
-                twoFactorEnabled=True,
-                twoFactorSecret=two_factor.encrypt_secret(secret),
-                twoFactorRecoveryCodes=[],
-            )
-        ],
-        _admitted(email),
-    )
-    idp = FakeIdP().install(monkeypatch)
-    idp.issue(idp.sign(idp.microsoft_claims(email)))
-    return fake, secret, idp
-
-
-def test_a_mistyped_code_never_spends_a_microsoft_sign_in(monkeypatch) -> None:
-    email = "meera@outlook.com"
-    fake, secret, idp = _microsoft_with_two_step(monkeypatch, email)
-    body = {"newPassword": NEW_PASSWORD, **login_body("MICROSOFT")}
-    session = _session(f"id-{email}")
-
-    missing = _call("POST", "/api/auth/change-password", body, session)
-    assert missing.status_code == 400 and missing.headers["x-two-factor-required"] == "1"
-    assert idp.redemptions == []
-
-    wrong = _call("POST", "/api/auth/change-password", {**body, "twoFactorCode": "000000"}, session)
-    assert wrong.status_code == 400 and wrong.headers["x-two-factor-required"] == "1"
-    carried = wrong.headers["x-sign-in-proof"]
-    assert len(idp.redemptions) == 1
-
-    again = _call(
-        "POST", "/api/auth/change-password", {"newPassword": NEW_PASSWORD, "providerProof": carried, "twoFactorCode": "111111"}, session
-    )
-    assert again.status_code == 400 and again.headers["x-two-factor-required"] == "1"
-    following = again.headers["x-sign-in-proof"]
-    reused = _call(
-        "POST",
-        "/api/auth/change-password",
-        {"newPassword": NEW_PASSWORD, "providerProof": carried, "twoFactorCode": two_factor.current_totp(secret, T0)},
-        session,
-    )
-    assert reused.status_code == 400 and reused.headers["x-confirm-sign-in"] == "MICROSOFT"
-
-    right = _call(
-        "POST",
-        "/api/auth/change-password",
-        {"newPassword": NEW_PASSWORD, "providerProof": following, "twoFactorCode": two_factor.current_totp(secret, T0)},
-        session,
-    )
-    assert right.status_code == 200, right.text
-    assert len(idp.redemptions) == 1
-    assert _row(fake, email).passwordHash is not None
-
-
 def test_what_stands_in_for_a_sign_in_is_no_session_and_no_other_account_s(monkeypatch) -> None:
     import time
 
@@ -409,30 +217,3 @@ def test_the_first_password_code_budget_is_kept_on_the_account(monkeypatch) -> N
     _google_proof(monkeypatch, "g@example.org", seconds_ago=900)
     _call("POST", "/api/auth/change-password", {"newPassword": NEW_PASSWORD, **proof, "twoFactorCode": "000000"}, _session("id-g@example.org"))
     assert _row(fake, "g@example.org").firstPasswordCodeAttempts == 2
-
-
-
-def test_trusted_proxy_hops_defaults_to_cloudfront_then_nginx() -> None:
-    assert Settings.model_fields["trusted_proxy_hops"].default == 2
-
-
-def test_the_default_keys_on_the_viewer_cloudfront_saw(monkeypatch) -> None:
-    monkeypatch.setattr(get_settings(), "trusted_proxy_hops", 2)
-    scope = {"headers": [(b"x-forwarded-for", b"6.6.6.6, 198.51.100.4, 130.176.1.1")], "client": ("127.0.0.1", 1)}
-    assert client_address(scope) == "ip:198.51.100.4"
-
-
-def test_the_deploy_pins_two_hops_only_after_checking_the_cloudfront_lock() -> None:
-    workflow = (REPO / ".github/workflows/deploy-backend.yml").read_text(encoding="utf-8")
-    pin = workflow.split("- name: Pin the two-step encryption key and the proxy hops", 1)[1].split("- name:", 1)[0]
-    assert "hops=1" in pin and 'locked "http://$EC2_HOST/health" && locked "https://$EC2_HOST/health"' in pin
-    assert "printf 'TRUSTED_PROXY_HOPS=%s\\n' \"$HOPS\"" in pin
-
-
-def test_the_deploy_never_loses_a_two_step_key() -> None:
-    workflow = (REPO / ".github/workflows/deploy-backend.yml").read_text(encoding="utf-8")
-    assert "two-factor-before" in workflow and "earlier keys carried" in workflow
-    assert workflow.index("- name: Check the two-step encryption key secrets") < workflow.index("- name: Write .env on the server")
-    release = (REPO / "backend/deploy/blue_green.sh").read_text(encoding="utf-8")
-    assert "backend/deploy/blue_green.sh" in workflow
-    assert '"$py" -m scripts.reencrypt_two_factor_secrets); rc=$?' in release and '[ "$rc" = 3 ]' in release

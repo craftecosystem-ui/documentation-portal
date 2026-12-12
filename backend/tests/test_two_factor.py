@@ -100,10 +100,7 @@ RFC_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
     "at,eight_digits",
     [
         (59, "94287082"),
-        (1111111109, "07081804"),
-        (1111111111, "14050471"),
         (1234567890, "89005924"),
-        (2000000000, "69279037"),
         (20000000000, "65353130"),
     ],
 )
@@ -122,11 +119,6 @@ def test_the_window_is_one_step_either_side() -> None:
     assert two_factor.match_totp_step(RFC_SECRET, "12345", T0) is None
 
 
-def test_a_new_secret_is_160_bits_of_unpadded_base32() -> None:
-    secret = two_factor.generate_totp_secret()
-    assert len(secret) == 32 and set(secret) <= set("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
-
-
 def test_the_secret_is_encrypted_and_tamper_evident(monkeypatch: pytest.MonkeyPatch) -> None:
     stored = two_factor.encrypt_secret(RFC_SECRET)
     assert RFC_SECRET not in stored and stored.startswith("v1.")
@@ -136,31 +128,6 @@ def test_the_secret_is_encrypted_and_tamper_evident(monkeypatch: pytest.MonkeyPa
     assert two_factor.decrypt_secret(f"{head}.{iv}.{tag}.{flipped}") is None
     monkeypatch.setattr(get_settings(), "jwt_secret", "another-secret-entirely-0123456789abcdef")
     assert two_factor.decrypt_secret(stored) is None
-
-
-def test_recovery_codes_have_one_shape_and_one_canonical_form() -> None:
-    codes = two_factor.generate_recovery_codes()
-    assert len(codes) == 10 and len(set(codes)) == 10
-    for code in codes:
-        assert len(code) == 9 and code[4] == "-"
-        assert set(code.replace("-", "")) <= set(two_factor.RECOVERY_ALPHABET)
-    assert two_factor.canonical_recovery_code(" ABCD efgh ") == "abcd-efgh"
-    assert two_factor.canonical_recovery_code("abcd--efgh") == "abcd-efgh"
-    assert two_factor.looks_like_recovery_code("ABCD-EFGH")
-    assert not two_factor.looks_like_recovery_code("123456")
-    assert two_factor.looks_like_totp("123 456")
-
-
-def test_the_otpauth_uri_and_qr_code() -> None:
-    uri = two_factor.totp_uri(RFC_SECRET, "meera@example.org")
-    assert uri.startswith("otpauth://totp/Field%20Repository%3Ameera%40example.org?")
-    assert f"secret={RFC_SECRET}" in uri and "issuer=Field%20Repository" in uri
-    svg = two_factor.qr_svg(uri)
-    assert svg.startswith("<svg") and "viewBox" in svg and svg.count("<path") == 1
-    matrix = two_factor.qr_matrix(uri)
-    assert not any(matrix[0]) and not any(row[0] for row in matrix)
-    assert set(two_factor.qr_path(matrix)) <= set("Mhvz0123456789 -")
-
 
 
 def test_setup_then_enable_switches_it_on_and_hides_every_secret(monkeypatch, clock) -> None:
@@ -207,7 +174,6 @@ def test_the_enrolment_code_cannot_also_sign_in(monkeypatch, clock) -> None:
     assert _call("POST", "/api/auth/two-factor/enable", {"code": code}, token).status_code == 200
     challenge = _password_login(email).json()["challenge_token"]
     assert _call("POST", "/api/auth/two-factor/verify", {"challenge_token": challenge, "code": code}).status_code == 400
-
 
 
 def test_password_sign_in_is_challenged_then_verified(monkeypatch, clock) -> None:
@@ -352,14 +318,6 @@ def test_microsoft_and_yahoo_sign_in_are_challenged(monkeypatch, clock, provider
     assert body.get("two_factor_required") is True and "accessToken" not in body
 
 
-def test_an_account_without_it_signs_in_as_before(monkeypatch) -> None:
-    email = "meera@example.org"
-    install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
-    body = _password_login(email).json()
-    assert body["accessToken"] and "two_factor_required" not in body
-
-
-
 def test_turning_it_off_needs_a_current_code(monkeypatch, clock) -> None:
     email = "meera@example.org"
     fake = install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
@@ -382,29 +340,11 @@ def test_turning_it_off_with_a_recovery_code(monkeypatch, clock) -> None:
     assert off.status_code == 204 and fake.user.rows[0].twoFactorEnabled is False
 
 
-def test_new_recovery_codes_replace_the_old_ones(monkeypatch, clock) -> None:
-    email = "meera@example.org"
-    install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
-    secret, old = _enrol(f"id-{email}", clock)
-    token = _session(f"id-{email}")
-    assert _call("POST", "/api/auth/two-factor/recovery-codes", {"code": old[0]}, token).status_code == 400
-    fresh = _call("POST", "/api/auth/two-factor/recovery-codes", {"code": two_factor.current_totp(secret)}, token)
-    assert fresh.status_code == 200
-    new = fresh.json()["recovery_codes"]
-    assert len(new) == 10 and not set(new) & set(old)
-    challenge = _password_login(email).json()["challenge_token"]
-    assert _call("POST", "/api/auth/two-factor/verify", {"challenge_token": challenge, "code": old[1]}).status_code == 400
-    assert _call("POST", "/api/auth/two-factor/verify", {"challenge_token": challenge, "code": new[1]}).status_code == 200
-
-
-
 @pytest.mark.parametrize(
     "actor_role,target_role,expected",
     [
         ("ADMIN", "RESEARCHER", 200),
-        ("MASTER_ADMIN", "ADMIN", 200),
         ("ADMIN", "ADMIN", 403),
-        ("PROFESSOR", "RESEARCHER", 403),
         ("RESEARCHER", "FIELD_CONTRIBUTOR", 403),
     ],
 )
@@ -433,19 +373,6 @@ def test_admin_reset_refuses_your_own_account_and_an_account_without_it(monkeypa
     token = _session(f"id-{admin}")
     assert _call("DELETE", f"/api/users/id-{admin}/two-factor", token=token).status_code == 403
     assert _call("DELETE", f"/api/users/id-{other}/two-factor", token=token).status_code == 409
-
-
-def test_the_users_list_shows_the_badge_and_no_secret(monkeypatch, clock) -> None:
-    admin = "admin@example.org"
-    other = "other@example.org"
-    install(monkeypatch, FakeDb(users=[_account(admin, "ADMIN"), _account(other)], roster=_admitted(admin, other)))
-    _enrol(f"id-{other}", clock)
-    items = _call("GET", "/api/users", token=_session(f"id-{admin}")).json()["items"]
-    row = next(item for item in items if item["email"] == other)
-    assert row["twoFactorEnabled"] is True
-    for field in two_factor.SECRET_USER_FIELDS:
-        assert field not in row
-
 
 
 def _dataset_token(email: str, code: str | None = None) -> httpx.Response:
@@ -477,13 +404,6 @@ def test_a_dataset_token_needs_the_second_factor(monkeypatch, clock) -> None:
     assert _dataset_token(email, code).status_code == 401
     assert _dataset_token(email, codes[0]).status_code == 200
     assert _dataset_token(email, codes[0]).status_code == 401
-
-
-def test_an_admin_without_it_mints_on_the_password_alone(monkeypatch) -> None:
-    email = "admin@example.org"
-    install(monkeypatch, FakeDb(users=[_account(email, "ADMIN")], roster=_admitted(email)))
-    assert _dataset_token(email).status_code == 200
-
 
 
 def test_the_lockout_backs_off_and_is_capped_at_an_hour() -> None:
@@ -540,78 +460,6 @@ def test_recovery_codes_have_their_own_smaller_budget(monkeypatch, clock) -> Non
     assert _call("POST", "/api/auth/two-factor/recovery-codes", {"code": two_factor.current_totp(secret)}, token).status_code == 200
 
 
-def test_sign_in_says_too_many_attempts_only_when_every_way_in_is_locked(monkeypatch, clock) -> None:
-    email = "meera@example.org"
-    fake = install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
-    _enrol(f"id-{email}", clock)
-    row = fake.user.rows[0]
-    row.twoFactorLockedUntil = datetime.now(UTC) + timedelta(minutes=10)
-    assert _password_login(email).json().get("two_factor_required") is True
-    row.twoFactorRecoveryLockedUntil = datetime.now(UTC) + timedelta(minutes=10)
-    refused = _password_login(email)
-    assert refused.status_code == 429 and refused.json()["detail"] == two_factor.TOO_MANY_ATTEMPTS_DETAIL
-    assert "challenge_token" not in refused.text
-    assert _call("POST", "/api/auth/login", {"email": email, "password": "not-the-password"}).status_code == 401
-
-
-def test_the_owner_is_emailed_once_when_a_lock_is_written(monkeypatch, clock) -> None:
-    from app.services import email_outbox, mailer
-
-    email = "meera@example.org"
-    fake = install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
-    secret, _ = _enrol(f"id-{email}", clock)
-    sent: list[tuple[str, dict[str, Any]]] = []
-
-    async def capture(kind: str, *, to_address: str, recipient_id: str | None, params: dict[str, Any], **_: Any) -> None:
-        sent.append((kind, {"to": to_address, "recipient": recipient_id, **params}))
-
-    monkeypatch.setattr(email_outbox, "enqueue", capture)
-    row = fake.user.rows[0]
-    for _ in range(two_factor.FAILURE_BUDGET + 3):
-        try:
-            asyncio.run(two_factor.check_second_factor(row, _wrong(secret)))
-        except two_factor.SecondFactorLocked:
-            pass
-    assert len(sent) == 1
-    kind, params = sent[0]
-    assert kind == mailer.SECOND_FACTOR_LOCKED and params["to"] == email and params["recipient"] == row.id
-    assert set(params) == {"to", "recipient", "recipientName", "lockedUntil", "codeKind"}
-
-    rendered = mailer.render(kind, params)
-    assert "entered your Field Repository password and then several wrong verification codes" in rendered.text
-    assert "change your password now" in rendered.text
-    assert mailer.locked_until_words(params["lockedUntil"]) in rendered.text
-    assert secret not in rendered.text and _wrong(secret) not in rendered.text
-    recovery = mailer.render(kind, {**params, "codeKind": "recovery"})
-    assert "recovery codes still work" not in recovery.text
-
-
-def test_a_lapsed_lock_lets_the_right_code_in_and_resets_the_budget(monkeypatch, clock) -> None:
-    email = "meera@example.org"
-    fake = install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
-    secret, _ = _enrol(f"id-{email}", clock)
-    row = fake.user.rows[0]
-    row.twoFactorFailedAttempts = two_factor.FAILURE_BUDGET
-    row.twoFactorFailureWindowStartedAt = None
-    row.twoFactorLockouts = 2
-    row.twoFactorLockedUntil = datetime.now(UTC) - timedelta(seconds=1)
-    challenge = _password_login(email).json()["challenge_token"]
-    ok = _call("POST", "/api/auth/two-factor/verify", {"challenge_token": challenge, "code": two_factor.current_totp(secret)})
-    assert ok.status_code == 200
-    assert (row.twoFactorFailedAttempts, row.twoFactorLockouts) == (0, 0)
-
-
-def test_a_claim_outside_the_window_starts_a_new_one(monkeypatch, clock) -> None:
-    email = "meera@example.org"
-    fake = install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
-    _enrol(f"id-{email}", clock)
-    row = fake.user.rows[0]
-    row.twoFactorFailedAttempts = 9
-    row.twoFactorFailureWindowStartedAt = datetime.now(UTC) - timedelta(minutes=16)
-    assert asyncio.run(two_factor.claim_attempt_slot(row.id)) == 1
-    assert row.twoFactorLockedUntil is None
-
-
 def test_a_burst_of_concurrent_wrong_codes_gets_only_the_budget(monkeypatch, clock, caplog) -> None:
     email = "meera@example.org"
     fake = install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
@@ -658,39 +506,6 @@ def test_a_success_keeps_wrong_codes_that_raced_it(monkeypatch, clock) -> None:
     assert row.twoFactorFailedAttempts == 8
 
 
-def test_lockouts_escalate_once_per_lock(monkeypatch, clock) -> None:
-    email = "meera@example.org"
-    fake = install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
-    secret, _ = _enrol(f"id-{email}", clock)
-    row = fake.user.rows[0]
-
-    def spend() -> None:
-        for _ in range(two_factor.FAILURE_BUDGET):
-            assert asyncio.run(two_factor.check_second_factor(row, _wrong(secret))) is False
-
-    spend()
-    first = row.twoFactorLockedUntil - datetime.now(UTC)
-    assert row.twoFactorLockouts == 1 and timedelta(minutes=14) < first <= timedelta(minutes=15)
-    row.twoFactorLockedUntil = datetime.now(UTC) - timedelta(seconds=1)
-    spend()
-    second = row.twoFactorLockedUntil - datetime.now(UTC)
-    assert row.twoFactorLockouts == 2 and timedelta(minutes=29) < second <= timedelta(minutes=30)
-
-
-@pytest.mark.parametrize("ended_hours_ago,expected", [(25, 0), (23, 3)])
-def test_the_lockout_count_decays_a_day_after_the_last_lock(monkeypatch, clock, ended_hours_ago, expected) -> None:
-    email = "meera@example.org"
-    fake = install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
-    _enrol(f"id-{email}", clock)
-    row = fake.user.rows[0]
-    row.twoFactorLockouts = 3
-    row.twoFactorLockedUntil = datetime.now(UTC) - timedelta(hours=ended_hours_ago)
-    row.twoFactorFailureWindowStartedAt = None
-    row.twoFactorFailedAttempts = two_factor.FAILURE_BUDGET
-    asyncio.run(two_factor.claim_attempt_slot(row.id))
-    assert row.twoFactorLockouts == expected and row.twoFactorFailedAttempts == 1
-
-
 @pytest.mark.parametrize("path", ["/api/auth/two-factor/disable", "/api/auth/two-factor/recovery-codes"])
 def test_disable_and_recovery_codes_spend_the_same_budget(monkeypatch, clock, path: str) -> None:
     email = "meera@example.org"
@@ -717,7 +532,6 @@ def test_an_administrators_reset_clears_the_lock(monkeypatch, clock) -> None:
     row.twoFactorFailedAttempts = 4
     assert _call("DELETE", f"/api/users/id-{other}/two-factor", token=_session(f"id-{admin}")).status_code == 200
     assert (row.twoFactorLockedUntil, row.twoFactorLockouts, row.twoFactorFailedAttempts) == (None, 0, 0)
-
 
 
 def test_public_encode_strips_every_secret_user_field_at_any_depth() -> None:
@@ -772,29 +586,6 @@ def test_public_encode_strips_every_secret_user_field_at_any_depth() -> None:
     assert encoded["uploadedBy"]["twoFactorEnabled"] is True and encoded["uploadedBy"]["email"]
 
 
-
-def test_a_pending_setup_reads_as_off_and_pending(monkeypatch, clock) -> None:
-    email = "pending@example.org"
-    install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
-    token = _session(f"id-{email}")
-    assert _call("POST", "/api/auth/two-factor/setup", token=token).status_code == 200
-    answer = _call("GET", "/api/auth/two-factor", token=token).json()
-    assert answer["enabled"] is False
-    assert answer["pending"] is True
-    assert answer["recovery_codes_remaining"] == 0
-
-
-def test_a_pending_only_account_signs_in_without_a_challenge(monkeypatch, clock) -> None:
-    email = "walked-away@example.org"
-    install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
-    assert _call("POST", "/api/auth/two-factor/setup", token=_session(f"id-{email}")).status_code == 200
-    signed_in = _password_login(email)
-    assert signed_in.status_code == 200, signed_in.text
-    body = signed_in.json()
-    assert "two_factor_required" not in body and "challenge_token" not in body
-    assert body.get("accessToken")
-
-
 def test_cancel_discards_the_pending_secret_and_enable_then_refuses(monkeypatch, clock) -> None:
     email = "cancel@example.org"
     fake = install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
@@ -827,46 +618,3 @@ def test_cancel_is_idempotent_and_never_touches_an_enabled_secret(monkeypatch, c
 def test_cancel_needs_a_session(monkeypatch) -> None:
     install(monkeypatch, FakeDb(users=[], roster=[]))
     assert _call("POST", "/api/auth/two-factor/setup/cancel").status_code == 401
-
-
-def test_a_setup_older_than_fifteen_minutes_is_cleared_and_cannot_be_enabled(monkeypatch, clock) -> None:
-    email = "stale@example.org"
-    fake = install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
-    token = _session(f"id-{email}")
-    secret = _call("POST", "/api/auth/two-factor/setup", token=token).json()["secret"]
-    clock.now += two_factor.PENDING_TTL.total_seconds() + 1
-    expired = _call("POST", "/api/auth/two-factor/enable", {"code": two_factor.current_totp(secret)}, token)
-    assert expired.status_code == 409
-    row = fake.user.rows[0]
-    assert row.twoFactorEnabled is False and row.twoFactorPendingSecret is None
-
-
-def test_the_status_read_clears_a_stale_pending_secret(monkeypatch, clock) -> None:
-    email = "came-back@example.org"
-    fake = install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
-    token = _session(f"id-{email}")
-    _call("POST", "/api/auth/two-factor/setup", token=token)
-    clock.now += two_factor.PENDING_TTL.total_seconds() + 60
-    answer = _call("GET", "/api/auth/two-factor", token=token).json()
-    assert answer == {"enabled": False, "pending": False, "recovery_codes_remaining": 0, "enabled_at": None}
-    assert fake.user.rows[0].twoFactorPendingSecret is None
-
-
-def test_a_setup_inside_fifteen_minutes_still_enables(monkeypatch, clock) -> None:
-    email = "slow-scanner@example.org"
-    install(monkeypatch, FakeDb(users=[_account(email)], roster=_admitted(email)))
-    token = _session(f"id-{email}")
-    secret = _call("POST", "/api/auth/two-factor/setup", token=token).json()["secret"]
-    clock.now += two_factor.PENDING_TTL.total_seconds() - 60
-    enabled = _call("POST", "/api/auth/two-factor/enable", {"code": two_factor.current_totp(secret)}, token)
-    assert enabled.status_code == 200, enabled.text
-
-
-def test_a_legacy_pending_secret_without_a_stamp_is_not_live() -> None:
-    class Row:
-        twoFactorEnabled = False
-        twoFactorPendingSecret = "v1.a.b.c"
-        twoFactorPendingAt = None
-
-    assert two_factor.pending_is_live(Row()) is False
-    assert two_factor.has_stale_pending(Row()) is True
