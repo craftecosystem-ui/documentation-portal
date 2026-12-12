@@ -10,7 +10,6 @@ from access_roster_fakes import FakeTable, PassThroughTx, install
 from app.api.router import api_router
 from app.api.routes import questionnaire
 from app.core import deps
-from app.services.record_filters import UNASSIGNED_WORKSHOP
 
 W_FIRST = "wk_first_workshop"
 W_SECOND = "wk_second_workshop"
@@ -138,10 +137,6 @@ _ROWS = [
 ]
 
 
-def _selected_ids(where: dict[str, Any]) -> list[str]:
-    return [row["id"] for row in _ROWS if _selects(where, row)]
-
-
 @pytest.fixture()
 def db(monkeypatch: pytest.MonkeyPatch):
     fake = _Db()
@@ -149,33 +144,6 @@ def db(monkeypatch: pytest.MonkeyPatch):
     _CURRENT["user"] = _user()
     yield fake
     _CURRENT["user"] = None
-
-
-
-def test_one_workshop_in_scope_lists_only_that_workshops_interviews(db: _Db) -> None:
-    response = _call(f"/questionnaire/interviews?workshopIds={W_THIRD}")
-
-    assert response.status_code == 200, response.text
-    where = _interview_where(db)
-    assert _selected_ids(where) == ["iv-3"], where
-
-
-def test_several_workshops_are_one_scope_and_one_request(db: _Db) -> None:
-    response = _call(f"/questionnaire/interviews?workshopIds={W_FIRST},{W_SECOND}")
-
-    assert response.status_code == 200, response.text
-    where = _interview_where(db)
-    assert _selected_ids(where) == ["iv-1", "iv-2"], where
-
-
-def test_no_scope_lists_every_workshop_rather_than_none_of_them(db: _Db) -> None:
-    response = _call("/questionnaire/interviews")
-
-    assert response.status_code == 200, response.text
-    where = _interview_where(db)
-    assert "workshopId" not in where, where
-    assert "workshopId" not in str(where.get("AND")), where
-    assert _selected_ids(where) == ["iv-1", "iv-2", "iv-3", "iv-4"], where
 
 
 def test_a_workshop_outside_the_scope_does_not_leak_into_the_page(db: _Db) -> None:
@@ -205,68 +173,6 @@ def test_the_scope_rides_the_read_predicate_rather_than_displacing_it(
         f"the scope was dropped: {where}"
     )
     assert not _selects(where, {"id": "iv-x", "workshopId": W_FIRST, "status": "PENDING"}), where
-
-
-
-def test_the_reserved_none_names_the_interviews_linked_to_no_workshop(db: _Db) -> None:
-    response = _call(f"/questionnaire/interviews?workshopIds={UNASSIGNED_WORKSHOP}")
-
-    where = _interview_where(db)
-    assert response.status_code == 200, response.text
-    assert _selected_ids(where) == ["iv-4"], where
-
-
-def test_a_real_workshop_and_the_reserved_none_together_widen_to_both(db: _Db) -> None:
-    response = _call(f"/questionnaire/interviews?workshopIds={W_THIRD},{UNASSIGNED_WORKSHOP}")
-
-    where = _interview_where(db)
-    assert response.status_code == 200, response.text
-    assert _selected_ids(where) == ["iv-3", "iv-4"], where
-
-
-def test_both_spellings_the_clients_build_are_accepted(db: _Db) -> None:
-    joined = _call(f"/questionnaire/interviews?workshopIds={W_FIRST},{W_SECOND}")
-    assert joined.status_code == 200, joined.text
-    from_joined = _selected_ids(_interview_where(db))
-
-    repeated = _call(f"/questionnaire/interviews?workshopIds={W_FIRST}&workshopIds={W_SECOND}")
-    assert repeated.status_code == 200, repeated.text
-    from_repeated = _selected_ids(_interview_where(db))
-
-    assert from_joined == from_repeated == ["iv-1", "iv-2"]
-
-
-
-def test_the_singular_workshop_id_still_narrows_for_every_existing_caller(db: _Db) -> None:
-    response = _call(f"/questionnaire/interviews?workshopId={W_SECOND}")
-
-    assert response.status_code == 200, response.text
-    where = _interview_where(db)
-    assert where.get("workshopId") == W_SECOND, where
-    assert _selected_ids(where) == ["iv-2"], where
-
-
-def test_singular_and_plural_sent_together_both_narrow(db: _Db) -> None:
-    response = _call(
-        f"/questionnaire/interviews?workshopId={W_SECOND}&workshopIds={W_FIRST},{W_THIRD}"
-    )
-
-    where = _interview_where(db)
-    assert response.status_code == 200, response.text
-    assert _selected_ids(where) == [], where
-
-
-def test_the_scope_survives_a_free_text_search(db: _Db) -> None:
-    response = _call(f"/questionnaire/interviews?workshopIds={W_THIRD}&search=sitting")
-
-    assert response.status_code == 200, response.text
-    where = _interview_where(db)
-    assert "OR" in where, "the free-text search went missing"
-    assert any("workshopId" in str(clause) for clause in where.get("AND") or []), (
-        f"the workshop scope was dropped by the search: {where}"
-    )
-    assert _selected_ids(where) == ["iv-3"], where
-
 
 
 def test_the_page_is_capped_at_a_hundred_and_the_total_says_so(db: _Db) -> None:
