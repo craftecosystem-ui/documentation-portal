@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   gate:
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       should_deploy: ${{ steps.decide.outputs.should_deploy }}
@@ -258,7 +258,7 @@ jobs:
     name: Wait for Checks on this commit
     needs: gate
     if: ${{ needs.gate.outputs.should_deploy == 'true' && needs.gate.outputs.wait_for_checks == 'true' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
       contents: read
@@ -370,7 +370,7 @@ jobs:
           && needs.gate.outputs.should_deploy == 'true'
           && (needs.wait-for-checks.result == 'success' || needs.wait-for-checks.result == 'skipped')
           && needs.wait-for-checks.outputs.superseded != 'true' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     environment:
       name: production-web
       url: https://field-repository.vercel.app
