@@ -4,6 +4,7 @@ import android.content.Context
 import com.fieldrepository.app.BuildConfig
 import com.fieldrepository.app.data.TokenStore
 import com.fieldrepository.app.data.apiErrorMessage
+import com.fieldrepository.app.data.attempt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -109,14 +110,14 @@ object SttProviderClient {
                         val response = chain.proceed(request)
                         if (retriable && response.code in GATEWAY_CODES && attempt < 3) {
                             response.close()
-                            val _ = runCatching { Thread.sleep(600L * attempt) }
+                            val _ = attempt { Thread.sleep(600L * attempt) }
                             continue
                         }
                         return@addInterceptor response
                     } catch (e: IOException) {
                         lastError = e
                         if (!retriable || attempt >= 3) throw e
-                        val _ = runCatching { Thread.sleep(600L * attempt) }
+                        val _ = attempt { Thread.sleep(600L * attempt) }
                     }
                 }
                 throw lastError ?: IOException("Request failed after $attempt attempts")
@@ -224,9 +225,9 @@ fun describeSttTrouble(error: Throwable, action: String): SttTrouble {
 
 fun sttTestedAgo(iso: String?, now: Instant = Instant.now()): String {
     if (iso.isNullOrBlank()) return ""
-    val then = runCatching { OffsetDateTime.parse(iso).toInstant() }.getOrNull()
-        ?: runCatching { Instant.parse(iso) }.getOrNull()
-        ?: runCatching { LocalDateTime.parse(iso).toInstant(ZoneOffset.UTC) }.getOrNull()
+    val then = attempt { OffsetDateTime.parse(iso).toInstant() }.getOrNull()
+        ?: attempt { Instant.parse(iso) }.getOrNull()
+        ?: attempt { LocalDateTime.parse(iso).toInstant(ZoneOffset.UTC) }.getOrNull()
         ?: return ""
     val seconds = maxOf(0L, (now.toEpochMilli() - then.toEpochMilli()) / 1000L)
     if (seconds < 60) return "just now"

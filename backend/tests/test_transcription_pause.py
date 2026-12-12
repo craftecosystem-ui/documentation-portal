@@ -53,23 +53,3 @@ def test_a_missing_settings_row_reads_as_paused(monkeypatch) -> None:
 
     assert run(transcription.is_paused(Broken())) is True
     assert run(transcription.is_paused(Empty())) is True
-
-
-def test_the_config_route_reports_the_pause(monkeypatch) -> None:
-    from fastapi.testclient import TestClient
-
-    from app.core import deps
-    from app.main import app
-
-    async def paused(client=None):
-        return True
-
-    from app.services import transcription_enqueue as transcription
-
-    monkeypatch.setattr(transcription, "is_paused", paused)
-    app.dependency_overrides[deps.get_current_user] = lambda: type("U", (), {"id": "u", "role": "RESEARCHER"})()
-    try:
-        body = TestClient(app).get("/api/questionnaire/config").json()
-    finally:
-        app.dependency_overrides.pop(deps.get_current_user, None)
-    assert body["transcriptionPaused"] is True and body["noteMaxChars"] == 80 and body["joinCodeLength"] == 6

@@ -56,7 +56,9 @@ class VtracerLocalProvider(VectorisationProvider):
                 remediation="Check the installed vtracer version against the pinned extra.",
             )
 
-        notes = [f"{settings.vector_colormode} mode, speckle filter {settings.vector_filter_speckle}"]
+        notes = [
+            f"{settings.vector_colormode} mode, speckle filter {settings.vector_filter_speckle}"
+        ]
         if len(svg) > 1_000_000:
             notes.append(
                 f"the SVG is {len(svg) // 1024} KB — raise AI_VECTOR_FILTER_SPECKLE or trace a "

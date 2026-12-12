@@ -135,7 +135,7 @@ private fun JsonObject.string(key: String): String? {
 }
 
 internal fun parsePlaceSearchResponse(body: String): List<PlaceHit> {
-    val root = runCatching { placeSearchJson.parseToJsonElement(body).jsonObject }.getOrElse {
+    val root = attempt { placeSearchJson.parseToJsonElement(body).jsonObject }.getOrElse {
         throw PlaceSearchException(502, "The place search answered with something that could not be read.")
     }
     val features = root["features"] as? JsonArray ?: return emptyList()
@@ -205,7 +205,7 @@ suspend fun searchPlaces(
 
     val body = suspendCancellableCoroutine { continuation ->
         val call = placeSearchClient.newCall(request)
-        continuation.invokeOnCancellation { val _ = runCatching { call.cancel() } }
+        continuation.invokeOnCancellation { val _ = attempt { call.cancel() } }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 if (continuation.isActive) continuation.resumeWithException(PlaceSearchException(null, e.message ?: "No answer"))
@@ -217,7 +217,7 @@ suspend fun searchPlaces(
                         if (continuation.isActive) continuation.resumeWithException(placeSearchStatusFailure(it.code))
                         return
                     }
-                    val text = runCatching { it.body.string().orEmpty() }.getOrElse { error ->
+                    val text = attempt { it.body.string().orEmpty() }.getOrElse { error ->
                         if (continuation.isActive) {
                             continuation.resumeWithException(
                                 PlaceSearchException(null, error.message ?: "The answer stopped part-way through.")

@@ -1,5 +1,6 @@
 package com.fieldrepository.app.questionnaire.data
 
+import com.fieldrepository.app.data.attempt
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -16,7 +17,7 @@ internal fun writeFileAtomically(target: File, bytes: ByteArray) {
         }
         Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     } catch (e: Throwable) {
-        val _ = runCatching { temp.delete() }
+        val _ = attempt { temp.delete() }
         throw e
     }
 }

@@ -55,10 +55,10 @@ internal object DraftFiles {
 
     fun read(file: File): FormDraftFile? {
         if (!file.exists()) return null
-        return runCatching { json.decodeFromString(FormDraftFile.serializer(), file.readText()) }
+        return attempt { json.decodeFromString(FormDraftFile.serializer(), file.readText()) }
             .map { it.copy(fields = AadhaarAtRest.openDraft(it.fields)) }
             .getOrElse {
-                val _ = runCatching { file.renameTo(File(file.parentFile, file.name + ".damaged-${System.currentTimeMillis()}")) }
+                val _ = attempt { file.renameTo(File(file.parentFile, file.name + ".damaged-${System.currentTimeMillis()}")) }
                 null
             }
     }
@@ -140,10 +140,10 @@ internal object DraftValues {
     }
 
     fun decode(element: JsonElement): Any? {
-        val obj = runCatching { element.jsonObject }.getOrNull() ?: return Unparsed
+        val obj = attempt { element.jsonObject }.getOrNull() ?: return Unparsed
         val tag = obj["t"]?.jsonPrimitive?.contentOrNull ?: return Unparsed
         val v = obj["v"] ?: return Unparsed
-        return runCatching {
+        return attempt {
             when (tag) {
                 "n" -> null
                 "s" -> v.jsonPrimitive.content
@@ -190,7 +190,7 @@ object DraftStore {
 
     suspend fun delete(context: Context, account: String, kind: String, recordKey: String) = locked {
         DraftFiles.delete(root(context), account, kind, recordKey)?.let { removed ->
-            removed.ownedFiles.forEach { val _ = runCatching { File(it).delete() } }
+            removed.ownedFiles.forEach { val _ = attempt { File(it).delete() } }
         }
     }
 
@@ -200,7 +200,7 @@ object DraftStore {
         listOf(capturesDir(context), mediaDir(context)).forEach { dir ->
             dir.listFiles()?.forEach { file ->
                 val inUse = referenced.any { it == file.absolutePath || it.endsWith("/" + file.name) }
-                if (!inUse && file.lastModified() < cutoff) { val _ = runCatching { file.delete() } }
+                if (!inUse && file.lastModified() < cutoff) { val _ = attempt { file.delete() } }
             }
         }
     }

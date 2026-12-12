@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import uuid
-from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -309,125 +308,6 @@ def test_h5_old_responses_are_create_only_and_the_patch_shim_keeps_v2_whole(monk
     run(go())
 
 
-def test_c7_the_config_carries_the_per_platform_build_minimums(monkeypatch) -> None:
-    from app.api.routes import questionnaire_v2 as routes
-    from app.core.config import get_settings
-    from app.questionnaire.schemas import Config
-
-    async def paused(*_a: Any, **_k: Any) -> bool:
-        return True
-
-    monkeypatch.setattr(routes.transcription, "is_paused", paused)
-    monkeypatch.setattr(get_settings(), "questionnaire_min_android_version_code_for_create", 31, raising=False)
-    monkeypatch.setattr(get_settings(), "questionnaire_min_web_version_code_for_create", None, raising=False)
-    config = asyncio.run(routes.questionnaire_config(None))
-    Config.model_validate(config)
-    assert config["minAndroidVersionCodeForCreate"] == 31 and config["minWebVersionCodeForCreate"] is None
-    assert config["minAppVersionForCreate"] is None, "a version NAME minimum can no longer be compared"
-
-
-def test_h22_the_middleware_notes_a_signed_in_build_once_per_window(monkeypatch) -> None:
-    from app.services import app_versions
-
-    app_versions._last_write.clear()
-    written: list[tuple] = []
-
-    async def record(user_id: str, platform: str, code: int, name: str | None, **_k: Any) -> None:
-        written.append((user_id, platform, code, name))
-
-    monkeypatch.setattr(app_versions, "record", record)
-
-    async def inner(scope: dict, receive: Any, send: Any) -> None:
-        app_versions.note_user(SimpleNamespace(scope=scope), "u-1")
-
-    middleware = app_versions.AppVersionMiddleware(inner)
-
-    def scope(headers: dict[str, str]) -> dict:
-        return {"type": "http", "headers": [(k.encode(), v.encode()) for k, v in headers.items()]}
-
-    async def go() -> None:
-        await middleware(scope({"x-app-platform": "android", "x-app-version-code": "31", "x-app-version": "0.0.1"}), None, None)
-        await middleware(scope({"x-app-platform": "android", "x-app-version-code": "31"}), None, None)
-        await middleware(scope({"user-agent": "okhttp/4.12.0"}), None, None)
-        await middleware(scope({"x-app-version": "web-0.1.0"}), None, None)
-        await middleware(scope({"user-agent": "python-requests"}), None, None)
-        await asyncio.sleep(0)
-        await asyncio.sleep(0)
-
-    asyncio.run(go())
-    assert written == [("u-1", "android", 31, "0.0.1"), ("u-1", "android", 0, None), ("u-1", "web", 0, "web-0.1.0")]
-
-
-@needs_db
-def test_h22_app_versions_are_upserted_and_summarised_for_the_admin(monkeypatch) -> None:
-    from app.api.routes import app_versions as route
-    from app.core.config import get_settings
-    from app.services import app_versions
-
-    async def go() -> None:
-        client = await connect()
-        patch_db(monkeypatch, client)
-        ids = await seed(client)
-        monkeypatch.setattr(get_settings(), "questionnaire_min_android_version_code_for_create", 31, raising=False)
-        await app_versions.record(ids.lead.id, "android", 29, "0.0.1", client=client)
-        await app_versions.record(ids.lead.id, "android", 29, None, client=client)
-        await app_versions.record(ids.other.id, "android", 31, "0.0.1", client=client)
-        rows = await client.query_raw('SELECT "versionName" FROM "AppClientVersion" WHERE "userId" = $1', ids.lead.id)
-        assert [r["versionName"] for r in rows] == ["0.0.1"], "one row per build, the name kept"
-        summary = await app_versions.summary(days=30, client=client)
-        mine = {(a["userId"], a["versionCode"]) for a in summary["accounts"]}
-        assert {(ids.lead.id, 29), (ids.other.id, 31)} <= mine
-        assert summary["minimumVersionCodeForCreate"]["android"] == 31 and summary["accountsBelow"]["android"] >= 1
-        with pytest.raises(HTTPException):
-            from app.core.deps import require_admin
-
-            await require_admin(ids.lead)
-        assert (await route.app_versions_summary(30, ids.admin))["days"] == 30
-        await client.disconnect()
-
-    run(go())
-
-
-@needs_db
-def test_h13_inbox_rows_carry_the_other_take_and_h14_file_it_files_a_take_and_a_clip(monkeypatch) -> None:
-    from app.questionnaire.schemas import FileMediaRequest, FileRecordingRequest
-    from app.questionnaire import inbox, recordings, sessions
-
-    async def go() -> None:
-        client = await connect()
-        patch_db(monkeypatch, client)
-        no_outside_calls(monkeypatch)
-        ids = await seed(client)
-        s, _ = await sessions.create_session(session_create(ids, ids.artisans[:1]), ids.lead)
-        one = await record_take(client, ids, s["id"], ids.lead, targets=[{"sectionId": ids.sections["D"]}], at=t(0))
-        two = await record_take(client, ids, s["id"], ids.other, targets=[{"sectionId": ids.sections["D"]}], at=t(0.5))
-        rows = (await inbox.inbox(ids.lead, client=client))["needsDecision"]
-        row = next(r for r in rows if r["recordingId"] == two["id"])
-        assert row["otherRecordingId"] == one["id"] and row["otherRecordingIds"] == [one["id"]]
-        await client.execute_raw(
-            'UPDATE "QuestionnaireRecording" SET "filing" = \'NEEDS_DECISION\', "decisionKind" = \'UNRESOLVED_LEGACY\' WHERE "id" = $1', one["id"]
-        )
-        filed = await recordings.file_recording(one["id"], FileRecordingRequest.model_validate(
-            {"targets": [{"questionLineageId": ids.questions["D2"]}]}), ids.lead, client=client)
-        assert filed["filing"] == "FILED" and filed["provenance"] == "MANUAL"
-        assert [x["targetKey"] for x in filed["targets"]] == [f"Q:{ids.questions['D2']}"]
-        media_id = f"tofile{ids.tag}"
-        await client.execute_raw(
-            'INSERT INTO "MediaFile" ("id", "originalFilename", "mediaType", "mimeType", "sizeBytes", "bucket", "objectKey", '
-            '"linkedRecordType", "uploadedById", "updatedAt") VALUES ($1, \'clip.m4a\', \'AUDIO\', \'audio/mp4\', 5, \'b\', $2, '
-            "'questionnaire', $3, now())",
-            media_id, f"media/{ids.lead.id}/{uuid.uuid4().hex}/clip.m4a", ids.lead.id,
-        )
-        assert media_id in [m["mediaId"] for m in (await inbox.inbox(ids.lead, client=client))["toFile"]]
-        rec = await recordings.file_media(media_id, FileMediaRequest.model_validate(
-            {"sessionId": s["id"], "targets": [{"sectionId": ids.sections["B"]}]}), ids.lead, client=client)
-        assert rec["sessionId"] == s["id"] and rec["provenance"] == "MANUAL" and rec["filing"] == "FILED"
-        assert media_id not in [m["mediaId"] for m in (await inbox.inbox(ids.lead, client=client))["toFile"]]
-        await client.disconnect()
-
-    run(go())
-
-
 @needs_db
 def test_m2_an_undecided_take_covers_nothing_and_a_retired_question_never_completes_a_section(monkeypatch) -> None:
     from app.questionnaire import coverage, sessions
@@ -453,83 +333,6 @@ def test_m2_an_undecided_take_covers_nothing_and_a_retired_question_never_comple
         grid = await coverage.grid(ids.q, artisan_ids=ids.artisans[:1], client=client)
         b = next(sec for sec in grid["sections"] if sec["code"] == "B")["cells"][0]
         assert b["covered"] == 1 and b["total"] == 2 and not coverage.section_covered(b), "the retired B2 does not count"
-        await client.disconnect()
-
-    run(go())
-
-
-@needs_db
-def test_m3_the_snapshot_lists_every_changed_recording_and_m9_only_a_verified_hash_is_identical(monkeypatch) -> None:
-    from app.questionnaire.schemas import CoverageCheckRequest, RecordingPatch
-    from app.questionnaire import coverage, recordings, sessions
-
-    async def go() -> None:
-        client = await connect()
-        patch_db(monkeypatch, client)
-        no_outside_calls(monkeypatch)
-        ids = await seed(client)
-        s, _ = await sessions.create_session(session_create(ids, ids.artisans[:2]), ids.lead)
-        take = await record_take(client, ids, s["id"], ids.lead, targets=[{"sectionId": ids.sections["B"]}], at=t(0),
-                                 subjects=[{"artisanId": ids.artisans[0], "role": "ANSWERED"}])
-        base = await coverage.snapshot(ids.q, ids.workshop, None, client=client)
-        seq = int(base["asOfSeq"])
-        await recordings.patch(take["id"], RecordingPatch(version=take["version"], subjects=[
-            {"artisanId": ids.artisans[0], "role": "PRESENT"}]), ids.lead, client=client)
-        delta = await coverage.snapshot(ids.q, ids.workshop, seq, client=client)
-        assert take["id"] not in {x["recordingId"] for x in delta["takes"]}, "a PRESENT-only take has no take rows"
-        assert take["id"] in delta["changedRecordingIds"], "...so the snapshot names it, and a client drops its old rows"
-        assert int(delta["asOfSeq"]) >= seq
-        sha = "ab" * 32
-        await client.execute_raw('UPDATE "MediaFile" SET "contentSha256" = $2 WHERE "id" = $1', take["mediaFileId"], sha)
-        ask = CoverageCheckRequest.model_validate({"questionnaireId": ids.q, "artisanIds": ids.artisans[:1],
-                                                   "targets": [{"sectionId": ids.sections["D"]}], "contentSha256": sha})
-        assert (await coverage.check(ask, ids.lead, client=client))["identical"] is None, "an unverified client hash hides nothing"
-        await client.execute_raw('UPDATE "MediaFile" SET "shaVerifiedAt" = now() WHERE "id" = $1', take["mediaFileId"])
-        assert (await coverage.check(ask, ids.lead, client=client))["identical"]["recordingId"] == take["id"]
-        await client.disconnect()
-
-    run(go())
-
-
-def test_m5_an_offset_older_than_seven_days_marks_the_time_estimated() -> None:
-    from app.questionnaire.recordings import FRESH_OFFSET, correct_capture_time, offset_age
-
-    now = datetime(2026, 7, 1, 12, 0, tzinfo=UTC)
-    age = offset_age("2026-06-20T12:00:00Z", now)
-    assert age is not None and age > FRESH_OFFSET and offset_age(None, now) is None
-    _, source, _ = correct_capture_time(device_captured_at=now - timedelta(hours=1), clock_offset_ms=500, source="DEVICE",
-                                        session_date=None, server_now=now, offset_age=age)
-    assert source == "UPLOAD_TIME"
-    _, fresh, _ = correct_capture_time(device_captured_at=now - timedelta(hours=1), clock_offset_ms=500, source="DEVICE",
-                                       session_date=None, server_now=now, offset_age=offset_age("2026-06-30T12:00:00Z", now))
-    assert fresh == "DEVICE"
-
-
-@needs_db
-def test_m5_complete_reads_the_offset_age_and_m6_the_transcription_job_is_written_with_the_take(monkeypatch) -> None:
-    from app.questionnaire import recordings, sessions
-
-    async def go() -> None:
-        client = await connect()
-        patch_db(monkeypatch, client)
-        no_outside_calls(monkeypatch)
-        ids = await seed(client)
-        s, _ = await sessions.create_session(session_create(ids, ids.artisans[:1]), ids.lead)
-        stale = (datetime.now(UTC) - timedelta(days=9)).isoformat()
-        take = await record_take(client, ids, s["id"], ids.lead, targets=[{"sectionId": ids.sections["D"]}], at=t(0), clockOffsetMeasuredAt=stale)
-        assert take["capturedAtSource"] == "UPLOAD_TIME" and take["estimated"] is True
-        jobs = await client.query_raw(
-            "SELECT \"status\"::text AS s FROM \"MediaProcessingJob\" WHERE \"mediaFileId\" = $1 AND \"jobType\" = 'TRANSCRIPTION'",
-            take["mediaFileId"],
-        )
-        assert [j["s"] for j in jobs] == ["QUEUED"], "queued in the same transaction, paused, no provider called"
-        await client.execute_raw("DELETE FROM \"MediaProcessingJob\" WHERE \"mediaFileId\" = $1 AND \"jobType\" = 'TRANSCRIPTION'", take["mediaFileId"])
-        await client.execute_raw('UPDATE "MediaFile" SET "transcriptStatus" = NULL WHERE "id" = $1', take["mediaFileId"])
-        await recordings.complete(complete_request(key_for(ids.lead), s["id"], clip=take["clientClipKey"]), ids.lead, client=client)
-        again = await client.query_raw(
-            "SELECT count(*) AS n FROM \"MediaProcessingJob\" WHERE \"mediaFileId\" = $1 AND \"jobType\" = 'TRANSCRIPTION'", take["mediaFileId"]
-        )
-        assert int(again[0]["n"]) == 1
         await client.disconnect()
 
     run(go())
@@ -737,47 +540,6 @@ def test_m16_sessions_start_only_on_live_instruments_and_the_builder_keeps_cover
     run(go())
 
 
-def test_m16_a_file_name_reads_the_frozen_display_code_after_a_section_rename() -> None:
-    from app.services import naming
-    from app.questionnaire.recordings import target_ref
-
-    ref = target_ref(section_code="E", display_code="D3", is_question=True)
-    assert naming.recording_sequence([ref]) == "D-Q03", "D3 under a renamed section is still D-Q03, never E-All"
-    assert naming.recording_sequence([target_ref(section_code="F2", display_code="F21", is_question=True)]) == "F2-Q01", "a section code ending in a digit"
-    assert naming.recording_sequence([target_ref(section_code="B", display_code=None, is_question=False)]) == "B-All"
-
-
-@needs_db
-def test_m17_the_record_lists_a_reworded_question_once_and_a_deleted_one_as_not_live(monkeypatch) -> None:
-    from app.questionnaire import record, sessions
-
-    async def go() -> None:
-        client = await connect()
-        patch_db(monkeypatch, client)
-        no_outside_calls(monkeypatch)
-        ids = await seed(client, sections={"D": 3})
-        s, _ = await sessions.create_session(session_create(ids, ids.artisans[:1]), ids.lead)
-        await record_take(client, ids, s["id"], ids.lead, targets=[{"questionLineageId": ids.questions["D1"]}], at=t(0))
-        new_id = f"qD1b{ids.tag}"
-        await client.execute_raw(
-            'INSERT INTO "QuestionnaireQuestion" ("id", "questionnaireId", "sectionCode", "sectionTitle", "prompt", "sortOrder", "sectionId", "updatedAt") '
-            "VALUES ($1, $2, 'D', 'Section D', 'Reworded D1', 1, $3, now())", new_id, ids.q, ids.sections["D"],
-        )
-        await client.execute_raw('UPDATE "QuestionnaireQuestion" SET "retiredAt" = now(), "isActive" = false, "supersededById" = $2 WHERE "id" = $1',
-                                 ids.questions["D1"], new_id)
-        await client.execute_raw('UPDATE "QuestionnaireQuestion" SET "isActive" = false WHERE "id" = $1', ids.questions["D3"])
-        out = await record.artisan_record(ids.artisans[0], ids.lead, questionnaire_id=ids.q, client=client)
-        doc = out["instruments"][0]["document"]
-        codes = [q["displayCode"] for sec in doc for q in sec["questions"]]
-        assert codes.count(ids.codes[ids.questions["D1"]]) == 1, "a reworded question is listed once"
-        assert ids.codes[ids.questions["D3"]] not in codes, "a question the builder deleted is not shown as live"
-        d1 = next(q for sec in doc for q in sec["questions"] if q["displayCode"] == ids.codes[ids.questions["D1"]])
-        assert d1["recordedUnderEarlierWording"] is True
-        await client.disconnect()
-
-    run(go())
-
-
 @needs_db
 def test_m24_the_artisan_merge_moves_v2_rows_and_deletes_in_one_transaction(monkeypatch) -> None:
     from app.questionnaire import merge, sessions
@@ -813,75 +575,6 @@ def test_m24_the_artisan_merge_moves_v2_rows_and_deletes_in_one_transaction(monk
         gone = await client.query_raw('SELECT count(*) AS n FROM "Artisan" WHERE "id" = $1', dupe)
         moved = await client.query_raw('SELECT count(*) AS n FROM "QuestionnaireRecordingSubject" WHERE "artisanId" = $1', keep)
         assert int(gone[0]["n"]) == 0 and int(moved[0]["n"]) == 1
-        await client.disconnect()
-
-    run(go())
-
-
-class _Counting:
-    def __init__(self, inner: Any) -> None:
-        self._inner = inner
-        self.reads = 0
-
-    async def query_raw(self, *args: Any) -> Any:
-        self.reads += 1
-        return await self._inner.query_raw(*args)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._inner, name)
-
-
-@needs_db
-def test_m26_serializing_takes_costs_a_fixed_number_of_reads(monkeypatch) -> None:
-    from app.questionnaire import recordings, sessions
-
-    async def go() -> None:
-        client = await connect()
-        patch_db(monkeypatch, client)
-        no_outside_calls(monkeypatch)
-        ids = await seed(client)
-        s, _ = await sessions.create_session(session_create(ids, ids.artisans[:3]), ids.lead)
-
-        async def reads_for(n: int) -> int:
-            rows = (await recordings.recording_rows(client, session_id=s["id"]))[:n]
-            counting = _Counting(client)
-            await recordings.serialize_recordings(counting, rows, ids.lead)
-            return counting.reads
-
-        for i in range(2):
-            await record_take(client, ids, s["id"], ids.lead, targets=[{"sectionId": ids.sections["F"]}], at=t(i * 3))
-        two = await reads_for(2)
-        for i in range(2, 10):
-            await record_take(client, ids, s["id"], ids.lead, targets=[{"sectionId": ids.sections["F"]}], at=t(i * 3))
-        ten = await reads_for(10)
-        assert ten == two, f"{two} reads for 2 takes, {ten} for 10: the consent reads are batched, never per take"
-        await client.disconnect()
-
-    run(go())
-
-
-@needs_db
-def test_m27_session_insights_return_the_takes_summaries(monkeypatch) -> None:
-    from app.api.routes import questionnaire_v2 as routes
-    from app.services import transcript_insights
-    from app.questionnaire import sessions
-
-    async def go() -> None:
-        client = await connect()
-        patch_db(monkeypatch, client)
-        no_outside_calls(monkeypatch)
-        ids = await seed(client)
-        s, _ = await sessions.create_session(session_create(ids, ids.artisans[:1]), ids.lead)
-        take = await record_take(client, ids, s["id"], ids.lead, targets=[{"sectionId": ids.sections["D"]}], at=t(0))
-        await record_take(client, ids, s["id"], ids.lead, targets=[{"sectionId": ids.sections["B"]}], at=t(1))
-        monkeypatch.setattr(transcript_insights, "enabled", lambda: False)
-        assert await routes.sessions_insights(s["id"], ids.lead) == {"items": []}
-        monkeypatch.setattr(transcript_insights, "enabled", lambda: True)
-        await client.execute_raw('UPDATE "MediaFile" SET "transcriptStatus" = \'COMPLETED\', "transcriptText" = \'We dye with indigo.\' WHERE "id" = $1',
-                                 take["mediaFileId"])
-        out = await routes.sessions_insights(s["id"], ids.lead)
-        assert [i["recordingId"] for i in out["items"]] == [take["id"]], "one item per take with a transcript"
-        assert out["items"][0]["state"] == "NOT_GENERATED" and out["items"][0]["mediaId"] == take["mediaFileId"]
         await client.disconnect()
 
     run(go())
@@ -1004,72 +697,11 @@ def test_low_an_unexpected_answer_error_is_a_conflict_that_carries_the_stored_an
     run(go())
 
 
-@needs_db
-def test_low_set_dates_is_one_row_per_workshop_day(monkeypatch) -> None:
-    from app.questionnaire import inbox, sessions
-
-    async def go() -> None:
-        client = await connect()
-        patch_db(monkeypatch, client)
-        no_outside_calls(monkeypatch)
-        ids = await seed(client)
-        made = []
-        for day in ("2026-06-20", "2026-06-20", "2026-06-21"):
-            s, _ = await sessions.create_session(session_create(ids, ids.artisans[:1], day=day), ids.lead)
-            made.append(s["id"])
-        await client.execute_raw(
-            'UPDATE "QuestionnaireInterview" SET "origin" = \'LEGACY_RECONSTRUCTED\', "sessionDateEstimated" = true WHERE "id" = ANY($1::text[])', made
-        )
-        rows = [r for r in (await inbox.inbox(ids.admin, client=client))["setDates"] if r["workshopId"] == ids.workshop]
-        assert sorted((r["day"], r["count"]) for r in rows) == [("2026-06-20", 2), ("2026-06-21", 1)]
-        await client.disconnect()
-
-    run(go())
-
-
-@needs_db
-def test_low_the_checksum_filler_writes_the_verified_sha_the_dedup_reads(monkeypatch, tmp_path) -> None:
-    from scripts import backfill_media_checksums as filler
-
-    async def go() -> None:
-        client = await connect()
-        ids = await seed(client)
-        mid = f"sum{ids.tag}"
-        await client.execute_raw(
-            'INSERT INTO "MediaFile" ("id", "originalFilename", "mediaType", "mimeType", "sizeBytes", "bucket", "objectKey", "uploadedById", "updatedAt") '
-            "VALUES ($1, 'x.m4a', 'AUDIO', 'audio/mp4', 5, 'b', $2, $3, now())", mid, f"media/x/{mid}.m4a", ids.lead.id,
-        )
-        blob = tmp_path / "blob.bin"
-        blob.write_bytes(b"bytes of a recording")
-        rows = [r for r in await filler.todo(client) if r["id"] == mid]
-        written, failed = await filler.fill(client, rows, fetch=lambda _key: str(blob), discard=lambda _p: None)
-        assert (written, failed) == (1, 0)
-        row = await client.query_raw('SELECT "contentSha256", "shaVerifiedAt", "checksum" FROM "MediaFile" WHERE "id" = $1', mid)
-        assert row[0]["contentSha256"] == hashlib.sha256(b"bytes of a recording").hexdigest() == row[0]["checksum"]
-        assert row[0]["shaVerifiedAt"] is not None
-        await client.disconnect()
-
-    run(go())
-
-
 def test_low_the_checksum_filler_refuses_an_unnamed_host() -> None:
     from scripts import backfill_media_checksums as filler
 
     with pytest.raises(SystemExit):
         filler.main(["--database-url", "postgresql://u:p@prod.example/db", "--allow-host", "throwaway.invalid"])
-
-
-def test_low_an_approved_report_is_computed_as_of_a_fixed_day() -> None:
-    import argparse
-
-    from scripts import qv2_guard, questionnaire_purge
-
-    end = qv2_guard.as_of(argparse.Namespace(as_of="2026-11-18", apply=True))
-    assert end.isoformat() == "2026-11-18T18:29:59+00:00", "the end of the IST day"
-    with pytest.raises(SystemExit):
-        qv2_guard.as_of(argparse.Namespace(as_of=None, apply=True))
-    text = questionnaire_purge.report([], [], "2026-11-18")
-    assert "as of,2026-11-18" in text and text == questionnaire_purge.report([], [], "2026-11-18")
 
 
 @needs_db

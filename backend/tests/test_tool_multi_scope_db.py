@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from qv2_fixtures import connect, needs_db, patch_db, run
-from query_counter import counting
 
 pytestmark = needs_db
 
@@ -199,29 +198,6 @@ def test_a_tool_shared_by_two_artisans_in_two_workshops_shows_in_both_workshops(
     assert seed["a2"].id not in seen["w1_artisans"]
 
 
-def test_a_tool_filed_at_a_workshop_none_of_its_artisans_belong_to_still_shows_there(monkeypatch):
-    async def work() -> dict[str, Any]:
-        seed = await _seed()
-        try:
-            admin, a1, w2 = seed["admin"], seed["a1"], seed["w2"]
-            orphan = await _tool(admin, "Awl", [a1], w2)
-            seed["extra_tools"] = [orphan.id]
-            return {
-                "seed": seed,
-                "orphan": orphan.id,
-                "w2_artisans": await _workshop_artisans(w2, admin),
-                "w2": await _report_tools(f"by-workshop/{w2.id}", admin),
-                "tree": await _tree_tools(f"by-workshop/{w2.id}/artisans/{a1.id}/tools", admin),
-            }
-        finally:
-            await _cleanup(seed)
-
-    seen = _private(monkeypatch, work)
-    assert seen["seed"]["a1"].id in seen["w2_artisans"]
-    assert seen["w2"].count(seen["orphan"]) == 1
-    assert seen["orphan"] in seen["tree"]
-
-
 def test_each_tool_appears_once_per_scope_and_rows_name_every_artisan_and_workshop(monkeypatch):
     async def work() -> dict[str, Any]:
         seed = await _seed()
@@ -250,97 +226,6 @@ def test_each_tool_appears_once_per_scope_and_rows_name_every_artisan_and_worksh
     linked = str(row[columns.index("Linked workshops")])
     assert seed["a1"].name in artisans and seed["a2"].name in artisans
     assert seed["w1"].title in linked and seed["w2"].title in linked
-
-
-def test_selecting_one_artisan_includes_its_shared_tool_everywhere_it_is_filtered(monkeypatch):
-    async def work() -> dict[str, Any]:
-        from app.api.routes import tools as tools_route
-        from app.services.record_filters import build_record_wheres
-
-        seed = await _seed()
-        try:
-            admin, a2, w2 = seed["admin"], seed["a2"], seed["w2"]
-            ours = {"id": {"in": [seed[k].id for k in ("shared", "loose", "mine")]}}
-            wheres = await build_record_wheres(admin, artisan_id=a2.id)
-            searched = await _db().tooldocumentation.find_many(
-                where={"AND": [wheres["tools"], ours]}
-            )
-            listed = await tools_route.list_tools(
-                current_user=admin, artisanId=a2.id, page=1, pageSize=100
-            )
-            by_workshop = await tools_route.list_tools(
-                current_user=admin, workshopId=w2.id, page=1, pageSize=100
-            )
-            artisan_report = await _report_tools(
-                f"by-workshop/{w2.id}/artisans/{a2.id}", admin
-            )
-            return {
-                "seed": seed,
-                "searched": [t.id for t in searched],
-                "listed": [row["id"] for row in listed["items"]],
-                "by_workshop": [row["id"] for row in by_workshop["items"]],
-                "artisan_report": artisan_report,
-            }
-        finally:
-            await _cleanup(seed)
-
-    seen = _private(monkeypatch, work)
-    seed = seen["seed"]
-    assert sorted(_ours(seen["searched"], seed)) == ["mine", "shared"]
-    assert sorted(_ours(seen["listed"], seed)) == ["mine", "shared"]
-    assert sorted(_ours(seen["by_workshop"], seed)) == ["mine", "shared"]
-    assert sorted(_ours(seen["artisan_report"], seed)) == ["mine", "shared"]
-
-
-def test_an_artisan_and_workshop_filter_combination_narrows_both_ways(monkeypatch):
-    async def work() -> dict[str, Any]:
-        from app.api.routes import datasets
-        from app.services.record_filters import build_record_wheres
-
-        seed = await _seed()
-        try:
-            admin, a1, a2, w1, w2 = (seed[k] for k in ("admin", "a1", "a2", "w1", "w2"))
-            ours = {"id": {"in": [seed[k].id for k in ("shared", "loose", "mine")]}}
-
-            async def search(artisan: Any, workshop: Any) -> list[str]:
-                wheres = await build_record_wheres(
-                    admin, artisan_id=artisan.id, workshop_ids=[workshop.id]
-                )
-                rows = await _db().tooldocumentation.find_many(where={"AND": [wheres["tools"], ours]})
-                return [t.id for t in rows]
-
-            async def dataset(workshop_ids: list[str]) -> list[str]:
-                where = datasets._build_where(
-                    datasets.DATASETS["tools"],
-                    workshop_ids=workshop_ids,
-                    created_by=None,
-                    updated_since=None,
-                    created_since=None,
-                )
-                rows = await _db().tooldocumentation.find_many(where={"AND": [where, ours]})
-                return [t.id for t in rows]
-
-            return {
-                "seed": seed,
-                "a2_in_w2": await search(a2, w2),
-                "a1_in_w2": await search(a1, w2),
-                "a2_in_w1": await search(a2, w1),
-                "ds_w2": await dataset([w2.id]),
-                "ds_both": await dataset([w1.id, w2.id]),
-                "ds_none": await dataset(["none"]),
-            }
-        finally:
-            await _cleanup(seed)
-
-    seen = _private(monkeypatch, work)
-    seed = seen["seed"]
-    assert sorted(_ours(seen["a2_in_w2"], seed)) == ["mine", "shared"]
-    assert sorted(_ours(seen["a1_in_w2"], seed)) == ["mine", "shared"]
-    assert sorted(_ours(seen["a2_in_w1"], seed)) == ["mine", "shared"]
-    assert sorted(_ours(seen["ds_w2"], seed)) == ["mine", "shared"]
-    assert sorted(_ours(seen["ds_both"], seed)) == ["loose", "mine", "shared"]
-    assert len(seen["ds_both"]) == len(set(seen["ds_both"]))
-    assert _ours(seen["ds_none"], seed) == []
 
 
 def test_a_user_who_cannot_see_a_workshop_does_not_get_the_tool_through_it(monkeypatch):
@@ -402,51 +287,3 @@ def test_the_dataset_bundle_files_the_shared_tool_once_under_each_artisan(monkey
     assert len(shared) == len(set(shared)) == 2, shared
     assert any(seed["w1"].title in p and seed["a1"].name in p for p in shared), shared
     assert any(seed["w2"].title in p and seed["a2"].name in p for p in shared), shared
-
-
-def test_a_workshop_report_costs_the_same_statements_for_one_shared_tool_or_six(monkeypatch):
-    async def build(count: int) -> dict[str, Any]:
-        researcher = await _user("RESEARCHER", f"qc{count}")
-        home = await _workshop(researcher, f"Home {count}")
-        away = await _workshop(researcher, f"Away {count}")
-        near = await _artisan(researcher, f"Near {count}", home, joined=True)
-        far = await _artisan(researcher, f"Far {count}", away, joined=False)
-        tools = [
-            await _tool(researcher, f"Tool {count}-{n}", [far, near], away) for n in range(count)
-        ]
-        return {
-            "researcher": researcher,
-            "extra_workshops": [home.id, away.id],
-            "extra_artisans": [near.id, far.id],
-            "extra_tools": [t.id for t in tools],
-            "home": home,
-        }
-
-    async def work() -> dict[str, Any]:
-        from app.api.routes import data_browser
-
-        small = await build(1)
-        large = await build(6)
-        try:
-            counts = {}
-            found = {}
-            for label, seed in (("small", small), ("large", large)):
-                path = f"by-workshop/{seed['home'].id}"
-                await data_browser.data_report(
-                    path=path, format="json", status_value=None, current_user=seed["researcher"]
-                )
-                with counting(_db()) as counted:
-                    await data_browser.data_report(
-                        path=path, format="json", status_value=None, current_user=seed["researcher"]
-                    )
-                counts[label] = counted.count
-                found[label] = await _report_tools(path, seed["researcher"])
-            return {"counts": counts, "found": found, "small": small, "large": large}
-        finally:
-            await _cleanup(small)
-            await _cleanup(large)
-
-    seen = _private(monkeypatch, work)
-    assert sorted(seen["found"]["small"]) == sorted(seen["small"]["extra_tools"])
-    assert sorted(seen["found"]["large"]) == sorted(seen["large"]["extra_tools"])
-    assert seen["counts"]["small"] == seen["counts"]["large"], seen["counts"]

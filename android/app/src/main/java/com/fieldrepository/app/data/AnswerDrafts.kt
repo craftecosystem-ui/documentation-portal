@@ -65,7 +65,7 @@ interface AnswerDraftsApi {
 }
 
 class AnswerDraftsClient(val api: AnswerDraftsApi) {
-    suspend fun enabled(): Boolean = runCatching { api.status().enabled }.getOrDefault(false)
+    suspend fun enabled(): Boolean = attempt { api.status().enabled }.getOrDefault(false)
 
     companion object {
         fun create(context: Context): AnswerDraftsClient =

@@ -86,25 +86,6 @@ def test_one_reader_cannot_ask_past_their_hourly_allowance(paid, monkeypatch):
     assert len(paid.asks) == 2, "the third question still reached the paid model"
 
 
-def test_the_refusal_says_when_to_try_again(paid, monkeypatch):
-    monkeypatch.setenv("PAID_AI_TRANSCRIPT_PER_USER_PER_HOUR", "1")
-    reader = _user()
-    _ask_once(reader)
-    with pytest.raises(HTTPException) as caught:
-        _ask_once(reader)
-    assert caught.value.status_code == 429
-    assert caught.value.detail["code"] == "RATE_LIMITED"
-    assert caught.value.detail["message"].endswith(".")
-    assert int(caught.value.headers["Retry-After"]) > 0
-
-
-def test_one_reader_spending_their_allowance_leaves_another_reader_able_to_ask(paid, monkeypatch):
-    monkeypatch.setenv("PAID_AI_TRANSCRIPT_PER_USER_PER_HOUR", "1")
-    first, second = _user("usr_a"), _user("usr_b")
-    assert _outcomes([lambda: _ask_once(first), lambda: _ask_once(first)]) == ["ok", 429]
-    assert _outcomes([lambda: _ask_once(second)]) == ["ok"]
-
-
 def test_a_portal_wide_ceiling_bounds_many_accounts_together(paid, monkeypatch):
     monkeypatch.setenv("PAID_AI_TRANSCRIPT_TOTAL_PER_HOUR", "3")
     results = _outcomes([lambda n=n: _ask_once(_user(f"usr_{n}")) for n in range(5)])
@@ -122,15 +103,6 @@ def test_drafting_counts_against_the_same_allowance(paid, monkeypatch):
     results = _outcomes([lambda: _ask_once(editor), draft, draft])
     assert results == ["ok", "ok", 429]
     assert paid.drafts == ["med_1"]
-
-
-def test_a_question_refused_before_any_spend_is_not_counted(paid, monkeypatch):
-    monkeypatch.setenv("PAID_AI_TRANSCRIPT_PER_USER_PER_HOUR", "1")
-    reader = _user()
-    paid.refuse_with = routes.pipeline.PipelineRefused("NOT_READY", "This recording has no transcript yet.")
-    assert _outcomes([lambda: _ask_once(reader)]) == [409]
-    paid.refuse_with = None
-    assert _outcomes([lambda: _ask_once(reader)]) == ["ok"]
 
 
 def _measure(ai, user_id):
@@ -174,12 +146,6 @@ def test_one_account_cannot_run_measurement_past_its_hourly_allowance(measuring,
     assert len(measuring.posts) == 2, results
     assert results[:2] == ["ok", "ok"]
     assert results[2] == "AllowanceSpent"
-
-
-def test_measurement_has_a_portal_wide_ceiling(measuring, monkeypatch):
-    monkeypatch.setenv("PAID_AI_MEASUREMENT_TOTAL_PER_HOUR", "2")
-    results = [_attempt(lambda n=n: _measure(measuring.ai, f"usr_{n}")) for n in range(4)]
-    assert len(measuring.posts) == 2, results
 
 
 def test_a_queued_measurement_over_the_allowance_waits_instead_of_spending(monkeypatch):

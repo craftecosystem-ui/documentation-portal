@@ -1,5 +1,6 @@
 package com.fieldrepository.app.ui.trace
 
+import com.fieldrepository.app.data.attempt
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -187,7 +188,7 @@ fun traceCeilings(totalRamBytes: Long?): Pair<Int, Int> {
 private val traceJson = Json
 
 fun traceValuesOf(wire: String): TraceValues {
-    val tree = runCatching { traceJson.parseToJsonElement(wire) }.getOrNull() as? JsonObject
+    val tree = attempt { traceJson.parseToJsonElement(wire) }.getOrNull() as? JsonObject
         ?: throw TraceHostFailure(
             TraceFailureKind.ENGINE_ERROR,
             "a parameter tree that is not a JSON object",

@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.fieldrepository.app.BuildConfig
+import com.fieldrepository.app.data.attempt
 import java.net.URI
 
 internal const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
@@ -63,7 +64,7 @@ private fun isLocalIpv6(text: String): Boolean {
 
 internal fun needsLocalNetworkPermission(debug: Boolean, sdkInt: Int, apiBaseUrl: String): Boolean {
     if (!debug || sdkInt < LOCAL_NETWORK_PERMISSION_SINCE_SDK) return false
-    val host = runCatching { URI(apiBaseUrl).host }.getOrNull() ?: return false
+    val host = attempt { URI(apiBaseUrl).host }.getOrNull() ?: return false
     return isLocalNetworkHost(host)
 }
 

@@ -40,6 +40,7 @@ import com.fieldrepository.app.data.ConnectivityObserver
 import com.fieldrepository.app.data.Naming
 import com.fieldrepository.app.data.OutboxSyncWorker
 import com.fieldrepository.app.data.UserDto
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QWorkshopOption
 import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
 import com.fieldrepository.app.questionnaire.ui.PromptButton
@@ -135,17 +136,17 @@ fun FormDetailScreen(
             form = v2.outbox.localForms().firstOrNull { it.id == formId }
             if (form == null) v2.outbox.resolveFormId(formId)?.let { onOpenForm(it); return@LaunchedEffect }
         } else {
-            val fetched = runCatching { v2.api.form(formId) }.getOrNull()
+            val fetched = attempt { v2.api.form(formId) }.getOrNull()
             if (fetched != null && user != null) v2.cache.putDetail(user.id, fetched)
             form = fetched ?: v2.cache.detail(user?.id, formId)
             pending = v2.outbox.pendingSectionsOf(formId)
-            bindings = runCatching { v2.api.bindings(formId).bindings }.getOrDefault(bindings)
+            bindings = attempt { v2.api.bindings(formId).bindings }.getOrDefault(bindings)
         }
         loading = false
     }
 
     fun act(failure: String, block: suspend () -> Unit) {
-        scope.launch { runCatching { block() }.onSuccess { refresh++ }.onFailure { onError(errorText(it, failure)) } }
+        scope.launch { attempt { block() }.onSuccess { refresh++ }.onFailure { onError(errorText(it, failure)) } }
     }
 
     val reupload = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -187,13 +188,13 @@ fun FormDetailScreen(
                     val copy = FormBundles.of(f).let { it.copy(form = it.form.copy(title = f.title + " (copy)")) }
                     val id = v2.outbox.queueBundle(copy, user?.id, bundleId = null)
                     OutboxSyncWorker.schedule(context)
-                    if (ConnectivityObserver.isOnline(context)) { val _ = runCatching { v2.sync() } }
+                    if (ConnectivityObserver.isOnline(context)) { val _ = attempt { v2.sync() } }
                     message = FormsCopy.REUSED
                     id?.let { v2.outbox.resolveFormId(it) ?: it }?.let(onOpenForm)
                 }
             }
             if (onStartSession != null && !local && !f.deleted) Pill(FormsCopy.START_SESSION) { onStartSession(formId) }
-            Pill(FormsCopy.SEND_TO_PHONE) { runCatching { shareBundle(context, f) }.onFailure { onError("Couldn't prepare the file.") } }
+            Pill(FormsCopy.SEND_TO_PHONE) { attempt { shareBundle(context, f) }.onFailure { onError("Couldn't prepare the file.") } }
             if (actions.corpus) {
                 Pill(FormsCopy.CORPUS_ANSWERS, enabled = online) {
                     act("Couldn't download the corpus.") {
@@ -208,7 +209,7 @@ fun FormDetailScreen(
             }
             if (actions.restore) Pill(FormsCopy.RESTORE, enabled = online) {
                 act("Couldn't restore the form.") {
-                    val _ = runCatching { v2.api.restoreForm(formId) }.getOrElse { v2.api.patchForm(formId, buildJsonObject { put("isActive", JsonPrimitive(true)) }) }
+                    val _ = attempt { v2.api.restoreForm(formId) }.getOrElse { v2.api.patchForm(formId, buildJsonObject { put("isActive", JsonPrimitive(true)) }) }
                     message = FormsCopy.RESTORED
                 }
             }
@@ -275,7 +276,7 @@ fun FormDetailScreen(
         addingSection = false
         scope.launch {
             val sent = !local && ConnectivityObserver.isOnline(context) &&
-                runCatching { v2.api.createSection(java.util.UUID.randomUUID().toString(), QSectionCreate(formId, code, title)) }.isSuccess
+                attempt { v2.api.createSection(java.util.UUID.randomUUID().toString(), QSectionCreate(formId, code, title)) }.isSuccess
             if (!sent) { v2.outbox.queueSection(formId, code, title, null); OutboxSyncWorker.schedule(context) }
             refresh++
         }
@@ -285,7 +286,7 @@ fun FormDetailScreen(
             addingQuestionTo = null
             scope.launch {
                 val sent = !FormQueue.isLocal(section.id) && ConnectivityObserver.isOnline(context) &&
-                    runCatching { v2.api.createQuestion(java.util.UUID.randomUUID().toString(), QQuestionCreate(section.id, prompt, help.ifBlank { null }, required)) }.isSuccess
+                    attempt { v2.api.createQuestion(java.util.UUID.randomUUID().toString(), QQuestionCreate(section.id, prompt, help.ifBlank { null }, required)) }.isSuccess
                 if (!sent) { v2.outbox.queueQuestion(section.id, prompt, help, required, null); OutboxSyncWorker.schedule(context) }
                 refresh++
             }
@@ -301,7 +302,7 @@ fun FormDetailScreen(
     if (confirmDelete) DeleteFormPrompt(onCancel = { confirmDelete = false }) {
         confirmDelete = false
         scope.launch {
-            runCatching { v2.api.deleteForm(formId).let { if (!it.isSuccessful) throw retrofit2.HttpException(it) } }
+            attempt { v2.api.deleteForm(formId).let { if (!it.isSuccessful) throw retrofit2.HttpException(it) } }
                 .onSuccess { onBack() }.onFailure { onError(errorText(it, "Couldn't delete the form.")) }
         }
     }

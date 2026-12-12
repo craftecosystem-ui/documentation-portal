@@ -43,6 +43,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.toolArtisanNames
 import com.fieldrepository.app.questionnaire.ui.rememberKept
 import androidx.compose.ui.platform.LocalContext
@@ -208,7 +209,7 @@ fun SearchScreen(
     val craftListContext = LocalContext.current.applicationContext
 
     LaunchedEffect(Unit) {
-        runCatching { repository.artisans() }.onSuccess { artisans = it }
+        attempt { repository.artisans() }.onSuccess { artisans = it }
     }
 
     LaunchedEffect(filters) {
@@ -1033,9 +1034,9 @@ private val searchDateTimeFormatter: DateTimeFormatter =
 
 private fun formatSearchDateTime(value: String?): String {
     if (value.isNullOrBlank()) return "-"
-    val instant = runCatching { Instant.parse(value) }.getOrNull()
-        ?: runCatching { OffsetDateTime.parse(value).toInstant() }.getOrNull()
-        ?: runCatching { LocalDate.parse(value.take(10)).atStartOfDay(ZoneId.systemDefault()).toInstant() }.getOrNull()
+    val instant = attempt { Instant.parse(value) }.getOrNull()
+        ?: attempt { OffsetDateTime.parse(value).toInstant() }.getOrNull()
+        ?: attempt { LocalDate.parse(value.take(10)).atStartOfDay(ZoneId.systemDefault()).toInstant() }.getOrNull()
         ?: return "-"
-    return runCatching { searchDateTimeFormatter.format(instant.atZone(ZoneId.systemDefault())) }.getOrElse { "-" }
+    return attempt { searchDateTimeFormatter.format(instant.atZone(ZoneId.systemDefault())) }.getOrElse { "-" }
 }

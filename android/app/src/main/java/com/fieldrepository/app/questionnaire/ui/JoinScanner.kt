@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.JoinQr
 import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
 import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
@@ -63,7 +64,7 @@ fun JoinScanner(v2: QuestionnaireV2, meId: String?, onJoined: (clientKey: String
         }
     }
 
-    fun decode(uri: Uri): Bitmap? = runCatching {
+    fun decode(uri: Uri): Bitmap? = attempt {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { d, info, _ ->
             d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val long = maxOf(info.size.width, info.size.height)
@@ -95,7 +96,7 @@ fun JoinScanner(v2: QuestionnaireV2, meId: String?, onJoined: (clientKey: String
             if (busy) return@PromptButton
             busy = true
             scope.launch {
-                runCatching { v2.api.join(com.fieldrepository.app.questionnaire.data.QJoinRequest(normalised)) }
+                attempt { v2.api.join(com.fieldrepository.app.questionnaire.data.QJoinRequest(normalised)) }
                     .onSuccess { session ->
                         val qid = session.questionnaire?.id.orEmpty()
                         val unit = v2.outbox.adoptSession(session, qid, meId)

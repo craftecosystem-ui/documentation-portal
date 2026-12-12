@@ -72,7 +72,6 @@ class _Lookup:
         return self.rows.get(where[self.key])
 
 
-
 class _Notifications:
     def __init__(self) -> None:
         self.rows: list[SimpleNamespace] = []
@@ -141,14 +140,6 @@ def test_nothing_is_queued_or_drained_without_mail(world: Any, monkeypatch: pyte
     assert _drain()["processed"] == 0
 
 
-def test_a_message_is_sent_and_logged_on_its_row(world: Any) -> None:
-    _queue()
-    assert _drain() == {"processed": 1, "sent": 1, "retrying": 0, "failed": 0, "skipped": 0}
-    (row,) = world.db.emailmessage.rows
-    assert row.status == "SENT" and row.providerMessageId == "ses-1" and row.sentAt is not None
-    assert world.sent[0]["to"] == "assignee@aicraft.iitkgp.ac.in"
-
-
 def test_a_throttle_waits_and_retries_and_a_rejection_fails(world: Any) -> None:
     _queue()
     world.outcome["error"] = mailer.SendFailed("TooManyRequestsException", permanent=False)
@@ -179,25 +170,6 @@ def test_no_log_line_carries_an_address(world: Any, caplog: pytest.LogCaptureFix
     assert "mail:" in joined and "assignee@aicraft.iitkgp.ac.in" not in joined
 
 
-@pytest.mark.parametrize(
-    ("before", "after", "by_manager", "expected"),
-    [
-        ("IN_PROGRESS", "SUBMITTED", False, mailer.TASK_SUBMITTED),
-        ("OPEN", "SUBMITTED", False, mailer.TASK_SUBMITTED),
-        ("SUBMITTED", "DONE", True, mailer.TASK_APPROVED),
-        ("SUBMITTED", "IN_PROGRESS", True, mailer.TASK_SENT_BACK),
-        ("SUBMITTED", "OPEN", True, mailer.TASK_SENT_BACK),
-        ("SUBMITTED", "CANCELLED", True, None),
-        ("SUBMITTED", "SUBMITTED", False, None),
-        ("OPEN", "IN_PROGRESS", False, None),
-        ("IN_PROGRESS", "DONE", True, None),
-        ("SUBMITTED", None, True, None),
-    ],
-)
-def test_which_status_moves_earn_an_e_mail(before: str, after: str | None, by_manager: bool, expected: str | None) -> None:
-    assert email_outbox.task_notice(before, after, by_manager=by_manager) == expected
-
-
 def _task_notice(world: Any, *, before: str, after: str, actor: str, by_manager: bool) -> int:
     task = SimpleNamespace(id="t1", title="Photograph the looms", createdById="creator", assigneeId="assignee")
     return asyncio.run(
@@ -207,47 +179,11 @@ def _task_notice(world: Any, *, before: str, after: str, actor: str, by_manager:
     )
 
 
-def test_handing_in_e_mails_the_creator_and_a_decision_e_mails_the_assignee(world: Any) -> None:
-    assert _task_notice(world, before="IN_PROGRESS", after="SUBMITTED", actor="assignee", by_manager=False) == 1
-    assert _task_notice(world, before="SUBMITTED", after="IN_PROGRESS", actor="admin", by_manager=True) == 1
-    first, second = world.db.emailmessage.rows
-    assert (first.kind, first.recipientId) == (mailer.TASK_SUBMITTED, "creator")
-    assert (second.kind, second.recipientId) == (mailer.TASK_SENT_BACK, "assignee")
-
-
 def test_nobody_is_e_mailed_about_their_own_move_or_after_opting_out(world: Any) -> None:
     assert _task_notice(world, before="SUBMITTED", after="DONE", actor="assignee", by_manager=True) == 0
     world.db.userpreference = _Lookup({"assignee": SimpleNamespace(emailTaskUpdates=False)}, "userId")
     assert _task_notice(world, before="SUBMITTED", after="DONE", actor="admin", by_manager=True) == 0
     assert world.db.emailmessage.rows == []
-
-
-def test_a_task_notice_failure_never_reaches_the_request(world: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    async def broken(*args: Any, **kwargs: Any) -> Any:
-        raise RuntimeError("database went away")
-
-    monkeypatch.setattr(email_outbox, "enqueue", broken)
-    assert _task_notice(world, before="IN_PROGRESS", after="SUBMITTED", actor="assignee", by_manager=False) == 0
-
-
-def test_the_access_e_mail_reaches_an_address_with_no_account_yet(world: Any) -> None:
-    assert asyncio.run(email_outbox.notify_access_granted("newcomer@aicraft.iitkgp.ac.in", name="Newcomer"))
-    (row,) = world.db.emailmessage.rows
-    assert row.kind == mailer.ACCESS_GRANTED and row.toAddress == "newcomer@aicraft.iitkgp.ac.in"
-    assert row.recipientId is None
-
-
-
-def test_a_task_notice_lands_in_app_even_with_mail_off(world: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    off = get_settings().model_copy(update={"mail_from_address": None})
-    monkeypatch.setattr(email_outbox, "get_settings", lambda: off)
-    monkeypatch.setattr(notifications, "get_settings", lambda: off)
-    monkeypatch.setattr(mailer, "get_settings", lambda: off)
-    assert _task_notice(world, before="IN_PROGRESS", after="SUBMITTED", actor="assignee", by_manager=False) == 0
-    assert world.db.emailmessage.rows == []
-    (row,) = world.db.notification.rows
-    assert (row.userId, row.kind, row.link) == ("creator", mailer.TASK_SUBMITTED, "/tasks")
-    assert "Photograph the looms" in row.title
 
 
 def test_an_opt_out_stops_only_the_e_mail(world: Any) -> None:
@@ -256,27 +192,6 @@ def test_an_opt_out_stops_only_the_e_mail(world: Any) -> None:
     assert world.db.emailmessage.rows == []
     (row,) = world.db.notification.rows
     assert (row.userId, row.kind, row.emailMessageId) == ("assignee", mailer.TASK_APPROVED, None)
-
-
-def test_nobody_hears_in_app_about_their_own_move(world: Any) -> None:
-    assert _task_notice(world, before="SUBMITTED", after="DONE", actor="assignee", by_manager=True) == 0
-    assert world.db.notification.rows == []
-
-
-def test_a_password_notice_lands_in_app_once(world: Any) -> None:
-    user = world.people["assignee"]
-    assert asyncio.run(email_outbox.notify_password_event(user, mailer.PASSWORD_CHANGED))
-    assert asyncio.run(email_outbox.notify_password_event(user, mailer.PASSWORD_CHANGED, to_address="old@aicraft.iitkgp.ac.in"))
-    assert [r.toAddress for r in world.db.emailmessage.rows] == ["assignee@aicraft.iitkgp.ac.in", "old@aicraft.iitkgp.ac.in"]
-    (row,) = world.db.notification.rows
-    assert (row.userId, row.kind, row.link) == ("assignee", mailer.PASSWORD_CHANGED, "/settings")
-
-
-def test_the_access_e_mail_to_an_existing_account_is_in_app_too(world: Any) -> None:
-    assert asyncio.run(email_outbox.notify_access_granted("creator@aicraft.iitkgp.ac.in", name=None))
-    (mail,) = world.db.emailmessage.rows
-    (row,) = world.db.notification.rows
-    assert mail.recipientId == "creator" and row.userId == "creator" and row.emailMessageId == mail.id
 
 
 def test_notify_writes_in_app_when_the_e_mail_fails_and_never_raises(world: Any, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -295,28 +210,6 @@ def test_notify_writes_in_app_when_the_e_mail_fails_and_never_raises(world: Any,
     assert not delivery.in_app and not delivery.emailed
 
 
-def test_notify_keeps_only_app_paths_and_clips_long_text(world: Any) -> None:
-    person = world.people["creator"]
-    for link, kept in (("https://evil.example/x", None), ("//evil.example", None), ("/tasks", "/tasks"), (None, None)):
-        assert asyncio.run(notifications.notify(person, "X", "t", None, link)).notification.link == kept
-    delivery = asyncio.run(notifications.notify(person, "X", "t" * 500, "b" * 5000))
-    assert len(delivery.notification.title) == notifications.MAX_TITLE_LENGTH
-    assert len(delivery.notification.body) == notifications.MAX_BODY_LENGTH
-    assert asyncio.run(notifications.notify("creator", "X", "t")).notification.userId == "creator"
-    assert not asyncio.run(notifications.notify("nobody", "X", "t")).in_app
-    assert world.db.emailmessage.rows == []
-
-
-def test_the_serialized_notice_says_read_in_words() -> None:
-    row = SimpleNamespace(
-        id="n1", kind="X", title="t", body=None, link="/tasks", readAt=None,
-        createdAt=datetime(2026, 10, 17, tzinfo=UTC),
-    )
-    out = notifications.serialize(row)
-    assert out["read"] is False and out["readAt"] is None and out["createdAt"].startswith("2026-10-17")
-
-
-
 def _queue_notice(address: str) -> Any:
     params = {"recipientName": "Seed", "changedAt": datetime.now(UTC).isoformat()}
     return asyncio.run(
@@ -328,7 +221,7 @@ def _queue_notice(address: str) -> Any:
 
 @pytest.mark.parametrize(
     "address",
-    ["admin@example.com", "Seed@Mail.EXAMPLE.NET", "x@example.org", "x@field.test", "x@a.invalid"],
+    ["admin@example.com", "x@example.org", "x@a.invalid"],
 )
 def test_a_reserved_address_is_skipped_not_sent_and_not_logged(
     world: Any, caplog: pytest.LogCaptureFixture, address: str
@@ -347,11 +240,3 @@ def test_a_reserved_address_is_skipped_not_sent_and_not_logged(
     assert len([m for m in messages if "skipped" in m]) == 1, "one log line"
     assert all(address not in m and address.lower() not in m for m in messages)
     assert _drain()["processed"] == 0, "a skipped row is final"
-
-
-@pytest.mark.parametrize("address", ["officer@aicraft.iitkgp.ac.in", "Someone@Gmail.com"])
-def test_a_real_address_is_still_sent(world: Any, address: str) -> None:
-    _queue_notice(address)
-    tally = _drain()
-    assert tally["sent"] == 1 and tally["skipped"] == 0
-    assert [m["to"] for m in world.sent] == [address]

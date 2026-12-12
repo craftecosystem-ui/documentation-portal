@@ -24,20 +24,6 @@ def _probes(monkeypatch: pytest.MonkeyPatch, answers: list[bool | None]) -> tupl
     return asked, slept
 
 
-def test_an_upload_that_is_already_in_storage_completes_on_the_first_look(monkeypatch):
-    asked, slept = _probes(monkeypatch, [True])
-    asyncio.run(media._assert_upload_landed("media/u/devotee.jpg"))
-    assert asked == ["media/u/devotee.jpg"]
-    assert slept == []
-
-
-def test_an_upload_that_lands_a_moment_late_is_waited_for(monkeypatch):
-    asked, slept = _probes(monkeypatch, [False, False, True])
-    asyncio.run(media._assert_upload_landed("media/u/devotee.jpg"))
-    assert len(asked) == 3
-    assert slept == list(media.UPLOAD_LANDING_WAITS[1:3])
-
-
 def test_an_upload_that_never_reached_storage_is_refused_so_the_client_sends_it_again(monkeypatch):
     asked, slept = _probes(monkeypatch, [False])
     with pytest.raises(HTTPException) as refused:

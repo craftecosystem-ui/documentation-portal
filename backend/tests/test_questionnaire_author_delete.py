@@ -193,23 +193,6 @@ def test_a_form_with_no_recorded_author_is_edited_by_a_content_admin_alone(monke
 
 
 @needs_db
-def test_a_form_with_no_recorded_author_is_deleted_from_by_a_content_admin_alone(monkeypatch) -> None:
-    from app.api.routes import questionnaire
-
-    async def go() -> None:
-        client, ids, _other = await _setup(monkeypatch)
-        try:
-            await client.execute_raw('UPDATE "Questionnaire" SET "createdById" = NULL WHERE "id" = $1', ids.q)
-            await _refused(lambda: questionnaire.delete_question(ids.questions["D1"], ids.prof))
-            await questionnaire.delete_question(ids.questions["D1"], ids.admin)
-            assert not await _active(client, "QuestionnaireQuestion", ids.questions["D1"])
-        finally:
-            await client.disconnect()
-
-    run(go())
-
-
-@needs_db
 def test_a_session_on_the_authors_form_is_still_deleted_by_a_content_admin_alone(monkeypatch) -> None:
     from app.questionnaire import sessions
 

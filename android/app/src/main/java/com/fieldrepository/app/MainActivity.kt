@@ -4,6 +4,7 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.insert
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.portal.sessionLocationCard
 import com.fieldrepository.app.questionnaire.ui.LocalSessionLocationCard
 import com.fieldrepository.app.transcript.data.SpokenLanguageChoices
@@ -18,6 +19,7 @@ import com.fieldrepository.app.data.toolArtisanNames
 import com.fieldrepository.app.data.toolRowLabel
 import com.fieldrepository.app.data.toolArtisanLabel
 import com.fieldrepository.app.data.AnswerDrafts
+import com.fieldrepository.app.data.MemoryOnlySignIn
 import com.fieldrepository.app.ui.AnswerDraftsCard
 import com.fieldrepository.app.ui.ArtisanCardPickerScan
 import com.fieldrepository.app.ui.PasswordField
@@ -192,11 +194,13 @@ import com.fieldrepository.app.ui.appSearchScreenItems
 import com.fieldrepository.app.ui.appSearchSettingItems
 import com.fieldrepository.app.ui.closeAppMenu
 import com.fieldrepository.app.ui.openAppMenu
+import com.fieldrepository.app.ui.MemoryOnlySignInNotice
 import com.fieldrepository.app.ui.Text
 import com.fieldrepository.app.ui.RecordDangerZone
 import com.fieldrepository.app.ui.RecordDangerZoneCard
 import com.fieldrepository.app.ui.AppMessageBanner
 import com.fieldrepository.app.ui.BANNER_STACK_GAP
+import com.fieldrepository.app.ui.LocalIslandClearance
 import com.fieldrepository.app.ui.LocalBannerClearance
 import com.fieldrepository.app.ui.bannerDrawn
 import com.fieldrepository.app.ui.bannerAlreadySays
@@ -291,6 +295,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.content.FileProvider
 import com.fieldrepository.app.data.ApiClient
 import com.fieldrepository.app.data.SignInOutcome
@@ -563,6 +568,8 @@ import com.fieldrepository.app.data.AppScope
 import com.fieldrepository.app.data.LocationDto
 import com.fieldrepository.app.data.AppReleaseDto
 import com.fieldrepository.app.data.FeedbackDto
+import com.fieldrepository.app.data.feedbackHasMore
+import com.fieldrepository.app.data.mergeFeedbackPage
 import com.fieldrepository.app.data.FeedbackUpsertRequest
 import com.fieldrepository.app.data.MediaFileDto
 import com.fieldrepository.app.data.AppSettingUpdateRequest
@@ -747,7 +754,7 @@ private fun screenTokens(vararg tokens: String?): String = packScreenTokens(toke
 private fun decodeScreen(raw: String): Screen = when (raw) {
     "home" -> Screen.Dashboard
     "data" -> Screen.DataBrowser
-    else -> runCatching { decodeScreenTokens(unpackScreenTokens(raw)) }.getOrNull() ?: Screen.Dashboard
+    else -> attempt { decodeScreenTokens(unpackScreenTokens(raw)) }.getOrNull() ?: Screen.Dashboard
 }
 
 private fun decodeScreenTokens(t: List<String?>): Screen? {
@@ -924,7 +931,7 @@ private fun RepositoryApp(
                 loading = false
             }
             is OidcAuthClient.Outcome.Code -> scope.launch {
-                runCatching {
+                attempt {
                     repository.loginWithOidc(
                         OidcLoginRequest(
                             oidcProvider = provider.name,
@@ -947,7 +954,7 @@ private fun RepositoryApp(
     }
 
     suspend fun refreshSession() {
-        runCatching { repository.refreshUser() }
+        attempt { repository.refreshUser() }
             .onSuccess { user = it }
             .onFailure { err ->
                 when (err.sessionVerdict()) {
@@ -1013,7 +1020,7 @@ private fun RepositoryApp(
     val preferencesContext = LocalContext.current.applicationContext
     val questionnaireV2Context = LocalContext.current.applicationContext
     LaunchedEffect(user?.id) {
-        if (user != null) { val _ = runCatching { QuestionnaireV2.get(questionnaireV2Context).refreshConfig() } }
+        if (user != null) { val _ = attempt { QuestionnaireV2.get(questionnaireV2Context).refreshConfig() } }
     }
     LaunchedEffect(user?.id) {
         if (user == null) return@LaunchedEffect
@@ -1024,22 +1031,23 @@ private fun RepositoryApp(
     var pendingUploads by remember { mutableStateOf(0) }
     var online by remember { mutableStateOf(repository.isOnline(appContext)) }
     val serverUnreachable by com.fieldrepository.app.data.ServerReachability.unreachable.collectAsState()
+    val signInInMemory by MemoryOnlySignIn.active.collectAsStateWithLifecycle()
     val islandClearance = remember { mutableStateOf(0.dp) }
     var bannerStackHeight by remember { mutableStateOf(0.dp) }
     val rootImeOpen by com.fieldrepository.app.ui.rememberIslandImeVisible()
-    val bannersShown = user != null && !rootImeOpen && (pendingUploads > 0 || !online || serverUnreachable)
+    val bannersShown = user != null && !rootImeOpen && (pendingUploads > 0 || !online || serverUnreachable || signInInMemory)
     val bannerReserve = remember { mutableStateOf(0.dp) }
     bannerReserve.value = bannerClearance(bannerStackHeight, bannersShown)
     val rootDensity = LocalDensity.current
     LaunchedEffect(user) {
         if (user == null || mustChangePasswordBlocks(user)) return@LaunchedEffect
         OutboxSyncWorker.schedule(appContext)
-        val _ = runCatching { DraftStore.sweep(appContext) }
+        val _ = attempt { DraftStore.sweep(appContext) }
         NotificationSyncWorker.schedule(appContext)
         while (true) {
-            val _ = runCatching { repository.syncOutbox(appContext) }
-            pendingUploads = runCatching { repository.pendingUploads(appContext) }.getOrDefault(0)
-            val _ = runCatching { repository.syncNotifications(appContext) }
+            val _ = attempt { repository.syncOutbox(appContext) }
+            pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
+            val _ = attempt { repository.syncNotifications(appContext) }
             delay(if (pendingUploads > 0) 12_000L else 45_000L)
         }
     }
@@ -1053,10 +1061,10 @@ private fun RepositoryApp(
                     online = repository.isOnline(appContext)
                     val preferencesStore = AppPreferencesStore(appContext)
                     if (preferencesStore.pendingSince() != null) {
-                        val _ = runCatching { onPreferencesChanged(syncAppPreferences(repository, latestPreferences, preferencesStore)) }
+                        val _ = attempt { onPreferencesChanged(syncAppPreferences(repository, latestPreferences, preferencesStore)) }
                     }
-                    val _ = runCatching { repository.syncOutbox(appContext) }
-                    pendingUploads = runCatching { repository.pendingUploads(appContext) }.getOrDefault(0)
+                    val _ = attempt { repository.syncOutbox(appContext) }
+                    pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
                 }
             }
 
@@ -1070,8 +1078,8 @@ private fun RepositoryApp(
                 scope.launch { online = false }
             }
         }
-        val _ = runCatching { cm?.registerDefaultNetworkCallback(callback) }
-        onDispose { val _ = runCatching { cm?.unregisterNetworkCallback(callback) } }
+        val _ = attempt { cm?.registerDefaultNetworkCallback(callback) }
+        onDispose { val _ = attempt { cm?.unregisterNetworkCallback(callback) } }
     }
 
     Box(
@@ -1130,7 +1138,7 @@ private fun RepositoryApp(
                     loading = true
                     error = null
                     refusalCode = null
-                    runCatching { oidcAuthClient.start(provider) }
+                    attempt { oidcAuthClient.start(provider) }
                         .onSuccess { started ->
                             pendingOidc = "${provider.id.name}|${started.rawNonce}"
                             oidcLauncher.launch(started.intent)
@@ -1145,7 +1153,7 @@ private fun RepositoryApp(
                         loading = true
                         error = null
                         refusalCode = null
-                        runCatching { repository.login(email, password) }
+                        attempt { repository.login(email, password) }
                             .onSuccess {
                                 doorPassword = password
                                 take(it)
@@ -1164,7 +1172,7 @@ private fun RepositoryApp(
                         loading = true
                         error = null
                         refusalCode = null
-                        runCatching {
+                        attempt {
                             val idToken = googleAuthClient.getIdToken()
                             repository.loginWithGoogle(idToken)
                         }
@@ -1190,7 +1198,7 @@ private fun RepositoryApp(
                 },
                 onSignOut = {
                     scope.launch {
-                        val _ = runCatching { googleAuthClient.clear() }
+                        val _ = attempt { googleAuthClient.clear() }
                         repository.logout(signOutContext)
                         doorPassword = ""
                         user = null
@@ -1198,7 +1206,7 @@ private fun RepositoryApp(
                 },
                 onSessionEnded = { message ->
                     scope.launch {
-                        val _ = runCatching { googleAuthClient.clear() }
+                        val _ = attempt { googleAuthClient.clear() }
                         repository.logout(signOutContext)
                         doorPassword = ""
                         refusalCode = null
@@ -1217,8 +1225,8 @@ private fun RepositoryApp(
                 onPreferencesChanged = onPreferencesChanged,
                 onLogout = {
                     scope.launch {
-                        val waiting = runCatching { repository.pendingUploads(appContext) }.getOrDefault(0)
-                        val _ = runCatching { googleAuthClient.clear() }
+                        val waiting = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
+                        val _ = attempt { googleAuthClient.clear() }
                         repository.logout(signOutContext)
                         user = null
                         if (waiting > 0) {
@@ -1250,6 +1258,7 @@ private fun RepositoryApp(
                         text = com.fieldrepository.app.data.ServerReachability.SERVER_UNREACHABLE_SENTENCE
                     )
                 }
+                if (signInInMemory) MemoryOnlySignInNotice(modifier = Modifier.fillMaxWidth())
                 if (pendingUploads > 0) {
                     OutboxPendingBanner(
                         pendingUploads = pendingUploads,
@@ -1257,36 +1266,36 @@ private fun RepositoryApp(
                         entries = { repository.pendingEntries(appContext) },
                         onRetry = { entryId ->
                             repository.retryRefused(appContext, entryId)
-                            val _ = runCatching { repository.syncOutbox(appContext) }
-                            pendingUploads = runCatching { repository.pendingUploads(appContext) }.getOrDefault(0)
+                            val _ = attempt { repository.syncOutbox(appContext) }
+                            pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
                         },
                         onFix = { entryId, body ->
                             val ok = repository.fixRefused(appContext, entryId, body)
-                            if (ok) { val _ = runCatching { repository.syncOutbox(appContext) } }
-                            pendingUploads = runCatching { repository.pendingUploads(appContext) }.getOrDefault(0)
+                            if (ok) { val _ = attempt { repository.syncOutbox(appContext) } }
+                            pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
                             ok
                         },
                         onUseExisting = { entryId ->
                             val ok = repository.useExistingForRefused(appContext, entryId)
-                            if (ok) { val _ = runCatching { repository.syncOutbox(appContext) } }
-                            pendingUploads = runCatching { repository.pendingUploads(appContext) }.getOrDefault(0)
+                            if (ok) { val _ = attempt { repository.syncOutbox(appContext) } }
+                            pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
                             ok
                         },
                         onDiscard = { entryId ->
                             val ok = repository.discardRefused(appContext, entryId)
-                            pendingUploads = runCatching { repository.pendingUploads(appContext) }.getOrDefault(0)
+                            pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
                             ok
                         },
                         validateAadhaar = { aadhaarValidationError(it) },
                         onRetypeAadhaar = { entryId, number ->
                             repository.retypeOutboxAadhaar(appContext, entryId, number)
-                            val _ = runCatching { repository.syncOutbox(appContext) }
-                            pendingUploads = runCatching { repository.pendingUploads(appContext) }.getOrDefault(0)
+                            val _ = attempt { repository.syncOutbox(appContext) }
+                            pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
                         },
                         onAnswerDuplicate = { entryId, samePerson ->
                             repository.answerPossibleDuplicate(appContext, entryId, samePerson)
-                            val _ = runCatching { repository.syncOutbox(appContext) }
-                            pendingUploads = runCatching { repository.pendingUploads(appContext) }.getOrDefault(0)
+                            val _ = attempt { repository.syncOutbox(appContext) }
+                            pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
                         }
                     )
                 }
@@ -1508,7 +1517,7 @@ private fun HomeScreen(
             return@LaunchedEffect
         }
         while (true) {
-            runCatching { repository.accessRosterPendingCount() }
+            attempt { repository.accessRosterPendingCount() }
                 .onSuccess { pendingAccessRequests = it }
             delay(60_000L)
         }
@@ -1523,7 +1532,7 @@ private fun HomeScreen(
     var updateError by remember { mutableStateOf<String?>(null) }
     var pushingUpdate by remember { mutableStateOf(false) }
     suspend fun checkForUpdate() {
-        val _ = runCatching {
+        val _ = attempt {
             val latest = repository.latestAppRelease()
             if (latest.versionCode > repository.installedVersionCode(context) && !latest.url.isNullOrBlank()) {
                 pendingUpdate = latest
@@ -1547,8 +1556,6 @@ private fun HomeScreen(
 
     fun showMessage(text: String?, tone: AppMessageTone = AppMessageTone.ERROR, onRetry: (() -> Unit)? = null) {
         if (text.isNullOrBlank()) return
-        val lower = text.lowercase()
-        if ("left the composition" in lower || "was cancelled" in lower || "job was cancelled" in lower) return
         val bannerShowing = bannerDrawn(bannerClearanceState?.value ?: 0.dp)
         if (bannerAlreadySays(text, tone, bannerShowing)) return
         appMessage.show(text, tone, onRetry)
@@ -1605,7 +1612,7 @@ private fun HomeScreen(
 
     fun refresh() {
         scope.launch {
-            runCatching { repository.stats() }
+            attempt { repository.stats() }
                 .onSuccess { stats = it; statsError = null }
                 .onFailure {
                     if (it is kotlinx.coroutines.CancellationException) throw it
@@ -1617,13 +1624,13 @@ private fun HomeScreen(
     val craftListContext = LocalContext.current.applicationContext
 
     suspend fun loadLookups() {
-        val gotCrafts = runCatching { repository.craftLookup(craftListContext) }
+        val gotCrafts = attempt { repository.craftLookup(craftListContext) }
             .onSuccess {
                 crafts = it.items
                 craftSeed = it
             }
             .isSuccess
-        val gotArtisans = runCatching { repository.artisansPage() }
+        val gotArtisans = attempt { repository.artisansPage() }
             .onSuccess {
                 artisans = it.items
                 artisanSeed = it
@@ -1639,7 +1646,7 @@ private fun HomeScreen(
     LaunchedEffect(Unit) {
         refresh()
         loadLookups()
-        runCatching { repository.questionnaireSections() }
+        attempt { repository.questionnaireSections() }
             .onSuccess { sections = it }
             .onFailure { showMessage(it.apiErrorMessage("Couldn't load the questionnaire sections.")) }
     }
@@ -1876,7 +1883,7 @@ private fun HomeScreen(
                                 pushingUpdate = true
                                 Toast.makeText(context, "Publishing this version as the update for everyone…", Toast.LENGTH_SHORT).show()
                                 scope.launch {
-                                    runCatching { repository.publishAppUpdate(context) }
+                                    attempt { repository.publishAppUpdate(context) }
                                         .onSuccess { rel ->
                                             Toast.makeText(
                                                 context,
@@ -2319,12 +2326,12 @@ private fun HomeScreen(
                     canManageQuestionnaire = isQuestionnaireManager,
                     adminView = adminView,
                     onRefreshSections = { instrumentId ->
-                        runCatching { repository.questionnaireSections(instrumentId) }
+                        attempt { repository.questionnaireSections(instrumentId) }
                             .onSuccess { sections = it }
                             .onFailure { showMessage(it.apiErrorMessage("Couldn't load the questionnaire sections.")) }
                     },
                     onSync = { instrumentId ->
-                        runCatching { repository.questionnaireSections(instrumentId) }
+                        attempt { repository.questionnaireSections(instrumentId) }
                             .onSuccess { sections = it }
                             .onFailure { showMessage(it.apiErrorMessage("Couldn't load the questionnaire sections.")) }
                         loadLookups()
@@ -2382,7 +2389,7 @@ private fun HomeScreen(
                     adminView = adminView,
                     canDelete = canDelete,
                     onRefreshSections = { instrumentId ->
-                        runCatching { repository.questionnaireSections(instrumentId) }
+                        attempt { repository.questionnaireSections(instrumentId) }
                             .onSuccess { sections = it }
                             .onFailure { showMessage(it.apiErrorMessage("Couldn't load the questionnaire sections.")) }
                     },
@@ -2580,7 +2587,7 @@ private fun HomeScreen(
                                     updateBusy = true
                                     updateError = null
                                     scope.launch {
-                                        runCatching {
+                                        attempt {
                                             if (!canInstallUpdates(context)) {
                                                 requestInstallPermission(context)
                                                 throw IllegalStateException("Allow \"Install unknown apps\" for Field Repository, then tap Update now.")
@@ -2635,7 +2642,7 @@ private fun canInstallUpdates(context: Context): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
 
 private fun requestInstallPermission(context: Context) {
-    val _ = runCatching {
+    val _ = attempt {
         context.startActivity(
             Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -2654,7 +2661,7 @@ private fun launchApkInstaller(context: Context, apk: File) {
 }
 
 private fun openWebPortal(context: Context) {
-    runCatching {
+    attempt {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse("https://field-repository.vercel.app"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -2753,7 +2760,7 @@ private fun SettingsScreen(
 
     LaunchedEffect(attempt) {
         loading = true
-        runCatching { repository.appSettings() }
+        attempt { repository.appSettings() }
             .onSuccess { s ->
                 windowEnabled = s.batchWindowEnabled
                 startTime = s.batchWindowStart
@@ -2799,7 +2806,7 @@ private fun SettingsScreen(
             onClick = {
                 scope.launch {
                     saving = true
-                    runCatching {
+                    attempt {
                         repository.updateAppSettings(
                             AppSettingUpdateRequest(
                                 batchWindowEnabled = windowEnabled,
@@ -2864,7 +2871,7 @@ private fun NextStepPanel(
     }
     val choices = nextStepChoices(step.saved.name, hasProduct = step.prefill.productId != null)
         .mapNotNull { choice ->
-            runCatching { EntryMode.valueOf(choice.modeName) }.getOrNull()
+            attempt { EntryMode.valueOf(choice.modeName) }.getOrNull()
                 ?.takeIf(canCreate)
                 ?.let { it to choice.label }
         }
@@ -3571,7 +3578,7 @@ private fun startEagerUpload(
     media.stagedProgress = media.stagedProgress + (uri to 0f)
     val deferred = AppScope.io.async {
         var lastPct = -1
-        runCatching {
+        attempt {
             repository.preuploadObject(context, uri) { sent, total ->
                 val pct = if (total > 0L) ((sent * 100) / total).toInt() else 0
                 if (pct != lastPct) {
@@ -3599,14 +3606,14 @@ private fun LocalDate.toIsoInstant(): String =
 
 private fun parseIsoToLocalDate(value: String?): LocalDate? {
     if (value.isNullOrBlank()) return null
-    return runCatching { java.time.OffsetDateTime.parse(value).toLocalDate() }.getOrNull()
-        ?: runCatching { Instant.parse(value).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
-        ?: runCatching { LocalDate.parse(value.take(10)) }.getOrNull()
+    return attempt { java.time.OffsetDateTime.parse(value).toLocalDate() }.getOrNull()
+        ?: attempt { Instant.parse(value).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
+        ?: attempt { LocalDate.parse(value.take(10)) }.getOrNull()
 }
 
 private fun formatIsoDate(value: String?): String? {
     val date = parseIsoToLocalDate(value) ?: return null
-    return runCatching {
+    return attempt {
         date.format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", java.util.Locale("en", "IN")))
     }.getOrNull()
 }
@@ -3756,7 +3763,7 @@ private suspend fun uploadAttachments(
     val failedUris = mutableListOf<Pair<Int, Uri>>()
     media.uris.forEachIndexed { index, uri ->
         val staged = media.stagedDeferred[uri]?.let { runCatching { it.await() }.getOrNull() } ?: media.staged[uri]
-        val result = runCatching {
+        val result = attempt {
             if (staged != null) {
                 repository.completeStaged(
                     staged = staged,
@@ -3822,7 +3829,7 @@ private suspend fun queueFailedAttachments(
     items: List<OfflineMediaSpec>
 ): Boolean {
     if (items.isEmpty()) return true
-    val queued = runCatching {
+    val queued = attempt {
         repository.queueAttachments(context, recordType, recordId, label?.trim().orEmpty().ifBlank { "Attachments" }, items)
     }.isSuccess
     if (queued) {
@@ -3847,7 +3854,7 @@ private suspend fun queueSmallWrite(
 ): Boolean {
     val queue = if (failure == null) !repository.isOnline(context) else idempotent && failure is java.io.IOException
     if (!queue) return false
-    return runCatching { repository.queueAction(context, type, payloadJson, label, targetId) }.isSuccess
+    return attempt { repository.queueAction(context, type, payloadJson, label, targetId) }.isSuccess
 }
 
 @Composable
@@ -3880,7 +3887,7 @@ private fun GridMeasurementSection(
         status = status + (group to "Analyzing…")
         scope.launch {
             if (group == "lengthBreadth") {
-                runCatching { repository.analyzeMeasurementLengthBreadth(context, uri) }
+                attempt { repository.analyzeMeasurementLengthBreadth(context, uri) }
                     .onSuccess { reading ->
                         val length = reading.lengthInches
                         val breadth = reading.breadthInches
@@ -3894,7 +3901,7 @@ private fun GridMeasurementSection(
                     }
                     .onFailure { status = status + (group to "Analysis failed — enter it manually") }
             } else {
-                runCatching { repository.analyzeMeasurement(context, uri, "height") }
+                attempt { repository.analyzeMeasurement(context, uri, "height") }
                     .onSuccess { reading ->
                         val value = reading.valueInches
                         if (value != null && value > 0.0) {
@@ -4164,7 +4171,7 @@ internal fun rememberWorkshopPicker(
         )
     }
     LaunchedEffect(resetKey) {
-        runCatching { repository.workshopsByOccurrence() }
+        attempt { repository.workshopsByOccurrence() }
             .onSuccess { list ->
                 state.workshops = list
                 if (!isEdit && state.selectedId.isBlank()) {
@@ -4502,7 +4509,7 @@ internal fun AudioClipRecorder(
 
     fun startNow() {
         var file: File? = null
-        runCatching {
+        attempt {
             val target = createAppFile(context, "question-audio-", ".m4a").also { file = it }
             val started = com.fieldrepository.app.legacyrecording.LegacyTake.start(takeOwner, target) { com.fieldrepository.app.legacyrecording.LegacyTake.Media(createAudioRecorder(context, target).also { it.start() }) }.recorder
             com.fieldrepository.app.legacyrecording.LegacyRecordingService.start(context)
@@ -4533,19 +4540,19 @@ internal fun AudioClipRecorder(
     val heldBy by com.fieldrepository.app.legacyrecording.LegacyTake.holder.collectAsState()
     LaunchedEffect(heldBy) {
         if (recorder != null && heldBy !== takeOwner) {
-            val _ = runCatching { finaliseTake() }
+            val _ = attempt { finaliseTake() }
             phase = RecPhase.RECORDED
         }
     }
 
     fun stopAndSave() {
-        runCatching { if (!finaliseTake()) onError("Recording too short to keep") }
+        attempt { if (!finaliseTake()) onError("Recording too short to keep") }
             .onFailure { onError(it.apiErrorMessage("Unable to stop recording")) }
         phase = RecPhase.RECORDED
     }
 
     DisposableEffect(Unit) {
-        onDispose { val _ = runCatching { finaliseTake() } }
+        onDispose { val _ = attempt { finaliseTake() } }
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -4559,7 +4566,7 @@ internal fun AudioClipRecorder(
             RecPhase.RECORDING -> {
                 ActionRow {
                     OutlinedButton(
-                        onClick = { runCatching { com.fieldrepository.app.legacyrecording.LegacyTake.pause(); phase = RecPhase.PAUSED }.onFailure { onError(it.apiErrorMessage("Unable to pause")) } },
+                        onClick = { attempt { com.fieldrepository.app.legacyrecording.LegacyTake.pause(); phase = RecPhase.PAUSED }.onFailure { onError(it.apiErrorMessage("Unable to pause")) } },
                         contentPadding = pad
                     ) {
                         Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -4575,7 +4582,7 @@ internal fun AudioClipRecorder(
             RecPhase.PAUSED -> {
                 ActionRow {
                     OutlinedButton(
-                        onClick = { runCatching { com.fieldrepository.app.legacyrecording.LegacyTake.resume(); phase = RecPhase.RECORDING }.onFailure { onError(it.apiErrorMessage("Unable to resume")) } },
+                        onClick = { attempt { com.fieldrepository.app.legacyrecording.LegacyTake.resume(); phase = RecPhase.RECORDING }.onFailure { onError(it.apiErrorMessage("Unable to resume")) } },
                         contentPadding = pad
                     ) { Text("Resume ●", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge) }
                     OutlinedButton(onClick = { stopAndSave() }, contentPadding = pad) {
@@ -4626,7 +4633,7 @@ internal fun AudioClipRecorder(
         }
         if (phase == RecPhase.RECORDING || phase == RecPhase.PAUSED) {
             RecordingIndicator(
-                getAmplitude = { runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0) },
+                getAmplitude = { attempt { recorder?.maxAmplitude ?: 0 }.getOrDefault(0) },
                 paused = phase == RecPhase.PAUSED
             )
         }
@@ -4696,7 +4703,7 @@ private fun MediaCaptureSection(
     DisposableEffect(Unit) {
         onDispose {
             if (recording) {
-                val _ = runCatching { stopHeldTake(context)?.let { file -> media.uris = media.uris + uriForFile(context, file) } }
+                val _ = attempt { stopHeldTake(context)?.let { file -> media.uris = media.uris + uriForFile(context, file) } }
                 recorder = null
                 recording = false
             }
@@ -4705,7 +4712,7 @@ private fun MediaCaptureSection(
     val heldBy by com.fieldrepository.app.legacyrecording.LegacyTake.holder.collectAsState()
     LaunchedEffect(heldBy) {
         if (recording && heldBy !== heldTakeOwner) {
-            val _ = runCatching { stopHeldTake(context)?.let { file -> media.uris = media.uris + uriForFile(context, file) } }
+            val _ = attempt { stopHeldTake(context)?.let { file -> media.uris = media.uris + uriForFile(context, file) } }
             recorder = null
             recordingFile = null
             recording = false
@@ -4791,7 +4798,7 @@ private fun MediaCaptureSection(
                     if (!recording && !permissionGate.holds(MICROPHONE_PERMISSION)) {
                         permissionGate.ask(MICROPHONE_PERMISSION, MICROPHONE_REFUSED_SENTENCE)
                     } else if (!recording) {
-                        runCatching {
+                        attempt {
                             val file = createAppFile(context, "field-audio-", ".m4a")
                             recorder = startHeldTake(context, file)
                             recordingFile = file
@@ -4799,7 +4806,7 @@ private fun MediaCaptureSection(
                             onMessage("Recording audio...")
                         }.onFailure { onError(micFailureSentence(context, it, null)) }
                     } else {
-                        runCatching {
+                        attempt {
                             stopHeldTake(context)?.let { file -> media.uris = media.uris + uriForFile(context, file) }
                         }.onFailure { onError(it.apiErrorMessage("Unable to stop audio recording")) }
                         recorder = null
@@ -4812,7 +4819,7 @@ private fun MediaCaptureSection(
             ) { if (recording) StopSquareLabel("Stop audio") else Text("Record audio ●", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge) }
         }
         if (recording) {
-            RecordingIndicator(getAmplitude = { runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0) })
+            RecordingIndicator(getAmplitude = { attempt { recorder?.maxAmplitude ?: 0 }.getOrDefault(0) })
         }
         TracePanel(
             photograph = media.uris
@@ -4967,7 +4974,7 @@ private fun UriTranscribeChoices(uris: List<Uri>, modifier: Modifier = Modifier)
     val context = LocalContext.current
     val items = remember(uris) {
         uris.map { uri ->
-            val name = runCatching {
+            val name = attempt {
                 context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) cursor.getString(0) else null
                 }
@@ -5359,10 +5366,10 @@ private fun EditScreen(
             var answers by remember(recordId) { mutableStateOf<List<ArtisanAnswerDto>>(emptyList()) }
             var answersLoading by remember(recordId) { mutableStateOf(true) }
             LaunchedEffect(recordId, loadAttempt) {
-                runCatching { repository.artisan(recordId) }
+                attempt { repository.artisan(recordId) }
                     .onSuccess { detail = it; currentWorkshopId = it.workshopId; currentStatus = it.status }
                     .onFailure { loadError = it.apiErrorMessage("Couldn\'t load this artisan.") }
-                runCatching { repository.artisanQuestionnaire(recordId) }
+                attempt { repository.artisanQuestionnaire(recordId) }
                     .onSuccess { answers = it.answered }
                 answersLoading = false
             }
@@ -5385,7 +5392,7 @@ private fun EditScreen(
         EntryMode.PRODUCT -> {
             var detail by remember(recordId) { mutableStateOf<ProductDetailDto?>(null) }
             LaunchedEffect(recordId, loadAttempt) {
-                runCatching { repository.product(recordId) }
+                attempt { repository.product(recordId) }
                     .onSuccess { detail = it; currentWorkshopId = it.workshopId; currentStatus = it.status }
                     .onFailure { loadError = it.apiErrorMessage("Couldn\'t load this product.") }
             }
@@ -5405,7 +5412,7 @@ private fun EditScreen(
         EntryMode.PROCESS -> {
             var detail by remember(recordId) { mutableStateOf<ProcessDetailDto?>(null) }
             LaunchedEffect(recordId, loadAttempt) {
-                runCatching { repository.process(recordId) }
+                attempt { repository.process(recordId) }
                     .onSuccess { detail = it; currentWorkshopId = it.workshopId; currentStatus = it.status }
                     .onFailure { loadError = it.apiErrorMessage("Couldn\'t load this process.") }
             }
@@ -5421,7 +5428,7 @@ private fun EditScreen(
         EntryMode.TOOL -> {
             var detail by remember(recordId) { mutableStateOf<ToolDetailDto?>(null) }
             LaunchedEffect(recordId, loadAttempt) {
-                runCatching { repository.tool(recordId) }
+                attempt { repository.tool(recordId) }
                     .onSuccess { detail = it; currentWorkshopId = it.workshopId; currentStatus = it.status }
                     .onFailure { loadError = it.apiErrorMessage("Couldn\'t load this tool.") }
             }
@@ -5441,7 +5448,7 @@ private fun EditScreen(
         EntryMode.WORKSHOP -> {
             var detail by remember(recordId) { mutableStateOf<WorkshopDetailDto?>(null) }
             LaunchedEffect(recordId, loadAttempt) {
-                runCatching { repository.workshop(recordId) }
+                attempt { repository.workshop(recordId) }
                     .onSuccess { detail = it; currentStatus = it.status }
                     .onFailure { loadError = it.apiErrorMessage("Couldn\'t load this workshop.") }
             }
@@ -5459,7 +5466,7 @@ private fun EditScreen(
         EntryMode.CRAFT -> {
             var detail by remember(recordId) { mutableStateOf<CraftDto?>(null) }
             LaunchedEffect(recordId, loadAttempt) {
-                runCatching { repository.craft(recordId) }
+                attempt { repository.craft(recordId) }
                     .onSuccess { detail = it; currentWorkshopId = it.workshopId }
                     .onFailure { loadError = it.apiErrorMessage("Couldn\'t load this craft.") }
             }
@@ -5504,10 +5511,10 @@ private fun InterviewEditLoader(
     var loadError by remember(recordId) { mutableStateOf<String?>(null) }
     var loadAttempt by remember(recordId) { mutableIntStateOf(0) }
     LaunchedEffect(recordId, loadAttempt) {
-        runCatching { repository.interview(recordId) }
+        attempt { repository.interview(recordId) }
             .onSuccess { loaded ->
                 detail = loaded
-                runCatching { onRefreshSections(loaded.questionnaireId) }
+                attempt { onRefreshSections(loaded.questionnaireId) }
                     .onSuccess { sectionsReady = true }
                     .onFailure {
                         sectionsError = it.apiErrorMessage("Couldn't load this interview's questionnaire.")
@@ -5562,7 +5569,7 @@ private fun CraftForm(
     var access by remember(editing?.id) { mutableStateOf(editing?.editAccess) }
     LaunchedEffect(editing?.id) {
         val id = editing?.id ?: return@LaunchedEffect
-        if (access == null) access = runCatching { repository.craft(id).editAccess }.getOrNull()
+        if (access == null) access = attempt { repository.craft(id).editAccess }.getOrNull()
     }
     val craftCatalogue by CraftCatalogueCache.catalogue.collectAsState()
     val craftListContext = LocalContext.current.applicationContext
@@ -5610,7 +5617,7 @@ private fun CraftForm(
                 recordedAt = if (isEdit) null else Instant.now().toString()
             )
             val changed = editChangedKeys(CraftCreateRequest.serializer(), body, recordBase(CraftDto.serializer(), editing))
-            val queuedOffline = runCatching {
+            val queuedOffline = attempt {
                 trySaveOffline(repository, context, editing?.id, "craft", offlineFormJson.encodeToString(body),
                     name.trim(), media, name.trim(), "Field media for ${name.trim()}", changed)
             }.getOrElse { false }
@@ -5621,7 +5628,7 @@ private fun CraftForm(
                 saving = false
                 return@launch
             }
-            runCatching {
+            attempt {
                 val craftId = if (isEdit) {
                     repository.updateCraft(editing.id, body, changed).id
                 } else {
@@ -5841,7 +5848,7 @@ private fun ArtisanForm(
         aadhaarDuplicate = null
         if (notSharedHonoured || aadhaar.isBlank() || aadhaarValidationError(aadhaar) != null) return@LaunchedEffect
         delay(400)
-        val match = runCatching { repository.lookupArtisanByAadhaar(aadhaar) }.getOrNull()?.artisan
+        val match = attempt { repository.lookupArtisanByAadhaar(aadhaar) }.getOrNull()?.artisan
         if (match == null || match.id == editing?.id) return@LaunchedEffect
         val where = listOfNotNull(
             match.place?.takeIf { it.isNotBlank() },
@@ -5884,29 +5891,29 @@ private fun ArtisanForm(
         phoneError = null
         if (email.isNotBlank() && !EMAIL_RE.matches(email.trim())) {
             emailError = "Enter a valid email."
-            val _ = runCatching { emailFocus.requestFocus() }
+            val _ = attempt { emailFocus.requestFocus() }
             onError("Fix the email highlighted above."); return
         }
         emailError = null
         if (aadhaarRequired && aadhaar.isBlank()) {
             aadhaarError = "Enter the 12-digit Aadhaar number."
-            val _ = runCatching { aadhaarFocus.requestFocus() }
+            val _ = attempt { aadhaarFocus.requestFocus() }
             onError("Aadhaar number required."); return
         }
         if (!notSharedHonoured) aadhaarValidationError(aadhaar)?.let { msg ->
             aadhaarError = msg
-            val _ = runCatching { aadhaarFocus.requestFocus() }
+            val _ = attempt { aadhaarFocus.requestFocus() }
             onError("Fix the Aadhaar number highlighted above."); return
         }
         aadhaarError = null
         if (pehchanAvailable == null && !isEdit) {
             pehchanError = "Answer whether the artisan has a Pehchan card."
-            val _ = runCatching { pehchanFocus.requestFocus() }
+            val _ = attempt { pehchanFocus.requestFocus() }
             onError("Answer the Pehchan card question."); return
         }
         if (pehchanAvailable == true && pehchanNumber.isBlank()) {
             pehchanError = "Enter the Pehchan Card number, or set the card to 'No'."
-            val _ = runCatching { pehchanFocus.requestFocus() }
+            val _ = attempt { pehchanFocus.requestFocus() }
             onError("Fix the Pehchan Card details."); return
         }
         pehchanError = null
@@ -5970,7 +5977,7 @@ private fun ArtisanForm(
                 duplicateAcknowledged = if (isEdit) null else PossibleDuplicates.acknowledged(duplicateAcked)
             )
             val changed = editChangedKeys(ArtisanCreateRequest.serializer(), body, recordBase(ArtisanDetailDto.serializer(), editing))
-            val queuedOffline = runCatching {
+            val queuedOffline = attempt {
                 trySaveOffline(repository, context, editing?.id, "artisan", offlineFormJson.encodeToString(body),
                     name.trim(), media, name.trim(), "Field media for ${name.trim()}", changed)
             }.getOrElse { false }
@@ -5981,7 +5988,7 @@ private fun ArtisanForm(
                 saving = false
                 return@launch
             }
-            runCatching {
+            attempt {
                 val artisanId = if (isEdit) {
                     repository.updateArtisan(editing.id, body, changed).id
                 } else {
@@ -6311,7 +6318,7 @@ private fun WorkshopForm(
     var access by remember(editing?.id) { mutableStateOf(editing?.editAccess) }
     LaunchedEffect(editing?.id) {
         val id = editing?.id ?: return@LaunchedEffect
-        if (access == null) access = runCatching { repository.workshop(id).editAccess }.getOrNull()
+        if (access == null) access = attempt { repository.workshop(id).editAccess }.getOrNull()
     }
     var notes by remember(editing) { mutableStateOf(editing?.notes ?: "") }.drafted(draft, "notes")
     var startDate by remember(editing) { mutableStateOf(parseIsoToLocalDate(editing?.startDate)) }.drafted(draft, "startDate")
@@ -6371,7 +6378,7 @@ private fun WorkshopForm(
                 location = locationForBody(isEdit, media.location, editing?.location)
             )
             val changed = editChangedKeys(WorkshopCreateRequest.serializer(), body, recordBase(WorkshopDetailDto.serializer(), editing))
-            val queuedOffline = runCatching {
+            val queuedOffline = attempt {
                 trySaveOffline(repository, context, editing?.id, "workshop", offlineFormJson.encodeToString(body),
                     title.trim(), media, title.trim(), "Field media for ${title.trim()}", changed)
             }.getOrElse { false }
@@ -6382,7 +6389,7 @@ private fun WorkshopForm(
                 saving = false
                 return@launch
             }
-            runCatching {
+            attempt {
                 val workshopId = if (isEdit) {
                     repository.updateWorkshop(editing.id, body, changed).id
                 } else {
@@ -6661,7 +6668,7 @@ private fun ProductForm(
                 workshopName = workshop.workshops.firstOrNull { it.id == workshop.value() }?.title
             )
             val changed = editChangedKeys(ProductCreateRequest.serializer(), body, recordBase(ProductDetailDto.serializer(), editing))
-            val queuedOffline = runCatching {
+            val queuedOffline = attempt {
                 trySaveOffline(repository, context, editing?.id, "product", offlineFormJson.encodeToString(body),
                     productName.trim(), media, productName.trim(), "Field media for ${productName.trim()}", changed)
             }.getOrElse { false }
@@ -6674,7 +6681,7 @@ private fun ProductForm(
                 saving = false
                 return@launch
             }
-            runCatching {
+            attempt {
                 val productId = if (isEdit) {
                     repository.updateProduct(editing.id, body, changed).id
                 } else {
@@ -6788,7 +6795,7 @@ private fun ProductForm(
                     cardPlace?.let { place = it }
                     if (!ArtisanCardCode.isPending(id)) {
                         scope.launch {
-                            runCatching { repository.artisan(id) }.getOrNull()?.let { found ->
+                            attempt { repository.artisan(id) }.getOrNull()?.let { found ->
                                 found.craftId?.let { craftId = it }
                                 found.craft?.name?.let { craftName = it }
                             }
@@ -7189,7 +7196,7 @@ private fun ToolForm(
                 ),
             )
             if (!repository.isOnline(context)) {
-                val ok = runCatching {
+                val ok = attempt {
                     val items = toolOfflineItems()
                     repository.queueOfflineEntry(
                         context, "tool", offlineFormJson.encodeToString(body), toolkitName.trim(), items,
@@ -7211,7 +7218,7 @@ private fun ToolForm(
                 } else onError("Couldn't save offline")
                 saving = false; return@launch
             }
-            runCatching {
+            attempt {
                 val toolId = if (isEdit) {
                     repository.updateTool(editing.id, body, changed).id
                 } else {
@@ -7221,7 +7228,7 @@ private fun ToolForm(
                 uploadAttachments(repository, context, media, "tool", toolId, toolkitName, "Field media for ${toolkitName.trim()}")
                 val stagesLeft = mutableListOf<OfflineMediaSpec>()
                 stages.uris.forEachIndexed { index, uri ->
-                    runCatching {
+                    attempt {
                         repository.uploadMedia(
                             context = context,
                             uri = uri,
@@ -7540,7 +7547,7 @@ private fun ToolStagesSection(
                     if (!recording && !permissionGate.holds(MICROPHONE_PERMISSION)) {
                         permissionGate.ask(MICROPHONE_PERMISSION, MICROPHONE_REFUSED_SENTENCE)
                     } else if (!recording) {
-                        runCatching {
+                        attempt {
                             val file = createAppFile(context, "stage-audio-", ".m4a")
                             recorder = startHeldTake(context, file)
                             recordingFile = file
@@ -7548,7 +7555,7 @@ private fun ToolStagesSection(
                             onMessage("Recording stage audio…")
                         }.onFailure { onError(it.apiErrorMessage("Unable to start stage audio")) }
                     } else {
-                        runCatching {
+                        attempt {
                             stopHeldTake(context)?.let { file -> stages.uris = stages.uris + uriForFile(context, file) }
                         }.onFailure { onError(it.apiErrorMessage("Unable to stop stage audio")) }
                         recorder = null; recordingFile = null; recording = false
@@ -7558,7 +7565,7 @@ private fun ToolStagesSection(
             ) { if (recording) StopSquareLabel("Stop") else Text("Audio step ●") }
         }
         if (recording) {
-            RecordingIndicator(getAmplitude = { runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0) })
+            RecordingIndicator(getAmplitude = { attempt { recorder?.maxAmplitude ?: 0 }.getOrDefault(0) })
         }
         if (stages.uris.isNotEmpty()) {
             Text("${countNoun(stages.uris.size, "stage step")} captured", color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -7649,8 +7656,8 @@ private fun ProcessForm(
 
     var artisanSeed by remember { mutableStateOf<PageResponse<ArtisanDto>?>(null) }
     LaunchedEffect(Unit) {
-        runCatching { repository.products() }.onSuccess { products = it }
-        val gotArtisans = runCatching { repository.artisansPage() }
+        attempt { repository.products() }.onSuccess { products = it }
+        val gotArtisans = attempt { repository.artisansPage() }
             .onSuccess {
                 artisans = it.items
                 artisanSeed = it
@@ -7694,9 +7701,9 @@ private fun ProcessForm(
         }
         productsLoading = true
         val selectedArtisanName = artisanOptions.firstOrNull { it.id == artisanId }?.name?.trim()
-        val result = runCatching {
+        val result = attempt {
             val linked = repository.productsForArtisan(artisanId, selectedArtisanName)
-            val broad = if (products.isNotEmpty()) products else runCatching { repository.products() }.getOrDefault(emptyList())
+            val broad = if (products.isNotEmpty()) products else attempt { repository.products() }.getOrDefault(emptyList())
             val byName = broad.filter { p ->
                 (p.artisanId != null && p.artisanId == artisanId) ||
                     (!selectedArtisanName.isNullOrBlank() && p.artisanName.trim().equals(selectedArtisanName, ignoreCase = true))
@@ -7739,7 +7746,7 @@ private fun ProcessForm(
     fun submit() {
         nameError = null; productError = null; stepsError = null; preMediaError = null; artisanError = null
         var firstInvalid = false
-        if (name.isBlank()) { nameError = REQUIRED_FIELD_SENTENCE; if (!firstInvalid) { firstInvalid = true; val _ = runCatching { nameFocus.requestFocus() } } }
+        if (name.isBlank()) { nameError = REQUIRED_FIELD_SENTENCE; if (!firstInvalid) { firstInvalid = true; val _ = attempt { nameFocus.requestFocus() } } }
         if (artisanId.isBlank()) artisanError = "Please select an artisan"
         if (productId.isBlank()) productError = "Please select a product"
         if (preProcessAvailable && preMedia.uris.isEmpty() && (editing?.media?.isEmpty() != false)) {
@@ -7807,7 +7814,7 @@ private fun ProcessForm(
             }
             val changed = editChangedKeys(ProcessCreateRequest.serializer(), body, recordBase(ProcessDetailDto.serializer(), editing))
             if (!repository.isOnline(context)) {
-                val ok = runCatching {
+                val ok = attempt {
                     val items = processOfflineItems()
                     repository.queueOfflineEntry(
                         context, "process", offlineFormJson.encodeToString(body), name.trim(), items,
@@ -7825,7 +7832,7 @@ private fun ProcessForm(
                 saving = false
                 return@launch
             }
-            runCatching {
+            attempt {
                 val detail = if (isEdit) repository.updateProcess(editing.id, body, changed) else createOrKeep(repository, context, "process", offlineFormJson.encodeToString(body), name.trim(),
                     { processOfflineItems() }) { key -> repository.createProcess(body, key) }
                 if (preProcessAvailable) {
@@ -7837,7 +7844,7 @@ private fun ProcessForm(
                     local.media.uris.forEachIndexed { fileIndex, uri ->
                         val segment = processStepSegment(index + 1, serverStep.stepType, fileIndex)
                         val staged = local.media.stagedDeferred[uri]?.let { runCatching { it.await() }.getOrNull() } ?: local.media.staged[uri]
-                        runCatching { if (staged != null) {
+                        attempt { if (staged != null) {
                             repository.completeStaged(
                                 staged = staged,
                                 linkedRecordType = "processstep",
@@ -8008,7 +8015,7 @@ private fun ProcessForm(
                         repository = repository,
                         onDelete = {
                             scope.launch {
-                                runCatching { repository.deleteMedia(saved.id) }
+                                attempt { repository.deleteMedia(saved.id) }
                                     .onSuccess { existingPreMedia = existingPreMedia.filterNot { it.id == saved.id } }
                                     .onFailure { error -> onError(error.apiErrorMessage("Unable to remove media")) }
                             }
@@ -8055,7 +8062,7 @@ private fun ProcessForm(
                                 repository = repository,
                                 onDelete = {
                                     scope.launch {
-                                        runCatching { repository.deleteMedia(saved.id) }
+                                        attempt { repository.deleteMedia(saved.id) }
                                             .onSuccess { step.existingMedia = step.existingMedia.filterNot { it.id == saved.id } }
                                             .onFailure { error -> onError(error.apiErrorMessage("Unable to remove media")) }
                                     }
@@ -8111,7 +8118,7 @@ private fun ProcessForm(
                     onClick = {
                         scope.launch {
                             templateLoading = true
-                            runCatching { repository.latestProcessForCraft(processCraftId, editing?.id) }
+                            attempt { repository.latestProcessForCraft(processCraftId, editing?.id) }
                                 .onSuccess { last ->
                                     if (last == null) {
                                         onError("No earlier process for this craft yet.")
@@ -8211,7 +8218,7 @@ private suspend fun interviewGroup(
 ): List<QuestionnaireInterviewDetailDto> {
     val anchor = of.artisans.map { it.artisanId }.minOrNull() ?: return listOf(of)
     val key = interviewGroupKey(of)
-    val siblings = runCatching { repository.interviewsForArtisan(anchor) }.getOrDefault(emptyList())
+    val siblings = attempt { repository.interviewsForArtisan(anchor) }.getOrDefault(emptyList())
     val group = siblings.filter { interviewGroupKey(it) == key }
     return if (group.any { it.id == of.id }) group else group + of
 }
@@ -8335,7 +8342,7 @@ private suspend fun loadMyActivity(
     fun <T> kotlinx.coroutines.CoroutineScope.collect(label: String, load: suspend (Int) -> MyRecordsPage<T>, row: (T) -> ActivityItem) {
         val start = if (from == null) 1 else from[label] ?: return
         launch {
-            runCatching { load(start) }
+            attempt { load(start) }
                 .onSuccess { page -> page.nextPage?.let { next[label] = it }; page.items.forEach { items.add(row(it)) } }
                 .onFailure {
                     if (it is kotlinx.coroutines.CancellationException) throw it
@@ -8385,7 +8392,7 @@ private fun MyActivityScreen(
     val scope = rememberCoroutineScope()
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(attempt) {
-        runCatching { loadMyActivity(repository, userId) }
+        attempt { loadMyActivity(repository, userId) }
             .onSuccess { activity = it; loadError = null }
             .onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
@@ -8431,7 +8438,7 @@ private fun MyActivityScreen(
                     scope.launch {
                         loadingOlder = true
                         olderFailed = false
-                        runCatching { loadMyActivity(repository, userId, previous = current) }
+                        attempt { loadMyActivity(repository, userId, previous = current) }
                             .onSuccess { activity = it }
                             .onFailure {
                                 if (it is kotlinx.coroutines.CancellationException) throw it
@@ -8493,7 +8500,7 @@ private fun ToolAssignScreen(
     val artisans = artisanSearch.known
     LaunchedEffect(toolId) {
         if (toolId.isBlank()) { assigned = emptyList(); return@LaunchedEffect }
-        runCatching { repository.toolArtisans(toolId) }.onSuccess { assigned = it }.onFailure { assigned = emptyList() }
+        attempt { repository.toolArtisans(toolId) }.onSuccess { assigned = it }.onFailure { assigned = emptyList() }
     }
 
     val artisansForCrafts = remember(artisans, craftIds) {
@@ -8539,7 +8546,7 @@ private fun ToolAssignScreen(
                 if (toolId.isBlank() || artisanIds.isEmpty()) { onError("Pick a tool and at least one artisan."); return@Button }
                 scope.launch {
                     saving = true
-                    runCatching { repository.assignToolArtisans(toolId, artisanIds.toList()) }
+                    attempt { repository.assignToolArtisans(toolId, artisanIds.toList()) }
                         .onSuccess { result -> assigned = result; artisanIds = emptySet(); info = "Linked to ${countNoun(result.size, "artisan")}." }
                         .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; onError(it.apiErrorMessage("Assignment failed")) }
                     saving = false
@@ -8565,7 +8572,7 @@ private fun ToolAssignScreen(
                         )
                         TextButton(onClick = {
                             scope.launch {
-                                runCatching { repository.unassignToolArtisan(toolId, artisan.id) }
+                                attempt { repository.unassignToolArtisan(toolId, artisan.id) }
                                     .onSuccess { assigned = assigned.filter { it.id != artisan.id } }
                                     .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; onError(it.apiErrorMessage("Could not remove")) }
                             }
@@ -8617,7 +8624,7 @@ private fun MediaWithTranscript(context: Context, media: MediaFileDto, repositor
         transcribing = true
         liveStatus = "PROCESSING"
         scope.launch {
-            runCatching { repo.transcribeNow(media.id) }
+            attempt { repo.transcribeNow(media.id) }
                 .onSuccess { updated ->
                     transcriptText = updated.transcriptText
                     liveStatus = updated.transcriptStatus ?: "COMPLETED"
@@ -8719,7 +8726,7 @@ private fun ArtisanQuestionnaireData(repository: FieldRepository, artisanId: Str
     val v2Config by v2.config.collectAsState()
     if (v2Config?.v2Enabled == true) {
         var artisanName by remember(artisanId) { mutableStateOf("") }
-        LaunchedEffect(artisanId) { runCatching { repository.artisan(artisanId) }.onSuccess { artisanName = it.name } }
+        LaunchedEffect(artisanId) { attempt { repository.artisan(artisanId) }.onSuccess { artisanName = it.name } }
         FieldArtisanQuestionnaireRecord(artisanId, artisanName, focusSection = focusSection) {
             android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
         }
@@ -8728,7 +8735,7 @@ private fun ArtisanQuestionnaireData(repository: FieldRepository, artisanId: Str
     var data by remember(artisanId) { mutableStateOf<ArtisanQuestionnaireDto?>(null) }
     var loading by remember(artisanId) { mutableStateOf(true) }
     LaunchedEffect(artisanId) {
-        runCatching { repository.artisanQuestionnaire(artisanId) }.onSuccess { data = it }
+        attempt { repository.artisanQuestionnaire(artisanId) }.onSuccess { data = it }
         loading = false
     }
     val loaded = data
@@ -8789,7 +8796,7 @@ private fun TranscriptRefineControls(
         scope.launch {
             refining = true
             refineError = null
-            runCatching { repository.refineTranscript(media.id, translate) }
+            attempt { repository.refineTranscript(media.id, translate) }
                 .onSuccess { resp ->
                     when {
                         !resp.refined.isNullOrBlank() -> { refined = resp.refined; refinedTranslated = translate }
@@ -8849,7 +8856,7 @@ private fun TranscriptRefineControls(
                         scope.launch {
                             applying = true
                             refineError = null
-                            runCatching { repository.applyTranscript(media.id, md) }
+                            attempt { repository.applyTranscript(media.id, md) }
                                 .onSuccess {
                                     onApplied(md)
                                     appliedNote = "Saved as the transcript"
@@ -8966,7 +8973,7 @@ private fun RecordMediaSection(
     var loading by remember(linkedType, recordId) { mutableStateOf(true) }
     LaunchedEffect(linkedType, recordId) {
         loading = true
-        runCatching { repository.mediaForRecord(linkedType, recordId) }
+        attempt { repository.mediaForRecord(linkedType, recordId) }
             .onSuccess { media = it }
             .onFailure { onError(it.apiErrorMessage("Unable to load media")) }
         loading = false
@@ -9074,7 +9081,7 @@ private fun FeedbackScreen(repository: FieldRepository, onError: (String) -> Uni
 
     LaunchedEffect(Unit) {
         loading = true
-        runCatching { repository.myFeedback() }
+        attempt { repository.myFeedback() }
             .onSuccess { fb ->
                 if (fb.id.isNotBlank()) {
                     existing = fb
@@ -9170,7 +9177,7 @@ private fun FeedbackScreen(repository: FieldRepository, onError: (String) -> Uni
                             saving = false
                             return@launch
                         }
-                        runCatching { repository.upsertMyFeedback(request) }
+                        attempt { repository.upsertMyFeedback(request) }
                             .onSuccess { existing = it; status = ActionStatus.SUCCESS }
                             .onFailure {
                                 if (it !is kotlinx.coroutines.CancellationException) {
@@ -9219,13 +9226,38 @@ private fun MasterFeedbackCard(repository: FieldRepository, onError: (String) ->
     var feedback by remember { mutableStateOf<List<FeedbackDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var selectedUserId by remember { mutableStateOf("") }
+    var total by remember { mutableStateOf<Int?>(null) }
+    var nextPage by remember { mutableStateOf<Int?>(null) }
+    var loadingMore by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         loading = true
-        runCatching { repository.allFeedback() }
-            .onSuccess { feedback = it }
+        attempt { repository.feedbackPage(1) }
+            .onSuccess { page ->
+                feedback = page.items
+                total = page.total
+                nextPage = if (feedbackHasMore(page.items.size, page.items.size, page.total)) 2 else null
+            }
             .onFailure { onError(it.apiErrorMessage("Unable to load feedback")) }
         loading = false
+    }
+
+    fun showMore() {
+        val page = nextPage ?: return
+        if (loadingMore) return
+        loadingMore = true
+        scope.launch {
+            attempt { repository.feedbackPage(page) }
+                .onSuccess { next ->
+                    val merged = mergeFeedbackPage(feedback, next.items)
+                    feedback = merged
+                    total = next.total
+                    nextPage = if (next.items.isNotEmpty() && feedbackHasMore(merged.size, next.items.size, next.total)) page + 1 else null
+                }
+                .onFailure { onError(it.apiErrorMessage("Unable to load more feedback")) }
+            loadingMore = false
+        }
     }
 
     RecordCard(title = "User feedback") {
@@ -9235,8 +9267,10 @@ private fun MasterFeedbackCard(repository: FieldRepository, onError: (String) ->
             feedback.isEmpty() -> Text("No feedback submitted yet.", color = Muted, style = MaterialTheme.typography.bodySmall)
             else -> {
                 val avg = feedback.mapNotNull { it.rating }.takeIf { it.isNotEmpty() }?.average()
+                val everyone = total ?: feedback.size
+                val across = if (feedback.size < everyone) " across the ${feedback.size} shown" else ""
                 Text(
-                    "${countNoun(feedback.size, "user")} gave feedback" + (avg?.let { " · average rating ${"%.1f".format(it)} / 5" } ?: ""),
+                    "${countNoun(everyone, "user")} gave feedback" + (avg?.let { " · average rating ${"%.1f".format(it)} / 5$across" } ?: ""),
                     color = Body,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold
@@ -9254,6 +9288,18 @@ private fun MasterFeedbackCard(repository: FieldRepository, onError: (String) ->
                     placeholder = "Select a user",
                     includeNone = false
                 ) { selectedUserId = it }
+                if (nextPage != null) {
+                    Text(
+                        total?.let { "Showing ${feedback.size} of $it." } ?: "Showing ${feedback.size}.",
+                        color = Muted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    ActionRow {
+                        OutlinedButton(onClick = { showMore() }, enabled = !loadingMore) {
+                            Text(if (loadingMore) "Loading…" else "Show more")
+                        }
+                    }
+                }
                 feedback.firstOrNull { it.userId == selectedUserId }?.let { fb ->
                     Column(
                         modifier = Modifier
@@ -9312,7 +9358,7 @@ private fun OrphanRecordingsCard(repository: FieldRepository, onError: (String) 
         val map = targetOptions.toMutableMap()
         types.forEach { t ->
             if (map.containsKey(t)) return@forEach
-            runCatching {
+            attempt {
                 when (t.lowercase()) {
                     "questionnaire", "questionnaireinterview" -> repository.interviewsPage(EVERY_WORKSHOP, EVERY_PAGE_BUDGET).items.map { it.id to it.title.ifBlank { "Untitled interview" } }
                     "product" -> repository.products().map { it.id to "${it.productName} · ${it.artisanName}" }
@@ -9329,7 +9375,7 @@ private fun OrphanRecordingsCard(repository: FieldRepository, onError: (String) 
 
     LaunchedEffect(Unit) {
         loading = true
-        runCatching { repository.orphanedMedia() }
+        attempt { repository.orphanedMedia() }
             .onSuccess {
                 orphans = it
                 loadOptionsFor(it.mapNotNull { m -> m.linkedRecordType }.toSet())
@@ -9378,7 +9424,7 @@ private fun OrphanRecordingsCard(repository: FieldRepository, onError: (String) 
                                     if (target.isNullOrBlank()) { onError("Pick a record to re-link to first."); return@Button }
                                     scope.launch {
                                         busy = busy + m.id
-                                        runCatching { repository.relinkMedia(m.id, m.linkedRecordType ?: "", target) }
+                                        attempt { repository.relinkMedia(m.id, m.linkedRecordType ?: "", target) }
                                             .onSuccess { orphans = orphans.filterNot { it.id == m.id }; selections.remove(m.id) }
                                             .onFailure { onError(it.apiErrorMessage("Unable to re-link this recording")) }
                                         busy = busy - m.id
@@ -9419,7 +9465,7 @@ private fun OrphanRecordingsCard(repository: FieldRepository, onError: (String) 
                         pendingDelete = null
                         scope.launch {
                             busy = busy + toDelete.id
-                            runCatching { repository.deleteMedia(toDelete.id) }
+                            attempt { repository.deleteMedia(toDelete.id) }
                                 .onSuccess { orphans = orphans.filterNot { it.id == toDelete.id }; selections.remove(toDelete.id) }
                                 .onFailure { onError(it.apiErrorMessage("Unable to delete this recording")) }
                             busy = busy - toDelete.id
@@ -9481,7 +9527,7 @@ private fun AdminHubScreen(
     onPendingCountChanged: (Int) -> Unit = {}
 ) {
     var directory by remember { mutableStateOf<List<UserDto>>(emptyList()) }
-    LaunchedEffect(Unit) { runCatching { repository.userDirectory() }.onSuccess { directory = it } }
+    LaunchedEffect(Unit) { attempt { repository.userDirectory() }.onSuccess { directory = it } }
 
     val entries = AdminHubEntry.entries.filter { (!it.masterOnly || isMasterAdmin) && (!it.reviewGated || canReview) }
     val current = section
@@ -9642,8 +9688,8 @@ private fun ViewDataScreen(
         interviewsDetailed = emptyList()
         if (mode == EntryMode.QUESTIONNAIRE) {
             loadingList = true
-            runCatching {
-                runCatching { repository.questionnaireSections() }.getOrDefault(emptyList())
+            attempt {
+                attempt { repository.questionnaireSections() }.getOrDefault(emptyList())
             }.onSuccess { questionnaireSections = it }.onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 onError(it.apiErrorMessage("Unable to load questionnaires"))
@@ -9656,7 +9702,7 @@ private fun ViewDataScreen(
             interviewsDetailed = emptyList()
             return@LaunchedEffect
         }
-        runCatching {
+        attempt {
             selectedArtisanIds.flatMap { id -> repository.interviewsForArtisanInScope(id, workshopScope.workshopIds) }
                 .distinctBy { it.id }
         }.onSuccess { interviewsDetailed = it }.onFailure {
@@ -9880,12 +9926,12 @@ private fun ReviewApprovalCard(
         textOf = { it.title + " " + it.place }
     ) { term, at -> repository.workshopsSearchPage(term, at) }
     var reasons by remember { mutableStateOf<List<ReviewReasonDto>>(emptyList()) }
-    LaunchedEffect(Unit) { runCatching { repository.reviewReasons() }.onSuccess { reasons = it } }
+    LaunchedEffect(Unit) { attempt { repository.reviewReasons() }.onSuccess { reasons = it } }
 
     fun refresh() {
         scope.launch {
             loading = true
-            runCatching { repository.pendingReviewsPage(page, workshopId = workshopId) }
+            attempt { repository.pendingReviewsPage(page, workshopId = workshopId) }
                 .onSuccess { answer ->
                     pending = answer.items
                     total = answer.total
@@ -9909,7 +9955,7 @@ private fun ReviewApprovalCard(
         scope.launch {
             bulkBusy = true
             val rows = selected.values.toList()
-            runCatching { repository.bulkApprove(rows) }
+            attempt { repository.bulkApprove(rows) }
                 .onSuccess { answer ->
                     val done = answer.results.filter { it.outcome == "APPROVED" }
                         .map { "${it.recordType}:${it.id}" }.toSet()
@@ -10064,7 +10110,7 @@ private fun PendingReviewRow(
     fun act(ok: String, resolves: Boolean, block: suspend () -> Unit) {
         scope.launch {
             busy = true
-            runCatching { block() }
+            attempt { block() }
                 .onSuccess { if (resolves) onResolved(ok) else onInfo(ok) }
                 .onFailure { onError(it.apiErrorMessage("That review action didn't go through")) }
             busy = false
@@ -10076,7 +10122,7 @@ private fun PendingReviewRow(
     fun approve() {
         scope.launch {
             busy = true
-            runCatching { repository.approveRecord(context, item.recordType, item.id, item.label) }
+            attempt { repository.approveRecord(context, item.recordType, item.id, item.label) }
                 .onSuccess { onResolved(ReviewFeedbackCopy.approvalOutcome(item.label, it)) }
                 .onFailure {
                     if (it is kotlinx.coroutines.CancellationException) throw it
@@ -10088,7 +10134,7 @@ private fun PendingReviewRow(
 
     LaunchedEffect(panel) {
         if (panel != "edit" || original != null || fields.isEmpty()) return@LaunchedEffect
-        runCatching { loadReviewRecordValues(repository, item.recordType, item.id) }
+        attempt { loadReviewRecordValues(repository, item.recordType, item.id) }
             .onSuccess { values ->
                 original = values
                 edited.clear()
@@ -10357,7 +10403,7 @@ private fun DatasetDownloadCard(repository: FieldRepository, onError: (String) -
                 done = 0
                 total = 0
                 scope.launch {
-                    runCatching {
+                    attempt {
                         repository.downloadDataset(context) { d, t -> done = d; total = t }
                     }.onSuccess { res ->
                         resultMessage = "Saved to ${res.displayLocation} — ${res.saved}/${res.total} files" +
@@ -10387,7 +10433,7 @@ private fun DatasetDownloadCard(repository: FieldRepository, onError: (String) -
                 reportMessage = null
                 reportBusy = true
                 scope.launch {
-                    runCatching { repository.downloadReport(context) }
+                    attempt { repository.downloadReport(context) }
                         .onSuccess { location -> reportMessage = "Report saved to $location" }
                         .onFailure { onError(it.apiErrorMessage("Unable to download the report")) }
                     reportBusy = false
@@ -10451,7 +10497,7 @@ private fun CompletionMatrixCard(
     LaunchedEffect(artisanId, workshopScope.settled, workshopScope.requestKey, reloadKey) {
         if (!workshopScope.settled) return@LaunchedEffect
         loading = true
-        runCatching { repository.completionMatrix(artisanId, workshopScope.workshopIds) }
+        attempt { repository.completionMatrix(artisanId, workshopScope.workshopIds) }
             .onSuccess {
                 matrix = it
                 cellOverrides = emptyMap()
@@ -10639,7 +10685,7 @@ private fun CompletionMatrixCard(
             editing = null
             cellOverrides = cellOverrides + (cellToEdit to status)
             scope.launch {
-                runCatching { repository.setCompletionCell(cellToEdit.first, cellToEdit.second, status) }
+                attempt { repository.setCompletionCell(cellToEdit.first, cellToEdit.second, status) }
                     .onFailure {
                         onError(it.apiErrorMessage("Unable to update status"))
                         cellOverrides = cellOverrides - cellToEdit
@@ -10749,8 +10795,8 @@ private fun RecordViewScreen(
                 mediaReview = null
                 return@LaunchedEffect
             }
-            val reasons = runCatching { repository.reviewReasons() }.getOrDefault(emptyList())
-            runCatching { repository.recordMediaReview(reviewType, recordId) }
+            val reasons = attempt { repository.reviewReasons() }.getOrDefault(emptyList())
+            attempt { repository.recordMediaReview(reviewType, recordId) }
                 .onSuccess { answer ->
                     mediaReviewAnswer.complete(answer)
                     mediaReview = MediaReviewScope(repository, answer.rejectable.toSet(), reasons) { message ->
@@ -10795,7 +10841,7 @@ private fun RefreshCompletenessRules(repository: FieldRepository) {
     val context = LocalContext.current.applicationContext
     LaunchedEffect(Unit) {
         if (completenessRulesRefreshed.compareAndSet(false, true)) {
-            runCatching { RecordCompletenessStore.refresh(context) { repository.completenessRulesText() } }
+            attempt { RecordCompletenessStore.refresh(context) { repository.completenessRulesText() } }
                 .onFailure { completenessRulesRefreshed.set(false) }
         }
     }
@@ -10827,7 +10873,7 @@ private fun ViewDataDetail(
         EntryMode.PROCESS -> {
             var detail by remember(recordId) { mutableStateOf<ProcessDetailDto?>(null) }
             LaunchedEffect(recordId, loadAttempt) {
-                runCatching { repository.process(recordId) }.onSuccess { detail = it; onStatus(it.status) }.onFailure { loadError = it.apiErrorMessage("Couldn't load this process.") }
+                attempt { repository.process(recordId) }.onSuccess { detail = it; onStatus(it.status) }.onFailure { loadError = it.apiErrorMessage("Couldn't load this process.") }
             }
             val d = detail ?: return run { LoadingCard(mode, loadError, retryLoad) }
             RecordCard(title = d.name.ifBlank { "Process" }) {
@@ -10852,7 +10898,7 @@ private fun ViewDataDetail(
         }
         EntryMode.ARTISAN -> {
             var d by remember(recordId) { mutableStateOf<ArtisanDetailDto?>(null) }
-            LaunchedEffect(recordId, loadAttempt) { runCatching { repository.artisan(recordId) }.onSuccess { d = it; onStatus(it.status); onCompleteness(it.completeness) }.onFailure { loadError = it.apiErrorMessage("Couldn't load this artisan.") } }
+            LaunchedEffect(recordId, loadAttempt) { attempt { repository.artisan(recordId) }.onSuccess { d = it; onStatus(it.status); onCompleteness(it.completeness) }.onFailure { loadError = it.apiErrorMessage("Couldn't load this artisan.") } }
             val v = d ?: return run { LoadingCard(mode, loadError, retryLoad) }
             RecordCard(title = v.name.ifBlank { "Artisan" }) {
                 if (showProvenance) ProvenanceSection(meta = v.extraMetadata, createdByName = v.createdBy?.name)
@@ -10879,7 +10925,7 @@ private fun ViewDataDetail(
         }
         EntryMode.PRODUCT -> {
             var d by remember(recordId) { mutableStateOf<ProductDetailDto?>(null) }
-            LaunchedEffect(recordId, loadAttempt) { runCatching { repository.product(recordId) }.onSuccess { d = it; onStatus(it.status); onCompleteness(it.completeness) }.onFailure { loadError = it.apiErrorMessage("Couldn't load this product.") } }
+            LaunchedEffect(recordId, loadAttempt) { attempt { repository.product(recordId) }.onSuccess { d = it; onStatus(it.status); onCompleteness(it.completeness) }.onFailure { loadError = it.apiErrorMessage("Couldn't load this product.") } }
             val v = d ?: return run { LoadingCard(mode, loadError, retryLoad) }
             RecordCard(title = v.productName.ifBlank { "Product" }) {
                 if (showProvenance) ProvenanceSection(meta = v.extraMetadata, createdByName = v.createdBy?.name)
@@ -10898,7 +10944,7 @@ private fun ViewDataDetail(
         }
         EntryMode.TOOL -> {
             var d by remember(recordId) { mutableStateOf<ToolDetailDto?>(null) }
-            LaunchedEffect(recordId, loadAttempt) { runCatching { repository.tool(recordId) }.onSuccess { d = it; onStatus(it.status); onCompleteness(it.completeness) }.onFailure { loadError = it.apiErrorMessage("Couldn't load this tool.") } }
+            LaunchedEffect(recordId, loadAttempt) { attempt { repository.tool(recordId) }.onSuccess { d = it; onStatus(it.status); onCompleteness(it.completeness) }.onFailure { loadError = it.apiErrorMessage("Couldn't load this tool.") } }
             val v = d ?: return run { LoadingCard(mode, loadError, retryLoad) }
             RecordCard(title = v.toolkitName.ifBlank { "Tool" }) {
                 if (showProvenance) ProvenanceSection(meta = v.extraMetadata, createdByName = v.createdBy?.name)
@@ -10917,7 +10963,7 @@ private fun ViewDataDetail(
         }
         EntryMode.WORKSHOP -> {
             var d by remember(recordId) { mutableStateOf<WorkshopDetailDto?>(null) }
-            LaunchedEffect(recordId, loadAttempt) { runCatching { repository.workshop(recordId) }.onSuccess { d = it; onStatus(it.status); onCompleteness(it.completeness) }.onFailure { loadError = it.apiErrorMessage("Couldn't load this workshop.") } }
+            LaunchedEffect(recordId, loadAttempt) { attempt { repository.workshop(recordId) }.onSuccess { d = it; onStatus(it.status); onCompleteness(it.completeness) }.onFailure { loadError = it.apiErrorMessage("Couldn't load this workshop.") } }
             val v = d ?: return run { LoadingCard(mode, loadError, retryLoad) }
             RecordCard(title = v.title.ifBlank { "Workshop" }) {
                 if (showProvenance) ProvenanceSection(meta = v.extraMetadata, createdByName = v.createdBy?.name)
@@ -10939,7 +10985,7 @@ private fun ViewDataDetail(
         EntryMode.CRAFT -> {
             var d by remember(recordId) { mutableStateOf<CraftDto?>(null) }
             val craftList by CraftCatalogueCache.catalogue.collectAsState()
-            LaunchedEffect(recordId, loadAttempt) { runCatching { repository.craft(recordId) }.onSuccess { d = it }.onFailure { loadError = it.apiErrorMessage("Couldn't load this craft.") } }
+            LaunchedEffect(recordId, loadAttempt) { attempt { repository.craft(recordId) }.onSuccess { d = it }.onFailure { loadError = it.apiErrorMessage("Couldn't load this craft.") } }
             val v = d ?: return run { LoadingCard(mode, loadError, retryLoad) }
             RecordCard(title = v.name.ifBlank { "Craft" }) {
                 if (showProvenance) ProvenanceSection(meta = v.extraMetadata, createdByName = v.createdBy?.name)
@@ -10961,13 +11007,13 @@ private fun ViewDataDetail(
             var members by remember(recordId) { mutableStateOf<List<QuestionnaireInterviewDetailDto>?>(null) }
             var groupMedia by remember(recordId) { mutableStateOf<List<MediaFileDto>>(emptyList()) }
             LaunchedEffect(recordId, loadAttempt) {
-                runCatching {
+                attempt {
                     val selected = repository.interview(recordId)
                     onCompleteness(selected.completeness)
                     val group = interviewGroup(repository, selected)
                     val mediaById = LinkedHashMap<String, MediaFileDto>()
                     group.forEach { m ->
-                        runCatching { repository.mediaForRecord("questionnaire", m.id) }.getOrDefault(emptyList())
+                        attempt { repository.mediaForRecord("questionnaire", m.id) }.getOrDefault(emptyList())
                             .forEach { mediaById[it.id] = it }
                     }
                     group to mediaById.values.toList()
@@ -11006,7 +11052,7 @@ private fun ViewDataDetail(
         }
         EntryMode.MEDIA -> {
             var d by remember(recordId) { mutableStateOf<MediaFileDto?>(null) }
-            LaunchedEffect(recordId, loadAttempt) { runCatching { repository.mediaItem(recordId) }.onSuccess { d = it }.onFailure { loadError = it.apiErrorMessage("Couldn't load this file.") } }
+            LaunchedEffect(recordId, loadAttempt) { attempt { repository.mediaItem(recordId) }.onSuccess { d = it }.onFailure { loadError = it.apiErrorMessage("Couldn't load this file.") } }
             val v = d ?: return run { LoadingCard(mode, loadError, retryLoad) }
             RecordCard(title = v.originalFilename.ifBlank { "Media" }) {
                 DetailRow("Type", v.mediaType)
@@ -11045,9 +11091,9 @@ private fun RecordCollabSection(
 
     fun reload() {
         scope.launch {
-            runCatching { comments = repository.entryComments(recordType, recordId) }
+            attempt { comments = repository.entryComments(recordType, recordId) }
                 .onFailure { onError(it.apiErrorMessage("Unable to load comments")) }
-            revisions = runCatching { repository.recordRevisions(recordType, recordId) }.getOrNull()
+            revisions = attempt { repository.recordRevisions(recordType, recordId) }.getOrNull()
         }
     }
 
@@ -11072,7 +11118,7 @@ private fun RecordCollabSection(
                                 }
                                 scope.launch {
                                     busy = true
-                                    runCatching { repository.updateEntryComment(c.id, next) }
+                                    attempt { repository.updateEntryComment(c.id, next) }
                                         .onSuccess { editingId = null; reload() }
                                         .onFailure { onError(it.apiErrorMessage("Unable to save comment")) }
                                     busy = false
@@ -11091,7 +11137,7 @@ private fun RecordCollabSection(
                 onRemove = {
                     scope.launch {
                         busy = true
-                        runCatching { repository.deleteEntryComment(c.id) }
+                        attempt { repository.deleteEntryComment(c.id) }
                             .onSuccess { reload() }
                             .onFailure { onError(it.apiErrorMessage("Unable to remove the comment")) }
                         busy = false
@@ -11114,7 +11160,7 @@ private fun RecordCollabSection(
                             busy = false
                             return@launch
                         }
-                        runCatching { repository.addEntryComment(recordType, recordId, draft.trim()); draft = "" }
+                        attempt { repository.addEntryComment(recordType, recordId, draft.trim()); draft = "" }
                             .onSuccess { reload() }
                             .onFailure { onError(it.apiErrorMessage("Unable to post comment")) }
                         busy = false
@@ -11184,7 +11230,7 @@ private fun AndroidMediaForm(
 
     fun refreshMedia() {
         scope.launch {
-            runCatching { repository.media() }
+            attempt { repository.media() }
                 .onSuccess { savedMedia = it }
                 .onFailure { error -> onError(error.apiErrorMessage("Unable to load saved media")) }
         }
@@ -11232,7 +11278,7 @@ private fun AndroidMediaForm(
             }
         }, { el ->
             val o = el as JsonObject
-            val mode = runCatching { EntryMode.valueOf((o["mode"] as kotlinx.serialization.json.JsonPrimitive).content) }.getOrNull()
+            val mode = attempt { EntryMode.valueOf((o["mode"] as kotlinx.serialization.json.JsonPrimitive).content) }.getOrNull()
             if (mode != null) {
                 restoredEntryId = (o["entryId"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
                 if (mode == linkedMode) { linkedEntryId = restoredEntryId ?: linkedEntryId; restoredEntryId = null } else linkedMode = mode
@@ -11275,7 +11321,7 @@ private fun AndroidMediaForm(
                 if (!recording && !permissionGate.holds(MICROPHONE_PERMISSION)) {
                     permissionGate.ask(MICROPHONE_PERMISSION, MICROPHONE_REFUSED_SENTENCE)
                 } else if (!recording) {
-                    runCatching {
+                    attempt {
                         val file = createAppFile(context, "field-audio-", ".m4a")
                         recorder = startHeldTake(context, file)
                         recordingFile = file
@@ -11285,7 +11331,7 @@ private fun AndroidMediaForm(
                         onError(error.apiErrorMessage("Unable to start audio recording"))
                     }
                 } else {
-                    runCatching {
+                    attempt {
                         stopHeldTake(context)?.let { file -> selectedUris = selectedUris + uriForFile(context, file) }
                     }.onFailure { error ->
                         onError(error.apiErrorMessage("Unable to stop audio recording"))
@@ -11301,7 +11347,7 @@ private fun AndroidMediaForm(
             if (recording) StopSquareLabel("Stop audio recording") else Text("Record audio ●")
         }
         if (recording) {
-            RecordingIndicator(getAmplitude = { runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0) })
+            RecordingIndicator(getAmplitude = { attempt { recorder?.maxAmplitude ?: 0 }.getOrDefault(0) })
         }
         TextInput("Media title / object name", mediaTitle, dictate = dictates("mediaTitle")) { mediaTitle = it }
         DropdownField(
@@ -11395,7 +11441,7 @@ private fun AndroidMediaForm(
                     suspend fun queueBatch(files: List<Uri>, uploaded: Int = 0): Boolean {
                         val mode = linkedMode ?: return false
                         val title = mediaTitle.ifBlank { caption }
-                        val queued = runCatching {
+                        val queued = attempt {
                             repository.queueAttachments(
                                 context, mode.linkedRecordType(), linkedEntryId,
                                 title.trim().ifBlank { "Media" },
@@ -11433,7 +11479,7 @@ private fun AndroidMediaForm(
                     uris.forEachIndexed { index, uri ->
                         if (cancelled) return@forEachIndexed
                         var lastPct = -1
-                        val result = runCatching {
+                        val result = attempt {
                             repository.uploadMedia(
                                 context = context,
                                 uri = uri,
@@ -11551,7 +11597,7 @@ private fun AndroidMediaForm(
                     repository = repository,
                     onDelete = {
                         scope.launch {
-                            runCatching { repository.deleteMedia(item.id) }
+                            attempt { repository.deleteMedia(item.id) }
                                 .onSuccess {
                                     savedMedia = savedMedia.filterNot { it.id == item.id }
                                     localMessage = "Media removed"
@@ -11566,7 +11612,7 @@ private fun AndroidMediaForm(
 }
 
 private fun queryMediaSize(context: Context, uri: Uri): Long {
-    return runCatching {
+    return attempt {
         context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { cursor ->
             val index = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
             if (index >= 0 && cursor.moveToFirst() && !cursor.isNull(index)) cursor.getLong(index) else 0L
@@ -11897,7 +11943,7 @@ private fun QuestionnaireForm(
     var instrumentsLoaded by remember { mutableStateOf(false) }
     var instrumentsFailed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        runCatching { repository.questionnaires() }
+        attempt { repository.questionnaires() }
             .onSuccess { instruments = it; instrumentsLoaded = true; instrumentsFailed = false }
             .onFailure { instrumentsFailed = true }
     }
@@ -11913,7 +11959,7 @@ private fun QuestionnaireForm(
         val bound = boundInstrumentId ?: return@LaunchedEffect
         if (bound == questionnaireId) return@LaunchedEffect
         questionnaireId = bound
-        runCatching { onRefreshSections(bound) }
+        attempt { onRefreshSections(bound) }
             .onFailure { onError(it.apiErrorMessage("Couldn't load this workshop's questionnaire")) }
     }
     val instrumentOptions = remember(instruments, editing, questionnaireId, boundInstrumentId) {
@@ -11987,7 +12033,7 @@ private fun QuestionnaireForm(
             return@LaunchedEffect
         }
         val listed = artisanOptions.options.firstOrNull { it.id == headArtisanId }
-        val detail = runCatching { repository.artisan(headArtisanId) }.getOrNull()
+        val detail = attempt { repository.artisan(headArtisanId) }.getOrNull()
             ?: listed?.let { artisanDetailFromListed(it) }
         val theirPlace = (detail?.place ?: listed?.place).orEmpty().trim()
         if (theirPlace.isNotEmpty() && (place.isBlank() || place == previousPlace)) {
@@ -12014,11 +12060,11 @@ private fun QuestionnaireForm(
     var savedMedia by remember(editing?.id) { mutableStateOf<List<MediaFileDto>>(emptyList()) }
     LaunchedEffect(editing?.id) {
         val ed = editing ?: return@LaunchedEffect
-        runCatching {
+        attempt {
             val groupIds = interviewGroup(repository, ed).map { it.id }
             val byId = LinkedHashMap<String, MediaFileDto>()
             groupIds.forEach { gid ->
-                runCatching { repository.mediaForRecord("questionnaire", gid) }.getOrDefault(emptyList())
+                attempt { repository.mediaForRecord("questionnaire", gid) }.getOrDefault(emptyList())
                     .forEach { byId[it.id] = it }
             }
             byId.values.toList()
@@ -12126,7 +12172,7 @@ private fun QuestionnaireForm(
             if (syncing) return@Button
             scope.launch {
                 syncing = true
-                runCatching { onSync(questionnaireId) }
+                attempt { onSync(questionnaireId) }
                     .onSuccess { syncStatus = ActionStatus.SUCCESS }
                     .onFailure {
                         if (it !is kotlinx.coroutines.CancellationException) {
@@ -12227,7 +12273,7 @@ private fun QuestionnaireForm(
             instrumentTouched = true
             questionnaireId = picked
             scope.launch {
-                runCatching { onRefreshSections(picked) }
+                attempt { onRefreshSections(picked) }
                     .onFailure { onError(it.apiErrorMessage("Couldn't load that questionnaire's sections")) }
             }
         }
@@ -12520,7 +12566,7 @@ private fun QuestionnaireForm(
             val original = editing ?: return
             scope.launch {
                 merging = true
-                runCatching { repository.mergeQuestionnaireInterviewInto(original.id, holder.id) }
+                attempt { repository.mergeQuestionnaireInterviewInto(original.id, holder.id) }
                     .onSuccess {
                         merging = false
                         mergeOffer = null
@@ -12703,14 +12749,14 @@ private fun QuestionnaireForm(
                     val saveTarget = com.fieldrepository.app.data.LegacyQuestionnaireSave.target(editing?.id, createdId)
                     val updateId = (saveTarget as? com.fieldrepository.app.data.LegacyQuestionnaireSave.Target.Update)?.interviewId
                     if (!repository.isOnline(context)) {
-                        val ok = runCatching {
+                        val ok = attempt {
                             if (updateId != null) {
                                 repository.queueSequence(
                                     context, "questionnaire", updateId, effectiveTitle(),
                                     listOf(OutboxStep("questionnaire.update", updateId, offlineFormJson.encodeToString(updateRequestFor()))),
                                     questionnaireOfflineItems()
                                 )
-                                return@runCatching
+                                return@attempt
                             }
                             val request = QuestionnaireInterviewCreateRequest(
                                 title = effectiveTitle(),
@@ -12753,7 +12799,7 @@ private fun QuestionnaireForm(
                         }
                         return@launch
                     }
-                    runCatching {
+                    attempt {
                         val interviewId = if (isEdit) {
                             val original = editing
                             val originalArtisans = original.artisans.map { it.artisanId }.toSet()
@@ -12963,7 +13009,7 @@ private fun QuestionnaireBuilder(
         Button(
             onClick = {
                 scope.launch {
-                    runCatching {
+                    attempt {
                         repository.createQuestionnaireSection(QuestionnaireSectionCreateRequest(code = newCode.trim(), title = newTitle.trim(), questionnaireId = questionnaireId))
                         newCode = ""
                         newTitle = ""
@@ -13029,7 +13075,7 @@ private fun QuestionnaireBuilder(
                             OutlinedButton(
                                 onClick = {
                                     scope.launch {
-                                        runCatching {
+                                        attempt {
                                             repository.updateQuestionnaireSection(section.id, QuestionnaireSectionUpdateRequest(code = code.trim(), title = sectionTitle.trim(), isActive = true))
                                             onRefresh()
                                         }.onFailure { onError(it.apiErrorMessage("Unable to update section")) }
@@ -13040,7 +13086,7 @@ private fun QuestionnaireBuilder(
                                 enabled = sectionIndex > 0,
                                 onClick = {
                                     scope.launch {
-                                        runCatching {
+                                        attempt {
                                             repository.reorderQuestionnaireSections(moveIds(sections.map { it.id }, sectionIndex, -1))
                                             onRefresh()
                                         }.onFailure { onError(it.apiErrorMessage("Unable to move section")) }
@@ -13051,7 +13097,7 @@ private fun QuestionnaireBuilder(
                                 enabled = sectionIndex < sections.lastIndex,
                                 onClick = {
                                     scope.launch {
-                                        runCatching {
+                                        attempt {
                                             repository.reorderQuestionnaireSections(moveIds(sections.map { it.id }, sectionIndex, 1))
                                             onRefresh()
                                         }.onFailure { onError(it.apiErrorMessage("Unable to move section")) }
@@ -13062,7 +13108,7 @@ private fun QuestionnaireBuilder(
                         if (canEdit) OutlinedButton(
                             onClick = {
                                 scope.launch {
-                                    runCatching {
+                                    attempt {
                                         repository.deleteQuestionnaireSection(section.id)
                                         onRefresh()
                                     }.onFailure { onError(it.apiErrorMessage("Unable to remove section")) }
@@ -13093,7 +13139,7 @@ private fun QuestionnaireBuilder(
                                     OutlinedButton(
                                         onClick = {
                                             scope.launch {
-                                                runCatching {
+                                                attempt {
                                                     repository.updateQuestionnaireQuestion(question.id, QuestionnaireQuestionUpdateRequest(prompt = prompt.trim(), isActive = true, artisanField = artisanFieldUpdate(question.artisanField, mapping)))
                                                     onRefresh()
                                                 }.onFailure { onError(it.apiErrorMessage("Unable to update question")) }
@@ -13104,7 +13150,7 @@ private fun QuestionnaireBuilder(
                                         enabled = questionIndex > 0,
                                         onClick = {
                                             scope.launch {
-                                                runCatching {
+                                                attempt {
                                                     repository.reorderQuestionnaireQuestions(section.id, moveIds(section.questions.map { it.id }, questionIndex, -1))
                                                     onRefresh()
                                                 }.onFailure { onError(it.apiErrorMessage("Unable to move question")) }
@@ -13115,7 +13161,7 @@ private fun QuestionnaireBuilder(
                                         enabled = questionIndex < section.questions.lastIndex,
                                         onClick = {
                                             scope.launch {
-                                                runCatching {
+                                                attempt {
                                                     repository.reorderQuestionnaireQuestions(section.id, moveIds(section.questions.map { it.id }, questionIndex, 1))
                                                     onRefresh()
                                                 }.onFailure { onError(it.apiErrorMessage("Unable to move question")) }
@@ -13128,7 +13174,7 @@ private fun QuestionnaireBuilder(
                                         enabled = sectionIndex > 0,
                                         onClick = {
                                             scope.launch {
-                                                runCatching {
+                                                attempt {
                                                     repository.updateQuestionnaireQuestion(question.id, QuestionnaireQuestionUpdateRequest(sectionId = sections[sectionIndex - 1].id))
                                                     onRefresh()
                                                 }.onFailure { onError(it.apiErrorMessage("Unable to move question")) }
@@ -13139,7 +13185,7 @@ private fun QuestionnaireBuilder(
                                         enabled = sectionIndex < sections.lastIndex,
                                         onClick = {
                                             scope.launch {
-                                                runCatching {
+                                                attempt {
                                                     repository.updateQuestionnaireQuestion(question.id, QuestionnaireQuestionUpdateRequest(sectionId = sections[sectionIndex + 1].id))
                                                     onRefresh()
                                                 }.onFailure { onError(it.apiErrorMessage("Unable to move question")) }
@@ -13150,7 +13196,7 @@ private fun QuestionnaireBuilder(
                                 if (canEdit) OutlinedButton(
                                     onClick = {
                                         scope.launch {
-                                            runCatching {
+                                            attempt {
                                                 repository.deleteQuestionnaireQuestion(question.id)
                                                 onRefresh()
                                             }.onFailure { onError(it.apiErrorMessage("Unable to remove question")) }
@@ -13165,7 +13211,7 @@ private fun QuestionnaireBuilder(
                         Button(
                             onClick = {
                                 scope.launch {
-                                    runCatching {
+                                    attempt {
                                         repository.createQuestionnaireQuestion(QuestionnaireQuestionCreateRequest(sectionId = section.id, prompt = newPrompt.trim()))
                                         newPrompt = ""
                                         onRefresh()
@@ -13195,7 +13241,7 @@ private fun UserManagementForm(
     fun refreshUsers() {
         scope.launch {
             loading = true
-            runCatching { repository.users() }
+            attempt { repository.users() }
                 .onSuccess { users = it }
                 .onFailure { onError(it.apiErrorMessage("Unable to load users")) }
             loading = false
@@ -13235,7 +13281,7 @@ private fun UserManagementForm(
                 TextButton(onClick = {
                     confirmTwoStepOff = null
                     scope.launch {
-                        runCatching { repository.resetTwoFactorForUser(target.id); refreshUsers() }
+                        attempt { repository.resetTwoFactorForUser(target.id); refreshUsers() }
                             .onFailure { onError(it.apiErrorMessage("Unable to turn off two-step verification")) }
                     }
                 }) { Text("Turn off", color = MaterialTheme.colorScheme.error) }
@@ -13257,7 +13303,7 @@ private fun UserManagementForm(
                 expires = formatIsoDate(link.expiresAt) ?: link.expiresAt,
                 onWithdraw = {
                     scope.launch {
-                        runCatching { repository.revokePasswordLink(link.id) }
+                        attempt { repository.revokePasswordLink(link.id) }
                             .onSuccess { issuedLink = null }
                             .onFailure { onError(it.apiErrorMessage("Unable to withdraw the link")) }
                     }
@@ -13367,7 +13413,7 @@ private fun UserManagementForm(
                             ) { nextRole ->
                                 if (nextRole != appUser.role) {
                                     scope.launch {
-                                        runCatching { repository.updateUserRole(appUser.id, nextRole); refreshUsers() }
+                                        attempt { repository.updateUserRole(appUser.id, nextRole); refreshUsers() }
                                             .onFailure { onError(it.apiErrorMessage("Unable to update role")) }
                                     }
                                 }
@@ -13385,7 +13431,7 @@ private fun UserManagementForm(
                             enabled = canEditGrants,
                             onToggle = { grant ->
                                 scope.launch {
-                                    runCatching { repository.updateUserQuestionnaireAccess(appUser.id, grant); refreshUsers() }
+                                    attempt { repository.updateUserQuestionnaireAccess(appUser.id, grant); refreshUsers() }
                                         .onFailure { onError(it.apiErrorMessage("Unable to update questionnaire access")) }
                                 }
                             }
@@ -13396,7 +13442,7 @@ private fun UserManagementForm(
                             enabled = actorIsAdmin && canManageTarget && roleRank(appUser.role) < RANK_FIELD_CONTRIBUTOR,
                             onToggle = { grant ->
                                 scope.launch {
-                                    runCatching { repository.updateUserReviewAccess(appUser.id, grant); refreshUsers() }
+                                    attempt { repository.updateUserReviewAccess(appUser.id, grant); refreshUsers() }
                                         .onFailure { onError(it.apiErrorMessage("Unable to update review access")) }
                                 }
                             }
@@ -13407,7 +13453,7 @@ private fun UserManagementForm(
                             enabled = actorIsAdmin && canManageTarget && roleRank(appUser.role) < RANK_ADMIN,
                             onToggle = { grant ->
                                 scope.launch {
-                                    runCatching { repository.updateUserProvenanceAccess(appUser.id, grant); refreshUsers() }
+                                    attempt { repository.updateUserProvenanceAccess(appUser.id, grant); refreshUsers() }
                                         .onFailure { onError(it.apiErrorMessage("Unable to update provenance access")) }
                                 }
                             }
@@ -13418,7 +13464,7 @@ private fun UserManagementForm(
                             enabled = canEditGrants,
                             onToggle = { grant ->
                                 scope.launch {
-                                    runCatching { repository.updateUserDatasetAccess(appUser.id, grant); refreshUsers() }
+                                    attempt { repository.updateUserDatasetAccess(appUser.id, grant); refreshUsers() }
                                         .onFailure { onError(it.apiErrorMessage("Unable to update dataset access")) }
                                 }
                             }
@@ -13430,7 +13476,7 @@ private fun UserManagementForm(
                                 onClick = {
                                     scope.launch {
                                         linkBusy = true
-                                        runCatching { repository.issuePasswordLink(appUser.id) }
+                                        attempt { repository.issuePasswordLink(appUser.id) }
                                             .onSuccess { issuedLink = appUser.name to it }
                                             .onFailure { onError(it.apiErrorMessage("Unable to issue a password link")) }
                                         linkBusy = false
@@ -13482,7 +13528,7 @@ private fun SharingForm(
     fun reload() {
         scope.launch {
             loading = true
-            runCatching {
+            attempt {
                 tiers = repository.dataAccessTiers()
                 grants = repository.dataAccessGrants()
                 directory = repository.userDirectory().filter { it.id != myId }
@@ -13500,7 +13546,7 @@ private fun SharingForm(
     fun run(block: suspend () -> Unit, ok: String) {
         scope.launch {
             busy = true
-            runCatching { block() }
+            attempt { block() }
                 .onSuccess { onMessage(ok); reload() }
                 .onFailure { onError(it.apiErrorMessage("That didn't go through. Try again.")) }
             busy = false
@@ -13649,16 +13695,16 @@ private fun WorkshopAssignmentCard(
     var addLevel by remember { mutableStateOf(DEFAULT_WORKSHOP_LEVEL) }
 
     LaunchedEffect(Unit) {
-        runCatching { workshops = repository.workshopsByOccurrence() }
+        attempt { workshops = repository.workshopsByOccurrence() }
             .onFailure { onError(it.apiErrorMessage("Unable to load workshops")) }
-        val _ = runCatching { levels = repository.workshopAccessLevels() }
+        val _ = attempt { levels = repository.workshopAccessLevels() }
     }
 
     fun loadRoster(workshopId: String) {
         if (workshopId.isBlank()) { roster = emptyList(); return }
         scope.launch {
             loadingRoster = true
-            runCatching { repository.workshopAssignments(workshopId) }
+            attempt { repository.workshopAssignments(workshopId) }
                 .onSuccess { roster = it }
                 .onFailure { onError(it.apiErrorMessage("Unable to load the roster")) }
             loadingRoster = false
@@ -13668,7 +13714,7 @@ private fun WorkshopAssignmentCard(
     fun act(userId: String, ok: String, block: suspend () -> Unit) {
         scope.launch {
             busyUserId = userId
-            runCatching { block() }
+            attempt { block() }
                 .onSuccess { onMessage(ok); loadRoster(selectedWorkshop) }
                 .onFailure { onError(it.apiErrorMessage("That change didn't go through")) }
             busyUserId = null
@@ -13822,16 +13868,16 @@ private fun WorkshopAccessScreen(
     var busy by remember { mutableStateOf(false) }
 
     suspend fun loadMine() {
-        runCatching { repository.myWorkshopAccess() }
+        attempt { repository.myWorkshopAccess() }
             .onSuccess { mine = it }
             .onFailure { onError(it.apiErrorMessage("Unable to load your access")) }
     }
 
     LaunchedEffect(Unit) {
         loading = true
-        runCatching { workshops = repository.workshopsByOccurrence() }
+        attempt { workshops = repository.workshopsByOccurrence() }
             .onFailure { onError(it.apiErrorMessage("Unable to load workshops")) }
-        val _ = runCatching { levels = repository.workshopAccessLevels() }
+        val _ = attempt { levels = repository.workshopAccessLevels() }
         loadMine()
         loading = false
     }
@@ -13868,7 +13914,7 @@ private fun WorkshopAccessScreen(
                 onClick = {
                     scope.launch {
                         busy = true
-                        runCatching { repository.requestWorkshopAccess(selected.toList(), level, note) }
+                        attempt { repository.requestWorkshopAccess(selected.toList(), level, note) }
                             .onSuccess { result ->
                                 val counts = result.outcomes.groupingBy { it.outcome }.eachCount()
                                 val parts = listOfNotNull(
@@ -13944,19 +13990,19 @@ private fun WorkshopAccessQueueCard(
     fun refresh() {
         scope.launch {
             loading = true
-            runCatching { repository.workshopAccessQueue(if (showAll) "ALL" else "PENDING") }
+            attempt { repository.workshopAccessQueue(if (showAll) "ALL" else "PENDING") }
                 .onSuccess { rows = it }
                 .onFailure { onError(it.apiErrorMessage("Unable to load the access queue")) }
             loading = false
         }
     }
     LaunchedEffect(showAll) { refresh() }
-    LaunchedEffect(Unit) { val _ = runCatching { levels = repository.workshopAccessLevels() } }
+    LaunchedEffect(Unit) { val _ = attempt { levels = repository.workshopAccessLevels() } }
 
     fun decide(row: WorkshopAssignmentDto, status: String) {
         scope.launch {
             busyId = row.id
-            runCatching {
+            attempt {
                 repository.decideWorkshopAccess(row.id, status, chosenLevel[row.id] ?: row.accessLevel)
             }
                 .onSuccess {
@@ -14105,7 +14151,7 @@ private fun MyTasksScreen(
     fun refresh() {
         scope.launch {
             loading = true
-            runCatching { repository.tasks(view = view, status = statusFilter.ifBlank { null }) }
+            attempt { repository.tasks(view = view, status = statusFilter.ifBlank { null }) }
                 .onSuccess { tasks = it }
                 .onFailure { onError(it.apiErrorMessage("Unable to load your tasks")) }
             loading = false
@@ -14127,7 +14173,7 @@ private fun MyTasksScreen(
                 return true
             }
             if (keepOnDevice(null)) { busyId = null; return@launch }
-            runCatching { repository.updateTaskProgress(task.id, status = status, progressCount = progressCount) }
+            attempt { repository.updateTaskProgress(task.id, status = status, progressCount = progressCount) }
                 .onSuccess { updated ->
                     tasks = tasks.map { if (it.id == updated.id) updated else it }
                     onMessage(ok)
@@ -14359,7 +14405,7 @@ private fun WorkshopMappingCard(
 
     LaunchedEffect(reloadKey) {
         loading = true
-        runCatching { repository.unmappedRecords() }
+        attempt { repository.unmappedRecords() }
             .onSuccess { plan = it; loading = false }
             .onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
@@ -14384,7 +14430,7 @@ private fun WorkshopMappingCard(
                 onCheckedChange = { next ->
                     scope.launch {
                         savingAuto = true
-                        runCatching { repository.setUnmappedAuto(next) }
+                        attempt { repository.setUnmappedAuto(next) }
                             .onSuccess { saved -> plan = plan?.copy(autoMap = saved) }
                             .onFailure { failure ->
                                 if (failure is kotlinx.coroutines.CancellationException) throw failure
@@ -14505,7 +14551,7 @@ private fun WorkshopMappingCard(
                         onClick = {
                             scope.launch {
                                 applying = true
-                                runCatching { repository.mapUnmappedRecords() }
+                                attempt { repository.mapUnmappedRecords() }
                                     .onSuccess {
                                         appliedTotal = it.totals.applied ?: 0
                                         reloadKey += 1
@@ -14652,7 +14698,7 @@ private suspend fun <T> createOrKeep(
         return create(key)
     } catch (e: Throwable) {
         if (e is kotlinx.coroutines.CancellationException || !repository.isTransientFailure(e)) throw e
-        val queued = runCatching {
+        val queued = attempt {
             repository.queueOfflineEntry(context, type, payloadJson, label, items(), idempotencyKey = key)
         }.isSuccess
         if (!queued) throw e
@@ -15016,7 +15062,7 @@ private fun validateRequired(checks: List<RequiredCheck>): Boolean {
     val missing = checks.filter { it.isBlank }
     if (missing.isEmpty()) return true
     missing.forEach { it.setError(REQUIRED_FIELD_SENTENCE) }
-    val _ = runCatching { missing.first().focus.requestFocus() }
+    val _ = attempt { missing.first().focus.requestFocus() }
     return false
 }
 
@@ -15041,7 +15087,7 @@ private fun saveMediaToDevice(context: Context, url: String?, filename: String, 
         return
     }
     val safeName = filename.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "media" }
-    runCatching {
+    attempt {
         val request = DownloadManager.Request(Uri.parse(url))
             .setTitle(safeName)
             .setDescription("Saving to Downloads")
@@ -15067,19 +15113,19 @@ private fun openUri(context: Context, uri: Uri, mimeType: String?) {
         }
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    val _ = runCatching {
+    val _ = attempt {
         context.startActivity(Intent.createChooser(intent, "Open media"))
     }
 }
 
 private fun mediaDurationHHMMSS(context: Context, uri: Uri): String {
-    val ms = runCatching {
+    val ms = attempt {
         val retriever = android.media.MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, uri)
             retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
         } finally {
-            val _ = runCatching { retriever.release() }
+            val _ = attempt { retriever.release() }
         }
     }.getOrDefault(0L)
     val totalSeconds = ms / 1000
@@ -15114,7 +15160,7 @@ private fun createAudioRecorder(context: Context, file: File): MediaRecorder {
         MediaRecorder()
     }
     return recorder.apply {
-        runCatching { setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION) }
+        attempt { setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION) }
             .onFailure { setAudioSource(MediaRecorder.AudioSource.MIC) }
         setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
         setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
@@ -15140,7 +15186,7 @@ private fun readLastKnownLocation(context: Context): LocationRequest? {
     val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
     val location = providers.mapNotNull { provider ->
-        runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+        attempt { manager.getLastKnownLocation(provider) }.getOrNull()
     }.maxByOrNull { it.time }
     return location?.let {
         LocationRequest(
@@ -15189,8 +15235,6 @@ internal fun mediaUploadButtonLabel(
 
 private fun uploadStalledSentence(failed: Int): String =
     "$failed file${if (failed == 1) "" else "s"} didn't upload. Tap Retry or save again."
-
-private val LocalIslandClearance = staticCompositionLocalOf<MutableState<androidx.compose.ui.unit.Dp>?> { null }
 
 private fun richMediaUrlResolver(repository: FieldRepository): suspend (String) -> String? =
     { id -> repository.mediaItem(id).url }

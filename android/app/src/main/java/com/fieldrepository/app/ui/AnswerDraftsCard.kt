@@ -34,6 +34,7 @@ import com.fieldrepository.app.data.AnswerDrafts
 import com.fieldrepository.app.data.AnswerDraftsClient
 import com.fieldrepository.app.data.DismissSectionRequest
 import com.fieldrepository.app.data.DraftSectionRequest
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,7 +55,7 @@ fun AnswerDraftsCard(
     var note by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(interviewId) {
         if (client.enabled()) {
-            list = runCatching { client.api.list(interviewId) }.getOrNull()
+            list = attempt { client.api.list(interviewId) }.getOrNull()
             source = list?.transcripts?.firstOrNull()?.id
         }
     }
@@ -68,7 +69,7 @@ fun AnswerDraftsCard(
         busy = true
         note = null
         scope.launch {
-            runCatching { action() }.onFailure { note = AnswerDrafts.FAILED }
+            attempt { action() }.onFailure { note = AnswerDrafts.FAILED }
             busy = false
         }
     }

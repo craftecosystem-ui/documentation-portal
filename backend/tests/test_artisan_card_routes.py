@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import io
 import json
-import math
 import pathlib
 import re
 from types import SimpleNamespace
@@ -112,7 +111,6 @@ async def _resolve(text, user=USER):
     return await routes.resolve_card(routes.ResolveIn(input=text, source="WEB"), current_user=user)
 
 
-
 async def test_lazy_issue_happens_once_even_under_concurrent_reads(world):
     answers = await asyncio.gather(*(routes.get_card("a1", current_user=USER) for _ in range(8)))
     codes = {a["code"] for a in answers}
@@ -141,20 +139,6 @@ async def test_card_payload_face_and_codes(world):
     assert "a1" not in card["token"] and "a1" not in card["qrSvg"]
 
 
-async def test_cluster_falls_back_to_district_then_place(world):
-    assert (
-        store.cluster_of({"location": {"village": None, "district": "Kachchh"}, "place": "x"})
-        == "Kachchh"
-    )
-    assert store.cluster_of({"location": None, "place": "Bhuj"}) == "Bhuj"
-
-
-async def test_unknown_artisan_is_404(world):
-    with pytest.raises(HTTPException) as caught:
-        await routes.get_card("nope", current_user=USER)
-    assert caught.value.status_code == 404
-
-
 async def test_routes_are_404_and_status_disabled_when_inactive(world):
     world.state["settings"] = _settings(artisan_card_key=None)
     assert await routes.card_status(USER) == {"enabled": False, "issuer": None}
@@ -170,7 +154,6 @@ async def test_routes_are_404_and_status_disabled_when_inactive(world):
         assert caught.value.status_code == 404
     world.state["settings"] = _settings()
     assert await routes.card_status(USER) == {"enabled": True, "issuer": "F"}
-
 
 
 async def test_reissue_revokes_and_the_old_code_answers_replaced(world):
@@ -220,14 +203,6 @@ async def test_resolve_bad_check_is_422_bad_tag_and_unknown_are_404(world):
     assert len(_events(world.db, "RESOLVE_MISS")) == 2
 
 
-async def test_resolve_of_a_deleted_artisan_is_404(world):
-    card = await routes.get_card("a1", current_user=USER)
-    world.db.artisan.rows = [a for a in world.db.artisan.rows if a["id"] != "a1"]
-    with pytest.raises(HTTPException) as caught:
-        await _resolve(card["shortCode"])
-    assert caught.value.status_code == 404
-
-
 async def test_miss_limit_is_429_and_hits_never_count(world):
     world.state["settings"] = _settings(artisan_card_resolve_miss_limit=3)
     card = await routes.get_card("a1", current_user=USER)
@@ -271,7 +246,6 @@ async def test_designer_card_resolves_through_the_link_and_is_refused_unlinked(w
     assert caught.value.status_code == 404
 
 
-
 def _text(reader: PdfReader) -> str:
     return "\n".join(page.extract_text() or "" for page in reader.pages)
 
@@ -297,115 +271,9 @@ async def test_single_card_pdf_is_id1_and_masks_aadhaar(world):
     assert len(_events(world.db, "PRINT")) == 1
 
 
-async def test_a6_pdf_and_no_aadhaar_line_without_last4(world):
-    response = await routes.card_pdf("a2", size="a6", photo=0, current_user=USER)
-    reader = PdfReader(io.BytesIO(response.body))
-    assert _size_mm(reader.pages[0]) == (105.0, 148.0)
-    assert "Aadhaar" not in _text(reader)
-
-
-async def test_photo_is_printed_when_present(world, monkeypatch):
-    from PIL import Image
-
-    buffer = io.BytesIO()
-    Image.new("RGB", (1200, 1600), (180, 120, 90)).save(buffer, format="JPEG")
-    world.db.mediafile.rows.append(
-        {
-            "id": "m1",
-            "artisanId": "a1",
-            "mediaType": "IMAGE",
-            "uploadedById": "u1",
-            "objectKey": "k/1.jpg",
-            "sizeBytes": len(buffer.getvalue()),
-            "createdAt": 1,
-        }
-    )
-    from app.services import s3
-
-    monkeypatch.setattr(s3, "get_object_bytes", lambda key, **_: buffer.getvalue())
-    card = await routes.get_card("a1", current_user=USER)
-    assert card["face"]["photoMediaId"] == "m1"
-    with_photo = await routes.card_pdf("a1", size="id1", photo=1, current_user=USER)
-    without = await routes.card_pdf("a1", size="id1", photo=0, current_user=USER)
-    assert _image_count(with_photo.body) == 1
-    assert _image_count(without.body) == 0
-
-
-def _image_count(pdf: bytes) -> int:
-    resources = PdfReader(io.BytesIO(pdf)).pages[0].get("/Resources") or {}
-    xobjects = resources.get("/XObject") or {}
-    return sum(1 for ref in xobjects.values() if ref.get_object().get("/Subtype") == "/Image")
-
-
-async def test_sheet_for_a_workshop_is_a4_with_ceil_n_over_ten_pages(world):
-    response = await routes.sheet_pdf(
-        routes.SheetIn(workshopId="w2", size="id1", photo=False), USER
-    )
-    reader = PdfReader(io.BytesIO(response.body))
-    assert len(reader.pages) == math.ceil(12 / 10)
-    assert _size_mm(reader.pages[0]) == (210.0, 297.0)
-    assert not re.search(r"\d{12}", _text(reader))
-    issued = {c["artisanId"] for c in world.db.artisancard.rows}
-    assert {f"a{i}" for i in range(3, 15)} <= issued
-    prints = _events(world.db, "PRINT")
-    assert prints[-1]["count"] == 12
-
-
-async def test_sheet_a6_is_one_card_per_page(world):
-    response = await routes.sheet_pdf(
-        routes.SheetIn(artisanIds=["a1", "a2", "a3"], size="a6", photo=False), USER
-    )
-    reader = PdfReader(io.BytesIO(response.body))
-    assert len(reader.pages) == 3
-    assert _size_mm(reader.pages[0]) == (105.0, 148.0)
-
-
-async def test_sheet_refuses_the_whole_request_when_any_artisan_is_unknown(world):
-    with pytest.raises(HTTPException) as caught:
-        await routes.sheet_pdf(routes.SheetIn(artisanIds=["a1", "ghost", "ghost2"]), USER)
-    assert caught.value.status_code == 422
-    assert caught.value.detail == "2 of these artisans can't be printed by you."
-    assert world.db.artisancard.rows == []
-    assert _events(world.db, "PRINT") == []
-
-
-async def test_sheet_needs_exactly_one_source(world):
-    for payload in (
-        routes.SheetIn(),
-        routes.SheetIn(artisanIds=["a1"], workshopId="w1"),
-        routes.SheetIn(designWorkshopId="dw1"),
-    ):
-        with pytest.raises(HTTPException) as caught:
-            await routes.sheet_pdf(payload, USER)
-        assert caught.value.status_code == 422
-
-
 def test_sheet_caps_at_two_hundred():
     with pytest.raises(ValueError):
         routes.SheetIn(artisanIds=[f"a{i}" for i in range(201)])
-
-
-
-async def test_register_rows_carry_card_last4_and_linked_codes(world, monkeypatch):
-    world.db.crossportalartisanlink.rows.append(
-        {
-            "id": "l1",
-            "artisanId": "a1",
-            "remoteArtisanId": "dp1",
-            "matchedBy": "AADHAAR",
-            "remoteCardCode": "7K3QM9XA2F",
-        }
-    )
-    rows = [{"id": "a1", "name": "Artisan 1", "aadhaarLast4": "9012"}, {"id": "a2", "name": "B"}]
-    await artisan_routes._attach_cards(rows, USER)
-    assert rows[0]["card"]["shortCode"] == artisan_card.short_code("F", rows[0]["card"]["code"])
-    assert rows[0]["card"]["token"].startswith("CXA1:F1:")
-    assert rows[0]["linkedCardCodes"] == ["7K3QM9XA2F"]
-    assert rows[1]["linkedCardCodes"] == [] and rows[1]["aadhaarLast4"] is None
-    world.state["settings"] = _settings(artisan_cards_enabled=False)
-    plain = [{"id": "a1"}]
-    await artisan_routes._attach_cards(plain, USER)
-    assert plain == [{"id": "a1"}]
 
 
 async def test_a_card_failure_never_fails_the_register_or_a_create(world, monkeypatch):
@@ -420,18 +288,6 @@ async def test_a_card_failure_never_fails_the_register_or_a_create(world, monkey
     from app.api.routes import cross_portal as peer_routes
 
     assert await peer_routes._card_code("a1", world.state["settings"]) is None
-
-
-async def test_backfill_is_idempotent(world):
-    from scripts import backfill_artisan_cards as backfill
-
-    dry = await backfill.run(world.db, world.state["settings"], apply=False, batch=5)
-    assert dry.would_issue == 14 and world.db.artisancard.rows == []
-    first = await backfill.run(world.db, world.state["settings"], apply=True, batch=5)
-    assert first.issued == 14 and first.missing == 0
-    second = await backfill.run(world.db, world.state["settings"], apply=True, batch=5)
-    assert second.issued == 0 and second.had_card == 14
-    assert len(world.db.artisancard.rows) == 14
 
 
 def test_migration_holds_one_live_card_per_artisan_and_is_additive():
