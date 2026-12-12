@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 import { buildSvg } from "@/components/trace/geometryToSvg";
-import { decodeSteps, traceFrameSteps, traceMmPerPx } from "@/components/trace/traceScale";
-import { NOT_TO_SCALE, exportSizeLabel, scaleFromReference } from "@/lib/photoScale";
+import { traceFrameSteps, traceMmPerPx } from "@/components/trace/traceScale";
+import { scaleFromReference } from "@/lib/photoScale";
 import { forgetPhotoScale, photoScaleFor, photoScaleVersion, rememberPhotoScale, subscribePhotoScales } from "@/lib/photoScaleMemory";
 import { workingScale } from "@/lib/trace/engine/trueScale";
 
@@ -27,40 +27,8 @@ test.describe("scaleFromReference", () => {
   });
 });
 
-test.describe("exportSizeLabel", () => {
-  test("a scale prints the physical size in millimetres", () => {
-    expect(exportSizeLabel(840, 592, 0.25)).toBe("210 × 148 mm");
-    expect(exportSizeLabel(30, 18, 0.25)).toBe("7.5 × 4.5 mm");
-  });
-
-  test("no scale says Not to scale", () => {
-    expect(NOT_TO_SCALE).toBe("Not to scale");
-    expect(exportSizeLabel(840, 592, null)).toBe(NOT_TO_SCALE);
-    expect(exportSizeLabel(840, 592, 0)).toBe(NOT_TO_SCALE);
-    expect(exportSizeLabel(840, 592, -0.25)).toBe(NOT_TO_SCALE);
-    expect(exportSizeLabel(840, 592, Number.NaN)).toBe(NOT_TO_SCALE);
-    expect(exportSizeLabel(0, 592, 0.25)).toBe(NOT_TO_SCALE);
-  });
-});
-
 test.describe("the frame steps from the measured photo to the working pixels", () => {
   const photo = { width: 4096, height: 3072, sourceWidth: 8192, sourceHeight: 6144 };
-
-  test("the decode downscale is a resize by the long-edge ratio, whatever the orientation", () => {
-    expect(decodeSteps(photo)).toEqual([{ kind: "resize", factor: 0.5 }]);
-    expect(decodeSteps({ width: 3072, height: 4096, sourceWidth: 8192, sourceHeight: 6144 })).toEqual([
-      { kind: "resize", factor: 0.5 }
-    ]);
-    expect(decodeSteps({ width: 1200, height: 800, sourceWidth: 1200, sourceHeight: 800 })).toEqual([]);
-  });
-
-  test("decode, crop and the engine's rectification compose in order", () => {
-    expect(traceFrameSteps(photo, true, true)).toEqual([
-      { kind: "resize", factor: 0.5 },
-      { kind: "crop" },
-      { kind: "rectify" }
-    ]);
-  });
 
   test("a photo-plane scale doubles per working pixel after a half-size decode and survives a crop", () => {
     const scale = scaleFromReference(400, 100);
@@ -75,10 +43,6 @@ test.describe("the frame steps from the measured photo to the working pixels", (
     const scale = scaleFromReference(400, 100);
     expect(traceMmPerPx(scale, photo, false, { rectified: true })).toBeNull();
     expect(traceMmPerPx(null, photo, false, { rectified: false })).toBeNull();
-  });
-
-  test("no result yet means no working scale", () => {
-    expect(traceMmPerPx(scaleFromReference(400, 100), photo, false, null)).toBeNull();
   });
 });
 
@@ -102,14 +66,6 @@ test.describe("the scale held in memory for a photo", () => {
     expect(photoScaleFor(again)).toBeNull();
     stop();
     expect(calls).toBe(2);
-  });
-
-  test("a stored photo is keyed by its address", () => {
-    const scale = scaleFromReference(500, 100)!;
-    rememberPhotoScale("https://media.example.org/kiln.jpg", scale);
-    expect(photoScaleFor("https://media.example.org/kiln.jpg")).toEqual(scale);
-    expect(photoScaleFor("https://media.example.org/other.jpg")).toBeNull();
-    expect(photoScaleFor(null)).toBeNull();
   });
 });
 

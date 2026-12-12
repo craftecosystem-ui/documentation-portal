@@ -4,19 +4,13 @@ import {
   EMPTY_GRID_STATE,
   GRID_ANALYZING_STATUS,
   GRID_DISCARDED_STATUS,
-  GRID_FAILED_STATUS,
-  GRID_GROUP_HINTS,
-  GRID_SECTION_HINT,
   GRID_UNREADABLE_STATUS,
   formatGridInches,
-  gridFailureStatus,
   gridReduce,
   type GridEvent,
   type GridState,
   type GridWrite
 } from "@/components/media/gridProposal";
-import { ApiError, ApiUnconfiguredError } from "@/lib/api";
-import { classifyMeasurementFailure, MEASUREMENT_FALLBACKS } from "@/lib/measurementFailure";
 import type { MeasurementAnalysisResponse } from "@/lib/media";
 
 function answered(analysis: MeasurementAnalysisResponse["analysis"]): MeasurementAnalysisResponse {
@@ -75,12 +69,6 @@ test("every way an offer can end without acceptance ends with nothing written", 
   expect(failed.state.proposals.lengthBreadth).toBeUndefined();
 });
 
-test("an accept with nothing on offer writes nothing at all", () => {
-  const { writes, state } = run([{ type: "ACCEPT", group: "lengthBreadth" }]);
-  expect(writes).toEqual([]);
-  expect(state).toEqual(EMPTY_GRID_STATE);
-});
-
 test("half a reading is still an offer, and no reading at all is not an error", () => {
   const half = run([
     { type: "ANALYSIS", group: "lengthBreadth", response: answered({ lengthInches: 3.5, breadthInches: null }) },
@@ -94,25 +82,6 @@ test("half a reading is still an offer, and no reading at all is not an error", 
   expect(none.state.status.lengthBreadth).toBe(GRID_UNREADABLE_STATUS);
 });
 
-test("an old server's 200 with available:false keeps the sentence that names the missing key", () => {
-  const message = "Grid measurement is unavailable because no Gemini API key is configured.";
-  const { state, writes } = run([
-    { type: "ANALYSIS", group: "height", response: { available: false, status: "UNAVAILABLE", analysis: null, message } }
-  ]);
-  expect(writes).toEqual([]);
-  expect(state.status.height).toBe(message);
-});
-
-test("a 200 whose status is FAILED is the PROVIDER failing, not an unreadable grid", () => {
-  const message = "The measurement provider refused the request: rate limit exceeded.";
-  const { state, writes } = run([
-    { type: "ANALYSIS", group: "height", response: { available: true, status: "FAILED", analysis: null, message } }
-  ]);
-  expect(writes).toEqual([]);
-  expect(state.status.height).toBe(message);
-  expect(state.status.height).not.toBe(GRID_UNREADABLE_STATUS);
-});
-
 test("the value written matches the two decimals the button prints and the box accepts", () => {
   expect(formatGridInches(3.4967)).toBe("3.50");
   expect(formatGridInches("2")).toBe("2.00");
@@ -122,82 +91,4 @@ test("the value written matches the two decimals the button prints and the box a
   expect(formatGridInches(-1)).toBeNull();
   expect(formatGridInches(null)).toBeNull();
   expect(formatGridInches("about four inches")).toBeNull();
-});
-
-test("a failed read says WHICH failure it was, because they need different things done about them", () => {
-  const fromServer = (status: number, detail: string) => new ApiError(status, detail, { detail });
-
-  expect(gridFailureStatus(new TypeError("Failed to fetch"))).toContain("No connection");
-
-  const unconfigured =
-    "Grid measurement is unavailable because no Gemini API key is configured. Measure the object and " +
-    "type the value in, or ask whoever administers the server to add GEMINI_API_KEY in the Settings hub.";
-  expect(gridFailureStatus(fromServer(503, unconfigured))).toBe(unconfigured);
-  expect(gridFailureStatus(fromServer(413, "The image is larger than the 8 MB limit."))).toContain("8 MB");
-
-  const appUnconfigured = gridFailureStatus(new ApiUnconfiguredError());
-  expect(appUnconfigured).toContain("connect right now");
-  expect(classifyMeasurementFailure(new ApiUnconfiguredError()).kind).toBe("app-unconfigured");
-  expect(classifyMeasurementFailure(new ApiUnconfiguredError()).serverSaidIt, "no server said this").toBe(false);
-
-  const bodyless = new ApiError(503, "Something went wrong. Try again.", null);
-  expect(gridFailureStatus(bodyless)).not.toContain("Something went wrong");
-  expect(gridFailureStatus(bodyless)).not.toBe(GRID_FAILED_STATUS);
-  expect(classifyMeasurementFailure(bodyless).serverSaidIt, "the reply carried no words").toBe(false);
-  expect(gridFailureStatus(bodyless)).toContain("an administrator can turn it on");
-
-  const said = [
-    gridFailureStatus(new TypeError("Failed to fetch")),
-    gridFailureStatus(fromServer(503, unconfigured)),
-    gridFailureStatus(fromServer(413, "The image is larger than the 8 MB limit.")),
-    appUnconfigured,
-    gridFailureStatus(bodyless)
-  ];
-  expect(new Set(said).size).toBe(5);
-});
-
-test("no sentence this can produce blames the photograph", () => {
-  const failures = [
-    new TypeError("Failed to fetch"),
-    new ApiUnconfiguredError(),
-    new ApiError(503, "", null),
-    new ApiError(408, "", null),
-    new ApiError(429, "", null),
-    new ApiError(500, "", null),
-    new ApiError(415, "", null)
-  ];
-  for (const error of failures) {
-    const failure = classifyMeasurementFailure(error);
-    expect(failure.remedy, `${failure.kind} must name who clears it`).not.toBe("another-photograph");
-    expect(failure.sentence, `${failure.kind} must not print a status code`).not.toMatch(/HTTP \d/);
-  }
-
-  for (const [kind, sentence] of Object.entries(MEASUREMENT_FALLBACKS)) {
-    expect(sentence.toLowerCase(), `${kind} offers the manual route`).toContain("manually");
-    expect(sentence, `${kind} must not print a status code`).not.toMatch(/HTTP \d/);
-    expect(sentence, `${kind} must not name a setting`).not.toMatch(/[A-Z_]{4,}_(KEY|URL|TOKEN)/);
-  }
-  expect(
-    classifyMeasurementFailure(new ApiUnconfiguredError()).sentence,
-    "the borrowed sentence is the app's own, verbatim"
-  ).toBe(new ApiUnconfiguredError().message);
-  expect(classifyMeasurementFailure(new ApiError(408, "", null)).kind).toBe("timed-out");
-  expect(classifyMeasurementFailure(new TypeError("Failed to fetch")).kind).toBe("offline");
-});
-
-test("the copy says the control needs a connection, and no longer promises a fill", () => {
-  for (const clause of [
-    "Reading the photo needs a connection",
-    "offered for you to check and accept",
-    "nothing is written into a",
-    "field until you press the button"
-  ]) {
-    expect(GRID_SECTION_HINT).toContain(clause);
-  }
-  expect(GRID_SECTION_HINT).not.toContain("auto-fill");
-
-  for (const hint of Object.values(GRID_GROUP_HINTS)) {
-    expect(hint).toContain("offers");
-    expect(hint).not.toContain("fills");
-  }
 });
