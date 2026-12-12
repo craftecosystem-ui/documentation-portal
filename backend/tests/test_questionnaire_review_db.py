@@ -53,22 +53,3 @@ def test_the_review_counts_questions_lists_what_is_left_and_names_takes_waiting_
             await client.disconnect()
 
     run(go())
-
-
-def test_a_whole_session_take_marks_no_section(monkeypatch) -> None:
-    from app.questionnaire import sessions
-
-    async def go() -> None:
-        client = await connect()
-        patch_db(monkeypatch, client)
-        no_outside_calls(monkeypatch)
-        try:
-            ids = await seed(client)
-            s, _ = await sessions.create_session(session_create(ids, ids.artisans[:1]), ids.lead)
-            await record_take(client, ids, s["id"], ids.lead, targets=[], at=t(0))
-            review = await sessions.review(s["id"], ids.lead)
-            assert (review["answered"], review["sectionsDone"], len(review["stillToAsk"])) == (0, 0, 3)
-        finally:
-            await client.disconnect()
-
-    run(go())

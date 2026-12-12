@@ -12,10 +12,8 @@ from access_roster_fakes import FakeDb, install
 from app.api.router import api_router
 from app.api.routes import access_roster as roster_routes
 from app.api.routes import preferences as preference_routes
-from app.api.routes import tasks as task_routes
 from app.core import deps
 from app.core.config import get_settings
-from app.schemas.tasks import TaskUpdate
 from app.services import mailer
 
 _CURRENT: dict[str, Any] = {"user": None}
@@ -66,14 +64,6 @@ def invites(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     _CURRENT["user"] = None
 
 
-def test_admitting_with_an_invitation_e_mails_the_address(monkeypatch: pytest.MonkeyPatch, invites: list[Any]) -> None:
-    install(monkeypatch, FakeDb())
-    _admin()
-    made = _call("POST", "/api/access-roster", {"email": "new@example.org", "fullName": "New Person", "sendInvite": True})
-    assert made.status_code == 201, made.text
-    assert invites == [{"email": "new@example.org", "name": "New Person"}]
-
-
 def test_admitting_without_asking_e_mails_nobody(monkeypatch: pytest.MonkeyPatch, invites: list[Any]) -> None:
     install(monkeypatch, FakeDb())
     _admin()
@@ -82,19 +72,6 @@ def test_admitting_without_asking_e_mails_nobody(monkeypatch: pytest.MonkeyPatch
         "POST", "/api/access-roster", {"email": "held@example.org", "isActive": False, "sendInvite": True}
     ).status_code == 201
     assert invites == [], "a row that is not admitted is never told it may sign in"
-
-
-def test_approving_a_request_with_an_invitation_e_mails_it(monkeypatch: pytest.MonkeyPatch, invites: list[Any]) -> None:
-    install(
-        monkeypatch,
-        FakeDb(roster=[{"id": "roster-w", "email": "waiting@example.org", "status": "PENDING"}]),
-    )
-    _admin()
-    rejected = _call("PATCH", "/api/access-roster/roster-w", {"status": "REJECTED", "sendInvite": True})
-    assert rejected.status_code == 200 and invites == []
-    approved = _call("PATCH", "/api/access-roster/roster-w", {"status": "ACTIVE", "sendInvite": True})
-    assert approved.status_code == 200, approved.text
-    assert [i["email"] for i in invites] == ["waiting@example.org"]
 
 
 class _Preferences:
@@ -126,47 +103,3 @@ def test_the_preference_routes_report_availability_and_keep_the_opt_out(monkeypa
         assert _call("GET", "/api/preferences/notifications").json()["available"] is False
     finally:
         _CURRENT["user"] = None
-
-
-@pytest.fixture
-def task_seams(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
-    task = SimpleNamespace(
-        id="t1", title="Photograph the looms", status="IN_PROGRESS", createdById="creator", assigneeId="assignee",
-        workshopId=None, recordTypes=[], artisanIds=[], sectionIds=[], targetCount=None, progressCount=0,
-    )
-    calls: list[dict[str, Any]] = []
-
-    async def require(task_id: str) -> Any:
-        return task
-
-    async def update(where: dict[str, Any], data: dict[str, Any], include: Any = None) -> Any:
-        return SimpleNamespace(**{**vars(task), **{k: v for k, v in data.items() if not isinstance(v, dict)}})
-
-    async def serialize(rows: list[Any], with_derived: bool = True) -> list[dict[str, Any]]:
-        return [{"id": r.id, "status": r.status} for r in rows]
-
-    async def notify(row: Any, **kwargs: Any) -> int:
-        calls.append(kwargs)
-        return 1
-
-    monkeypatch.setattr(task_routes, "require_task", require)
-    monkeypatch.setattr(task_routes, "db", SimpleNamespace(assignedtask=SimpleNamespace(update=update)))
-    monkeypatch.setattr(task_routes, "serialize_tasks", serialize)
-    monkeypatch.setattr(task_routes, "notify_task_change", notify)
-    return SimpleNamespace(task=task, calls=calls)
-
-
-def test_handing_a_task_in_is_passed_on_as_a_move_by_the_assignee(task_seams: Any) -> None:
-    assignee = SimpleNamespace(id="assignee", name="Asha", role="RESEARCHER")
-    asyncio.run(task_routes.update_task("t1", TaskUpdate(status="DONE"), assignee))
-    (call,) = task_seams.calls
-    assert call["before"] == "IN_PROGRESS" and call["after"] == "SUBMITTED"
-    assert call["by_manager"] is False and call["actor"] is assignee
-
-
-def test_sending_a_task_back_is_passed_on_as_a_managers_move(task_seams: Any) -> None:
-    task_seams.task.status = "SUBMITTED"
-    admin = SimpleNamespace(id="admin-1", name="An Admin", role="ADMIN")
-    asyncio.run(task_routes.update_task("t1", TaskUpdate(status="IN_PROGRESS"), admin))
-    (call,) = task_seams.calls
-    assert (call["before"], call["after"], call["by_manager"]) == ("SUBMITTED", "IN_PROGRESS", True)

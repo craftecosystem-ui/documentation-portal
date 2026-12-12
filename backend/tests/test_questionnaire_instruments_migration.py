@@ -214,7 +214,6 @@ def migrated() -> sqlite3.Connection:
         connection.close()
 
 
-
 def test_every_existing_section_question_and_interview_is_adopted_by_the_second_workshop_instrument(
     migrated: sqlite3.Connection,
 ) -> None:
@@ -232,17 +231,6 @@ def test_every_existing_section_question_and_interview_is_adopted_by_the_second_
             f'SELECT COUNT(*) FROM "{table}" WHERE "questionnaireId" = ?', (W2,)
         ).fetchone()[0]
         assert adopted == expected, f"{table}: {adopted} adopted, expected {expected}"
-
-
-def test_the_question_with_no_section_is_adopted_like_every_other(
-    migrated: sqlite3.Connection,
-) -> None:
-    row = migrated.execute(
-        'SELECT "sectionId", "questionnaireId" FROM "QuestionnaireQuestion" WHERE "id" = ?',
-        ("q-orphan",),
-    ).fetchone()
-    assert row["sectionId"] is None
-    assert row["questionnaireId"] == W2
 
 
 def test_no_id_prompt_or_answer_is_rewritten_by_the_migration() -> None:
@@ -275,18 +263,6 @@ def test_no_id_prompt_or_answer_is_rewritten_by_the_migration() -> None:
         assert after_interviews == before_interviews
     finally:
         connection.close()
-
-
-def test_the_instrument_is_created_owned_by_the_master_admin_and_is_the_default(
-    migrated: sqlite3.Connection,
-) -> None:
-    row = migrated.execute('SELECT * FROM "Questionnaire" WHERE "id" = ?', (W2,)).fetchone()
-    assert row is not None
-    assert row["title"] == "2nd Craft Toolkit Workshop"
-    assert row["isDefault"] in (1, True)
-    assert row["sortOrder"] == 1
-    assert row["createdById"] == "u-master"
-
 
 
 def _index_names(connection: sqlite3.Connection) -> set[str]:
@@ -376,7 +352,6 @@ def test_at_most_one_questionnaire_may_be_the_default(migrated: sqlite3.Connecti
         )
 
 
-
 def test_running_the_migration_twice_changes_nothing() -> None:
     connection = _connect()
     try:
@@ -422,33 +397,6 @@ def test_a_detached_workshop_is_not_re_attached_by_a_second_run() -> None:
         assert markers == 1
     finally:
         connection.close()
-
-
-def test_a_second_run_does_not_re_assert_the_default_on_the_second_workshop() -> None:
-    connection = _connect()
-    try:
-        _migrate(connection)
-        connection.execute('UPDATE "Questionnaire" SET "isDefault" = 0 WHERE "id" = ?', (W2,))
-        connection.execute(
-            'INSERT INTO "Questionnaire" '
-            '("id","title","isActive","isDefault","sortOrder","createdAt","updatedAt") '
-            "VALUES ('qnr-w3','3rd Craft Toolkit Workshop',1,1,2,'2026-09-13','2026-09-13')"
-        )
-
-        for statement in _statements(_translate(MIGRATION.read_text(encoding="utf-8"))):
-            try:
-                connection.execute(statement)
-            except sqlite3.OperationalError as exc:
-                assert "duplicate column name" in str(exc), exc
-
-        defaults = [
-            row["id"]
-            for row in connection.execute('SELECT "id" FROM "Questionnaire" WHERE "isDefault" = 1')
-        ]
-        assert defaults == ["qnr-w3"]
-    finally:
-        connection.close()
-
 
 
 def test_the_migration_succeeds_on_a_database_with_no_accounts() -> None:

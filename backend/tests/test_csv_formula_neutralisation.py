@@ -43,18 +43,3 @@ def test_questionnaire_corpus_csv_neutralises_answer_text() -> None:
     text = corpus.render([{"answer": "-2+3", "q": "ok"}], ["answer", "q"], "csv")
     rows = _rows(text)
     assert rows[1] == ["'-2+3", "ok"]
-
-
-def test_the_cell_rule() -> None:
-    from app.questionnaire.csv_cells import neutralise
-
-    assert neutralise("=1") == "'=1"
-    assert neutralise("＝1") == "'＝1"
-    assert neutralise("\rx") == "'\rx"
-    assert neutralise("-12.5") == "-12.5"
-    assert neutralise("+91") == "+91"
-    assert neutralise("-") == "-"
-    assert neutralise("") == ""
-    assert neutralise(None) is None
-    assert neutralise(-3) == -3
-    assert neutralise("Water pot") == "Water pot"

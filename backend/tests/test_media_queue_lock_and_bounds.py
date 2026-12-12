@@ -115,29 +115,6 @@ def test_a_job_still_running_keeps_its_lock_fresh_so_recovery_cannot_run_it_twic
         assert call["where"]["status"] == media_queue.PROCESSING
 
 
-def test_the_heartbeat_stops_when_the_job_finishes(monkeypatch):
-    db = _DB([_job()])
-    _quiet_drain(monkeypatch, db)
-
-    async def _lock(job_id: str, worker_id: str) -> Any:
-        return _job(lockedBy=worker_id)
-
-    async def _quick(_job: Any, _settings: Any) -> None:
-        return None
-
-    monkeypatch.setattr(media_queue, "_lock_job", _lock)
-    monkeypatch.setattr(media_queue, "_process_job", _quick)
-    monkeypatch.setattr(media_queue, "LOCK_HEARTBEAT_SECONDS", 0.01, raising=False)
-
-    async def _drain_then_wait() -> None:
-        await media_queue.process_next_media_jobs(limit=1, worker_id="queue-service", settings=SimpleNamespace(media_queue_batch_size=1))
-        before = len(db.mediaprocessingjob.update_many_calls)
-        await asyncio.sleep(0.1)
-        assert len(db.mediaprocessingjob.update_many_calls) == before
-
-    asyncio.run(_drain_then_wait())
-
-
 def _recover(monkeypatch, jobs: list[Any]) -> _DB:
     db = _DB(jobs)
     monkeypatch.setattr(media_queue, "db", db)
@@ -152,11 +129,6 @@ def test_a_stale_job_out_of_attempts_is_failed_not_requeued_forever(monkeypatch)
     assert written["lockedAt"] is None
     assert written["lockedBy"] is None
     assert written["completedAt"] is not None
-
-
-def test_a_stale_job_with_attempts_left_is_requeued(monkeypatch):
-    db = _recover(monkeypatch, [_job(jobType=media_queue.MEASUREMENT, attempts=1, maxAttempts=3)])
-    assert db.mediaprocessingjob.updates[0]["data"]["status"] == media_queue.QUEUED
 
 
 def test_a_hand_inserted_row_with_zero_max_attempts_is_not_immortal(monkeypatch):

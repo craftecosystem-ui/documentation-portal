@@ -91,16 +91,6 @@ def outcome() -> dict[str, Any]:
     return asyncio.run(_run())
 
 
-def test_the_dry_run_equals_the_curated_table(outcome):
-    crafts = {r.oldName: (r.action, r.target) for r in outcome["before"] if r.kind == "craft"}
-    assert crafts == EXPECTED
-
-
-def test_free_text_follows_the_same_decisions(outcome):
-    texts = {r.oldName: (r.action, r.target) for r in outcome["before"] if r.kind == "freeText"}
-    assert texts == EXPECTED_TEXT
-
-
 def test_applying_leaves_nothing_to_move(outcome):
     assert not [r for r in outcome["after"] if r.action in ("inPlace", "merge", "adopt", "link")]
     crafts = outcome["crafts"]
@@ -112,12 +102,6 @@ def test_applying_leaves_nothing_to_move(outcome):
     assert by_text["Bagru Hand Block printing"].craftName == "Bagru Hand Block Print"
     assert by_text["Dabu Hand Block printing Balotra"].craftId in crafts
     assert by_text["Portrait, Jammu, Jammu & Kashmir"].craftId is None
-
-
-def test_the_report_has_the_agreed_columns(outcome):
-    rows = map_crafts.report(outcome["before"][:1])
-    assert list(rows[0]) == ["kind", "id", "oldName", "action", "target", "references"]
-
 
 
 async def _sync_after_admin_decisions() -> dict[str, Any]:

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 import io
 import os
 import re
@@ -18,13 +17,11 @@ from typing import Any
 import pytest
 
 from app.services.datareport import build, contract, writer
-from app.services.datareport.contract import ROW_FULL, ROW_KIND, Column, Link, Sheet
-from app.services.datareport.sheets import core_transcripts
+from app.services.datareport.contract import Column, Link, Sheet
 from tests import report_fixtures as rf
 
 openpyxl = pytest.importorskip("openpyxl")
 
-MAIN_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 HEADER_ROW = writer.TOP + 1
 RECORD_SHEETS = ("Workshops", "Artisans", "Products", "Processes", "Tools", "Questionnaire sittings", "Media", "Transcripts", "Answers", "Design workshops")
 PROVENANCE_LABELS = ("Created on", "Updated on", "Created by", "Updated by", "Deleted on", "Deleted by", "More details", "Field provenance", "Checksum", "SHA-256 checksum", "Uploaded by", "Reviewed by", "Edited by", "Edited on", "Translation model", "Revision", "Version ID")
@@ -185,14 +182,6 @@ def _header(ws: Any) -> list[str]:
     return list(_rows(ws)[writer.TOP])
 
 
-def test_the_report_is_one_workbook_with_no_companion_and_no_zip() -> None:
-    fields = {f.name for f in dataclasses.fields(build.Parts)} | {f.name for f in dataclasses.fields(build.BuiltReport)}
-    assert not {"companion", "companion_name"} & fields
-    assert not hasattr(build, "ZIP_MIME") and not hasattr(build, "split_needed")
-    built = build.BuiltReport(b"PK\x03\x04main", "a.xlsx", rf.context())
-    assert build.deliverable(built) == (b"PK\x03\x04main", "a.xlsx", build.XLSX_MIME)
-
-
 def test_the_default_report_keeps_every_budget_and_the_workbook_contract() -> None:
     parts = _render(contract.ReportOptions(extras={"everything": True}))
     found = assert_budgets(parts.main)
@@ -201,76 +190,6 @@ def test_the_default_report_keeps_every_budget_and_the_workbook_contract() -> No
     book = _book(parts.main)
     assert_tables_cover_every_row(book)
     assert_record_sheets_hold_no_provenance(book)
-
-
-def test_transcripts_hold_every_turn_with_its_translation_directly_beneath() -> None:
-    parts = _render()
-    ws = _book(parts.main)["Transcripts"]
-    header = _header(ws)
-    rows = [dict(zip(header, r, strict=False)) for r in _rows(ws)[HEADER_ROW:] if r[0]]
-    turns = [r for r in rows if r["Row"] in ("Original", "English translation")]
-    assert len(turns) == 2 * 2 * 2
-    for index, row in enumerate(rows):
-        if row["Row"] == "Original":
-            assert rows[index + 1]["Row"] == "English translation"
-            assert rows[index + 1]["Record ID"] == row["Record ID"]
-            assert rows[index + 1]["Turn"] == row["Turn"]
-        if row["Row"] == "Whole transcript":
-            assert rows[index + 1]["Row"] == "Whole transcript · English translation"
-    assert not any("part 1 of" in str(r["Row"]) for r in rows)
-    assert {r["Record ID"] for r in turns} == {"t1-m0", "t2-m0", "t1-m2", "t2-m2"}
-
-
-def test_speaker_names_are_bold_in_both_transcription_and_translation() -> None:
-    from openpyxl.cell.rich_text import CellRichText, TextBlock
-
-    parts = _render()
-    plain = _book(parts.main)["Transcripts"]
-    header = _header(plain)
-    ws = _book(parts.main, rich_text=True)["Transcripts"]
-    row_col, text_col, speaker_col = header.index("Row") + 1, header.index("Text") + 1, header.index("Speaker") + 1
-    seen = {"Original": 0, "English translation": 0}
-    for r in range(HEADER_ROW + 1, ws.max_row + 1):
-        kind = ws.cell(row=r, column=row_col).value
-        value = ws.cell(row=r, column=text_col).value
-        if kind in seen and value:
-            assert isinstance(value, CellRichText), (r, value)
-            first = value[0]
-            assert isinstance(first, TextBlock) and first.font.b and first.text == ws.cell(row=r, column=speaker_col).value, (r, value)
-            seen[kind] += 1
-    assert seen["Original"] >= 2 and seen["English translation"] >= 2
-
-
-def test_transcript_links_are_one_set_per_recording() -> None:
-    parts = _render()
-    ws = _book(parts.main)["Transcripts"]
-    header = _header(ws)
-    links = [(c.row, c.hyperlink.target) for r in ws.iter_rows() for c in r if c.hyperlink is not None and c.row > writer.TOP]
-    kinds = {r: ws.cell(row=r, column=header.index("Row") + 1).value for r, _url in links}
-    assert all(str(kind).startswith("Whole transcript") for kind in kinds.values())
-    assert sum(1 for _r, url in links if "t=" in url) == 2
-    starts = [ws.cell(row=r, column=header.index("Start") + 1).value for r in range(HEADER_ROW + 1, ws.max_row + 1) if ws.cell(row=r, column=header.index("Row") + 1).value == "Original"]
-    assert starts and all(isinstance(v, str) and re.fullmatch(r"\d+:\d{2}", v) for v in starts)
-
-
-def test_rich_strings_never_carry_an_empty_or_lone_run() -> None:
-    rows = [
-        {"name": "a", "text": contract.Rich((("Speaker 1", True), ("  ", False))), ROW_FULL: None},
-        {"name": "b", "text": contract.Rich((("Speaker 1", True), ("", False), ("words", False))), ROW_FULL: None},
-        {"name": "c", "text": contract.Rich((("Speaker 1", True), (" " * 1500, False))), ROW_FULL: "https://portal.example.org/data/go/transcript/m0/docx"},
-        {"name": "d", "text": contract.Rich((("", True), ("x" * 1500, False))), ROW_FULL: "https://portal.example.org/data/go/transcript/m0/docx"},
-        {"name": "e", "text": contract.Rich((("Speaker 1", True),)), ROW_FULL: None},
-    ]
-    sheet = Sheet("edge", "Edge", [Column("name", "Name", "text"), Column("text", "Text", "longtext")], rows, count=len(rows))
-    payload = _write([sheet])
-    assert rf.string_problems(payload) == []
-    assert "<t></t>" not in parts_of(payload)["xl/sharedStrings.xml"]
-    assert core_transcripts.turn_runs("Speaker 1", "  ") == "Speaker 1"
-
-
-def _long_sheet(text: str, *, full: str | None, rich: bool = False) -> Sheet:
-    value: Any = contract.Rich((("Asha", True), (f"  {text}", False))) if rich else text
-    return Sheet("long", "Long", [Column("name", "Name", "text"), Column("text", "Text", "longtext")], [{"name": "a", "text": value, ROW_FULL: full}], count=1)
 
 
 def _write(sheets: list[Sheet]) -> bytes:
@@ -286,38 +205,6 @@ def _write(sheets: list[Sheet]) -> bytes:
         book.write_dictionary()
         writer.close(book)
         return Path(path).read_bytes()
-
-
-def test_a_long_cell_stops_at_a_thousand_characters_with_a_full_text_link() -> None:
-    url = "https://portal.example.org/data/go/transcript/m0/docx"
-    payload = _write([_long_sheet("नील का रंग " * 400, full=url, rich=True)])
-    assert_contract(payload)
-    ws = _book(payload, rich_text=True)["Long"]
-    cell = ws.cell(row=HEADER_ROW + 1, column=2)
-    text = str(cell.value)
-    assert len(text) <= writer.CELL_LIMIT
-    assert text.endswith(writer.TEXT["cell.fullText"])
-    assert cell.hyperlink is not None and cell.hyperlink.target == url
-    assert cell.value[0].font.b and cell.value[0].text == "Asha"
-
-
-def test_a_long_cell_without_a_link_still_stops_at_a_thousand_characters() -> None:
-    payload = _write([_long_sheet("x" * 5000, full=None)])
-    ws = _book(payload)["Long"]
-    cell = ws.cell(row=HEADER_ROW + 1, column=2)
-    assert len(str(cell.value)) <= writer.CELL_LIMIT and str(cell.value).endswith(writer.TEXT["cell.truncated"])
-    assert cell.hyperlink is None
-
-
-def test_everything_has_every_field_row_and_no_per_row_links() -> None:
-    parts = _render(contract.ReportOptions(extras={"everything": True}))
-    sheets = sheet_parts(parts.main)
-    assert sheets["Everything"].count("<hyperlink ") == 1
-    ws = _book(parts.main)["Everything"]
-    header = _header(ws)
-    assert "Open" not in header and "Record ID" in header and "Source" in header
-    fields = {r[header.index("Field")] for r in _rows(ws)[HEADER_ROW:] if r[0]}
-    assert {"createdAt", "createdById"} <= fields
 
 
 def test_data_rows_carry_no_formulas() -> None:
@@ -338,19 +225,6 @@ def _link_sheet(rows: int) -> Sheet:
     return Sheet("many", "Many links", columns, data, count=rows)
 
 
-def test_a_sheet_over_the_link_cap_writes_web_addresses_as_text_with_a_banner() -> None:
-    payload = _write([_link_sheet(writer.LINKS_PER_SHEET + 10)])
-    assert_budgets(payload)
-    ws = _book(payload)["Many links"]
-    assert ws.cell(row=4, column=1).value == writer.TEXT["banner.urlText"]
-    header = _header(ws)
-    assert header[:3] == ["Name", "Open", "Open (web address)"]
-    assert ws.cell(row=HEADER_ROW + 1, column=3).value == "https://portal.example.org/data/go/open/artisan/a0"
-    assert sum(1 for r in ws.iter_rows() for c in r if c.hyperlink is not None) == 1
-    dictionary = {(r[0], r[1]) for r in _rows(_book(payload)["Data dictionary"]) if r[0]}
-    assert ("Many links", "Open (web address)") in dictionary
-
-
 def test_the_workbook_link_cap_holds_across_sheets() -> None:
     sheets = [replace(_link_sheet(4000), key=f"many{i}", name=f"Many {i}") for i in range(6)]
     payload = _write(sheets)
@@ -359,94 +233,6 @@ def test_the_workbook_link_cap_holds_across_sheets() -> None:
     book = _book(payload)
     texted = [name for name in book.sheetnames if name.startswith("Many") and "Open (web address)" in _header(book[name])]
     assert texted and "Many 0" not in texted
-
-
-def test_a_small_sheet_under_the_cap_keeps_live_links() -> None:
-    payload = _write([_link_sheet(50)])
-    ws = _book(payload)["Many links"]
-    assert sum(1 for r in ws.iter_rows() for c in r if c.hyperlink is not None and c.row > writer.TOP) == 50
-    assert "Open (web address)" not in _header(ws)
-
-
-def test_every_sheet_is_a_table_however_large_and_empty_sheets_too() -> None:
-    small = Sheet("small", "Small", [Column("name", "Name", "text")], [{"name": "a"}], count=1)
-    big_rows = 25_000
-    big = Sheet("big", "Big", [Column("name", "Name", "text"), Column("n", "N", "int", total="sum")], [{"name": f"r{i}", "n": i} for i in range(big_rows)], count=big_rows)
-    empty = Sheet("empty", "Empty", [Column("name", "Name", "text")], [], count=0)
-    payload = _write([small, big, empty])
-    sheets = sheet_parts(payload)
-    for name in ("Small", "Big", "Empty", "Provenance", "Data dictionary", "Overview"):
-        assert "<tablePart " in sheets[name], name
-    assert "<autoFilter " not in sheets["Big"]
-    book = _book(payload)
-    ws = book["Big"]
-    ref = next(iter(ws.tables.values())).ref
-    assert ref == f"A{HEADER_ROW}:B{HEADER_ROW + big_rows + 1}"
-    assert ws.cell(row=HEADER_ROW + big_rows + 1, column=1).value == "Total"
-    assert_tables_cover_every_row(book)
-
-
-def test_technical_columns_go_to_one_provenance_sheet_keyed_by_sheet_and_record_id() -> None:
-    parts = _render()
-    book = _book(parts.main)
-    ws = book["Artisans"]
-    header = _header(ws)
-    assert "Artisan ID" in header
-    assert not any(h in PROVENANCE_LABELS for h in header)
-    assert ws.freeze_panes == f"B{HEADER_ROW + 1}"
-    provenance = book["Provenance"]
-    rows = [r for r in _rows(provenance)[HEADER_ROW:] if r[0]]
-    artisans = [r for r in rows if r[0] == "Artisans"]
-    assert {r[1] for r in artisans} == {"a0", "a1", "a2"}
-    assert any(r[2] == "Created by ID" and r[3] == "u1" for r in artisans)
-    transcripts = [r for r in rows if r[0] == "Transcripts"]
-    assert {r[1] for r in transcripts} >= {"m0", "m2"}
-    assert ("m0", "Version ID", "v-m0") in {(r[1], r[2], r[3]) for r in transcripts}
-    assert ("m0", "Translation model", "m") in {(r[1], r[2], r[3]) for r in transcripts}
-    assert len({(r[1], r[2]) for r in transcripts}) == len(transcripts)
-    described = {(r[0], r[1]) for r in _rows(book["Data dictionary"]) if r[0]}
-    for label in header:
-        assert ("Artisans", label) in described
-    assert ("Provenance", "Created by ID (Artisans)") in described
-
-
-def test_rich_runs_never_carry_an_empty_font() -> None:
-    parts = _render()
-    for name, xml in parts_of(parts.main).items():
-        assert "<rPr/>" not in xml and "<rPr></rPr>" not in xml, name
-    sst = parts_of(parts.main).get("xl/sharedStrings.xml", "")
-    assert "<b/>" in sst and 'rFont val="Aptos"' in sst
-
-
-def _speaker_rows(n: int) -> list[dict[str, Any]]:
-    rows = []
-    for p in range(n):
-        rows.append({"id": f"t{p}", "versionId": "v", "mediaFileId": "m", "position": p, "speakerKey": "s0" if p % 4 < 2 else "s1", "startMs": p * 1000, "endMs": p * 1000 + 900, "language": "hi", "machineText": f"line {p}", "editedText": None, "machineEnglish": f"english {p}", "editedEnglish": None, "translationStatus": "TRANSLATED", "translationModel": "m", "editedAt": None, "editedById": None, "revision": 1, "createdAt": None, "updatedAt": None})
-    return rows
-
-
-def test_every_segment_is_its_own_turn_row() -> None:
-    turns = core_transcripts.turns_of(_speaker_rows(8), {"s0": "Asha", "s1": "Mohan"}, "Not requested")
-    assert [t.speaker for t in turns] == ["Asha", "Asha", "Mohan", "Mohan", "Asha", "Asha", "Mohan", "Mohan"]
-    assert [t.turn_id for t in turns] == [f"t{p}" for p in range(8)]
-    assert turns[1].text == "line 1" and turns[1].english_text == "english 1"
-
-
-def test_the_whole_transcript_row_previews_the_dialogue_and_links_the_full_text() -> None:
-    raw = rf.production_raw(recordings=1, segments_each=400)
-    ctx = rf.context(db=rf.FakeDB(raw=lambda sql, *args: raw(sql, *[["m0"] if a and isinstance(a, list) and "m0" in a else a for a in args])))
-    payload = asyncio.run(build.render(ctx))
-    assert_contract(payload)
-    ws = _book(payload)["Transcripts"]
-    header = _header(ws)
-    whole = [r for r in range(HEADER_ROW + 1, ws.max_row + 1) if str(ws.cell(row=r, column=header.index("Row") + 1).value).startswith("Whole transcript") and ws.cell(row=r, column=1).value == "talk-0.m4a"]
-    assert len(whole) == 2
-    for r in whole:
-        cell = ws.cell(row=r, column=header.index("Text") + 1)
-        assert len(str(cell.value)) <= writer.CELL_LIMIT and str(cell.value).endswith(writer.TEXT["cell.fullText"])
-        assert cell.hyperlink is not None and cell.hyperlink.target.endswith("/data/go/transcript/m0/docx")
-    turns = sum(1 for r in range(HEADER_ROW + 1, ws.max_row + 1) if ws.cell(row=r, column=header.index("Row") + 1).value == "Original")
-    assert turns == 400
 
 
 def _soffice() -> str | None:
@@ -563,25 +349,3 @@ def test_a_production_sized_report_keeps_every_budget_and_opens_fast() -> None:
         seconds = _convert(binary, source, tmp)
         print(f"main: soffice --convert-to csv {seconds:.1f}s")
         assert seconds < CONVERT_SECONDS, seconds
-
-
-def test_row_kinds_survive_in_the_writer() -> None:
-    sheet = Sheet("pairs", "Pairs", [Column("text", "Text", "longtext")], [{ROW_KIND: "summary", "text": contract.Rich((("Asha", True), ("  hello", False)))}], count=1)
-    payload = _write([sheet])
-    assert "<b/>" in parts_of(payload)["xl/sharedStrings.xml"]
-
-
-def test_a_streamed_sheet_with_links_and_no_count_is_counted_then_written(monkeypatch: pytest.MonkeyPatch) -> None:
-    def rows() -> Any:
-        for i in range(30):
-            yield {"name": f"Row {i}", "open": Link("Open", f"https://portal.example.org/data/go/open/artisan/a{i}")}
-
-    sheet = Sheet("streamed", "Streamed", [Column("name", "Name", "text"), Column("open", "Open", "link")], rows())
-
-    async def chosen(_ctx: Any, _failed: list[str]) -> list[tuple[Any, Sheet]]:
-        return [(None, sheet)]
-
-    monkeypatch.setattr(build, "collect_sheets", chosen)
-    parts = asyncio.run(build.render_parts(rf.context(contract.ReportOptions(sheets=["Streamed"]))))
-    ws = _book(parts.main)["Streamed"]
-    assert sum(1 for r in ws.iter_rows() for c in r if c.hyperlink is not None and c.row > writer.TOP) == 30

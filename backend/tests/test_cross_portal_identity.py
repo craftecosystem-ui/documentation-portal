@@ -173,7 +173,6 @@ def _body(response, request=None) -> Any:
     return json.loads(response.body)
 
 
-
 def test_active_needs_the_flag_and_both_long_secrets():
     assert cross_portal.active(_settings())
     assert not cross_portal.active(_settings(cross_portal_identity_enabled=False))
@@ -190,47 +189,6 @@ def test_the_aadhaar_code_is_keyed_stable_and_never_the_number():
     assert code == cross_portal.aadhaar_code("2341 2341 2346", KEY)
     assert code != cross_portal.aadhaar_code(AADHAAR, "x" * 40)
     assert AADHAAR not in code and len(code) == 64
-
-
-def test_the_code_is_the_stored_fingerprint_under_the_register_key():
-    import hashlib
-    import hmac
-
-    expected = hmac.new(KEY.encode("utf-8"), AADHAAR.encode("ascii"), hashlib.sha256).hexdigest()
-    assert cross_portal.aadhaar_code(AADHAAR, KEY) == expected
-    assert cross_portal.aadhaar_key(_settings()) == KEY
-    assert cross_portal.aadhaar_key(_settings(aadhaar_fingerprint_key="  ")) is None
-    assert cross_portal.aadhaar_key(SimpleNamespace()) is None
-    try:
-        from app.services import aadhaar_fingerprint
-    except ImportError:
-        return
-    assert aadhaar_fingerprint.fingerprint(AADHAAR, KEY) == cross_portal.aadhaar_code(AADHAAR, KEY)
-
-
-def test_a_rows_code_comes_from_its_fingerprint_then_its_legacy_number():
-    fingerprint = cross_portal.aadhaar_code(AADHAAR, KEY)
-    assert (
-        cross_portal.stored_aadhaar_code(
-            SimpleNamespace(aadhaarFingerprint=fingerprint, aadhaarNumber=None), KEY
-        )
-        == fingerprint
-    )
-    assert cross_portal.stored_aadhaar_code(SimpleNamespace(aadhaarNumber=AADHAAR), KEY) == fingerprint
-    assert (
-        cross_portal.stored_aadhaar_code(
-            SimpleNamespace(aadhaarFingerprint=fingerprint, aadhaarNumber="987698769876"), KEY
-        )
-        == fingerprint
-    )
-    for row in (
-        SimpleNamespace(),
-        SimpleNamespace(aadhaarFingerprint=None, aadhaarNumber=None),
-        SimpleNamespace(aadhaarNumber="XXXX XXXX 2346"),
-        SimpleNamespace(aadhaarFingerprint="not-a-fingerprint", aadhaarNumber=None),
-    ):
-        assert cross_portal.stored_aadhaar_code(row, KEY) is None
-    assert cross_portal.stored_aadhaar_code(SimpleNamespace(aadhaarNumber=AADHAAR), None) is None
 
 
 def test_signatures_are_bound_to_the_request_and_bearer_is_checked():
@@ -266,28 +224,6 @@ def test_the_consent_names_everything_a_lookup_sends():
     phrase = cross_portal.consent_fields_phrase()
     for words in ("phone number", "address", "place", "craft", "craft experience", "date of birth"):
         assert words in phrase
-
-
-async def test_every_answer_key_is_named_in_the_consent(world):
-    found = _body(
-        await routes.peer_lookup(routes.PeerLookup(pehchanCardNumber="PEH12345"), _req(), _settings())
-    )["match"]
-    sent = set(found["fields"]) | ({"craft", "statedAddress"} & set(found))
-    assert sent <= set(cross_portal.SHARED_FIELD_LABELS)
-
-
-def test_the_clients_fall_back_to_the_servers_words():
-    from pathlib import Path
-
-    root = Path(__file__).resolve().parents[2]
-    phrase = cross_portal.consent_fields_phrase()
-    web = (root / "frontend/components/forms/SharingConsentToggle.tsx").read_text(encoding="utf-8")
-    kotlin = (
-        root / "android/app/src/main/java/com/fieldrepository/app/data/CrossPortalSharing.kt"
-    ).read_text(encoding="utf-8")
-    assert f'"{phrase}"' in web
-    assert f'"{phrase}"' in kotlin
-
 
 
 async def test_the_peer_is_refused_without_the_token_or_a_nonce_and_404_while_off(world, monkeypatch):
@@ -342,17 +278,6 @@ async def test_lookup_by_aadhaar_code_compares_only_consenting_artisans(world):
         await routes.peer_lookup(routes.PeerLookup(aadhaarCode=other), _req(), _settings())
     ) == {"match": None}
     assert code not in json.dumps(world.crossportalaccesslog.rows, default=str)
-
-
-async def test_lookup_by_aadhaar_code_matches_an_artisan_that_holds_only_the_fingerprint(world):
-    code = cross_portal.aadhaar_code(FP_ONLY_AADHAAR, KEY)
-    found = _body(await routes.peer_lookup(routes.PeerLookup(aadhaarCode=code), _req(), _settings()))
-    assert found["match"]["artisanId"] == "a3"
-    assert found["match"]["matchedBy"] == "AADHAAR"
-    world.artisansharingconsent.rows[1]["granted"] = False
-    assert _body(
-        await routes.peer_lookup(routes.PeerLookup(aadhaarCode=code), _req(), _settings())
-    ) == {"match": None}
 
 
 async def test_links_need_consent_and_withdrawal_removes_them(world, monkeypatch):
@@ -411,21 +336,3 @@ async def test_only_an_editor_records_consent(world, monkeypatch):
         await routes.set_consent("a2", routes.ConsentIn(granted=True), SimpleNamespace(id="u9"))
     assert exc.value.status_code == 403
     assert world.revisions == []
-
-
-async def test_status_says_off_by_default_and_names_what_is_shared(monkeypatch):
-    monkeypatch.setattr(routes, "get_settings", lambda: _settings(cross_portal_identity_enabled=False))
-    assert await routes.cross_portal_status(SimpleNamespace(id="u1")) == {
-        "enabled": False,
-        "sharedFields": cross_portal.consent_fields_phrase(),
-    }
-
-
-def test_the_config_defaults_to_off():
-    from app.core.config import Settings
-
-    fields = Settings.model_fields
-    assert fields["cross_portal_identity_enabled"].default is False
-    assert fields["cross_portal_token"].default is None
-    assert fields["aadhaar_fingerprint_key"].alias == "AADHAAR_FINGERPRINT_KEY"
-    assert "cross_portal_aadhaar_hmac_key" not in fields

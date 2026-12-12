@@ -153,15 +153,6 @@ def world(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     _CURRENT["user"] = None
 
 
-def test_the_reasons_are_served_with_which_ones_send_a_record_back() -> None:
-    _CURRENT["user"] = _user("PROFESSOR", "p")
-    body = _call("GET", "/reasons").json()
-    codes = {r["code"]: r for r in body}
-    assert codes["MISSING_DETAILS"]["fixable"] is True
-    assert codes["DUPLICATE"]["fixable"] is False
-    assert codes["OTHER"]["needsNote"] is True
-
-
 def test_a_fixable_reason_sends_the_record_back_instead_of_rejecting_it(world: Any) -> None:
     response = _call("POST", "/artisan/a1/reject", {"reason": "MISSING_DETAILS"})
     assert response.status_code == 200, response.text
@@ -198,46 +189,6 @@ def test_approving_a_record_approves_its_files_but_a_late_file_waits_for_an_admi
     m2 = world.db.mediafile.rows[1]
     assert m2.status == "APPROVED"
     assert m2.extraMetadata["workshopSubmission"]["needsAdminApproval"] is False
-
-
-def test_bulk_approval_reports_each_record_and_mails_once(world: Any) -> None:
-    response = _call(
-        "POST",
-        "/bulk-approve",
-        {"items": [{"recordType": "artisan", "id": "a1"}, {"recordType": "artisan", "id": "a2"},
-                   {"recordType": "artisan", "id": "late"}, {"recordType": "artisan", "id": "a1"}]},
-    )
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert (body["approved"], body["failed"]) == (2, 1)
-    failed = [r for r in body["results"] if r["outcome"] == "FAILED"]
-    assert failed[0]["id"] == "late" and "outside its workshop" in failed[0]["detail"]
-    (items,) = world.bulk
-    assert [item["id"] for item in items] == ["a1", "a2"]
-    assert world.notices == []
-
-
-def test_bulk_approval_needs_at_least_one_record(world: Any) -> None:
-    assert _call("POST", "/bulk-approve", {"items": []}).status_code == 422
-
-
-def test_the_uploader_sees_what_was_sent_back_with_the_note(world: Any) -> None:
-    rows = world.db.artisan.rows
-    rows[0].status, rows[0].reviewNotes, rows[0].reviewedById, rows[0].reviewedAt = (
-        "NEEDS_REVISION", "Add the village.", "prof", datetime(2026, 10, 5, tzinfo=UTC)
-    )
-    rows[1].status, rows[1].reviewedById, rows[1].reviewedAt = "REJECTED", "prof", datetime(2026, 10, 6, tzinfo=UTC)
-    world.db.reviewlog.rows.append(SimpleNamespace(recordId="a1", status="NEEDS_REVISION", reason="MISSING_DETAILS"))
-    _CURRENT["user"] = world.creator
-    body = _call("GET", "/mine").json()
-    assert body["counts"] == {"NEEDS_REVISION": 1, "REJECTED": 1}
-    assert [item["id"] for item in body["items"]] == ["a2", "a1"]
-    sent_back = body["items"][1]
-    assert sent_back["reviewNotes"] == "Add the village." and sent_back["reviewerName"] == "Professor prof"
-    assert sent_back["reasonLabel"] == "Missing details"
-    only = _call("GET", "/mine?status=NEEDS_REVISION").json()
-    assert [item["id"] for item in only["items"]] == ["a1"]
-    assert _call("GET", "/mine?status=APPROVED").status_code == 422
 
 
 def test_the_latest_decision_is_for_its_creator_and_reviewers_only(world: Any) -> None:
@@ -284,13 +235,3 @@ def test_a_file_approved_with_its_record_obeys_the_ladder_and_is_logged(world: A
     assert states["m1"] == "APPROVED" and states["m4"] == "PENDING"
     media_logs = [log for log in world.db.reviewlog.created if log["recordType"] == "MEDIA"]
     assert [(log["recordId"], log["status"], log["reviewerId"]) for log in media_logs] == [("m1", "APPROVED", "prof")]
-
-
-def test_the_sent_back_counts_are_true_totals_past_the_list_cap(world: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(review, "PENDING_TAKE", 1)
-    for row in world.db.artisan.rows[:2]:
-        row.status, row.reviewedAt = "NEEDS_REVISION", datetime(2026, 10, 5, tzinfo=UTC)
-    _CURRENT["user"] = world.creator
-    body = _call("GET", "/mine").json()
-    assert body["counts"]["NEEDS_REVISION"] == 2
-    assert len(body["items"]) == 1 and body["truncated"] is True

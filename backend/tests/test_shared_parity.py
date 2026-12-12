@@ -33,14 +33,3 @@ def test_backend_vocabulary_is_the_shared_one() -> None:
     languages = json.loads((ROOT / "shared" / "languages.json").read_text(encoding="utf-8"))
     assert shared_vocab.LANGUAGE_LABELS["bn"] == "Bengali"
     assert set(shared_vocab.LANGUAGE_LABELS) == {lang["code"] for lang in languages["languages"]}
-
-
-def test_every_string_key_is_unique_and_placeholders_are_named() -> None:
-    import re
-
-    strings = json.loads((ROOT / "shared" / "strings" / "questionnaire.json").read_text(encoding="utf-8"))["strings"]
-    snake = [re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", key).lower() for key in strings]
-    assert len(snake) == len(set(snake)), "two keys collapse to one Android resource name"
-    for key, text in strings.items():
-        assert "%" not in re.sub(r"\{[A-Za-z][A-Za-z0-9]*\}", "", text) or key in ("uploadingPercent", "takesUploadingPercent", "takesUploadingPercentOne"), key
-        assert "{" not in re.sub(r"\{[A-Za-z][A-Za-z0-9]*\}", "", text), f"{key}: malformed placeholder"

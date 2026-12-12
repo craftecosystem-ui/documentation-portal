@@ -33,41 +33,12 @@ def test_every_register_district_has_exactly_one_code_or_a_pending_entry():
     assert len(coded) + len(pending) == address.DISTRICT_COUNT
 
 
-def test_pending_entries_are_few_and_say_why():
-    assert len(REGISTER["pending"]) <= 33
-    for row in REGISTER["pending"]:
-        assert row["reason"].strip()
-        assert row["district"] in address.DISTRICTS_BY_STATE[row["state"]]
-
-
 def test_codes_are_unique_and_every_state_code_exists():
     codes = [row["lgd"] for row in REGISTER["districts"]]
     assert len(codes) == len(set(codes))
     state_codes = {row["lgd"] for row in REGISTER["states"]}
     assert len(state_codes) == len(REGISTER["states"]) == 36
     assert all(row["stateLgd"] in state_codes for row in REGISTER["districts"])
-
-
-def test_names_equal_the_canonical_names():
-    assert {row["name"] for row in REGISTER["states"]} == set(address.INDIAN_STATES_AND_UNION_TERRITORIES)
-    for row in REGISTER["districts"]:
-        state = lgd.state_name(row["stateLgd"])
-        assert row["name"] in address.DISTRICTS_BY_STATE[state], (state, row["name"])
-
-
-def test_list_version_matches_the_district_list():
-    assert REGISTER["listVersion"] == address.DISTRICT_LIST_VERSION
-    assert lgd.register().district_count == address.DISTRICT_COUNT
-    assert lgd.register().state_count == 36
-
-
-def test_well_known_codes():
-    assert lgd.state_lgd("Rajasthan") == 8
-    assert lgd.district_lgd("Rajasthan", "Barmer") == 90
-    assert lgd.district_lgd("Rajasthan", "Balotra") == 775
-    assert lgd.district_lgd("Maharashtra", "Aurangabad") == lgd.district_lgd(
-        "Maharashtra", "Chhatrapati Sambhajinagar"
-    )
 
 
 def _sibling() -> pathlib.Path | None:

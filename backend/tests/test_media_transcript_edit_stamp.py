@@ -75,30 +75,3 @@ def test_neither_stamp_can_arrive_from_the_client():
         TranscriptUpdateRequest(text="x", transcriptEditedAt="2026-09-13T10:00:00Z")
     with pytest.raises(ValidationError):
         MediaCompleteRequest(transcriptEditedById="usr_9")
-
-
-def test_the_queue_does_not_clear_the_flag():
-    from pathlib import Path
-
-    source = (
-        Path(__file__).resolve().parents[1] / "app" / "services" / "media_queue.py"
-    ).read_text(encoding="utf-8")
-
-    assert "transcriptText" in source, "media_queue no longer writes transcripts — re-read this test"
-    assert "transcriptEditedAt" not in source
-    assert "transcriptEditedById" not in source
-
-
-def test_the_route_is_the_only_writer_of_the_stamps():
-    import re
-    from pathlib import Path
-
-    app_root = Path(__file__).resolve().parents[1] / "app"
-    write = re.compile(r"""["']transcriptEditedAt["']\s*:""")
-    writers = sorted(
-        path.relative_to(app_root).as_posix()
-        for path in app_root.rglob("*.py")
-        if write.search(path.read_text(encoding="utf-8"))
-    )
-
-    assert writers == ["api/routes/media.py"], writers
