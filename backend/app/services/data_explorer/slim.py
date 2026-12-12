@@ -24,7 +24,7 @@ def listing_model() -> Any:
     from prisma import bases, models
 
     source = models.MediaFile
-    fields = {
+    fields: dict[str, Any] = {
         name: (info.annotation, info)
         for name, info in source.model_fields.items()
         if name not in HEAVY_COLUMNS

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+from typing import IO
 
 DOCUMENT = "word/document.xml"
 PAGE_BREAK = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
@@ -22,7 +23,7 @@ class Combined:
     def __init__(self) -> None:
         self._buffer = io.BytesIO()
         self._archive = zipfile.ZipFile(self._buffer, "w", zipfile.ZIP_DEFLATED)
-        self._stream: io.BufferedIOBase | None = None
+        self._stream: IO[bytes] | None = None
         self._tail = ""
         self.count = 0
 

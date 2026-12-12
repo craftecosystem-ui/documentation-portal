@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import builtins
 import hashlib
 import json
 import pickle
@@ -181,11 +182,11 @@ class ReportCache:
         self._entries[key] = _Entry(at=self.clock(), blob=blob)
         self._shrink()
 
-    def file(self, key: str, name: str) -> bytes | None:
+    def file(self, key: str, name: str) -> builtins.bytes | None:
         entry = self._live(key)
         return entry.files.get(name) if entry else None
 
-    def put_file(self, key: str, name: str, payload: bytes) -> None:
+    def put_file(self, key: str, name: str, payload: builtins.bytes) -> None:
         entry = self._entries.get(key)
         if entry is None or entry.size + len(payload) > self.max_bytes:
             return

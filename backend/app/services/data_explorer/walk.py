@@ -8,7 +8,7 @@ import logging
 import os
 import pickle
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from fastapi import HTTPException
@@ -67,12 +67,12 @@ async def memo(key: Any, factory: Callable[[], Awaitable[Any]]) -> Any:
         return await factory()
     found = store.get(key)
     if found is None:
-        found = asyncio.ensure_future(factory())
-        store[key] = found
+        found = store[key] = asyncio.ensure_future(factory())
+    task: asyncio.Future[Any] = found
     try:
-        return await asyncio.shield(found)
+        return await asyncio.shield(task)
     except BaseException:
-        if store.get(key) is found and found.done():
+        if store.get(key) is task and task.done():
             store.pop(key, None)
         raise
 
@@ -247,7 +247,7 @@ class Walk:
             depth += 1
 
 
-async def fill_texts(files: list[dict[str, Any] | None]) -> None:
+async def fill_texts(files: Sequence[dict[str, Any] | None]) -> None:
     wanted = [str(f["_fill"]) for f in files if f is not None and f.get("_fill")]
     if not wanted:
         return
@@ -287,7 +287,7 @@ def _stored_file(entry: dict[str, Any]) -> bool:
     )
 
 
-async def fill_digests(files: list[dict[str, Any] | None]) -> None:
+async def fill_digests(files: Sequence[dict[str, Any] | None]) -> None:
     from app.core.db import db
 
     wanted = list(dict.fromkeys(str(f["mediaId"]) for f in files if f is not None and _stored_file(f)))

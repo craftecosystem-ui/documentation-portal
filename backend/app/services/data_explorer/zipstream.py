@@ -3,7 +3,7 @@ from __future__ import annotations
 import io
 import time
 import zipfile
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncIterator, Buffer, Iterable
 
 
 class _Sink(io.RawIOBase):
@@ -17,7 +17,7 @@ class _Sink(io.RawIOBase):
     def seekable(self) -> bool:
         return False
 
-    def write(self, data: bytes | bytearray | memoryview) -> int:
+    def write(self, data: Buffer) -> int:
         chunk = bytes(data)
         self._parts.append(chunk)
         self._size += len(chunk)
