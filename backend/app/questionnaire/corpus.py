@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import io
 import json
-from typing import Any
+from typing import Any, TypedDict
 
 from app.questionnaire import coverage, csv_cells, ports
 from app.questionnaire.common import fail, iso
@@ -21,13 +21,19 @@ RECORDING_FIELDS = [
 ]
 
 
+class Corpus(TypedDict):
+    title: str
+    answers: list[dict[str, Any]]
+    recordings: list[dict[str, Any]]
+
+
 def _db(client: Any) -> Any:
     if client is not None:
         return client
     return ports.db()
 
 
-async def corpus(questionnaire_id: str, *, status: str | None = "APPROVED", client: Any = None) -> dict[str, list[dict[str, Any]]]:
+async def corpus(questionnaire_id: str, *, status: str | None = "APPROVED", client: Any = None) -> Corpus:
     db = _db(client)
     inst = await db.query_raw('SELECT "title" FROM "Questionnaire" WHERE "id" = $1', questionnaire_id)
     if not inst:

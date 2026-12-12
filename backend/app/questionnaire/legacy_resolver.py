@@ -93,7 +93,9 @@ def resolve(media: Any, questions: list[dict[str, Any]], sections: list[dict[str
     def unedited_since(c: str) -> bool:
         uploaded = aware(get(media, "createdAt"))
         stamps = [aware(q.get("updatedAt")) for q in questions if str(q.get("sectionCode") or "").upper() == c]
-        return bool(uploaded) and all(s is not None and s <= uploaded for s in stamps)
+        if uploaded is None:
+            return False
+        return all(s is not None and s <= uploaded for s in stamps)
 
     transcript = get(media, "transcriptText") if str(get(media, "transcriptStatus") or "").upper() == "COMPLETED" else None
     ranked: list[tuple[float, dict[str, Any]]] = []

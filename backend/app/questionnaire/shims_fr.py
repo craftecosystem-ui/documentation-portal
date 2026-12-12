@@ -170,7 +170,7 @@ async def responses_to_answers(
     override = False
     if strict:
         session_row = await sessions.load_session_row(db, session_id)
-        override = bool(session_row) and await sessions.may_override_answers(user, session_row, client=db)
+        override = await sessions.may_override_answers(user, session_row, client=db) if session_row else False
     wanted = [r for r in responses if (getattr(r, "answerText", None) or "").strip()] if artisans else []
     lineage_of: dict[str, str] = {}
     if wanted:
@@ -200,7 +200,7 @@ async def responses_to_answers(
             current = currents.get((str(artisan_id), lineage_id))
             if current and (current.get("text") or "").strip() == text:
                 continue
-            own = bool(current) and str(current.get("sessionId")) == session_id and str(current.get("actorId")) == str(user.id)
+            own = bool(current and str(current.get("sessionId")) == session_id and str(current.get("actorId")) == str(user.id))
             items.append(AnswerItem(
                 artisanId=artisan_id, questionLineageId=lineage_id, text=text,
                 origin="TRANSCRIPT" if getattr(response, "answerSource", None) == "TRANSCRIPT" else "TYPED",
@@ -287,9 +287,9 @@ async def record_legacy_clip(media: Any, user: Any, *, client: Any = None, prove
         return None
     from app.questionnaire import coverage
 
-    manual = targets is not None
-    resolution = None if manual else await legacy_resolver.resolve_legacy_target(db, media, str(session["questionnaireId"]))
-    if not manual:
+    resolution: legacy_resolver.Resolution | None = None
+    if targets is None:
+        resolution = await legacy_resolver.resolve_legacy_target(db, media, str(session["questionnaireId"]))
         targets = await coverage.resolve_targets(db, str(session["questionnaireId"]), resolution.targets) if resolution.targets else []
     participants = list(subjects) if subjects else await sessions.participant_ids(db, session_id)
     captured = _filename_stamp(getattr(media, "originalFilename", "")) or aware(getattr(media, "recordedAt", None)) or now()
@@ -298,7 +298,7 @@ async def record_legacy_clip(media: Any, user: Any, *, client: Any = None, prove
     filing, decision = ("NEEDS_DECISION", "UNRESOLVED_LEGACY") if resolution and resolution.needs_decision else ("FILED", None)
     if not participants and not decision:
         filing, decision = "NEEDS_DECISION", "NO_PARTICIPANTS"
-    if manual:
+    if resolution is None:
         stored_provenance = "MANUAL"
     elif provenance == "LEGACY":
         stored_provenance = resolution.provenance
