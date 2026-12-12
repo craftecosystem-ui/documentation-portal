@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -86,6 +87,7 @@ test("@qf:Q1 a Record by change made offline is queued and reaches the server wh
 test("@qf:Q4 @qf:Q3 several files upload at once, a file already uploaded is flagged and skipped", async ({ page }) => {
   const session = await createSession({ recordBy: "SECTION" });
   const dup = audioFile(FILES, "E-take-already.wav", 2);
+  await uploadTake(session, { sectionId: section("E") }, { bytes: new Uint8Array(readFileSync(dup.path)) });
   const original = (await as().getSession(session.id)).recordings[0]?.id;
   const first = audioFile(FILES, "E-take-1.wav", 1);
   const second = audioFile(FILES, "E-take-2.wav", 1);
