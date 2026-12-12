@@ -46,7 +46,7 @@ export function OutboxTray({ sessionId }: { sessionId?: string | null }) {
         <div className="grid gap-2 rounded-md border border-line-200 p-3" data-outbox-held="otherAccount">
           <div className="grid gap-0.5 text-sm">
             <span className="font-medium text-ink-900">{qs("outboxHeldOtherTitle", { count: otherAccount })}</span>
-            <span className="text-ink-600">{qs("outboxHeldOtherBody")}</span>
+            <span className="text-ink-500">{qs("outboxHeldOtherBody")}</span>
           </div>
           <ButtonRow size="sm" align="start">
             <button type="button" className="field-button-secondary" disabled={busy} onClick={() => setKeptForThem(true)}>
@@ -62,7 +62,7 @@ export function OutboxTray({ sessionId }: { sessionId?: string | null }) {
         <div className="grid gap-2 rounded-md border border-line-200 p-3" data-outbox-held="unowned">
           <div className="grid gap-0.5 text-sm">
             <span className="font-medium text-ink-900">{qs("outboxHeldUnownedTitle", { count: unowned })}</span>
-            <span className="text-ink-600">{qs("outboxHeldUnownedBody")}</span>
+            <span className="text-ink-500">{qs("outboxHeldUnownedBody")}</span>
           </div>
           <ButtonRow size="sm" align="start">
             <button type="button" className="field-button-secondary" disabled={busy} onClick={() => void settle("claim", "unowned")}>
@@ -81,7 +81,7 @@ export function OutboxTray({ sessionId }: { sessionId?: string | null }) {
             <li key={`${item.unitId}|${item.stepKey}`} className="grid gap-2 rounded-md border border-line-200 p-3" data-tray-item={item.state}>
               <div className="grid gap-0.5 text-sm">
                 <span className="font-medium text-ink-900">{stepLabel(item.step)}</span>
-                <span className="text-ink-600">
+                <span className="text-ink-500">
                   {item.state === "failed"
                     ? qs("outboxNotSent", { error: item.step.error || qs("outboxWaiting") })
                     : qs("outboxConflicts", { count: item.step.kind === "answers" ? (item.step.conflicts?.length ?? 0) : 0 })}

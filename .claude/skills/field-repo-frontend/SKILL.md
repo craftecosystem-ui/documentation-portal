@@ -2001,6 +2001,11 @@ Each of these looks wrong and is deliberate. Most were a shipped bug.
   workshop they belong to. The Android twin (`data/ToolArtisans.kt`) is held to the same
   `shared/tool-scope-vectors.json`. Narrowing tools by workshop is the server's job
   (`GET /tools?workshopId=`), never a client-side `workshopId` test.
+- **`lib/naming` is synchronous and bundles the any-ascii table; keep it that way (2026-12-13).** Every name
+  built during capture, an offline save, the outbox or a workshop-title render calls it directly, so no name can
+  wait on a download or fail for want of one. Only a download that needs the network anyway may name through
+  `lib/namingDeferred` (`deferredExportFilename`), which imports naming on first use; use it where it takes the
+  table out of a route's first-load JS, not as a habit. The data explorer's imports of `lib/naming` stay as they are.
 
 **Effects guarded by a ref (the deadlock shape)**
 - **An effect that claims a ref guard on START and gates its completion on a `cancelled` flag MUST

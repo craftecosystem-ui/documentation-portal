@@ -48,6 +48,7 @@ import { usePendingAccessCount } from "@/components/hooks/usePendingAccessCount"
 import { useUnreadNotificationCount } from "@/components/hooks/useUnreadNotifications";
 import { useInboxCount } from "@/components/questionnaire/useInboxCount";
 import { HoveredLink, MenuItem } from "@/components/ui/navbar-menu";
+import { useAppReducedMotion } from "@/components/guide/useAppReducedMotion";
 import { FieldRepoLogo } from "@/components/FieldRepoLogo";
 import { NOTIFICATIONS_HREF } from "@/lib/inAppNotifications";
 import {
@@ -148,6 +149,8 @@ export function isNavItemVisible(item: NavItem, user: User | null | undefined, a
 
 const spring = { type: "spring" as const, stiffness: 260, damping: 30 };
 
+const NO_MOTION = { duration: 0 } as const;
+
 function NavBadge({ count }: { count: number | null }) {
   if (count === null) return null;
   return (
@@ -168,6 +171,8 @@ export function DynamicIslandNav() {
   const inboxWaiting = useInboxCount();
   const router = useRouter();
   const pathname = usePathname();
+  const reduce = useAppReducedMotion();
+  const islandTransition = reduce ? NO_MOTION : spring;
   const [active, setActive] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -301,7 +306,7 @@ export function DynamicIslandNav() {
       <div className="nav-island-frame pointer-events-none fixed inset-x-0 top-3 z-50 flex justify-center max-lg:hidden">
         <motion.header
           layout
-          transition={spring}
+          transition={islandTransition}
           onMouseLeave={() => setActive(null)}
           className={cn(
             "pointer-events-auto flex items-center gap-1 rounded-full border border-line-200 bg-card/85 shadow-island backdrop-blur-xl",
@@ -310,9 +315,9 @@ export function DynamicIslandNav() {
         >
           <motion.div
             key={compact ? "brand-compact" : "brand-full"}
-            initial={{ x: -32, opacity: 0 }}
+            initial={reduce ? { x: 0, opacity: 1 } : { x: -32, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
-            transition={spring}
+            transition={islandTransition}
           >
             <Link href="/dashboard" className="flex min-w-fit items-center gap-2 pr-2 text-ink-900">
               <FieldRepoLogo className={cn("rounded-lg", compact ? "h-7 w-7" : "h-8 w-8")} />
@@ -328,7 +333,7 @@ export function DynamicIslandNav() {
                 initial={{ opacity: 0, width: 0 }}
                 animate={{ opacity: 1, width: "auto" }}
                 exit={{ opacity: 0, width: 0 }}
-                transition={{ duration: 0.22, ease: "easeOut" }}
+                transition={reduce ? NO_MOTION : { duration: 0.22, ease: "easeOut" }}
                 className="hidden items-center gap-5 overflow-visible whitespace-nowrap pl-2 pr-1 lg:flex"
                 aria-label="Primary"
               >
@@ -407,7 +412,7 @@ export function DynamicIslandNav() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
+            transition={reduce ? NO_MOTION : { duration: 0.18 }}
             className="nav-sheet-overlay fixed inset-0 z-40"
           >
             <div
@@ -421,10 +426,10 @@ export function DynamicIslandNav() {
               role="dialog"
               aria-modal="true"
               aria-label="Navigation"
-              initial={{ y: -16, opacity: 0 }}
+              initial={reduce ? { y: 0, opacity: 0 } : { y: -16, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
-              exit={{ y: -16, opacity: 0 }}
-              transition={spring}
+              exit={reduce ? { y: 0, opacity: 0 } : { y: -16, opacity: 0 }}
+              transition={islandTransition}
               className="nav-sheet relative mx-auto w-[min(680px,92vw)] rounded-xl border border-line-200 bg-card shadow-lg"
             >
               <div className="grid gap-1 sm:grid-cols-2">
