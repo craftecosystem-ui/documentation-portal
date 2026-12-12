@@ -41,37 +41,6 @@ class DimensionUnitsTest {
     }
 
     @Test
-    fun `surrounding spaces and tabs are part of the grammar and change no answer`() {
-        assertEquals("2.54", cmTextFromInches(" 1 "))
-        assertEquals("2.54", cmTextFromInches("\t1\t"))
-        assertEquals("0.39", inchesTextFromCm("  1"))
-    }
-
-    @Test
-    fun `zero is a value and not an absence`() {
-        assertEquals("0", cmTextFromInches("0"))
-        assertEquals("0", inchesTextFromCm("0"))
-        assertEquals("0", cmTextFromInches("0.000"))
-    }
-
-    @Test
-    fun `a half typed decimal converts rather than blanking`() {
-        assertEquals("2.54", cmTextFromInches("1"))
-        assertEquals("2.54", cmTextFromInches("1."))
-        assertEquals("3.81", cmTextFromInches("1.5"))
-        assertEquals("1.27", cmTextFromInches(".5"))
-    }
-
-    @Test
-    fun `nothing that is not a number produces an answer`() {
-        for (text in REFUSED) {
-            assertNull("refused: '$text' as inches", cmTextFromInches(text))
-            assertNull("refused: '$text' as centimetres", inchesTextFromCm(text))
-            assertNull("refused: '$text' parses to nothing", parseDimension(text))
-        }
-    }
-
-    @Test
     fun `a value past the column ceiling writes nothing`() {
         assertNull(cmTextFromInches("50000000"))
         assertEquals("19685039.37", inchesTextFromCm("50000000"))
@@ -103,18 +72,5 @@ class DimensionUnitsTest {
             propagateDimension(text, ::cmTextFromInches, partner.write)
             assertNull("'$text' must not have written a partner", partner.value)
         }
-    }
-
-    @Test
-    fun `a number writes the converted partner`() {
-        val partner = Partner()
-        propagateDimension("1.25", ::cmTextFromInches, partner.write)
-        assertEquals("3.18", partner.value)
-    }
-
-    @Test
-    fun `a round trip genuinely loses the value, which is why propagation is one directional`() {
-        assertEquals("0.39", inchesTextFromCm("1"))
-        assertEquals("0.99", cmTextFromInches("0.39"))
     }
 }

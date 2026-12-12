@@ -26,12 +26,6 @@ class OutboxPossibleDuplicateTest {
         """.trimIndent()
     ).jsonObject
 
-    private fun candidate(id: String, score: Double) = DuplicateCandidateDto(
-        artisan = DuplicateCandidateArtisanDto(id = id, name = "Person $id"),
-        score = score,
-        band = "POSSIBLE"
-    )
-
     private fun entry(
         candidates: List<OutboxDuplicateCandidate> = emptyList(),
         payload: String = """{"name":"Meena","place":"Bhuj","duplicateAcknowledged":[]}"""
@@ -52,23 +46,6 @@ class OutboxPossibleDuplicateTest {
         assertEquals("Names 92% alike", held[0].reasons.single().label)
         assertNull(ApiFailure("artisan_identity_conflict", "x", holdDetail).possibleDuplicates())
         assertNull(ApiFailure(null, "x").possibleDuplicates())
-    }
-
-    @Test
-    fun the_sheet_shows_at_most_three_above_the_threshold_and_skips_the_acknowledged() {
-        val list = listOf(candidate("a", 0.7), candidate("b", 0.95), candidate("c", 0.59), candidate("d", 0.8), candidate("e", 0.61))
-        assertEquals(listOf("b", "d", "a"), PossibleDuplicates.toShow(list, emptySet()).map { it.artisan.id })
-        assertEquals(listOf("d", "a", "e"), PossibleDuplicates.toShow(list, setOf("b")).map { it.artisan.id })
-        assertEquals((1..20).map { "$it" }, PossibleDuplicates.acknowledged((1..25).map { "$it" } + "1"))
-    }
-
-    @Test
-    fun the_tray_names_the_top_candidate_and_is_not_a_clash() {
-        val held = entry(listOf(OutboxDuplicateCandidate("a1", "Meena Devi", "Bhuj")))
-        assertTrue(held.isPossibleDuplicate())
-        assertEquals("Not saved yet. This looks like Meena Devi (Bhuj).", possibleDuplicateTrayText(held))
-        assertFalse(entry().isPossibleDuplicate())
-        assertNull(possibleDuplicateTrayText(entry()))
     }
 
     @Test

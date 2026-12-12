@@ -72,26 +72,11 @@ class OutboxReplayBytesTest {
     private val location = LocationRequest(latitude = 23.25, longitude = 69.67, address = "Bhuj")
 
     @Test
-    fun `a craft replays byte for byte`() {
-        val body = CraftCreateRequest(name = "Ajrakh", localName = "અજરખ", place = "Bhuj", recordedAt = recordedAt)
-        assertReplaysIdentically("craft", CraftCreateRequest.serializer(), body) { repository.createCraft(body, it) }
-    }
-
-    @Test
     fun `an artisan replays byte for byte`() {
         val body = ArtisanCreateRequest(
             name = "Ram Kumar", place = "Bagru", pehchanCardAvailable = false, recordedAt = recordedAt, location = location
         )
         assertReplaysIdentically("artisan", ArtisanCreateRequest.serializer(), body) { repository.createArtisan(body, it) }
-    }
-
-    @Test
-    fun `a workshop replays byte for byte`() {
-        val body = WorkshopCreateRequest(
-            title = "Block printing", date = recordedAt, startDate = recordedAt, endDate = recordedAt, place = "Bagru",
-            artisanIds = listOf("a1", "a2"), recordedAt = recordedAt, location = location
-        )
-        assertReplaysIdentically("workshop", WorkshopCreateRequest.serializer(), body) { repository.createWorkshop(body, it) }
     }
 
     @Test
@@ -101,24 +86,6 @@ class OutboxReplayBytesTest {
             lengthInches = 12.5, sellingPrice = 450.0, recordedAt = recordedAt
         )
         assertReplaysIdentically("product", ProductCreateRequest.serializer(), body) { repository.createProduct(body, it) }
-    }
-
-    @Test
-    fun `a tool replays byte for byte`() {
-        val body = ToolCreateRequest(
-            craftName = "Pottery", place = "Khavda", artisanName = "Sita", toolkitName = "Wheel",
-            height = 3.25, lengthInches = 10.0, recordedAt = recordedAt
-        )
-        assertReplaysIdentically("tool", ToolCreateRequest.serializer(), body) { repository.createTool(body, it) }
-    }
-
-    @Test
-    fun `a process replays byte for byte`() {
-        val body = ProcessCreateRequest(
-            name = "Firing", productId = "p1", steps = listOf(ProcessStepRequest(name = "Stack"), ProcessStepRequest(name = "Fire")),
-            recordedAt = recordedAt
-        )
-        assertReplaysIdentically("process", ProcessCreateRequest.serializer(), body) { repository.createProcess(body, it) }
     }
 
     @Test

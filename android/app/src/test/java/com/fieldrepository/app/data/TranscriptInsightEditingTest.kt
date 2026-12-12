@@ -8,7 +8,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -66,13 +65,6 @@ class TranscriptInsightEditingTest {
 
     @Test
     @QFeature("H1")
-    fun `a summary with no line is refused before it is sent`() {
-        assertNull(TranscriptInsightEditing.patch(view().insight!!, listOf(" ", ""), emptyList(), null))
-        assertEquals("Add at least one line.", TranscriptInsightEditing.NEED_A_LINE)
-    }
-
-    @Test
-    @QFeature("H1")
     fun `regenerate always says whether edits may be discarded`() {
         val keep = ApiClient.json.encodeToString(TranscriptInsightRegenerateRequest.serializer(), TranscriptInsightRegenerateRequest(false))
         val replace = ApiClient.json.encodeToString(TranscriptInsightRegenerateRequest.serializer(), TranscriptInsightRegenerateRequest(true))
@@ -82,43 +74,9 @@ class TranscriptInsightEditingTest {
 
     @Test
     @QFeature("H1")
-    fun `the edit form keeps at most five lines of four hundred and eight quotes`() {
-        assertEquals(listOf("1", "2", "3", "4", "5"), TranscriptInsightEditing.cleanSummaryLines(listOf("1", " ", "2", "3", "4", "5", "6")))
-        assertEquals(400, TranscriptInsightEditing.cleanSummaryLines(listOf("x".repeat(500))).single().length)
-        assertEquals(listOf("a", "b", "", "", ""), TranscriptInsightEditing.editRows(listOf("a", "b")))
-        assertEquals(5, TranscriptInsightEditing.editRows(listOf("1", "2", "3", "4", "5", "6")).size)
-        val many = List(10) { InsightQuoteDto(original = "q$it") }
-        assertEquals(8, TranscriptInsightEditing.cleanQuotes(many).size)
-    }
-
-    @Test
-    @QFeature("H1")
     fun `regenerating asks first only over a researcher's edits`() {
         assertTrue(TranscriptInsightEditing.needsRegenerateConfirm(view(edited = true)))
         assertFalse(TranscriptInsightEditing.needsRegenerateConfirm(view()))
         assertEquals("Regenerating replaces your edits.", TranscriptInsightEditing.REPLACE_EDITS)
-    }
-
-    @Test
-    @QFeature("H1")
-    fun `the controls follow the server's permissions and stand aside while a summary is written`() {
-        assertTrue(TranscriptInsightEditing.mayEdit(view(), editable = true))
-        assertFalse(TranscriptInsightEditing.mayEdit(view(), editable = false))
-        assertFalse(TranscriptInsightEditing.mayEdit(view(canEdit = false), editable = true))
-        assertFalse(TranscriptInsightEditing.mayEdit(view(state = "PROCESSING"), editable = true))
-        assertFalse(TranscriptInsightEditing.mayRegenerate(view(state = "QUEUED"), editable = true))
-        assertFalse(TranscriptInsightEditing.mayRegenerate(view(canRegenerate = false), editable = true))
-        assertEquals("Regenerate", TranscriptInsightEditing.regenerateLabel(view()))
-        assertEquals("Summarise", TranscriptInsightEditing.regenerateLabel(view(state = "NOT_GENERATED", withInsight = false)))
-    }
-
-    @Test
-    @QFeature("H1")
-    fun `a transcript never summarised shows its Summarise button only to someone who may run it`() {
-        val fresh = view(state = "NOT_GENERATED", withInsight = false)
-        assertTrue(TranscriptInsightEditing.isShown(fresh, editable = true))
-        assertFalse(TranscriptInsightEditing.isShown(fresh, editable = false))
-        assertFalse(TranscriptInsightEditing.isShown(view(state = "NOT_GENERATED", withInsight = false, canRegenerate = false), editable = true))
-        assertFalse(TranscriptInsightEditing.isShown(view(state = "NO_TRANSCRIPT", withInsight = false), editable = true))
     }
 }

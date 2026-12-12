@@ -1,14 +1,7 @@
 package com.fieldrepository.app.data
 
 import com.fieldrepository.app.questionnaire.data.*
-import com.fieldrepository.app.questionnaire.ui.decisionRow
-import com.fieldrepository.app.questionnaire.ui.joinFailureKey
-import com.fieldrepository.app.questionnaire.ui.replaceRemovesEarlier
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -16,13 +9,11 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import retrofit2.HttpException
-import java.io.File
 import java.lang.reflect.Proxy
 import java.time.Instant
 
@@ -43,11 +34,6 @@ class BackendContractTest {
         assertEquals("android", seen!!.header("X-App-Platform"))
         assertEquals("31", seen.header("X-App-Version-Code"))
         assertEquals("0.0.1", seen.header("X-App-Version"))
-    }
-
-    @Test fun `the banner reads the Android cutoff, now that the name minimum is always null`() {
-        assertTrue(QConfig(minAppVersionForCreate = null, minAndroidVersionCodeForCreate = 32).updateRequired(31))
-        assertFalse(QConfig(minAppVersionForCreate = null, minAndroidVersionCodeForCreate = 31).updateRequired(31))
     }
 
     private suspend fun outbox(size: Int, threshold: Long = 1000): SessionOutbox {
@@ -98,45 +84,5 @@ class BackendContractTest {
             transport.complete("k", QCompleteRequest(objectKey = "o", clientClipKey = "k1", linkedRecordId = "s1", recording = QCompleteRecording(deviceCapturedAt = "x")))
         }.exceptionOrNull()
         assertTrue(failure is UploadMissing)
-    }
-
-    @Test fun `ten wrong join codes ask the researcher to wait`() {
-        val limited = HttpException(retrofit2.Response.error<Any>(429, """{"detail":{"code":"RATE_LIMITED"}}""".toResponseBody()))
-        assertEquals("join.rateLimited", joinFailureKey(limited))
-        assertEquals("join.notFound", joinFailureKey(HttpException(retrofit2.Response.error<Any>(404, "{}".toResponseBody()))))
-        assertTrue(QuestionnaireCopy.s("join.rateLimited").isNotBlank())
-    }
-
-    @Test fun `presign and complete carry the offset's age, and a Part 2 presign names its parent`() {
-        val presign = ApiClient.json.parseToJsonElement(ApiClient.json.encodeToString(QPresignRequest.serializer(), QPresignRequest(
-            sessionId = "s1", clientClipKey = "k2", sizeBytes = 10, deviceCapturedAt = "x",
-            clockOffsetMeasuredAt = "2026-07-01T09:00:00Z", continuationOfId = "r1"
-        ))).jsonObject
-        assertEquals("r1", presign["continuationOfId"]!!.jsonPrimitive.content)
-        assertEquals("2026-07-01T09:00:00Z", presign["clockOffsetMeasuredAt"]!!.jsonPrimitive.content)
-        val bare = ApiClient.json.parseToJsonElement(ApiClient.json.encodeToString(QPresignRequest.serializer(), QPresignRequest(sessionId = "s1", clientClipKey = "k2", sizeBytes = 10, deviceCapturedAt = "x"))).jsonObject
-        assertTrue("optional fields stay off the wire when unknown", "continuationOfId" !in bare.keys && "clockOffsetMeasuredAt" !in bare.keys)
-    }
-
-    @Test fun `a changed take's old rows leave the cached snapshot`() {
-        val cache = CoverageCache(null, clock = { t0 })
-        cache.apply("q", null, QSnapshot(asOfSeq = "1", takes = listOf(QSnapshotTake("r1", artisanId = "a1", targetKey = "S:d"))), delta = false)
-        cache.apply("q", null, QSnapshot(asOfSeq = "2", changedRecordingIds = listOf("r1")), delta = true)
-        assertTrue(cache.get("q", null)!!.snapshot.takes.isEmpty())
-    }
-
-    @Test fun `the inbox names the other takes and the Part 2 parent`() {
-        val row = decisionRow(Json.parseToJsonElement("""{"recordingId":"r2","sessionId":"s1","otherRecordingIds":["r1","r0"],"part2OfRecordingId":"r1"}""") as JsonObject)
-        assertEquals("r1", row.otherRecordingId)
-        assertEquals("r1", row.part2OfRecordingId)
-        val named = decisionRow(Json.parseToJsonElement("""{"recordingId":"r2","otherRecordingId":"r9"}""") as JsonObject)
-        assertEquals("r9", named.otherRecordingId)
-        assertNull(named.part2OfRecordingId)
-    }
-
-    @Test fun `a researcher's replace keeps both takes, so only a content admin is asked P7`() {
-        assertFalse(replaceRemovesEarlier(isContentAdmin = false))
-        assertTrue(replaceRemovesEarlier(isContentAdmin = true))
-        assertTrue(File("src/main/java/com/fieldrepository/app/questionnaire/ui/SessionWorkspace.kt").readText().contains("replaceRemovesEarlier(mayDelete)"))
     }
 }

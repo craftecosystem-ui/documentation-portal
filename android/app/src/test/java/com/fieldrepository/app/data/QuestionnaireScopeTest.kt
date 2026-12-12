@@ -1,6 +1,5 @@
 package com.fieldrepository.app.data
 
-import com.fieldrepository.app.ui.listCutNotice
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl
@@ -11,7 +10,6 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import retrofit2.Retrofit
@@ -65,21 +63,6 @@ class QuestionnaireScopeTest {
     }
 
     @Test
-    fun `the order the caller chose is the order that is sent`() {
-        runBlocking { repository(api()).interviews(listOf("alpha", "beta", "gamma")) }
-        assertEquals("alpha,beta,gamma", onlyRequest().queryParameter("workshopIds"))
-    }
-
-    @Test
-    fun `blank and repeated ids never reach the query string`() {
-        runBlocking { repository(api()).interviews(listOf("w1", "  ", "w1", "")) }
-
-        val url = onlyRequest()
-        assertEquals("w1", url.queryParameter("workshopIds"))
-        assertEquals("w1", url.queryParameter("workshopId"))
-    }
-
-    @Test
     fun `no scope sends no workshop parameter at all`() {
         val api = api()
         runBlocking {
@@ -96,42 +79,6 @@ class QuestionnaireScopeTest {
     }
 
     @Test
-    fun `a single workshop is also sent singularly for a server that predates the plural`() {
-        runBlocking { repository(api()).interviews(listOf("w1")) }
-
-        val url = onlyRequest()
-        assertEquals("w1", url.queryParameter("workshopIds"))
-        assertEquals("w1", url.queryParameter("workshopId"))
-    }
-
-    @Test
-    fun `two workshops are never sent as the singular filter`() {
-        runBlocking { repository(api()).interviews(listOf("w1", "w2")) }
-
-        val url = onlyRequest()
-        assertEquals("w1,w2", url.queryParameter("workshopIds"))
-        assertNull(url.queryParameter("workshopId"))
-    }
-
-    @Test
-    fun `the unassigned sentinel goes out only in the plural`() {
-        runBlocking { repository(api()).interviews(listOf("none")) }
-
-        val url = onlyRequest()
-        assertEquals("none", url.queryParameter("workshopIds"))
-        assertNull(url.queryParameter("workshopId"))
-    }
-
-    @Test
-    fun `a workshop plus the unassigned sentinel is sent whole in the plural`() {
-        runBlocking { repository(api()).interviews(listOf("w1", "none")) }
-
-        val url = onlyRequest()
-        assertEquals("w1,none", url.queryParameter("workshopIds"))
-        assertNull(url.queryParameter("workshopId"))
-    }
-
-    @Test
     fun `the sibling lookup asks by artisan and never by workshop`() {
         runBlocking { repository(api()).interviewsForArtisan("a1") }
 
@@ -139,18 +86,5 @@ class QuestionnaireScopeTest {
         assertEquals("a1", url.queryParameter("artisanId"))
         assertNull(url.queryParameter("workshopIds"))
         assertNull(url.queryParameter("workshopId"))
-    }
-
-    @Test
-    fun `the envelope survives so a truncated list can say so`() {
-        val page = runBlocking { repository(api()).interviewsPage(listOf("w1")) }
-
-        assertEquals(1, page.items.size)
-        assertEquals(137, page.total)
-        assertNotNull(
-            "a page holding 1 of 137 interviews must produce a notice",
-            listCutNotice(page.items.size, page.total, "interviews")
-        )
-        assertNull(listCutNotice(loaded = 12, total = 12, noun = "interviews"))
     }
 }

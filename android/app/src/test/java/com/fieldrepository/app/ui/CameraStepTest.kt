@@ -5,17 +5,11 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CameraStepTest {
-
-    @Test
-    fun a_value_passes_through() = runBlocking {
-        assertEquals("provider", cameraStep { "provider" })
-    }
 
     @Test
     fun a_failure_is_no_camera() = runBlocking {

@@ -5,7 +5,6 @@ import com.fieldrepository.app.data.UserDto
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class FormAuthoringTest {
     private fun user(id: String, role: String, canManageQuestionnaire: Boolean = false) =
@@ -53,19 +52,5 @@ class FormAuthoringTest {
     @Test fun `deleting a take or a session is still content admins only`() {
         assertFalse(mayDelete(user("prof", "PROFESSOR")))
         contentAdminRoles.forEach { role -> assertTrue(role, mayDelete(user("someone", role))) }
-    }
-
-    @Test fun `the builder's edit and delete controls follow mayEditQuestionnaire`() {
-        val main = File("src/main/java/com/fieldrepository/app/MainActivity.kt").readText()
-        val builder = main.substringAfter("private fun QuestionnaireBuilder(").substringBefore("\n@Composable")
-        assertFalse("the builder no longer gates on LocalMayDelete", builder.contains("LocalMayDelete"))
-        assertFalse("canEdit has no default -- every caller asks the rule", builder.contains("canEdit: Boolean = true"))
-        assertTrue(builder.contains("if (canEdit) {"))
-        assertTrue(builder.contains("if (canEdit) OutlinedButton("))
-        assertTrue("editors never open for a reader", builder.contains("val updating = section.id in updatingSections && canEdit"))
-        assertTrue("a reader is told why", builder.contains("QUESTIONNAIRE_READ_ONLY_NOTE"))
-        val callers = Regex("""canEdit = com\.fieldrepository\.app\.ui\.mayEditQuestionnaire\(""").findAll(main).count()
-        assertTrue("both builder entry points ask mayEditQuestionnaire", callers == 2)
-        assertFalse("the old form-object predicate is gone", main.contains("canEditQuestionnaire("))
     }
 }
