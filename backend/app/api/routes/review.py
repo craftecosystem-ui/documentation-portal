@@ -6,11 +6,9 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from prisma import Json
 from pydantic import Field, ValidationError
 
 from app.core.db import db
-from app.questionnaire.live import live_media_where
 from app.core.deps import (
     ROLE_RANK,
     can_access_review,
@@ -21,14 +19,14 @@ from app.core.deps import (
     get_value,
     is_admin,
     is_master_admin,
-    role_rank,
     require_reviewer,
+    role_rank,
     values_match,
 )
+from app.questionnaire import review as v2_review, shims_fr as v2_shims
+from app.questionnaire.live import live_media_where
 from app.schemas.common import APIModel, ReviewAction
 from app.schemas.questionnaire import QuestionnaireInterviewUpdate
-from app.questionnaire import review as v2_review
-from app.questionnaire import shims_fr as v2_shims
 from app.schemas.records import (
     ArtisanUpdate,
     ProcessUpdate,
@@ -39,12 +37,22 @@ from app.schemas.records import (
 )
 from app.services import aadhaar_fingerprint, email_outbox, review_reasons
 from app.services.access import record_revision, record_workshop_id
-from app.services.records import clean_data, decimal_to_string, jsonify_metadata, merge_field_provenance
-from app.services.records import review_update
-from app.services.records import public_encode
-from app.services.review_reasons import reason_label
+from app.services.records import (
+    clean_data,
+    decimal_to_string,
+    jsonify_metadata,
+    merge_field_provenance,
+    public_encode,
+    review_update,
+)
 from app.services.review_queue import reviewable_creator_roles
-from app.services.workshop_access import edit_workshop_ids, record_needs_admin_approval, stamp_workshop_submission
+from app.services.review_reasons import reason_label
+from app.services.workshop_access import (
+    edit_workshop_ids,
+    record_needs_admin_approval,
+    stamp_workshop_submission,
+)
+from prisma import Json
 
 logger = logging.getLogger(__name__)
 
