@@ -180,6 +180,7 @@ jobs:
           MODE: ${{ inputs.apply && '--apply' || '--dry-run' }}
           SHARD: ${{ matrix.shard }}
           LIMIT: ${{ inputs.limit }}
+          DRIVE_API_KEY: ${{ secrets.DRIVE_API_KEY }}
         run: |
           set -euo pipefail
           if [ -f "$RUNNER_TEMP/sealed/ids.json.enc" ]; then
