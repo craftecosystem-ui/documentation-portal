@@ -7,7 +7,6 @@ import { Loader2, Rocket, Upload } from "lucide-react";
 import { Field, TextArea, TextInput } from "@/components/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { apiFetch } from "@/lib/api";
-import { uploadStorageObject } from "@/lib/media";
 
 type Release = {
   versionName?: string;
@@ -63,6 +62,7 @@ export function PublishAppUpdatePanel() {
     setBusy(true);
     setProgress(0);
     try {
+      const { uploadStorageObject } = await import("@/lib/media");
       const object = await uploadStorageObject({
         file,
         onProgress: (loaded, total) => setProgress(total ? loaded / total : 0)

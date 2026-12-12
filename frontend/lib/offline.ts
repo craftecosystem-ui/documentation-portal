@@ -2,7 +2,6 @@
 
 import { ApiError, apiErrorMessage, apiFetch } from "@/lib/api";
 import { holdFromPayload } from "@/lib/duplicates";
-import { uploadMediaBatch } from "@/lib/media";
 import { setSpokenLanguages, spokenLanguagesOf, transcribeFlags } from "@/lib/transcript/uploadChoice";
 import { writeBody } from "@/lib/writeBody";
 import { countNoun } from "@/lib/format";
@@ -399,6 +398,7 @@ async function runSync(): Promise<SyncResult> {
             continue;
           }
           restoreSpokenLanguages(batch);
+          const { uploadMediaBatch } = await import("@/lib/media");
           const result = await uploadMediaBatch({
             files: batch.files,
             linkedRecordType: batch.linkedRecordType,
