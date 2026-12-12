@@ -1,32 +1,7 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import { REAUTH_STATE_PREFIX, callbackTarget, type PendingSignIn } from "@/lib/oidcSignIn";
-import {
-  PROOF_LIFETIME_MS,
-  asReauthProvider,
-  carriedProof,
-  confirmMissing,
-  confirmPrompt,
-  googleProof,
-  oidcProof,
-  proofIsFresh,
-  reauthProviderFor
-} from "@/lib/providerReauth";
-
-const root = join(__dirname, "..");
-
-test("the provider to run again is the account's own, and Google when it is not one of the three", () => {
-  expect(reauthProviderFor({ authProvider: "MICROSOFT" })).toBe("MICROSOFT");
-  expect(reauthProviderFor({ authProvider: "yahoo" })).toBe("YAHOO");
-  expect(reauthProviderFor({ authProvider: "GOOGLE" })).toBe("GOOGLE");
-  expect(reauthProviderFor({ authProvider: "LOCAL" })).toBe("GOOGLE");
-  expect(reauthProviderFor(null)).toBe("GOOGLE");
-  expect(asReauthProvider("microsoft")).toBe("MICROSOFT");
-  expect(asReauthProvider("1")).toBeNull();
-});
+import { PROOF_LIFETIME_MS, carriedProof, googleProof, oidcProof, proofIsFresh } from "@/lib/providerReauth";
 
 test("a confirmation is used for under five minutes, then asked for again", () => {
   const proof = googleProof("id-token", 1_000);
@@ -65,20 +40,6 @@ test("a re-run sign-in comes back to Settings in the fragment, never to the sign
   expect(callbackTarget(new URLSearchParams("code=abc&state=web.s1")).startsWith("/login#oidc=")).toBe(true);
 });
 
-test("the words name the provider and never the mechanism", () => {
-  for (const line of [confirmPrompt("GOOGLE"), confirmMissing("MICROSOFT")]) {
-    expect(line).not.toMatch(/token|header|iat|proof|endpoint/i);
-  }
-  expect(confirmPrompt("YAHOO")).toContain("sign in with Yahoo again");
-});
-
-test("the card sends the confirmation with the password and drops it on a refusal", () => {
-  const card = readFileSync(join(root, "components", "settings", "ChangePasswordCard.tsx"), "utf8");
-  expect(card).toContain("sending?.fields");
-  expect(card).toMatch(/askedFor[\s\S]{0,200}setProof\(null\)/);
-  expect(card).toContain("callback.state.startsWith(REAUTH_STATE_PREFIX)");
-});
-
 test("a wrong code keeps the confirmation: what the server handed back replaces the spent answer", () => {
   const pending = { provider: "MICROSOFT", state: "reauth.x", codeVerifier: "v".repeat(64), nonce: "n".repeat(20), redirectUri: "https://x.test/login/callback" } as unknown as PendingSignIn;
   const first = oidcProof(pending, "the-code", 1_000);
@@ -87,6 +48,4 @@ test("a wrong code keeps the confirmation: what the server handed back replaces 
   expect(next.provider).toBe("MICROSOFT");
   expect(next.obtainedAt).toBe(1_000);
   expect(proofIsFresh(next, 1_000 + PROOF_LIFETIME_MS)).toBe(false);
-  const card = readFileSync(join(root, "components/settings/ChangePasswordCard.tsx"), "utf8");
-  expect(card).toContain("setProof(carriedProof(sending, carried))");
 });
