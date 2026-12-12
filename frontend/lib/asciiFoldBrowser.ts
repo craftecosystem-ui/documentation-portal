@@ -1,12 +1,12 @@
 type Fold = (value: string) => string;
 
 const ASCII_ONLY = /^[\x00-\x7f]*$/;
-const WARM_TIMEOUT_MS = 2000;
-const WARM_FALLBACK_MS = 200;
+const RETRY_AFTER_MS = 10_000;
 
 let fold: Fold | null = null;
 let loading: Promise<void> | null = null;
 let failure: Error | null = null;
+let failedAt = 0;
 
 export class AsciiFoldPending extends Error {
   readonly then: Promise<void>["then"];
@@ -36,6 +36,7 @@ export function loadAsciiFold(): Promise<void> {
       (cause: unknown) => {
         loading = null;
         failure = new AsciiFoldUnavailable(cause);
+        failedAt = Date.now();
         throw failure;
       }
     );
@@ -50,23 +51,15 @@ export function asciiFoldReady(): boolean {
 export function asciiFold(value: string): string {
   if (ASCII_ONLY.test(value)) return value;
   if (fold) return fold(value);
-  if (failure) throw failure;
+  if (failure && Date.now() - failedAt < RETRY_AFTER_MS) throw failure;
   const pending = loadAsciiFold();
   pending.catch(() => undefined);
   throw new AsciiFoldPending(pending);
 }
 
-function warmWhenIdle(): void {
-  const warm = () => {
-    loadAsciiFold().catch(() => undefined);
-  };
-  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(warm, { timeout: WARM_TIMEOUT_MS });
-  else window.setTimeout(warm, WARM_FALLBACK_MS);
-}
-
 if (typeof window !== "undefined") {
   window.addEventListener("online", () => {
-    failure = null;
+    failedAt = 0;
   });
-  warmWhenIdle();
+  loadAsciiFold().catch(() => undefined);
 }
