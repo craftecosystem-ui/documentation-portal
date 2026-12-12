@@ -177,6 +177,22 @@ def steps_body(item: dict, current: dict, undo: bool, log: Log) -> list | None:
     return out if edited else None
 
 
+def relocate_body(item: dict, current: dict, undo: bool, log: Log) -> dict | None:
+    plan = item["relocate"]
+    wanted = plan["previous"] if undo else plan["location"]
+    held = current.get("location") or {}
+    if undo and not wanted:
+        log("relocate-nothing-to-restore", id=item["id"])
+        return None
+    if all(same(held.get(key), wanted.get(key)) for key in ("latitude", "longitude", "state", "district", "village")):
+        log("relocate-already-done", id=item["id"])
+        return None
+    if not undo and (held.get("id") or None) != plan["from"]:
+        log("relocate-moved", id=item["id"])
+        return None
+    return dict(wanted)
+
+
 def apply_item(api: Api, item: dict, apply: bool, undo: bool, log: Log) -> None:
     kind = item["type"]
     status, current = api.call("GET", READ_PATHS[kind].format(id=item["id"]))
@@ -185,6 +201,22 @@ def apply_item(api: Api, item: dict, apply: bool, undo: bool, log: Log) -> None:
         return
     if status != 200 or not isinstance(current, dict):
         log("read-failed", type=kind, id=item["id"], status=status, error=safe_error(current))
+        return
+    if item.get("relocate"):
+        moved_to = relocate_body(item, current, undo, log)
+        if not moved_to:
+            return
+        if not apply:
+            log("would-relocate", id=item["id"])
+            return
+        body = {"location": moved_to}
+        if current.get("updatedAt"):
+            body["expectedUpdatedAt"] = current["updatedAt"]
+        status, payload = api.call("PATCH", PATCH_PATHS[kind].format(id=item["id"]), body)
+        if status in (200, 201):
+            log("relocated", id=item["id"])
+        else:
+            log("edit-refused", type=kind, id=item["id"], status=status, error=safe_error(payload))
         return
     body, moved, done = pick(item.get("fields") or {}, current, undo)
     if moved:
