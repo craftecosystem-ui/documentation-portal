@@ -1,9 +1,10 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, Info, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
+import { useAppReducedMotion } from "@/components/guide/useAppReducedMotion";
 import { cn } from "@/lib/utils";
 
 export type ToastTone = "info" | "success" | "error";
@@ -78,7 +79,7 @@ export function useToast() {
 }
 
 function ToastViewport({ toasts, onDismiss }: { toasts: ToastRecord[]; onDismiss: (id: string) => void }) {
-  const reduce = useReducedMotion() ?? false;
+  const reduce = useAppReducedMotion();
 
   return (
     <div

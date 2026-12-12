@@ -3,6 +3,8 @@ import React from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 
+import { useAppReducedMotion } from "@/components/guide/useAppReducedMotion";
+
 const transition = {
   type: "spring" as const,
   mass: 0.5,
@@ -11,6 +13,8 @@ const transition = {
   restDelta: 0.001,
   restSpeed: 0.001
 };
+
+const NO_MOTION = { duration: 0 } as const;
 
 export const MenuItem = ({
   setActive,
@@ -23,29 +27,32 @@ export const MenuItem = ({
   item: string;
   children?: React.ReactNode;
 }) => {
+  const reduce = useAppReducedMotion();
+  const panelTransition = reduce ? NO_MOTION : transition;
   return (
     <div onMouseEnter={() => setActive(item)} className="relative">
       <motion.p
-        transition={{ duration: 0.3 }}
+        transition={reduce ? NO_MOTION : { duration: 0.3 }}
         className="cursor-pointer text-sm font-medium text-ink-body hover:opacity-[0.9]"
       >
         {item}
       </motion.p>
       {active !== null && (
         <motion.div
-          initial={{ opacity: 0, scale: 0.85, y: 10 }}
+          initial={reduce ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.85, y: 10 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={transition}
+          transition={panelTransition}
         >
           {active === item && (
             <div className="absolute left-1/2 top-[calc(100%+1.2rem)] -translate-x-1/2 transform pt-4">
               <motion.div
-                transition={transition}
+                transition={panelTransition}
                 layoutId="active"
                 className="overflow-hidden rounded-2xl border border-[#e8e6f0] bg-card/95 shadow-panel backdrop-blur-xs"
               >
                 <motion.div
                   layout
+                  transition={panelTransition}
                   className="h-full w-max p-4"
                 >
                   {children}
