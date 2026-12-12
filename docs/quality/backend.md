@@ -369,11 +369,10 @@ These are the test files that import each module.
   - ASYNC230, a blocking `open` in an async function: `scripts/ci/seed_qv2_stack.py:63` and `scripts/ci/seed_tool_stack.py:53`.
 - **Ownership:** the `trace_engine_*` tools belong to the trace lane.
 
-**L16. Open: comment reads have no documented rule.**
+**L16. Fixed on `fix/backend-rules`: comment reads had no documented rule.**
 
-- **Where:** `routes/data_access.py:318` (`GET /api/data-access/comments`). It depends only on `get_current_user` and returns every comment on a `recordType`/`recordId`.
-- **The asymmetry:** writing a comment (`add_comment`, :333) requires the COMMENT tier, or reviewing the owner. `docs/PERMISSIONS.md:266` states rules for adding, editing and deleting comments, but none for reading them.
-- **Status: needs validation.** Under the security-audit bar this is not a confirmed finding. The intended read rule is unwritten, and record ids are opaque, so a reader must already know the id. The owner should state the rule; enforcing visibility would be a behaviour change.
+- **The rule now:** `GET /api/data-access/comments` takes exactly the record's own read rule, recorded in `docs/PERMISSIONS.md` beside the delete table. Every signed-in account reads the eight record types comments attach to, so their comments stay open to every signed-in account.
+- **The one gap closed:** an interview's own read refuses a deleted or merged interview to everyone but content admins, while its comments still listed. `list_comments` now reads an interview through the same loader, `records.require_live_interview`, moved out of `routes/questionnaire.py` so both use one rule. `tests/test_comment_reads_follow_the_record.py` fails without it.
 
 ### Checked and clean
 
