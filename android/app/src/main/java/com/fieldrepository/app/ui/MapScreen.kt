@@ -100,6 +100,7 @@ import com.fieldrepository.app.data.MapPointRecordDto
 import com.fieldrepository.app.data.MapPointsDto
 import com.fieldrepository.app.data.MapUnplacedDto
 import com.fieldrepository.app.data.apiErrorMessage
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -275,7 +276,7 @@ private fun PlacesMapSection(
     var geometry by remember { mutableStateOf<IndiaGeometry?>(null) }
     var geometryFailed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        runCatching { withContext(Dispatchers.IO) { loadIndiaGeometry(context) } }
+        attempt { withContext(Dispatchers.IO) { loadIndiaGeometry(context) } }
             .onSuccess { geometry = it }
             .onFailure { failure ->
                 if (failure is CancellationException) throw failure
@@ -285,7 +286,7 @@ private fun PlacesMapSection(
 
     var stateBorders by remember { mutableStateOf<IndiaGeometry?>(null) }
     LaunchedEffect(Unit) {
-        runCatching { withContext(Dispatchers.IO) { loadStateBorders(context) } }
+        attempt { withContext(Dispatchers.IO) { loadStateBorders(context) } }
             .onSuccess { stateBorders = it }
             .onFailure { failure -> if (failure is CancellationException) throw failure }
     }
@@ -300,7 +301,7 @@ private fun PlacesMapSection(
     var districtShapes by remember { mutableStateOf<List<DistrictShape>?>(null) }
     LaunchedEffect(stateFilter) {
         if (stateFilter.isEmpty() || districtShapes != null) return@LaunchedEffect
-        runCatching { withContext(Dispatchers.IO) { loadDistrictShapes(context.resources) } }
+        attempt { withContext(Dispatchers.IO) { loadDistrictShapes(context.resources) } }
             .onSuccess { districtShapes = it }
             .onFailure { failure -> if (failure is CancellationException) throw failure }
     }
@@ -354,7 +355,7 @@ private fun PlacesMapSection(
         if (!workshopScope.settled) return@LaunchedEffect
         loading = true
         error = null
-        runCatching {
+        attempt {
             repository.mapPoints(
                 workshopIds = workshopScope.workshopIds,
                 level = level,
@@ -399,7 +400,7 @@ private fun PlacesMapSection(
 
     LaunchedEffect(drawnLevel) {
         if (drawnLevel != "DISTRICT" || districtBorders != null) return@LaunchedEffect
-        runCatching { withContext(Dispatchers.IO) { loadDistrictBorders(context) } }
+        attempt { withContext(Dispatchers.IO) { loadDistrictBorders(context) } }
             .onSuccess { districtBorders = it }
             .onFailure { failure -> if (failure is CancellationException) throw failure }
     }
@@ -1738,7 +1739,7 @@ private fun MapPointPanel(
     LaunchedEffect(point.key, level, workshopKey) {
         items = null
         panelError = null
-        runCatching {
+        attempt {
             repository.mapPointRecords(
                 key = point.key,
                 workshopIds = workshopScope,

@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.CrossPortalSharingClient
 import com.fieldrepository.app.data.SharingConsentCopy
 import com.fieldrepository.app.data.SharingConsentDto
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.launch
 
 @Composable
@@ -31,7 +32,7 @@ fun SharingConsentRow(artisanId: String) {
         val status = client.status()
         if (status.enabled) {
             sharedFields = status.sharedFields
-            consent = runCatching { client.consent(artisanId) }.getOrNull()
+            consent = attempt { client.consent(artisanId) }.getOrNull()
         }
     }
     val current = consent ?: return
@@ -45,7 +46,7 @@ fun SharingConsentRow(artisanId: String) {
                 busy = true
                 error = null
                 scope.launch {
-                    runCatching { client.setConsent(artisanId, next) }
+                    attempt { client.setConsent(artisanId, next) }
                         .onSuccess { consent = it }
                         .onFailure { error = SharingConsentCopy.SAVE_FAILED }
                     busy = false

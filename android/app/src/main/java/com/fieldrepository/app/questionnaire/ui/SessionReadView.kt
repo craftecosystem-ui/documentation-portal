@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QRecording
 import com.fieldrepository.app.questionnaire.data.QReviewAction
 import com.fieldrepository.app.questionnaire.data.QSession
@@ -82,18 +83,18 @@ fun SessionReadView(
     StopTakesWhenClosed(detail?.recordings?.firstOrNull { it.id == openTake }?.mediaFileId)
     LaunchedEffect(sessionId, attempt) {
         failed = false
-        runCatching { v2.api.session(sessionId) }.onSuccess { d ->
+        attempt { v2.api.session(sessionId) }.onSuccess { d ->
             detail = d
             instrument = d.questionnaire?.id?.let { loadInstrument(it) }
         }.onFailure { failed = true }
-        summary = runCatching { v2.api.sessionSummary(sessionId) }.getOrNull()
+        summary = attempt { v2.api.sessionSummary(sessionId) }.getOrNull()
     }
 
     fun review(work: suspend () -> Unit, done: String) {
         if (busy) return
         busy = true
         scope.launch {
-            runCatching { work() }.onSuccess { onError(done); attempt++ }.onFailure { onError(it.userSentence()) }
+            attempt { work() }.onSuccess { onError(done); attempt++ }.onFailure { onError(it.userSentence()) }
             busy = false
         }
     }
@@ -114,7 +115,7 @@ fun SessionReadView(
                 val people = d.participants.map { it.name } + d.respondents.filter { it.artisanId == null }.map { it.name + " · " + QuestionnaireCopy.s("guest.label") }
                 listOfNotNull(
                     d.questionnaire?.title,
-                    d.sessionDate?.let { runCatching { QuestionnaireCopy.day(LocalDate.parse(it.take(10))) }.getOrNull() },
+                    d.sessionDate?.let { attempt { QuestionnaireCopy.day(LocalDate.parse(it.take(10))) }.getOrNull() },
                     QuestionnaireCopy.mode(people.size),
                     people.joinToString(", ").ifBlank { null },
                     d.researchers.joinToString(", ") { it.name }.ifBlank { null },
@@ -127,7 +128,7 @@ fun SessionReadView(
                 val ins = instrument
                 val subjects = d.subjectIds
                 if (ins != null && subjects.isNotEmpty()) {
-                    val grid = d.grid?.let { runCatching { com.fieldrepository.app.questionnaire.portal.QuestionnairePortal.json.decodeFromJsonElement(com.fieldrepository.app.questionnaire.data.QGrid.serializer(), it) }.getOrNull() }
+                    val grid = d.grid?.let { attempt { com.fieldrepository.app.questionnaire.portal.QuestionnairePortal.json.decodeFromJsonElement(com.fieldrepository.app.questionnaire.data.QGrid.serializer(), it) }.getOrNull() }
                     CoverageGrid(
                         CoverageGridModel.rows(ins, subjects, CoverageGridModel.takesOf(d.recordings), emptyList(), AnswerModel.typedPairs(d.answers, null), grid),
                         names = subjects.associateWith { d.nameOf(it).orEmpty() }, currentSectionId = null,

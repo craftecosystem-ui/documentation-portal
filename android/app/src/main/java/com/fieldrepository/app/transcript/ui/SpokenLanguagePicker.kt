@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.transcript.data.SpokenLanguageMemory
 import com.fieldrepository.app.transcript.data.SpokenLanguageSuggested
 import com.fieldrepository.app.transcript.data.SpokenLanguages
@@ -180,7 +181,7 @@ fun rememberSpokenLanguageChoice(artisanIds: List<String> = emptyList()): Spoken
     val choice = remember { SpokenLanguageChoice() }
     val ids = artisanIds.filter { it.isNotBlank() && !it.startsWith("local") }.distinct().sorted()
     LaunchedEffect(ids) {
-        val server = runCatching { TranscriptPortal.backend(context).spokenLanguageSuggestion(ids).suggested }.getOrNull()
+        val server = attempt { TranscriptPortal.backend(context).spokenLanguageSuggestion(ids).suggested }.getOrNull()
         choice.offer(SpokenLanguages.suggest(server, SpokenLanguageMemory.last(context)))
     }
     return choice

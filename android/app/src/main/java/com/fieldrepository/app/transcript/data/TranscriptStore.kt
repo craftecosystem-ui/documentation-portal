@@ -1,5 +1,6 @@
 package com.fieldrepository.app.transcript.data
 
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.writeFileAtomically
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -21,7 +22,7 @@ class TranscriptStore(root: File, userId: String, private val json: Json) {
     suspend fun cached(mediaId: String): Transcript? = mutex.withLock {
         val f = file(mediaId)
         if (!f.isFile) return@withLock null
-        runCatching { json.decodeFromString(Transcript.serializer(), f.readText()) }.getOrNull()
+        attempt { json.decodeFromString(Transcript.serializer(), f.readText()) }.getOrNull()
     }
 
     suspend fun keep(view: Transcript) = mutex.withLock {
@@ -36,7 +37,7 @@ class TranscriptStore(root: File, userId: String, private val json: Json) {
 
     suspend fun cachedIds(): List<String> = mutex.withLock {
         dir.listFiles { f -> f.isFile && f.extension == "json" }.orEmpty().mapNotNull { f ->
-            runCatching { json.decodeFromString(Transcript.serializer(), f.readText()).mediaId }.getOrNull()
+            attempt { json.decodeFromString(Transcript.serializer(), f.readText()).mediaId }.getOrNull()
         }
     }
 
@@ -44,7 +45,7 @@ class TranscriptStore(root: File, userId: String, private val json: Json) {
 
     private fun readPending(): List<TranscriptEdit> =
         outboxDir.listFiles { f -> f.isFile && f.extension == "json" }.orEmpty().mapNotNull { f ->
-            runCatching { json.decodeFromString(TranscriptEdit.serializer(), f.readText()) }.getOrNull()
+            attempt { json.decodeFromString(TranscriptEdit.serializer(), f.readText()) }.getOrNull()
         }.sortedWith(compareBy({ it.seq }, { it.createdAt }))
 
     suspend fun enqueue(edit: TranscriptEdit): TranscriptEdit = mutex.withLock {

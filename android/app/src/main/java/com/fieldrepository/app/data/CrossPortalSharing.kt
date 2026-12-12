@@ -36,9 +36,9 @@ interface CrossPortalSharingApi {
 }
 
 class CrossPortalSharingClient(private val api: CrossPortalSharingApi) {
-    suspend fun enabled(): Boolean = runCatching { api.status().enabled }.getOrDefault(false)
+    suspend fun enabled(): Boolean = attempt { api.status().enabled }.getOrDefault(false)
 
-    suspend fun status(): CrossPortalStatusDto = runCatching { api.status() }.getOrDefault(CrossPortalStatusDto())
+    suspend fun status(): CrossPortalStatusDto = attempt { api.status() }.getOrDefault(CrossPortalStatusDto())
     suspend fun consent(id: String): SharingConsentDto = api.consent(id)
     suspend fun setConsent(id: String, granted: Boolean): SharingConsentDto = api.setConsent(id, SharingConsentRequest(granted))
 

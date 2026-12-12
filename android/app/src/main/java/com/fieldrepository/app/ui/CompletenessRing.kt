@@ -54,7 +54,7 @@ fun CompletenessRing(
             )
         }
         if (showLabel) {
-            Text("$percent", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Text("$percent", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
         }
     }
 }

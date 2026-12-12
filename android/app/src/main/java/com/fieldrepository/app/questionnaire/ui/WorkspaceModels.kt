@@ -1,5 +1,6 @@
 package com.fieldrepository.app.questionnaire.ui
 
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QAnswer
 import com.fieldrepository.app.questionnaire.data.QAnswerItem
 import com.fieldrepository.app.questionnaire.data.QAnswerResult
@@ -46,7 +47,7 @@ object OutboxTrayModel {
         return when (step.kind) {
             StepKind.CLIP -> listOf(TrayRow(step.id, step.kind, step.clip?.label.orEmpty(), reason, files = 1))
             StepKind.ANSWERS -> {
-                val mine = step.bodyJson?.let { runCatching { outboxJson.decodeFromString(QAnswersPut.serializer(), it) }.getOrNull() }?.items.orEmpty()
+                val mine = step.bodyJson?.let { attempt { outboxJson.decodeFromString(QAnswersPut.serializer(), it) }.getOrNull() }?.items.orEmpty()
                 if (step.conflicts.isEmpty()) return listOf(TrayRow(step.id, step.kind, QuestionnaireCopy.s("tray.answers"), reason))
                 step.conflicts.map { c ->
                     val typed = mine.firstOrNull { unit.resolve(it.artisanId) == unit.resolve(c.artisanId) && it.questionLineageId == c.questionLineageId }
@@ -66,7 +67,7 @@ object OutboxTrayModel {
             StepKind.SESSION -> listOf(TrayRow(step.id, step.kind, QuestionnaireCopy.s("tray.session"), reason))
             StepKind.ARTISAN -> listOf(TrayRow(step.id, step.kind, QuestionnaireCopy.s("tray.newArtisan"), reason))
             StepKind.SESSION_PATCH -> {
-                val queued = step.bodyJson?.let { runCatching { outboxJson.decodeFromString(QueuedSessionPatch.serializer(), it) }.getOrNull() }
+                val queued = step.bodyJson?.let { attempt { outboxJson.decodeFromString(QueuedSessionPatch.serializer(), it) }.getOrNull() }
                 if (step.failureCode == SessionOutbox.RECORD_BY_CONFLICT && queued != null) listOf(
                     TrayRow(step.id, step.kind, QuestionnaireCopy.t("fieldRecordBy"), recordByLabel(queued.before), mine = recordByLabel(queued.recordBy), sendAgain = false, choice = true)
                 ) else listOf(TrayRow(step.id, step.kind, QuestionnaireCopy.t("fieldRecordBy"), reason))
@@ -238,7 +239,7 @@ object AnswerModel {
     fun typedPairs(answers: List<QAnswer>, unit: SessionUnit?): Set<Pair<String, String>> {
         val server = answers.filter { it.text.isNotBlank() && it.questionLineageId != null }.map { it.subjectId to it.questionLineageId!! }
         val queued = unit?.steps.orEmpty().filter { it.kind == StepKind.ANSWERS && it.state != StepState.DONE }.flatMap { step ->
-            step.bodyJson?.let { runCatching { outboxJson.decodeFromString(QAnswersPut.serializer(), it) }.getOrNull() }?.items.orEmpty()
+            step.bodyJson?.let { attempt { outboxJson.decodeFromString(QAnswersPut.serializer(), it) }.getOrNull() }?.items.orEmpty()
                 .filter { it.text.isNotBlank() }.map { unit!!.resolve(it.artisanId) to it.questionLineageId }
         }
         return (server + queued).toSet()
@@ -249,7 +250,7 @@ object AnswerModel {
         return unit.steps.filter { it.kind == StepKind.ANSWERS && it.state != StepState.DONE }
             .sortedBy { it.deviceTime }
             .mapNotNull { step ->
-                step.bodyJson?.let { runCatching { outboxJson.decodeFromString(QAnswersPut.serializer(), it) }.getOrNull() }
+                step.bodyJson?.let { attempt { outboxJson.decodeFromString(QAnswersPut.serializer(), it) }.getOrNull() }
                     ?.items?.lastOrNull { unit.resolve(it.artisanId) == unit.resolve(artisanId) && it.questionLineageId == lineageId }?.text
             }.lastOrNull()
     }

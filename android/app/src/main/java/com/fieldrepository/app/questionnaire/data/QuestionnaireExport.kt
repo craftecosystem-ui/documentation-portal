@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -14,7 +15,7 @@ object QuestionnaireExport {
     fun dispositionFileName(header: String?): String? {
         header ?: return null
         val star = Regex("""filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)""").find(header)?.groupValues?.get(1)
-            ?.let { runCatching { URLDecoder.decode(it.trim().trim('"'), "UTF-8") }.getOrNull() }
+            ?.let { attempt { URLDecoder.decode(it.trim().trim('"'), "UTF-8") }.getOrNull() }
         val plain = Regex("""filename\s*=\s*"([^"]+)"""").find(header)?.groupValues?.get(1)
             ?: Regex("""filename\s*=\s*([^;\s]+)""").find(header)?.groupValues?.get(1)
         return (star ?: plain)?.substringAfterLast('/')?.substringAfterLast('\\')?.trim()?.ifBlank { null }
@@ -43,7 +44,7 @@ object QuestionnaireExport {
                 values.put(MediaStore.Downloads.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
             } catch (error: Throwable) {
-                val _ = runCatching { resolver.delete(uri, null, null) }
+                val _ = attempt { resolver.delete(uri, null, null) }
                 throw error
             }
             return "Downloads/$name"

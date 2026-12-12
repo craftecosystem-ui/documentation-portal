@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
 import com.fieldrepository.app.recording.RecordingService
 import com.fieldrepository.app.ui.FieldCheckbox
@@ -98,7 +99,7 @@ fun RecorderControl(state: RecordingService.State.Recording, modifier: Modifier 
         bars.removeAt(0)
         bars.add(level)
     }
-    val free = remember(now / 10_000) { runCatching { StatFs(context.filesDir.absolutePath).availableBytes }.getOrDefault(Long.MAX_VALUE) }
+    val free = remember(now / 10_000) { attempt { StatFs(context.filesDir.absolutePath).availableBytes }.getOrDefault(Long.MAX_VALUE) }
     val red = MaterialTheme.colorScheme.error
     val paused = state.pausedAt != null
     Surface(color = MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxWidth().testTag("questionnaire.recorder")) {

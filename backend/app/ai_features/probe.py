@@ -125,7 +125,7 @@ def probe(settings: AiFeatureSettings | None = None) -> dict[str, Any]:
 def format_probe(settings: AiFeatureSettings | None = None) -> str:
     active = settings or get_ai_settings()
     lines = [
-        f"AI image features: {'ENABLED' if active.enabled else 'disabled (default)'}",
+        f"AI features: {'ENABLED' if active.enabled else 'disabled (default)'}",
     ]
     for capability in Capability:
         status = capability_status(capability, active)

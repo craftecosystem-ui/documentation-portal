@@ -15,6 +15,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.fieldrepository.app.MainActivity
 import com.fieldrepository.app.R
+import com.fieldrepository.app.data.attempt
 
 class LegacyRecordingService : Service() {
 
@@ -65,12 +66,12 @@ class LegacyRecordingService : Service() {
         private const val NOTIFICATION_ID = 7302
 
         fun start(context: Context) {
-            val _ = runCatching { ContextCompat.startForegroundService(context, Intent(context, LegacyRecordingService::class.java)) }
+            val _ = attempt { ContextCompat.startForegroundService(context, Intent(context, LegacyRecordingService::class.java)) }
         }
 
         fun stop(context: Context) {
             if (LegacyTake.active) return
-            val _ = runCatching { context.stopService(Intent(context, LegacyRecordingService::class.java)) }
+            val _ = attempt { context.stopService(Intent(context, LegacyRecordingService::class.java)) }
         }
 
         private fun ensureChannel(context: Context) {

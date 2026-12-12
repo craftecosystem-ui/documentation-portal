@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.fieldrepository.app.data.attempt
 import kotlin.math.roundToInt
 
 object OtpCode {
@@ -86,7 +87,7 @@ fun OtpCodeField(
     val shake = remember { Animatable(0f) }
     val reducedMotion = LocalAppPreferences.current.reducedMotion
 
-    LaunchedEffect(autoFocus) { if (autoFocus) { val _ = runCatching { focus.requestFocus() } } }
+    LaunchedEffect(autoFocus) { if (autoFocus) { val _ = attempt { focus.requestFocus() } } }
     LaunchedEffect(error, errorNonce) {
         if (!error || reducedMotion) return@LaunchedEffect
         shake.snapTo(0f)

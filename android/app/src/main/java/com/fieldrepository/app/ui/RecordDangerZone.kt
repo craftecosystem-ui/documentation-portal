@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.UserDto
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.launch
 
 object RecordDangerZone {
@@ -39,6 +40,9 @@ object RecordDangerZone {
     const val FAILED = "Unable to delete (admin only)"
 
     fun body(noun: String): String = "Permanently deletes this $noun and its links."
+
+    const val INTERVIEW_BODY = "Moves this interview to Deleted. Its answers and recordings are kept, and an admin can restore it."
+    const val INTERVIEW_CONFIRM_BODY = "Its answers and recordings are kept. An admin can restore it."
     fun button(noun: String): String = "Delete this $noun"
     fun confirmTitle(noun: String): String = "Delete $noun?"
 
@@ -88,7 +92,7 @@ fun RecordDangerZoneCard(
                     onClick = {
                         scope.launch {
                             deleting = true
-                            runCatching { delete() }
+                            attempt { delete() }
                                 .onSuccess { confirm = false; deleting = false; onDeleted() }
                                 .onFailure { deleting = false; onError(it) }
                         }

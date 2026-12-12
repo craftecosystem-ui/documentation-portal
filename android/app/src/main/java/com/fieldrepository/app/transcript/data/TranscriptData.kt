@@ -1,5 +1,6 @@
 package com.fieldrepository.app.transcript.data
 
+import com.fieldrepository.app.data.attempt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -89,6 +90,6 @@ data class DataTranscriptFilters(
         val KINDS = listOf("recordings", "turns", "glossary")
         val FORMATS = listOf("csv", "ndjson")
 
-        fun trackOf(file: DataTranscriptFile): CopyTrack = runCatching { CopyTrack.of(file.track) }.getOrDefault(CopyTrack.BOTH)
+        fun trackOf(file: DataTranscriptFile): CopyTrack = attempt { CopyTrack.of(file.track) }.getOrDefault(CopyTrack.BOTH)
     }
 }

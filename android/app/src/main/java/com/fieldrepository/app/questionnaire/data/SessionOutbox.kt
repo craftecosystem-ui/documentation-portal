@@ -1,6 +1,7 @@
 package com.fieldrepository.app.questionnaire.data
 
 import com.fieldrepository.app.data.AadhaarAtRest
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -144,13 +145,13 @@ class FileSessionUnitStore(private val dir: File) : SessionUnitStore {
 
     override suspend fun all(): List<SessionUnit> = mutex.withLock {
         dir.listFiles { f -> f.extension == "json" }.orEmpty()
-            .mapNotNull { runCatching { opened(outboxJson.decodeFromString(SessionUnit.serializer(), it.readText())) }.getOrNull() }
+            .mapNotNull { attempt { opened(outboxJson.decodeFromString(SessionUnit.serializer(), it.readText())) }.getOrNull() }
             .sortedBy { it.createdAt }
     }
 
     override suspend fun read(clientKey: String): SessionUnit? = mutex.withLock {
         file(clientKey).takeIf { it.isFile }?.let {
-            runCatching { opened(outboxJson.decodeFromString(SessionUnit.serializer(), it.readText())) }.getOrNull()
+            attempt { opened(outboxJson.decodeFromString(SessionUnit.serializer(), it.readText())) }.getOrNull()
         }
     }
 
@@ -350,8 +351,8 @@ class SessionOutbox(
 
     fun guestsOf(unit: SessionUnit): List<Pair<String, String>> = unit.steps.flatMap { step ->
         val inputs = when (step.kind) {
-            StepKind.SESSION -> step.bodyJson?.let { runCatching { outboxJson.decodeFromString(QSessionCreate.serializer(), it).respondents }.getOrNull() }
-            StepKind.RESPONDENT -> step.bodyJson?.let { runCatching { outboxJson.decodeFromString(QRespondentsAdd.serializer(), it).respondents }.getOrNull() }
+            StepKind.SESSION -> step.bodyJson?.let { attempt { outboxJson.decodeFromString(QSessionCreate.serializer(), it).respondents }.getOrNull() }
+            StepKind.RESPONDENT -> step.bodyJson?.let { attempt { outboxJson.decodeFromString(QRespondentsAdd.serializer(), it).respondents }.getOrNull() }
             else -> null
         }.orEmpty()
         step.respondentLocalIds.zip(inputs).map { (id, input) -> unit.resolve(id) to tidyName(input.name) }
@@ -417,14 +418,14 @@ class SessionOutbox(
     }
 
     private fun patchOf(step: SessionStep): QueuedSessionPatch? =
-        step.bodyJson?.let { runCatching { outboxJson.decodeFromString(QueuedSessionPatch.serializer(), it) }.getOrNull() }
+        step.bodyJson?.let { attempt { outboxJson.decodeFromString(QueuedSessionPatch.serializer(), it) }.getOrNull() }
 
     fun lastSentRecordBy(unit: SessionUnit?): String? {
         unit ?: return null
         unit.steps.filter { it.kind == StepKind.SESSION_PATCH && it.state == StepState.DONE }.maxByOrNull { it.deviceTime }
             ?.let(::patchOf)?.let { return it.recordBy }
         return unit.steps.firstOrNull { it.kind == StepKind.SESSION && it.state == StepState.DONE }?.bodyJson
-            ?.let { runCatching { outboxJson.decodeFromString(QSessionCreate.serializer(), it) }.getOrNull() }?.recordBy
+            ?.let { attempt { outboxJson.decodeFromString(QSessionCreate.serializer(), it) }.getOrNull() }?.recordBy
     }
 
     fun offlineRecordBy(unit: SessionUnit?): String? {
@@ -437,9 +438,9 @@ class SessionOutbox(
     fun queuedRecordBy(unit: SessionUnit?): String? {
         unit ?: return null
         unit.steps.lastOrNull { it.kind == StepKind.SESSION_PATCH && it.state != StepState.DONE }?.bodyJson
-            ?.let { runCatching { outboxJson.decodeFromString(QueuedSessionPatch.serializer(), it) }.getOrNull() }?.let { return it.recordBy }
+            ?.let { attempt { outboxJson.decodeFromString(QueuedSessionPatch.serializer(), it) }.getOrNull() }?.let { return it.recordBy }
         return unit.steps.firstOrNull { it.kind == StepKind.SESSION && it.state == StepState.PENDING }?.bodyJson
-            ?.let { runCatching { outboxJson.decodeFromString(QSessionCreate.serializer(), it) }.getOrNull() }?.recordBy
+            ?.let { attempt { outboxJson.decodeFromString(QSessionCreate.serializer(), it) }.getOrNull() }?.recordBy
     }
 
     suspend fun forget(clientKey: String) = lockFor(clientKey).withLock { store.delete(clientKey) }
@@ -498,7 +499,7 @@ class SessionOutbox(
     suspend fun resolveConflict(clientKey: String, stepId: String, artisanId: String, questionLineageId: String, keepMine: Boolean) =
         mutate(clientKey) { unit ->
             val step = unit.steps.firstOrNull { it.id == stepId } ?: return@mutate unit
-            val body = step.bodyJson?.let { runCatching { outboxJson.decodeFromString(QAnswersPut.serializer(), it) }.getOrNull() }
+            val body = step.bodyJson?.let { attempt { outboxJson.decodeFromString(QAnswersPut.serializer(), it) }.getOrNull() }
                 ?: return@mutate unit
             fun same(a: String, lineage: String) = unit.resolve(a) == unit.resolve(artisanId) && lineage == questionLineageId
             val current = step.conflicts.firstOrNull { same(it.artisanId, it.questionLineageId) }?.current
@@ -591,7 +592,7 @@ class SessionOutbox(
     internal fun settled(unit: SessionUnit): Boolean {
         if (!unit.isDone) return false
         if (unit.isFinished) return true
-        val last = runCatching { Instant.parse(unit.touchedAt ?: unit.createdAt) }.getOrNull() ?: return false
+        val last = attempt { Instant.parse(unit.touchedAt ?: unit.createdAt) }.getOrNull() ?: return false
         return java.time.Duration.between(last, clock()) > STALE_AFTER
     }
 

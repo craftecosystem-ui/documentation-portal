@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QArtisanRecord
 import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
 import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
@@ -77,8 +78,8 @@ fun ArtisanQuestionnaireRecord(
 
     LaunchedEffect(artisanId, attempt) {
         loading = true; failed = false
-        runCatching { v2.api.artisanRecord(artisanId) }.onSuccess { record = it }.onFailure { failed = true }
-        removed = runCatching { v2.api.removedRecordings(artisanId = artisanId).items }.getOrDefault(emptyList())
+        attempt { v2.api.artisanRecord(artisanId) }.onSuccess { record = it }.onFailure { failed = true }
+        removed = attempt { v2.api.removedRecordings(artisanId = artisanId).items }.getOrDefault(emptyList())
         consent = v2.consentState(artisanId)
         loading = false
     }
@@ -118,7 +119,7 @@ fun ArtisanQuestionnaireRecord(
                             if (exporting) return@PromptButton
                             exporting = true
                             scope.launch {
-                                runCatching { com.fieldrepository.app.questionnaire.data.QuestionnaireExport.saveArtisanRecordCsv(context, v2.api, artisanId, instrument.questionnaireId) }
+                                attempt { com.fieldrepository.app.questionnaire.data.QuestionnaireExport.saveArtisanRecordCsv(context, v2.api, artisanId, instrument.questionnaireId) }
                                     .onSuccess { onMessage(QuestionnaireCopy.s("csv.saved")) }
                                     .onFailure { onMessage(QuestionnaireCopy.s("csv.failed")) }
                                 exporting = false
@@ -194,7 +195,7 @@ fun ArtisanQuestionnaireRecord(
                         if (wanted != null) {
                             LaunchedEffect(wanted, instrument.questionnaireId) {
                                 kotlinx.coroutines.delay(150)
-                                val _ = runCatching { focus.bringIntoView() }
+                                val _ = attempt { focus.bringIntoView() }
                             }
                         }
                         if (instrument.retired.isNotEmpty()) Text(QuestionnaireCopy.s("record.retired"), style = MaterialTheme.typography.labelLarge)
@@ -211,7 +212,7 @@ fun ArtisanQuestionnaireRecord(
                         )
                         if (com.fieldrepository.app.ui.LocalMayDelete.current) androidx.compose.material3.TextButton(onClick = {
                             scope.launch {
-                                runCatching { v2.api.restoreRecording(r.id) }
+                                attempt { v2.api.restoreRecording(r.id) }
                                     .onSuccess { removed = removed.filterNot { it.id == r.id }; attempt++ }
                                     .onFailure { onMessage(it.userSentence()) }
                             }

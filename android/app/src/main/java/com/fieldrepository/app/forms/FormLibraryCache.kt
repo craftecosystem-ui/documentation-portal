@@ -1,5 +1,6 @@
 package com.fieldrepository.app.forms
 
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.writeFileAtomically
 import kotlinx.serialization.Serializable
 import java.io.File
@@ -15,7 +16,7 @@ data class FormLibrarySnapshot(
 
 class FormLibraryCache(private val file: File, private val clock: () -> Instant = Instant::now) {
     private fun load(): FormLibrarySnapshot? =
-        file.takeIf { it.isFile }?.let { runCatching { formsJson.decodeFromString(FormLibrarySnapshot.serializer(), it.readText()) }.getOrNull() }
+        file.takeIf { it.isFile }?.let { attempt { formsJson.decodeFromString(FormLibrarySnapshot.serializer(), it.readText()) }.getOrNull() }
 
     private fun save(snapshot: FormLibrarySnapshot) {
         file.parentFile?.mkdirs()

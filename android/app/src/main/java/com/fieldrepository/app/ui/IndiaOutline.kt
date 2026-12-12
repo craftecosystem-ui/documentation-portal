@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import com.fieldrepository.app.R
+import com.fieldrepository.app.data.attempt
 import java.io.DataInputStream
 import java.io.InputStream
 import kotlin.math.PI
@@ -70,7 +71,7 @@ fun loadDistrictBorders(context: Context): IndiaGeometry =
     loadIndGeometry(context, R.raw.district_borders)
 
 private fun loadIndGeometry(context: Context, resourceId: Int): IndiaGeometry {
-    val name = runCatching { context.resources.getResourceEntryName(resourceId) }.getOrNull() ?: "IND1"
+    val name = attempt { context.resources.getResourceEntryName(resourceId) }.getOrNull() ?: "IND1"
     DataInputStream(context.resources.openRawResource(resourceId).buffered()).use { input ->
         require(input.readInt() == OUTLINE_MAGIC) { "$name.bin: bad magic" }
         val minLon = input.readDouble()
