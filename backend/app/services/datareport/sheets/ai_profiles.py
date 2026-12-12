@@ -288,6 +288,7 @@ def profile_rows(
                 _tool_detail(tool),
                 when=_when(value(tool, "recordedAt")),
                 status=_label(value(tool, "status")),
+                fixed=False,
                 **_links(ctx, open=Link("Open record", ctx.links.open_record("tool", tid))),
             )
         )
@@ -305,6 +306,7 @@ def profile_rows(
                 ),
                 when=_when(value(product, "recordedAt")),
                 status=_label(value(product, "status")),
+                fixed=False,
                 **_links(ctx, open=Link("Open record", ctx.links.open_record("product", pid))),
             )
         )
@@ -328,6 +330,7 @@ def profile_rows(
                 detail,
                 when=_when(value(process, "recordedAt")),
                 status=_label(value(process, "status")),
+                fixed=False,
                 **_links(ctx, open=Link("Open record", ctx.links.open_record("process", pid))),
             )
         )
@@ -345,6 +348,7 @@ def profile_rows(
                 f"{kind} · transcript" if has_text else kind,
                 when=_when(value(m, "recordedAt")) or _when(value(m, "createdAt")),
                 size=value(m, "sizeBytes"),
+                fixed=False,
                 **_links(
                     ctx,
                     open=Link("Open", ctx.links.open_media(mid)),
