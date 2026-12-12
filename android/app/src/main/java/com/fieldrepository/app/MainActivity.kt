@@ -200,6 +200,7 @@ import com.fieldrepository.app.ui.RecordDangerZone
 import com.fieldrepository.app.ui.RecordDangerZoneCard
 import com.fieldrepository.app.ui.AppMessageBanner
 import com.fieldrepository.app.ui.BANNER_STACK_GAP
+import com.fieldrepository.app.ui.LocalIslandClearance
 import com.fieldrepository.app.ui.LocalBannerClearance
 import com.fieldrepository.app.ui.bannerDrawn
 import com.fieldrepository.app.ui.bannerAlreadySays
@@ -15193,8 +15194,6 @@ internal fun mediaUploadButtonLabel(
 
 private fun uploadStalledSentence(failed: Int): String =
     "$failed file${if (failed == 1) "" else "s"} didn't upload. Tap Retry or save again."
-
-private val LocalIslandClearance = staticCompositionLocalOf<MutableState<androidx.compose.ui.unit.Dp>?> { null }
 
 private fun richMediaUrlResolver(repository: FieldRepository): suspend (String) -> String? =
     { id -> repository.mediaItem(id).url }
