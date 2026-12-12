@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -29,11 +33,12 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
-import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +62,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -147,6 +151,65 @@ private fun diffEdit(old: String, new: String): TextEdit? {
     )
 }
 
+private fun TextEdit?.carry(offset: Int): Int {
+    val edit = this ?: return offset
+    return when {
+        offset <= edit.start -> offset
+        offset >= edit.end -> offset + edit.inserted.length - (edit.end - edit.start)
+        else -> edit.start
+    }
+}
+
+private data class FieldSeen(val text: String, val selection: TextRange)
+
+private class BlockField(content: AnnotatedString, caret: Int) {
+    val state = TextFieldState(content.text, TextRange(caret.coerceIn(0, content.length)))
+    var seen = FieldSeen(content.text, state.selection)
+    var shown: AnnotatedString = content
+    var styled by mutableStateOf(content)
+    val spans: OutputTransformation = BlockSpans(this)
+
+    fun show(content: AnnotatedString, caret: Int) {
+        val at = TextRange(caret.coerceIn(0, content.length))
+        state.edit {
+            if (asCharSequence().toString() != content.text) replace(0, length, content.text)
+            selection = at
+        }
+        seen = FieldSeen(state.text.toString(), state.selection)
+        shown = content
+    }
+
+    fun userChange(
+        text: String,
+        selection: TextRange,
+        onTextEdit: (TextEdit) -> Unit,
+        onSelectionChanged: (TextRange) -> Unit,
+    ) {
+        val now = FieldSeen(text, selection)
+        if (now == seen) return
+        val edit = diffEdit(seen.text, text)
+        seen = now
+        if (edit != null) {
+            shown = AnnotatedString(text)
+            onTextEdit(edit)
+        } else {
+            onSelectionChanged(selection)
+        }
+    }
+}
+
+private class BlockSpans(private val field: BlockField) : OutputTransformation {
+    override fun TextFieldBuffer.transformOutput() {
+        val styled = field.styled
+        val edit = diffEdit(styled.text, asCharSequence().toString())
+        for (span in styled.spanStyles) {
+            val start = edit.carry(span.start).coerceIn(0, length)
+            val end = edit.carry(span.end).coerceIn(0, length)
+            if (start < end) addStyle(span.item, start, end)
+        }
+    }
+}
+
 private fun forEditing(doc: RichDoc): RichDoc =
     if (doc.blocks.isEmpty()) emptyDoc() else doc
 
@@ -191,8 +254,15 @@ fun RichTextEditor(
     var future by remember { mutableStateOf(listOf<Pair<RichDoc, DocRange>>()) }
     var lastWasTyping by remember { mutableStateOf(false) }
 
-    val fieldValues = remember { mutableStateMapOf<Int, TextFieldValue>() }
+    val fields = remember { mutableMapOf<Int, BlockField>() }
     val focusRequesters = remember { mutableStateMapOf<Int, FocusRequester>() }
+
+    fun showDoc() {
+        fields.forEach { (index, field) ->
+            val block = doc.blocks.getOrNull(index) ?: return@forEach
+            field.show(block.toAnnotatedString(), if (selection.focus.block == index) selection.focus.offset else 0)
+        }
+    }
 
     fun emit(next: RichDoc) {
         val signature = signatureOf(next)
@@ -220,7 +290,7 @@ fun RichTextEditor(
         selection = snapshot.second
         pendingFocus = snapshot.second.focus
         lastWasTyping = false
-        fieldValues.clear()
+        showDoc()
         emit(snapshot.first)
     }
 
@@ -230,7 +300,7 @@ fun RichTextEditor(
             doc = incoming
             lastEmitted = signatureOf(incoming)
             selection = normaliseRange(incoming, selection)
-            fieldValues.clear()
+            showDoc()
         }
     }
 
@@ -239,9 +309,9 @@ fun RichTextEditor(
         val requester = focusRequesters[target.block] ?: return@LaunchedEffect
         pendingFocus = null
         val _ = runCatching { requester.requestFocus() }
-        fieldValues[target.block] = TextFieldValue(
-            annotatedString = doc.blocks.getOrNull(target.block)?.toAnnotatedString() ?: AnnotatedString(""),
-            selection = TextRange(target.offset),
+        fields[target.block]?.show(
+            doc.blocks.getOrNull(target.block)?.toAnnotatedString() ?: AnnotatedString(""),
+            target.offset,
         )
     }
 
@@ -338,11 +408,17 @@ fun RichTextEditor(
                 SideEffect { focusRequesters[index] = requester }
                 RichTextBlockRow(
                     block = block,
-                    index = index,
                     ordinal = numbers.getOrNull(index),
                     enabled = enabled,
                     focusRequester = requester,
-                    fieldValues = fieldValues,
+                    field = remember(index) {
+                        fields.getOrPut(index) {
+                            BlockField(
+                                block.toAnnotatedString(),
+                                if (selection.focus.block == index) selection.focus.offset else 0,
+                            )
+                        }
+                    },
                     caret = if (selection.focus.block == index) selection.focus.offset else null,
                     onRemoveImage = { commit(removeImage(doc, index), moveFocus = true) },
                     onWidthStep = { delta -> commit(setImageWidth(doc, index, delta), moveFocus = false) },
@@ -350,7 +426,7 @@ fun RichTextEditor(
                         if (focused) {
                             focusedBlock = index
                             selection = collapsedAt(
-                                DocPoint(index, fieldValues[index]?.selection?.start ?: 0),
+                                DocPoint(index, fields[index]?.state?.selection?.start ?: 0),
                             )
                         } else if (focusedBlock == index) {
                             focusedBlock = null
@@ -395,11 +471,10 @@ fun RichTextEditor(
 @Composable
 private fun RichTextBlockRow(
     block: RichBlock,
-    index: Int,
     ordinal: Int?,
     enabled: Boolean,
     focusRequester: FocusRequester,
-    fieldValues: SnapshotStateMap<Int, TextFieldValue>,
+    field: BlockField,
     caret: Int?,
     onRemoveImage: () -> Unit,
     onWidthStep: (Float) -> Unit,
@@ -412,23 +487,28 @@ private fun RichTextBlockRow(
 ) {
     val annotated = block.toAnnotatedString()
     val colour = MaterialTheme.colorScheme.onSurface
+    val textEdited by rememberUpdatedState(onTextEdit)
+    val selectionChanged by rememberUpdatedState(onSelectionChanged)
 
-    LaunchedEffect(index) {
-        if (fieldValues[index] == null) {
-            fieldValues[index] = TextFieldValue(annotated, TextRange(caret ?: 0))
+    val typed = remember(field) {
+        object : InputTransformation {
+            override fun TextFieldBuffer.transformInput() {
+                field.userChange(asCharSequence().toString(), selection, textEdited, selectionChanged)
+            }
         }
+    }
+    SideEffect { field.styled = annotated }
+
+    LaunchedEffect(field) {
+        snapshotFlow { FieldSeen(field.state.text.toString(), field.state.selection) }
+            .collect { now -> field.userChange(now.text, now.selection, textEdited, selectionChanged) }
     }
     LaunchedEffect(annotated) {
-        val current = fieldValues[index] ?: return@LaunchedEffect
-        if (current.composition != null) return@LaunchedEffect
-        if (current.annotatedString != annotated) {
-            fieldValues[index] = current.copy(
-                annotatedString = annotated,
-                selection = TextRange((caret ?: current.selection.start).coerceIn(0, annotated.length)),
-            )
-        }
+        val state = field.state
+        if (state.composition != null) return@LaunchedEffect
+        if (state.text.toString() != field.seen.text) return@LaunchedEffect
+        if (field.shown != annotated) field.show(annotated, caret ?: state.selection.start)
     }
-    val fieldValue = fieldValues[index] ?: TextFieldValue(annotated, TextRange(caret ?: 0))
 
     if (block.kind == BlockKind.IMAGE) {
         InlinePhotograph(
@@ -468,13 +548,9 @@ private fun RichTextBlockRow(
         }
 
         BasicTextField(
-            value = fieldValue,
-            onValueChange = { updated ->
-                val previous = fieldValues[index]
-                fieldValues[index] = updated
-                val edit = previous?.let { diffEdit(it.text, updated.text) }
-                if (edit != null) onTextEdit(edit) else onSelectionChanged(updated.selection)
-            },
+            state = field.state,
+            inputTransformation = typed,
+            outputTransformation = field.spans,
             enabled = enabled,
             textStyle = blockTextStyle(block, colour, MaterialTheme.typography.bodyLarge),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -491,8 +567,8 @@ private fun RichTextBlockRow(
                             true
                         }
                         Key.Backspace -> {
-                            val current = fieldValues[index]?.selection
-                            if (current != null && current.collapsed && current.start == 0) {
+                            val current = field.state.selection
+                            if (current.collapsed && current.start == 0) {
                                 onBackspaceAtStart()
                                 true
                             } else {
