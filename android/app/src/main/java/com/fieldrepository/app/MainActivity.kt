@@ -18,6 +18,7 @@ import com.fieldrepository.app.data.toolArtisanNames
 import com.fieldrepository.app.data.toolRowLabel
 import com.fieldrepository.app.data.toolArtisanLabel
 import com.fieldrepository.app.data.AnswerDrafts
+import com.fieldrepository.app.data.MemoryOnlySignIn
 import com.fieldrepository.app.ui.AnswerDraftsCard
 import com.fieldrepository.app.ui.ArtisanCardPickerScan
 import com.fieldrepository.app.ui.PasswordField
@@ -192,6 +193,7 @@ import com.fieldrepository.app.ui.appSearchScreenItems
 import com.fieldrepository.app.ui.appSearchSettingItems
 import com.fieldrepository.app.ui.closeAppMenu
 import com.fieldrepository.app.ui.openAppMenu
+import com.fieldrepository.app.ui.MemoryOnlySignInNotice
 import com.fieldrepository.app.ui.Text
 import com.fieldrepository.app.ui.RecordDangerZone
 import com.fieldrepository.app.ui.RecordDangerZoneCard
@@ -291,6 +293,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.content.FileProvider
 import com.fieldrepository.app.data.ApiClient
 import com.fieldrepository.app.data.SignInOutcome
@@ -1024,10 +1027,11 @@ private fun RepositoryApp(
     var pendingUploads by remember { mutableStateOf(0) }
     var online by remember { mutableStateOf(repository.isOnline(appContext)) }
     val serverUnreachable by com.fieldrepository.app.data.ServerReachability.unreachable.collectAsState()
+    val signInInMemory by MemoryOnlySignIn.active.collectAsStateWithLifecycle()
     val islandClearance = remember { mutableStateOf(0.dp) }
     var bannerStackHeight by remember { mutableStateOf(0.dp) }
     val rootImeOpen by com.fieldrepository.app.ui.rememberIslandImeVisible()
-    val bannersShown = user != null && !rootImeOpen && (pendingUploads > 0 || !online || serverUnreachable)
+    val bannersShown = user != null && !rootImeOpen && (pendingUploads > 0 || !online || serverUnreachable || signInInMemory)
     val bannerReserve = remember { mutableStateOf(0.dp) }
     bannerReserve.value = bannerClearance(bannerStackHeight, bannersShown)
     val rootDensity = LocalDensity.current
@@ -1250,6 +1254,7 @@ private fun RepositoryApp(
                         text = com.fieldrepository.app.data.ServerReachability.SERVER_UNREACHABLE_SENTENCE
                     )
                 }
+                if (signInInMemory) MemoryOnlySignInNotice(modifier = Modifier.fillMaxWidth())
                 if (pendingUploads > 0) {
                     OutboxPendingBanner(
                         pendingUploads = pendingUploads,
