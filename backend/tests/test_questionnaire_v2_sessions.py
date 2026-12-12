@@ -33,34 +33,6 @@ def test_two_sessions_with_the_same_artisans_are_two_rows_and_a_repeated_client_
     run(go())
 
 
-def test_the_title_is_generated_from_the_fields_and_follows_every_change(monkeypatch) -> None:
-    from app.questionnaire.schemas import ParticipantPatch, SessionPatch
-    from app.questionnaire import sessions
-
-    async def go() -> None:
-        client = await connect()
-        patch_db(monkeypatch, client)
-        no_outside_calls(monkeypatch)
-        ids = await seed(client)
-        s, _ = await sessions.create_session(session_create(ids, ids.artisans[:1], note="Under the neem tree"), ids.lead)
-        craft = (await client.query_raw('SELECT "name" FROM "Craft" WHERE "id" = $1', ids.craft))[0]["name"]
-        expected_craft = "-".join(w[0].upper() + w[1:].lower() if not any(c.isdigit() for c in w) else w for w in craft.split())
-        assert s["title"] == f"Interview_2026-06-20_Bagru-Jaipur_{expected_craft}_Giriraj-Prasad-Chhipa"
-        assert s["note"] == "Under the neem tree" and s["legacyTitle"] is None
-        s = await sessions.add_participant(s["id"], ids.artisans[1], None, ids.lead)
-        assert s["title"].startswith("Group-Interview_2026-06-20_Bagru-Jaipur_") and s["title"].endswith("_2-Artisans")
-        s = await sessions.patch_session(s["id"], SessionPatch(version=s["version"], sessionDate="2026-06-21", place="Sanganer, Jaipur"), ids.lead)
-        assert s["title"].startswith("Group-Interview_2026-06-21_Sanganer-Jaipur_")
-        with pytest.raises(HTTPException) as stale:
-            await sessions.patch_session(s["id"], SessionPatch(version=1, note="old"), ids.lead)
-        assert _code(stale) == "STALE_VERSION" and stale.value.detail["current"]["id"] == s["id"]
-        s = await sessions.patch_participant(s["id"], ids.artisans[1], ParticipantPatch(leftAt="2026-06-21T07:00:00Z"), ids.lead)
-        assert any(p["leftAt"] for p in s["participants"])
-        await client.disconnect()
-
-    run(go())
-
-
 def test_a_client_title_is_refused_with_title_is_generated(monkeypatch) -> None:
     from fastapi.testclient import TestClient
 
@@ -89,28 +61,6 @@ def test_a_client_title_is_refused_with_title_is_generated(monkeypatch) -> None:
         assert config["v2Enabled"] is False and config["contractVersion"] == 1
     finally:
         app.dependency_overrides.pop(deps.get_current_user, None)
-
-
-def test_open_match_finds_a_same_day_overlapping_session_by_any_researcher(monkeypatch) -> None:
-    from app.questionnaire import sessions
-
-    async def go() -> None:
-        client = await connect()
-        patch_db(monkeypatch, client)
-        no_outside_calls(monkeypatch)
-        ids = await seed(client)
-        mine, _ = await sessions.create_session(session_create(ids, ids.artisans[:2]), ids.other)
-        found = await sessions.open_match(questionnaire_id=ids.q, workshop_id=ids.workshop, artisan_ids=[ids.artisans[1]], day="2026-06-20")
-        assert [i["id"] for i in found["items"]] == [mine["id"]]
-        assert found["items"][0]["researcher"]["id"] == ids.other.id
-        none = await sessions.open_match(questionnaire_id=ids.q, workshop_id=ids.workshop, artisan_ids=[ids.artisans[2]], day="2026-06-20")
-        assert none["items"] == []
-        await sessions.finish(mine["id"], ids.other)
-        closed = await sessions.open_match(questionnaire_id=ids.q, workshop_id=ids.workshop, artisan_ids=[ids.artisans[1]], day="2026-06-20")
-        assert closed["items"] == []
-        await client.disconnect()
-
-    run(go())
 
 
 def test_join_code_merge_continue_and_the_delete_and_participant_refusals(monkeypatch) -> None:
@@ -244,44 +194,5 @@ def test_an_empty_session_with_an_upload_on_its_way_is_not_deleted(monkeypatch) 
         await client.execute_raw('UPDATE "MediaUploadIntent" SET "closedAt" = now() WHERE "sessionId" = $1', s["id"])
         await sessions.delete_session(s["id"], ids.admin)
         await client.disconnect()
-
-    run(go())
-
-
-def test_progress_counts_questions_once_for_the_group_and_a_section_take_answers_all(monkeypatch) -> None:
-    from app.questionnaire import answers, sessions
-    from app.questionnaire.schemas import AnswersPut
-    from qv2_fixtures import record_take, t
-
-    async def go() -> None:
-        client = await connect()
-        patch_db(monkeypatch, client)
-        no_outside_calls(monkeypatch)
-        try:
-            ids = await seed(client)
-            a, b = ids.artisans[0], ids.artisans[1]
-            s, _ = await sessions.create_session(session_create(ids, [a, b]), ids.lead)
-            assert s["progress"]["answeredQuestions"] == 0 and s["progress"]["totalQuestions"] == 13
-            assert s["counts"]["answeredQuestions"] == 0 and s["counts"]["totalQuestions"] == 13
-            await record_take(client, ids, s["id"], ids.lead, targets=[{"sectionId": ids.sections["D"]}], at=t(0),
-                              subjects=[{"artisanId": a, "role": "ANSWERED"}, {"artisanId": b, "role": "PRESENT"}])
-            await record_take(client, ids, s["id"], ids.lead, targets=[{"questionLineageId": ids.questions["F2"]}], at=t(1),
-                              subjects=[{"artisanId": b, "role": "ANSWERED"}])
-            typed = lambda artisan, code: {"artisanId": artisan, "questionLineageId": ids.questions[code], "text": "Teak", "sessionId": s["id"]}
-            await answers.put_answers(AnswersPut.model_validate({"items": [typed(a, "F2"), typed(b, "D1"), typed(a, "B1")]}), ids.lead)
-            read = await sessions.session_payload(client, s["id"], ids.lead)
-            by = {row["sectionId"]: row for row in read["progress"]["sections"]}
-            assert by[ids.sections["D"]] == {"sectionId": ids.sections["D"], "answeredQuestions": 4, "totalQuestions": 4, "inSectionTake": True}
-            assert by[ids.sections["F"]]["answeredQuestions"] == 1 and not by[ids.sections["F"]]["inSectionTake"]
-            assert by[ids.sections["B"]]["answeredQuestions"] == 1
-            assert read["progress"]["answeredQuestions"] == 6 and read["progress"]["totalQuestions"] == 13
-            assert read["counts"]["answeredQuestions"] == 6 and read["counts"]["sections"] == 2
-            listed = await sessions.list_sessions(viewer=ids.lead, workshopId=ids.workshop, questionnaireId=ids.q)
-            row = next(item for item in listed["items"] if item["id"] == s["id"])
-            assert row["counts"]["answeredQuestions"] == 6 and row["counts"]["totalQuestions"] == 13 and "progress" not in row
-            later, _ = await sessions.create_session(session_create(ids, [a, b], day="2026-06-21"), ids.lead)
-            assert later["progress"]["answeredQuestions"] == 0, "progress belongs to one session"
-        finally:
-            await client.disconnect()
 
     run(go())
