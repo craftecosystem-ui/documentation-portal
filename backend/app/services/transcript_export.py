@@ -209,7 +209,7 @@ async def load(media_ids: list[str], *, sees_spend: bool = False, client: Any = 
                 for name in dict.fromkeys(t["speaker"] for t in rec["turns"] if t["speaker"])
             ]
         insight = insight_by.get(mid)
-        if insight is not None and rec["source"] == "TURNS" and str(insight.get("manualEnglish") or "").strip():
+        if insight is not None and version is not None and rec["source"] == "TURNS" and str(insight.get("manualEnglish") or "").strip():
             made_for = insight.get("manualVersionId")
             lacking = any(not t["english"] for t in rec["turns"] if t["translationStatus"] != "ALREADY_ENGLISH")
             if lacking and (made_for is None or made_for == str(version["id"])):
