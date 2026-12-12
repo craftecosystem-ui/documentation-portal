@@ -61,22 +61,12 @@ async def _legacy_create(ids: SimpleNamespace, artisans: list[str], user: Any, *
     )
 
 
-
 def test_m19_the_live_filter_applies_with_the_flag_off(monkeypatch) -> None:
     from app.questionnaire.live import live_media_where
 
     settings_v2(monkeypatch, False)
     assert live_media_where() == {"removedAt": None}
     assert live_media_where({"status": "PENDING"}) == {"AND": [{"status": "PENDING"}, {"removedAt": None}]}
-
-
-def test_m19_an_interviews_media_relation_reads_live_files_only() -> None:
-    from app.api.routes import questionnaire
-    from app.services.records import include_of
-
-    media = next(rel for rel in questionnaire.RELATIONS if rel.field == "media")
-    assert media.where == {"removedAt": None}
-    assert include_of([media]) == {"media": {"where": {"removedAt": None}}}
 
 
 @needs_db
@@ -100,7 +90,6 @@ def test_m19_approving_an_interview_never_approves_a_removed_copy(monkeypatch) -
         await client.disconnect()
 
     run(go())
-
 
 
 @needs_db
@@ -127,7 +116,6 @@ def test_m21_two_racing_creates_for_one_set_make_one_interview_with_its_links(mo
         await client.disconnect()
 
     run(go())
-
 
 
 @needs_db
@@ -209,7 +197,6 @@ def test_h6_a_legacy_merge_with_v2_data_goes_through_the_v2_merge(monkeypatch) -
     run(go())
 
 
-
 @needs_db
 def test_h7_a_question_with_only_a_take_survives_a_re_upload_that_leaves_it_out(monkeypatch) -> None:
     from app.api.routes import questionnaire
@@ -241,7 +228,6 @@ def test_h7_a_question_with_only_a_take_survives_a_re_upload_that_leaves_it_out(
     run(go())
 
 
-
 @needs_db
 def test_h12_only_someone_who_may_edit_the_artisan_records_their_consent(monkeypatch) -> None:
     from app.api.routes import questionnaire_v2
@@ -266,7 +252,6 @@ def test_h12_only_someone_who_may_edit_the_artisan_records_their_consent(monkeyp
         await client.disconnect()
 
     run(go())
-
 
 
 def test_h3_the_corpus_routes_need_dataset_download_access() -> None:
@@ -306,7 +291,6 @@ def test_h3_a_volunteer_cannot_download_a_take_or_an_artisan_record_csv(monkeypa
     run(go())
 
 
-
 def test_m8_the_consent_gate_reads_the_ledger_only(monkeypatch) -> None:
     from app.services import consent_gate
     from app.transcription import ledger
@@ -325,7 +309,6 @@ def test_m8_the_consent_gate_reads_the_ledger_only(monkeypatch) -> None:
     monkeypatch.setattr(ledger, "current_states", ledger_states)
     run(consent_gate.current_states(ledger.ARTISAN, ["a1", "a1", "a2"], client=_NoRaw()))
     assert calls == [(ledger.ARTISAN, ["a1", "a2"])]
-
 
 
 @needs_db

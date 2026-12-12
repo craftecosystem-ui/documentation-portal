@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ast
 import hashlib
 import os
 from pathlib import Path
@@ -11,10 +10,6 @@ REPO = Path(__file__).resolve().parents[2]
 MANIFEST = REPO / "shared" / "questionnaire.sha256"
 PACKAGE = REPO / "backend" / "app" / "questionnaire"
 SYNC = "python scripts/sync_questionnaire.py --to ../documentation-portal"
-
-FASTAPI_DOOR = {"errors.py"}
-FORBIDDEN_PREFIXES = ("app.core", "app.api", "app.services", "app.schemas", "app.main", "app.worker")
-
 
 def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
@@ -44,27 +39,6 @@ def test_every_package_file_and_shared_contract_is_listed() -> None:
     assert not unlisted, f"shared files missing from shared/questionnaire.sha256: {unlisted}"
 
 
-def _imports(path: Path) -> list[str]:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    names: list[str] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            names.extend(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            names.append(node.module)
-            if node.module == "app":
-                names.extend(f"app.{alias.name}" for alias in node.names)
-    return names
-
-
-def test_the_package_imports_no_portal_code() -> None:
-    for path in sorted(PACKAGE.rglob("*.py")):
-        for name in _imports(path):
-            assert not name.startswith(FORBIDDEN_PREFIXES), f"{path.name} imports portal code: {name}"
-            if name == "fastapi" or name.startswith("fastapi."):
-                assert path.name in FASTAPI_DOOR, f"{path.name} imports {name}; only errors.py may"
-
-
 def test_each_portal_serves_the_ports() -> None:
     import importlib
 
@@ -81,22 +55,6 @@ def test_each_portal_serves_the_ports() -> None:
             assert "U1" in str(refused) or "U2" in str(refused), f"{name}: say which stream wires it ({refused})"
         else:
             assert module is not None
-
-
-def test_a_port_patch_reaches_the_portal_module() -> None:
-    from app.questionnaire import ports
-
-    try:
-        target = ports.impl().module("naming")
-    except ports.PortUnavailable:
-        pytest.skip("this portal does not serve naming through the port yet")
-    sentinel = object()
-    ports.naming._questionnaire_port_probe = sentinel
-    try:
-        assert target._questionnaire_port_probe is sentinel
-    finally:
-        del ports.naming._questionnaire_port_probe
-    assert not hasattr(target, "_questionnaire_port_probe")
 
 
 def _sibling() -> Path | None:

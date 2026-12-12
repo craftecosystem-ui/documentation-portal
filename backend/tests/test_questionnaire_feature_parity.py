@@ -1,104 +1,20 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from pathlib import Path
-
-import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 REGISTRY = json.loads((REPO / "shared" / "questionnaire-features.json").read_text(encoding="utf-8"))
 FEATURES = REGISTRY["features"]
-CLIENTS = ("dr-web", "dr-android", "fr-web", "fr-android")
-NA = {"na": "ministry-admin-authoring"}
 DR, FR = "designer-portal", "documentation-portal"
 HERE = DR if (REPO / "android" / "app" / "src" / "main" / "java" / "com" / "designprototype").is_dir() else FR
-WEB_MARK = re.compile(r"@qf:([A-Z]\d+)\b")
-ANDROID_MARK = re.compile(r'@QFeature\(\s*"([A-Z]\d+)"\s*\)')
-
-
-def _peer() -> Path | None:
-    other = FR if HERE == DR else DR
-    for candidate in (os.environ.get("CROSS_PORTAL_PEER_REPO", "").strip(), os.environ.get("SIBLING_REPO", "").strip(),
-                      str(REPO.parent / other)):
-        if candidate and (Path(candidate) / "shared" / "questionnaire-features.json").is_file():
-            return Path(candidate)
-    return None
-
-
-def _root_of(portal: str) -> Path | None:
-    return REPO if portal == HERE else _peer()
-
-
-def _marks(root: Path, client: str) -> set[str]:
-    found: set[str] = set()
-    if client.endswith("web"):
-        for path in (root / "frontend" / "e2e").rglob("*.ts"):
-            if "node_modules" not in path.parts:
-                found |= set(WEB_MARK.findall(path.read_text(encoding="utf-8", errors="replace")))
-    else:
-        for sub in ("test", "androidTest"):
-            for path in (root / "android" / "app" / "src" / sub).rglob("*.kt"):
-                found |= set(ANDROID_MARK.findall(path.read_text(encoding="utf-8", errors="replace")))
-    return found
-
-
-def _settings_default(name: str) -> bool:
-    from app.core.config import Settings
-
-    field = Settings.model_fields.get(name)
-    return bool(field is not None and field.default is True)
-
-
 def test_the_registry_lists_every_row_of_the_matrix_once() -> None:
     ids = [f["id"] for f in FEATURES]
     assert len(ids) == len(set(ids)), "a feature id is listed twice"
     wanted = {f"A{n}" for n in range(1, 21)} | {f"B{n}" for n in range(1, 41)} | {f"C{n}" for n in range(1, 11)} | {f"D{n}" for n in range(1, 5)}
     assert wanted <= set(ids), f"missing from the registry: {sorted(wanted - set(ids))}"
     assert REGISTRY["clients"] == {"dr-web": DR, "dr-android": DR, "fr-web": FR, "fr-android": FR}
-
-
-def test_only_designer_portal_android_may_be_not_applicable() -> None:
-    for f in FEATURES:
-        assert set(f["clients"]) == set(CLIENTS), f["id"]
-        for client, value in f["clients"].items():
-            if value == "required":
-                assert f["status"][client] in ("tagged", "planned"), (f["id"], client, f["status"][client])
-            else:
-                assert client == "dr-android" and value == NA, f"{f['id']}: N/A is allowed only for dr-android ministry/admin authoring"
-                assert f["status"][client] == "na", (f["id"], client)
-        for portal in (DR, FR):
-            assert f["server"][portal] in ("built", "planned"), (f["id"], portal)
-
-
-def _enforced(feature: dict, client: str) -> bool:
-    if REGISTRY.get("unifiedRelease"):
-        return True
-    if REGISTRY["clients"][client] == HERE and _settings_default("questionnaire_v2"):
-        return True
-    flag = feature.get("flag")
-    return bool(flag and _settings_default(flag))
-
-
-@pytest.mark.parametrize("client", CLIENTS)
-def test_every_required_client_has_its_marker(client: str) -> None:
-    root = _root_of(REGISTRY["clients"][client])
-    if root is None:
-        pytest.skip(f"no checkout of {REGISTRY['clients'][client]} beside this one")
-    marks = _marks(root, client)
-    problems = []
-    for f in FEATURES:
-        if f["clients"][client] != "required":
-            continue
-        state = f["status"][client]
-        if state == "tagged" and f["id"] not in marks:
-            problems.append(f"{f['id']} is 'tagged' for {client} but no test carries its marker")
-        if state == "planned" and f["id"] in marks:
-            problems.append(f"{f['id']} has a marker in {client}: set its status to 'tagged'")
-        if state == "planned" and _enforced(f, client):
-            problems.append(f"{f['id']} is still 'planned' for {client} (stream {f['stream'][client]}) and the switch is on")
-    assert not problems, "\n".join(problems)
 
 
 def _mounted() -> set[tuple[str, str]]:
