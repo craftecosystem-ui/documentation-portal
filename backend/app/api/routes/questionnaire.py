@@ -31,7 +31,6 @@ from app.core.deps import (
     can_manage_questionnaire,
     get_current_user,
     get_value,
-    is_admin,
     is_content_admin,
     is_empty_value,
     require_admin,
