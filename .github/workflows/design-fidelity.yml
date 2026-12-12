@@ -2,14 +2,15 @@ name: Design fidelity
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: design-fidelity-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -22,6 +23,7 @@ jobs:
       android: ${{ steps.diff.outputs.android }}
       interview: ${{ steps.diff.outputs.interview }}
       routes: ${{ steps.pick.outputs.routes }}
+      tier: ${{ steps.tier.outputs.tier }}
     steps:
       - name: Checkout
         if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/') }}
@@ -62,10 +64,42 @@ jobs:
           echo "android=${verdict}" >> "$GITHUB_OUTPUT"
           echo "interview=${interview}" >> "$GITHUB_OUTPUT"
 
+      - name: Which tier runs
+        id: tier
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BASE_REF: ${{ github.base_ref }}
+          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+        run: |
+          set -uo pipefail
+          tier=fast
+          why="a pull request into ${BASE_REF:-an unknown base} without the full-ci label"
+          case "$EVENT" in
+            workflow_dispatch)
+              tier=full
+              why="a manual dispatch"
+              ;;
+            push)
+              why="a push to ${REF#refs/heads/}"
+              ;;
+            pull_request)
+              if [ "$BASE_REF" = main ]; then
+                tier=full
+                why="a pull request into main"
+              elif [ "$FULL_LABEL" = true ]; then
+                tier=full
+                why="a pull request labelled full-ci"
+              fi
+              ;;
+          esac
+          echo "tier=${tier}" >> "$GITHUB_OUTPUT"
+          echo "The ${tier} tier runs for ${why}. See docs/CI.md." | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Give the owner's idle runners to the heaviest jobs of this run
         id: pick
         env:
-          CANDIDATES: ${{ steps.diff.outputs.android != 'false' && 'android interview-android:phone interview-android:tablet' || '' }}
+          CANDIDATES: ${{ steps.tier.outputs.tier != 'fast' && 'android interview-android:phone interview-android:tablet' || '' }}
           LABEL: ${{ vars.EMULATOR_RUNNER }}
           EVENT: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -98,6 +132,8 @@ jobs:
 
   web:
     name: Boards and the web build at board size
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     defaults:
@@ -121,7 +157,7 @@ jobs:
         run: npm ci
 
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        uses: ./.github/actions/playwright-chromium
 
       - name: Render every approved board at its native size
         env:
@@ -160,7 +196,7 @@ jobs:
   android:
     name: Android screens at board size
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.android != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ${{ fromJSON(needs.changes.outputs.routes || '{}')['android'] || 'ubuntu-26.04' }}
     timeout-minutes: 60
     defaults:
@@ -349,7 +385,7 @@ jobs:
   interview-web:
     name: Take-interview screens on the web at 360, 768 and 1280
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.interview != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     services:
@@ -458,7 +494,7 @@ jobs:
   interview-android:
     name: Take-interview screens on an Android ${{ matrix.device }}
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.android != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ${{ fromJSON(needs.changes.outputs.routes || '{}')[format('interview-android:{0}', matrix.device)] || 'ubuntu-26.04' }}
     timeout-minutes: 75
     strategy:
@@ -634,8 +670,8 @@ jobs:
 
   pairs:
     name: Board and build side by side
-    needs: [web, android, interview-web, interview-android]
-    if: always()
+    needs: [changes, web, android, interview-web, interview-android]
+    if: ${{ always() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     defaults:
@@ -659,7 +695,7 @@ jobs:
         run: npm ci
 
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        uses: ./.github/actions/playwright-chromium
 
       - name: Fetch the web shots
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -706,3 +742,26 @@ jobs:
           name: design-fidelity
           path: design-fidelity
           if-no-files-found: error
+
+  gate:
+    name: Design fidelity gate
+    needs: [changes, web, android, interview-web, interview-android, pairs]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed, and in the full tier none was skipped
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          TIER: ${{ needs.changes.outputs.tier }}
+        run: |
+          set -euo pipefail
+          tier="${TIER:-full}"
+          jq -r 'to_entries[] | "  \(.key): \(.value.result)"' <<< "$NEEDS"
+          bad="$(jq -r --arg tier "$tier" 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled" or ($tier != "fast" and .value.result == "skipped")) | "\(.key) is \(.value.result)"' <<< "$NEEDS")"
+          if [ -n "$bad" ]; then
+            printf '%s\n' "$bad"
+            echo "::error::The ${tier} tier did not pass. A failed or cancelled job fails it, and in the full tier so does a skipped one."
+            exit 1
+          fi
+          echo "The ${tier} tier passed." | tee -a "$GITHUB_STEP_SUMMARY"
