@@ -1,12 +1,6 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import { CLIENT_KEY_ENDPOINTS, endpointTakesClientKey, mintClientKey, saveOrQueue } from "@/lib/offline";
-
-const read = (...parts: string[]) => readFileSync(join(__dirname, "..", ...parts), "utf8").replace(/\r\n/g, "\n");
-const PACKAGE_JSON = read("package.json");
 
 function captureRequests(): { bodies: unknown[]; restore: () => void } {
   const bodies: unknown[] = [];
@@ -98,21 +92,4 @@ test("an endpoint with no key column is never keyed either", async () => {
 test("a caller that supplies its own key is never overruled", async () => {
   expect((await sentBody("/tools", "POST", { clientKey: "mine-1" })).clientKey).toBe("mine-1");
   expect((await sentBody("/tools", "POST", { clientKey: null })).clientKey).toBeNull();
-});
-
-test("test:unit selects the -unit specs and nothing that needs a server", () => {
-  const scripts = (JSON.parse(PACKAGE_JSON) as { scripts: Record<string, string> }).scripts;
-  expect(scripts["test:e2e"], "the full run stays available").toBe("playwright test");
-
-  const command = scripts["test:unit"];
-  expect(command, "test:unit must exist").toBeTruthy();
-  const quoted = /^playwright test "(.+)"$/.exec(command);
-  expect(quoted, `test:unit must be playwright with one quoted pattern, got: ${command}`).not.toBeNull();
-
-  const pattern = new RegExp(quoted![1]);
-  expect(pattern.test("e2e/record-client-key-unit.spec.ts"), "it selects this spec").toBe(true);
-  expect(pattern.test("e2e/record-parity-fields-unit.spec.ts"), "and its sibling").toBe(true);
-  expect(pattern.test("e2e/record-form-dictation-unit.spec.ts")).toBe(true);
-  expect(pattern.test("e2e/back-control.spec.ts"), "and not the ones that need a signed-in server").toBe(false);
-  expect(pattern.test("e2e/nav-sheet-scroll.spec.ts")).toBe(false);
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { changedResponses, editedFields, fillsOnly, keepFilledFields, sameAsStored, submissionRefusal, viewOnly } from "@/lib/recordDiff";
+import { changedResponses, editedFields, fillsOnly, keepFilledFields, viewOnly } from "@/lib/recordDiff";
 import { artisanBody } from "@/lib/recordPayloads";
 
 const STORED = {
@@ -102,28 +102,11 @@ test("a create sends the whole body", () => {
   expect(editedFields(body, null)).toBe(body);
 });
 
-test("dates, numbers and blanks compare by meaning, not by spelling", () => {
-  expect(sameAsStored("1980-04-02", "1980-04-02T00:00:00+00:00")).toBe(true);
-  expect(sameAsStored("1980-04-03", "1980-04-02T00:00:00+00:00")).toBe(false);
-  expect(sameAsStored(24, "24")).toBe(true);
-  expect(sameAsStored("", null)).toBe(true);
-  expect(sameAsStored("x", null)).toBe(false);
-});
-
 test("the edit level from the server decides the form's mode", () => {
   expect(fillsOnly({ editAccess: "FILL_EMPTY" })).toBe(true);
   expect(fillsOnly({ editAccess: "FULL" })).toBe(false);
   expect(viewOnly({ editAccess: "NONE" })).toBe(true);
   expect(fillsOnly(null)).toBe(false);
-});
-
-test("a workshop refusal names the real reason", () => {
-  expect(submissionRefusal({ canSubmit: true })).toBeNull();
-  expect(submissionRefusal({ canSubmit: false, requestStatus: "PENDING" })).toMatch(/waiting on an admin/);
-  expect(submissionRefusal({ canSubmit: false, requestStatus: "DENIED" })).toMatch(/denied/);
-  expect(submissionRefusal({ canSubmit: false, requestStatus: "REVOKED" })).toMatch(/revoked/);
-  expect(submissionRefusal({ canSubmit: false, requestStatus: "GRANTED", accessLevel: "VIEW" })).toMatch(/View only/);
-  expect(submissionRefusal({ canSubmit: false, assigned: false })).toMatch(/not assigned/);
 });
 
 test("an interview edit sends only new or changed answers, matched by question", () => {

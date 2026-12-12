@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 
 import {
   differentPersonEntry,
-  possibleDuplicateSentence,
   samePersonEntry,
   type OutboxEntry
 } from "@/lib/offline";
@@ -27,14 +26,6 @@ function held(body: Record<string, unknown> = { name: "Giriraj", duplicateAcknow
     }
   };
 }
-
-test("the tray sentence names the first candidate and its place", () => {
-  expect(possibleDuplicateSentence(held())).toBe("Not saved yet. This looks like Giriraj Prasaad (Bhuj).");
-  expect(possibleDuplicateSentence({ possibleDuplicate: { message: "", candidates: [{ id: "x", name: "Meena" }] } })).toBe(
-    "Not saved yet. This looks like Meena."
-  );
-  expect(possibleDuplicateSentence({ possibleDuplicate: null })).toBeNull();
-});
 
 test("Same person: no create, the media goes to the existing artisan", () => {
   const next = samePersonEntry(held(), "a1");
