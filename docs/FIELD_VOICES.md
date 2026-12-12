@@ -119,7 +119,15 @@ next refresh decides it again. The state route runs the gone pass first, so a wi
 deletion is a tombstone before KalaVigyan reads: each live row keeps, outside its payload, every
 media item, artisan, workshop and account whose refusal withholds it, and the gone pass checks
 all of them, the payload's people, the session, the design workshop and stage rows, and, for an
-image, whether any record it belongs to is left. A copy no live row names any more is queued in
+image, whether any record it belongs to is left. The pass is skipped only when nothing it reads can
+have changed: every table it reads has a statement trigger that adds a row to `FieldVoiceChange`
+stamped with the writing transaction's id (on the busy tables, only for the columns the pass reads).
+A whole pass stores in `FieldVoiceGoneMark` the oldest transaction still running when it started, so
+any write it could not see carries an id at or above that mark. The next state call takes the
+ledger lock, and runs the whole pass again if such a row exists, if the mark is missing or ahead of
+the database, or if this process has not run a whole pass since it started. A new read in the pass
+needs its table or column added to the trigger list in a new migration
+(`20261221090000_field_voices_gone_mark` holds the list). A copy no live row names any more is queued in
 `FieldVoiceCopyRelease` and deleted at the end of the refresh; a delete that fails stays queued
 and is tried again at the next refresh. The files in this table, the shared tests and this page are kept the same
 in both repositories by `shared/field-voices.sha256`.

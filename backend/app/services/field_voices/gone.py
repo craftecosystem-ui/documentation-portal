@@ -265,10 +265,21 @@ def _merged(payload: dict[str, Any]) -> set[str]:
     return {str(m) for person in payload.get("people") or [] for m in person.get("mergedIds") or []}
 
 
+_swept_here: set[int] = set()
+
+
 async def gone_pass(client: Any, adapter: Any, streams: Iterable[str] = contract.STREAMS) -> dict[str, int]:
-    await ledger.sync_point(client)
+    wanted = tuple(streams)
+    whole = set(wanted) >= set(contract.STREAMS)
+    mark = ""
+    if whole:
+        quiet, mark = await ledger.gone_mark(client)
+        if quiet and id(adapter) in _swept_here:
+            return dict.fromkeys(wanted, 0)
+    else:
+        await ledger.sync_point(client)
     written: dict[str, int] = {}
-    for stream in streams:
+    for stream in wanted:
         live = await ledger.live_rows(client, stream)
         reasons = await gone_reasons(client, adapter, stream, live)
         outcomes = [
@@ -276,4 +287,7 @@ async def gone_pass(client: Any, adapter: Any, streams: Iterable[str] = contract
             for item_id, (reason, successor) in sorted(reasons.items())
         ]
         written[stream] = await ledger.write_outcomes(client, stream, outcomes)
+    if whole:
+        await ledger.set_gone_mark(client, mark)
+        _swept_here.add(id(adapter))
     return written
