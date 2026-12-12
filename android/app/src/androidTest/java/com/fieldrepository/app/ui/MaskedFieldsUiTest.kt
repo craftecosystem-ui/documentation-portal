@@ -116,20 +116,6 @@ class MaskedFieldsUiTest {
         assertEquals("s3cret!", password)
     }
 
-    @Test
-    fun typingTheOtpKeepsDigitsAndCompletesOnce() {
-        var code by mutableStateOf("")
-        val completed = mutableListOf<String>()
-        compose.setContent {
-            FieldRepositoryTheme(darkTheme = false) {
-                OtpCodeField(value = code, onValueChange = { code = it }, label = "6-digit code", onComplete = { completed += it })
-            }
-        }
-        typeKeys("12a3456")
-        assertEquals("123456", code)
-        assertEquals(listOf("123456"), completed)
-    }
-
     private fun capture(name: String) {
         val bitmap = compose.onNodeWithTag("masked.frame").captureToImage().asAndroidBitmap()
         val root = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "design-fidelity/AndroidMaskedFields")

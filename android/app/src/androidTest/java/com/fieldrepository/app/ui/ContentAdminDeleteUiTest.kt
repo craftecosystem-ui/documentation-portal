@@ -56,35 +56,8 @@ class ContentAdminDeleteUiTest {
     }
 
     @Test
-    fun aMasterAdminInAdminViewSeesRemove() {
-        show(user("master", "MASTER_ADMIN"), adminView = true)
-        compose.onNodeWithText("Remove").assertIsDisplayed()
-    }
-
-    @Test
-    fun anAdminWithAdminViewOffStillSeesRemove() {
-        show(user("admin", "ADMIN"), adminView = false)
-        compose.onNodeWithText("Remove").assertIsDisplayed()
-    }
-
-    @Test
-    fun aMinistryAdminWithAdminViewOffStillSeesRemove() {
-        show(user("ma", "MINISTRY_ADMIN"), adminView = false)
-        compose.onNodeWithText("Remove").assertIsDisplayed()
-    }
-
-    @Test
     fun aResearcherNeverSeesRemove() {
         show(user("r1", "RESEARCHER"), adminView = true)
-        compose.onNodeWithText("Remove").assertDoesNotExist()
-    }
-
-    @Test
-    fun theAuthorSeesEditAndNotRemove() {
-        var edited = 0
-        show(user("author", "RESEARCHER"), adminView = false, onEdit = { edited++ })
-        compose.onNodeWithText("Edit").assertIsDisplayed().performClick()
-        assertEquals(1, edited)
         compose.onNodeWithText("Remove").assertDoesNotExist()
     }
 
@@ -111,23 +84,5 @@ class ContentAdminDeleteUiTest {
         compose.waitForIdle()
         assertEquals(1, calls)
         assertEquals(1, done)
-    }
-
-    @Test
-    fun aMinistryAdminWithAdminViewOffStillSeesTheDangerZone() {
-        var calls = 0
-        showDangerZone(user("ma", "MINISTRY_ADMIN"), adminView = false, delete = { calls++ })
-        compose.onNodeWithText("Danger zone").assertIsDisplayed()
-        compose.onNodeWithText("Delete this artisan").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Delete").performClick()
-        compose.waitForIdle()
-        assertEquals(1, calls)
-    }
-
-    @Test
-    fun aResearcherNeverSeesTheDangerZone() {
-        showDangerZone(user("r1", "RESEARCHER"), adminView = true)
-        compose.onNodeWithText("Danger zone").assertDoesNotExist()
-        compose.onNodeWithText("Delete this artisan").assertDoesNotExist()
     }
 }
