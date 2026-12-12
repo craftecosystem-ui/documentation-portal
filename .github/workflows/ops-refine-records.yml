@@ -7,6 +7,11 @@ on:
         description: "Write to the Field Repository. Unticked checks every record and prints counts only."
         type: boolean
         default: false
+      plan:
+        description: "text (the proofread fields) or locations (artisans moved from the workshop's position to their stated address)"
+        type: choice
+        options: [text, locations]
+        default: text
       undo:
         description: "Put the old text back instead"
         type: boolean
@@ -52,10 +57,11 @@ jobs:
           UNDO: ${{ inputs.undo && '--undo' || '' }}
           ONLY: ${{ inputs.only }}
           LIMIT: ${{ inputs.limit }}
+          PLAN_FILE: ${{ inputs.plan == 'locations' && 'scripts/ops/refine_records.locations.plan.json.enc' || 'scripts/ops/refine_records.plan.json.enc' }}
         run: |
           set -euo pipefail
           python -m pip install -q requests
-          python scripts/ops/refine_records.py --plan scripts/ops/refine_records.plan.json.enc \
+          python scripts/ops/refine_records.py --plan "$PLAN_FILE" \
             --log "$RUNNER_TEMP/refine.jsonl" --only "$ONLY" --limit "$LIMIT" $UNDO "$MODE" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Seal the log
