@@ -164,7 +164,8 @@ class Filter:
     def without(self, facet: str) -> Filter:
         if facet == "date":
             return dataclasses.replace(self, date_from=None, date_to=None)
-        return dataclasses.replace(self, **{FIELD_OF_FACET[facet]: ()})
+        cleared: dict[str, Any] = {FIELD_OF_FACET[facet]: ()}
+        return dataclasses.replace(self, **cleared)
 
 
 NONE = Filter()
@@ -468,7 +469,7 @@ def _and(base: dict[str, Any] | None, extra: dict[str, Any] | None) -> dict[str,
 
 def narrow(scope: Any, flt: Filter | None) -> Any:
     flt = real(flt)
-    if flt is None or not flt.active or not dataclasses.is_dataclass(scope):
+    if flt is None or not flt.active or not dataclasses.is_dataclass(scope) or isinstance(scope, type):
         return scope
     changes: dict[str, Any] = {"media": _and(getattr(scope, "media", None), media_where(flt))}
     names = {f.name for f in dataclasses.fields(scope)}
@@ -479,6 +480,10 @@ def narrow(scope: Any, flt: Filter | None) -> Any:
 
 MEDIA_RELATION_KINDS = frozenset({"artisan", "product", "tool", "workshop", "craft", "interview"})
 STATUS_KINDS = frozenset({"artisan", "product", "tool", "workshop", "interview", "process"})
+
+
+def _for_kind(kind: str, choices: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+    return choices.get(kind)
 
 
 def browse_where(kind: str, flt: Filter | None) -> dict[str, Any] | None:
@@ -495,7 +500,7 @@ def browse_where(kind: str, flt: Filter | None) -> dict[str, Any] | None:
     if flt.workshops:
         ids = list(flt.workshops)
         inside = {"in": ids}
-        clause = {
+        clause = _for_kind(kind, {
             "artisan": artisan_workshop_clause(ids, False),
             "tool": tool_workshop_clause(ids, False),
             "product": {"workshopId": inside},
@@ -505,7 +510,7 @@ def browse_where(kind: str, flt: Filter | None) -> dict[str, Any] | None:
             "craft": {
                 "OR": [{"workshopId": inside}, {"workshops": {"some": {"workshopId": inside}}}]
             },
-        }.get(kind)
+        })
         if clause:
             parts.append(clause)
     if flt.design_workshops:
@@ -513,7 +518,7 @@ def browse_where(kind: str, flt: Filter | None) -> dict[str, Any] | None:
         if not has_design_workshops():
             return {"id": {"in": []}}
         inside = {"in": ids}
-        clause = {
+        clause = _for_kind(kind, {
             "artisan": {"designWorkshopId": inside},
             "product": {"designWorkshopId": inside},
             "tool": {"designWorkshopId": inside},
@@ -521,12 +526,12 @@ def browse_where(kind: str, flt: Filter | None) -> dict[str, Any] | None:
             "process": {"product": {"is": {"designWorkshopId": inside}}},
             "workshop": {"designWorkshops": {"some": {"id": inside}}},
             "craft": {"designWorkshops": {"some": {"id": inside}}},
-        }.get(kind)
+        })
         if clause:
             parts.append(clause)
     if flt.crafts:
         inside = {"in": list(flt.crafts)}
-        clause = {
+        clause = _for_kind(kind, {
             "artisan": {"craftId": inside},
             "product": {"craftId": inside},
             "tool": {"craftId": inside},
@@ -534,12 +539,12 @@ def browse_where(kind: str, flt: Filter | None) -> dict[str, Any] | None:
             "workshop": {"crafts": {"some": {"craftId": inside}}},
             "interview": {"artisans": {"some": {"artisan": {"is": {"craftId": inside}}}}},
             "process": {"product": {"is": {"craftId": inside}}},
-        }.get(kind)
+        })
         if clause:
             parts.append(clause)
     if flt.artisans:
         inside = {"in": list(flt.artisans)}
-        clause = {
+        clause = _for_kind(kind, {
             "artisan": {"id": inside},
             "product": {"artisanId": inside},
             "tool": {"artisanId": inside},
@@ -547,7 +552,7 @@ def browse_where(kind: str, flt: Filter | None) -> dict[str, Any] | None:
             "process": {"product": {"is": {"artisanId": inside}}},
             "workshop": {"artisans": {"some": {"artisanId": inside}}},
             "craft": {"artisans": {"some": {"id": inside}}},
-        }.get(kind)
+        })
         if clause:
             parts.append(clause)
     if flt.statuses and kind in STATUS_KINDS:
@@ -682,7 +687,8 @@ def record_file_counts(owners: list[RecordFiles], flt: Filter, facet: str) -> di
         if owner.files <= 0:
             continue
         for value in _record_file_options(owner, facet):
-            picked = dataclasses.replace(others, **{FIELD_OF_FACET[facet]: (value,)})
+            only: dict[str, Any] = {FIELD_OF_FACET[facet]: (value,)}
+            picked = dataclasses.replace(others, **only)
             if record_files_pass(picked, owner):
                 out[value] = out.get(value, 0) + owner.files
     return out

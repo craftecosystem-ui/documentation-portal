@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 from app.services.data_explorer.zipstream import StreamingZip
@@ -69,7 +69,7 @@ async def one_transcript_zip(files: list[tuple[str, bytes]]) -> AsyncIterator[by
     yield await asyncio.to_thread(archive.close)
 
 
-def _text_ids(files: list[dict[str, Any] | None], start: int, first: str) -> list[str]:
+def _text_ids(files: Sequence[dict[str, Any] | None], start: int, first: str) -> list[str]:
     wanted = [first]
     for entry in files[start : start + TEXT_WINDOW]:
         if entry is not None and entry.get("_fill") and entry.get("mediaId"):

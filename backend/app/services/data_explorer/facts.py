@@ -124,7 +124,8 @@ def pdf_pages(source: bytes | str) -> dict[str, int]:
     handle = io.BytesIO(source) if isinstance(source, bytes) else source
     try:
         reader = PdfReader(handle, strict=False)
-        declared = reader.trailer["/Root"].get_object()["/Pages"].get_object().get("/Count")
+        root: Any = reader.trailer["/Root"].get_object()
+        declared = root["/Pages"].get_object().get("/Count")
         count = int(declared.get_object() if hasattr(declared, "get_object") else declared)
     except Exception:
         log.info("facts: unreadable pdf", exc_info=True)
