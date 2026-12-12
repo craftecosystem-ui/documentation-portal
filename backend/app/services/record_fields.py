@@ -36,8 +36,8 @@ def money(value: Any) -> str | None:
 
 
 def dims(*parts: Any) -> str | None:
-    values = [num(p) for p in parts if p is not None]
-    values = [v for v in values if v]
+    numbers = [num(p) for p in parts if p is not None]
+    values = [v for v in numbers if v]
     return " x ".join(values) if values else None
 
 

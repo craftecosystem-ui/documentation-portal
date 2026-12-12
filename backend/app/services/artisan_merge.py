@@ -421,7 +421,9 @@ def _split_links(merged_rows: list[Any], survivor_rows: list[Any], key: str) -> 
     return moved, folded
 
 
-async def plan_moves(merged: Any, survivor: Any, final_name: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+async def plan_moves(
+    merged: Any, survivor: Any, final_name: str | None
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     merged_id, survivor_id = merged.id, survivor.id
     children = await _read_children(merged_id, survivor_id)
     moves: dict[str, Any] = {}
@@ -565,8 +567,8 @@ def move_counts(moves: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 async def _names_for(rows: list[dict[str, Any]]) -> dict[str, str]:
-    craft_ids = sorted({row.get("craftId") for row in rows if row.get("craftId")})
-    workshop_ids = sorted({row.get("workshopId") for row in rows if row.get("workshopId")})
+    craft_ids = sorted({craft_id for row in rows if (craft_id := row.get("craftId"))})
+    workshop_ids = sorted({workshop_id for row in rows if (workshop_id := row.get("workshopId"))})
     crafts, workshops = await gather_reads(
         db.craft.find_many(where={"id": {"in": craft_ids}}) if craft_ids else _empty(),
         db.workshop.find_many(where={"id": {"in": workshop_ids}}) if workshop_ids else _empty(),
@@ -606,7 +608,7 @@ def _side(row: dict[str, Any], names: dict[str, str], owner: Any) -> dict[str, A
         "id": row["id"],
         "name": row.get("name"),
         "place": row.get("place"),
-        "craft": names.get(row.get("craftId")) if row.get("craftId") else None,
+        "craft": names.get(craft_id) if (craft_id := row.get("craftId")) else None,
         "status": str(getattr(row.get("status"), "value", row.get("status")) or ""),
         "createdAt": jsonable_encoder(row.get("createdAt")),
         "createdByName": getattr(owner, "name", None),
@@ -1156,11 +1158,12 @@ async def redirect_merged_artisans(payload: Any) -> Any:
         payload.artisanId = redirects[single]
     many = getattr(payload, "artisanIds", None)
     if isinstance(many, list) and any(aid in redirects for aid in many):
+        artisan_ids: list[str] = many
         out: list[str] = []
-        for aid in many:
-            aid = redirects.get(aid, aid)
-            if aid not in out:
-                out.append(aid)
+        for aid in artisan_ids:
+            target = redirects.get(aid, aid)
+            if target not in out:
+                out.append(target)
         payload.artisanIds = out
     tagged = getattr(payload, "linkedRecordId", None)
     kind = str(getattr(payload, "linkedRecordType", "") or "").strip().lower()
