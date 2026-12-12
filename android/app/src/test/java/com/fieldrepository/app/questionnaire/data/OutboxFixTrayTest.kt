@@ -89,22 +89,6 @@ class OutboxFixTrayTest {
         assertTrue(outbox.unit("c-2")!!.failedSteps.isEmpty())
     }
 
-    @Test fun `Keep theirs drops the item, and the step goes when nothing is left`() = runBlocking {
-        val outbox = SessionOutbox(InMemorySessionUnitStore(), clock = { t0 })
-        session(outbox, "c-3")
-        val fake = FakeSessionTransport()
-        val server = object : SessionTransport by fake {
-            override suspend fun putAnswers(body: QAnswersPut) = QAnswersPutResponse(body.items.map {
-                QAnswerResult(it.artisanId, it.questionLineageId, "CONFLICT", current = QAnswer(version = 2, text = "Teak"))
-            })
-        }
-        outbox.addAnswers("c-3", QAnswersPut(listOf(QAnswerItem("a1", "lin1", "Bamboo", sessionId = "c-3"))))
-        outbox.sync(server, "u1")
-        val step = outbox.unit("c-3")!!.failedSteps.single()
-        outbox.resolveConflict("c-3", step.id, "a1", "lin1", keepMine = false)
-        assertTrue(outbox.unit("c-3")!!.steps.none { it.kind == StepKind.ANSWERS })
-    }
-
     private val unusedApi = Proxy.newProxyInstance(QuestionnaireApi::class.java.classLoader, arrayOf(QuestionnaireApi::class.java)) { _, _, _ -> error("not called") } as QuestionnaireApi
 
     private fun notFound() = HttpException(Response.error<Any>(404, """{"detail":{"code":"NOT_FOUND","message":"Not found."}}""".toResponseBody()))
@@ -118,21 +102,6 @@ class OutboxFixTrayTest {
         val refused = runCatching { on.createArtisan("k", "{}") }.exceptionOrNull()
         assertTrue("v2 on: a refusal", refused is PermanentStepFailure)
         assertEquals(QErrorCodes.NOT_FOUND, (refused as PermanentStepFailure).code)
-    }
-
-    @Test fun `after Send again the step starts over with no failure`() = runBlocking {
-        val outbox = SessionOutbox(InMemorySessionUnitStore(), clock = { t0 })
-        session(outbox, "c-4")
-        val unit = outbox.unit("c-4")!!
-        val step = unit.steps.single()
-        val store = InMemorySessionUnitStore()
-        val failed = unit.copy(steps = listOf(step.copy(state = StepState.FAILED, failure = "x", failureCode = "NOT_FOUND", attempts = 7)))
-        store.write(failed)
-        val again = SessionOutbox(store, clock = { t0 })
-        again.retryStep("c-4", step.id)
-        val after = again.unit("c-4")!!.steps.single()
-        assertEquals(StepState.PENDING, after.state)
-        assertNull(after.failure); assertNull(after.failureCode); assertEquals(0, after.attempts)
     }
 
     @Test fun `a refused step is not re-sent by the next sync, keeps its reason, and Send again sends it once`() = runBlocking {

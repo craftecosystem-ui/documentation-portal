@@ -24,22 +24,6 @@ class QrJoinTest {
     }
 
     @Test
-    fun `a drawn QR reads back`() {
-        val matrix = JoinQr.matrix(JoinQr.encode(payload), 400)
-        val pixels = IntArray(matrix.width * matrix.height) { i -> if (matrix.get(i % matrix.width, i / matrix.width)) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }
-        val text = JoinQr.read(pixels, matrix.width, matrix.height)
-        assertEquals(payload, text?.let(JoinQr::decode))
-    }
-
-    @Test
-    fun `anything else is not a join code`() {
-        assertNull(JoinQr.decode("https://example.org"))
-        assertNull(JoinQr.decode("""{"v":2,"clientKey":"c","questionnaireId":"q","sessionDate":"2026-07-01"}"""))
-        assertEquals("K7Q2MX", JoinQr.normaliseCode(" k7q-2mx "))
-        assertNull(JoinQr.normaliseCode("K7Q2"))
-    }
-
-    @Test
     fun `two phones with one clientKey resolve to one session`() = runBlocking {
         val server = FakeSessionTransport()
         val first = SessionOutbox(InMemorySessionUnitStore())

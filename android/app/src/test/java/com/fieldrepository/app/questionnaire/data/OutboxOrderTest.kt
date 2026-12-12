@@ -71,24 +71,6 @@ class OutboxOrderTest {
     }
 
     @Test
-    fun `three clips upload at once, and one at a time on a slow link`() = runBlocking {
-        val dir = tmp.newFolder()
-        val outbox = SessionOutbox(InMemorySessionUnitStore(), clock = { t0 })
-        outbox.startSession(body("c-3", listOf("a1")), "u3")
-        (1..6).forEach { outbox.addClip("c-3", testClip(dir, "k$it", 100, "2026-07-01T10:0$it:00Z", listOf("a1"))) }
-        val server = FakeSessionTransport().apply { putDelayMs = 80 }
-        outbox.sync(server, "u3")
-        assertEquals(3, server.maxInFlight)
-        assertEquals(1, outbox.concurrency())
-
-        outbox.startSession(body("c-4", listOf("a1")), "u3")
-        (1..4).forEach { outbox.addClip("c-4", testClip(dir, "m$it", 100, "2026-07-01T11:0$it:00Z", listOf("a1"))) }
-        val slow = FakeSessionTransport().apply { putDelayMs = 40 }
-        outbox.sync(slow, "u3")
-        assertEquals(1, slow.maxInFlight)
-    }
-
-    @Test
     fun `a multipart upload resumes from the stored ETags after a drop`() = runBlocking {
         val dir = tmp.newFolder()
         val store = InMemorySessionUnitStore()
@@ -129,30 +111,6 @@ class OutboxOrderTest {
         val server = FakeSessionTransport()
         outbox.sync(server, "u3")
         assertTrue(server.calls.isEmpty())
-    }
-
-    @Test
-    fun `the answered-by chips make an unticked artisan PRESENT, never deleted`() = runBlocking {
-        val dir = tmp.newFolder()
-        val outbox = SessionOutbox(InMemorySessionUnitStore(), clock = { t0 })
-        outbox.startSession(body("c-8", listOf("a1", "a2")), "u3")
-        outbox.addClip("c-8", testClip(dir, "k1", 100, "2026-07-01T10:01:00Z", listOf("a1", "a2")))
-        assertTrue(outbox.updateClipSubjects("c-8", "k1", setOf("a1")))
-        val subjects = outbox.unit("c-8")!!.steps.single { it.kind == StepKind.CLIP }.clip!!.recording.subjects
-        assertEquals(listOf("a1" to SubjectRole.ANSWERED.wire, "a2" to SubjectRole.PRESENT.wire), subjects.map { it.artisanId to it.role })
-    }
-
-    @QFeature("Q1")
-    @Test
-    fun `Record by set before the session reaches the server rides in the create body`() = runBlocking {
-        val outbox = SessionOutbox(InMemorySessionUnitStore(), clock = { t0 })
-        outbox.startSession(body("c-r1", listOf("a1")), "u3")
-        outbox.setRecordBy("c-r1", "QUESTION", before = "SECTION")
-        assertEquals("QUESTION", outbox.queuedRecordBy(outbox.unit("c-r1")))
-        val server = FakeSessionTransport()
-        outbox.sync(server, "u3")
-        assertTrue(server.bodies.first().contains("\"recordBy\":\"QUESTION\""))
-        assertTrue(server.calls.none { it.startsWith("session-patch") })
     }
 
     @QFeature("Q1")

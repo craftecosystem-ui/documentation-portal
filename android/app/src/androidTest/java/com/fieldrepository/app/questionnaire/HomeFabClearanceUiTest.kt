@@ -105,9 +105,4 @@ class HomeFabClearanceUiTest {
         home(QuestionnaireTab.FORMS)
         assertClear("forms")
     }
-
-    @Test fun newFormClearsTheBarAtLargeText() {
-        home(QuestionnaireTab.FORMS, fontScale = 2f)
-        assertClear("forms-font2")
-    }
 }

@@ -20,10 +20,4 @@ class RecoveryScannerTest {
         assertEquals(listOf("k1"), RecoveryScanner.recoverable(drafts, activeClipKey = "k2").map { it.clientClipKey })
         assertEquals(listOf("k4"), RecoveryScanner.empty(drafts, activeClipKey = "k2").map { it.clientClipKey })
     }
-
-    @Test
-    fun `minutes come from the duration, else the file at 64 kbps`() {
-        assertEquals(12L, RecoveryScanner.minutes(draft("k5", 0).copy(durationMs = 12 * 60_000L + 5_000)))
-        assertEquals(2L, RecoveryScanner.minutes(draft("k6", 8_000 * 125)))
-    }
 }

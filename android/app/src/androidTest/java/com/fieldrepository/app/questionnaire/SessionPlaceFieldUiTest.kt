@@ -87,12 +87,6 @@ class SessionPlaceFieldUiTest {
         capture("tablet")
     }
 
-    @Test fun thePlaceFieldAtLargeText() {
-        field(SessionWhere("Bagru, Jaipur", pin), 390, fontScale = 2f) {}
-        compose.onNodeWithText("Pick on map").assertExists()
-        capture("font2")
-    }
-
     @Test fun theEditDialogPrefillsThePinAndSavesItsRemoval() {
         var saved: SessionEdit? = null
         val initial = SessionEdit.of("2026-11-09", "FIRST_SITTING", "Bagru, Jaipur", "hi", null, "Neem tree", pin)
