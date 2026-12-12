@@ -46,6 +46,9 @@ The shared trees are copies. They are edited in designer-portal and copied here 
 scripts; never edit one here. Their manifests are `shared/android-questionnaire.sha256`,
 `shared/android-transcript.sha256`, `shared/android-explorer.sha256` and
 `shared/trace-engine.sha256`. `scripts/sync_trace_engine.py --check` verifies the engine's copy.
+Single files outside those trees that are the same in both portals are listed in
+`shared/android-common.sha256`; they too are edited in designer-portal, and
+`scripts/sync_common.py --manifest shared/android-common.sha256 --check` verifies them here.
 
 ## Where the shared pieces are
 
