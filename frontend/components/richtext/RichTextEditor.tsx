@@ -125,7 +125,7 @@ const PARAGRAPH_CLASS = "text-sm leading-6 text-ink-900";
 const QUOTE_CLASS = "rounded-lg bg-purple-50 px-3 py-1.5 text-sm italic leading-6 text-ink-700 dark:bg-purple-950/30";
 
 const HEADING_CLASS: Record<number, string> = {
-  1: "font-display text-3xl font-bold leading-9 text-purple-800 dark:text-purple-300 border-b border-line-300 pb-1 mt-4",
+  1: "font-display text-3xl font-bold leading-9 text-purple-800 dark:text-purple-300 border-b border-line-200 pb-1 mt-4",
   2: "font-display text-xl font-bold leading-7 text-purple-800 dark:text-purple-300 mt-3",
   3: "font-display text-base font-bold leading-6 text-purple-600 mt-2",
   4: "font-display text-sm font-bold uppercase tracking-wide leading-6 text-ink-500 mt-2"
@@ -148,10 +148,10 @@ const LEVEL_CLASS: Record<number, string> = {
 const FIGURE_CLASS = "my-3 grid gap-1";
 const FIGURE_IMAGE_CLASS = "max-w-full rounded-md border border-line-200 object-contain";
 const FIGURE_IMAGE_PENDING_CLASS =
-  "block h-28 max-w-full rounded-md border border-dashed border-line-300 bg-surface-50";
-const CAPTION_CLASS = "text-xs italic leading-5 text-ink-600";
+  "block h-28 max-w-full rounded-md border border-dashed border-line-200 bg-surface-50";
+const CAPTION_CLASS = "text-xs italic leading-5 text-ink-500";
 const CAPTION_EMPTY_CLASS =
-  "rounded-sm border border-dashed border-line-300 px-2 py-1 text-xs italic leading-5 text-ink-600";
+  "rounded-sm border border-dashed border-line-200 px-2 py-1 text-xs italic leading-5 text-ink-500";
 
 const MARK_CLASS: Partial<Record<RichMark, string>> = {
   UNDERLINE: "underline",
@@ -253,8 +253,8 @@ function blockElement(
       for (let column = 0; column < width; column += 1) {
         const cell = document.createElement(rowIndex === 0 ? "th" : "td");
         cell.className = cn(
-          "border border-line-300 px-2 py-1 align-top",
-          rowIndex === 0 ? "bg-ink-800 text-left font-semibold text-white" : ""
+          "border border-line-200 px-2 py-1 align-top",
+          rowIndex === 0 ? "bg-field-200 text-left font-semibold text-ink-900" : ""
         );
         const spans = row[column] ?? [];
         if (!spans.length) cell.appendChild(document.createElement("br"));
