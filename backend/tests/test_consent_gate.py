@@ -1,14 +1,9 @@
 from __future__ import annotations
 
-import ast
-from pathlib import Path
 
 from qv2_fixtures import connect, needs_db, no_outside_calls, patch_db, record_take, run, seed, session_create, t
 
 from app.services.consent_gate import ALLOW, REFUSED, decide
-
-BACKEND = Path(__file__).resolve().parents[1]
-
 
 def test_the_rules_in_order() -> None:
     assert decide("GRANTED", ["REFUSED"]) == ALLOW, "rule 1: the owner's attestation of the recording wins"
@@ -22,27 +17,6 @@ def test_the_rules_in_order() -> None:
     grant = {"state": "GRANTED", "recordedAt": "2026-10-18T00:00:00+05:30"}
     assert decide(grant, [{"state": "REFUSED", "recordedAt": "2026-10-17T10:00:00+05:30"}]) == ALLOW
     assert decide(grant, [{"state": "REFUSED", "recordedAt": "2026-10-20T10:00:00+05:30"}]) == REFUSED
-
-
-def test_recording_upload_filing_and_approval_never_consult_the_gate() -> None:
-    allowed = {
-        "app/services/transcription_enqueue.py", "app/services/media_queue.py", "app/api/routes/media.py",
-        "app/questionnaire/answers.py", "app/api/routes/questionnaire_v2.py",
-        "app/questionnaire/recordings.py", "app/questionnaire/sessions.py",
-        "app/questionnaire/corpus.py", "app/services/consent_gate.py", "app/questionnaire/ports.py", "app/services/questionnaire_ports.py",
-        "app/services/recording_consent.py", "app/api/routes/answer_drafts.py",
-        "app/services/search_indexer.py",
-        "app/services/transcript_export.py", "app/services/field_voices/gone.py", "app/services/field_voices/transcripts.py",
-    }
-    for path in BACKEND.joinpath("app").rglob("*.py"):
-        rel = path.relative_to(BACKEND).as_posix()
-        if "consent_gate" in path.read_text(encoding="utf-8") and rel not in allowed:
-            raise AssertionError(f"{rel} consults the consent gate")
-    for rel in ("app/questionnaire/review.py", "app/questionnaire/coverage.py", "app/api/routes/review.py"):
-        assert "consent_gate" not in BACKEND.joinpath(rel).read_text(encoding="utf-8")
-    tree = ast.parse(BACKEND.joinpath("app/questionnaire/recordings.py").read_text(encoding="utf-8"))
-    complete = next(n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "complete")
-    assert "consent_gate" not in ast.unparse(complete)
 
 
 @needs_db

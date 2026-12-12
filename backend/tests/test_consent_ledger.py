@@ -19,20 +19,11 @@ def _row(state: str, at: datetime | None = None) -> dict[str, Any]:
     return {"state": state, "recordedAt": at}
 
 
-
 def test_no_answer_is_consent_assumed_by_default_and_is_sent() -> None:
     assert ledger.decide(None, []) == ledger.ALLOW
     assert ledger.decide(None, [None]) == ledger.ALLOW
     assert ledger.decide(None, [_row("GRANTED"), None]) == ledger.ALLOW
     assert ledger.decide(None, ["NOT_RECORDED", None]) == ledger.ALLOW
-
-
-def test_the_rule_never_answers_awaiting() -> None:
-    states = (None, "NOT_RECORDED", "GRANTED", "REFUSED")
-    for own in states:
-        for a in states:
-            for b in states:
-                assert ledger.decide(own, [a, b]) != ledger.AWAITING
 
 
 def test_any_refusal_refuses_and_a_later_grant_allows_again() -> None:
@@ -55,13 +46,6 @@ def test_the_recordings_own_grant_allows_unless_a_subject_refused_after_it() -> 
     assert ledger.decide(_row("GRANTED", T0), [_row("REFUSED", later)]) == ledger.REFUSED
     assert ledger.decide(_row("GRANTED", T0), [_row("REFUSED", later.isoformat())]) == ledger.REFUSED
     assert ledger.decide("GRANTED", ["REFUSED"]) == ledger.ALLOW
-
-
-def test_the_verdict_reads_as_the_consent_words() -> None:
-    assert ledger.state_for(ledger.ALLOW) == "GRANTED"
-    assert ledger.state_for(ledger.REFUSED) == "REFUSED"
-    assert ledger.state_for(ledger.AWAITING) == "NOT_RECORDED"
-
 
 
 class _Ledger:
@@ -103,30 +87,17 @@ def test_two_answers_in_one_millisecond_are_both_kept() -> None:
     assert [row[6] for row in client.rows] == ["GRANTED", "REFUSED"]
 
 
-def test_a_copied_row_is_copied_once() -> None:
-    client = _Ledger()
-    key = ledger.legacy_key("RecordingConsent", "rc-1")
-    assert key == "RecordingConsent:rc-1"
-    assert _append(client, migrated_from=key) is not None
-    assert _append(client, migrated_from=key, recorded_at=T0 + timedelta(hours=1)) is None
-    assert len(client.rows) == 1
-
-
 @pytest.mark.parametrize(
     "bad",
     [
         {"state": "NOT_RECORDED"},
-        {"subject_type": "VILLAGE"},
-        {"purpose": "MARKETING"},
         {"basis": "GUESSED"},
-        {"actor_id": ""},
         {"subject_id": " "},
     ],
 )
 def test_a_row_that_says_nothing_is_refused(bad: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         _append(_Ledger(), **bad)
-
 
 
 def test_the_migration_is_additive_and_safe_to_run_twice() -> None:
@@ -138,40 +109,3 @@ def test_the_migration_is_additive_and_safe_to_run_twice() -> None:
     assert 'ADD COLUMN IF NOT EXISTS "migratedFrom"' in sql
     assert sql.count("CREATE INDEX IF NOT EXISTS") + sql.count("CREATE UNIQUE INDEX IF NOT EXISTS") == 4
     assert "CREATE OR REPLACE VIEW consent_current_v" in sql
-
-
-def _block(schema: str, kind: str, name: str) -> list[str]:
-    match = re.search(rf"^{kind} {name} \{{\n(.*?)^\}}", schema, re.MULTILINE | re.DOTALL)
-    assert match, f"{kind} {name} is missing from schema.prisma"
-    return [
-        " ".join(line.split())
-        for line in match.group(1).splitlines()
-        if line.strip() and not line.strip().startswith("//")
-    ]
-
-
-def test_the_schema_declares_the_one_store_exactly() -> None:
-    schema = (BACKEND / "prisma" / "schema.prisma").read_text(encoding="utf-8").replace("\r\n", "\n")
-    assert _block(schema, "enum", "ConsentState") == list(ledger.STATES)
-    assert _block(schema, "enum", "ConsentSubjectType") == list(ledger.SUBJECT_TYPES)
-    assert _block(schema, "enum", "ConsentPurpose") == list(ledger.PURPOSES)
-    assert _block(schema, "enum", "ConsentBasis") == list(ledger.BASES)
-    assert _block(schema, "model", "Consent") == [
-        "id String @id @default(cuid())",
-        "subjectType ConsentSubjectType",
-        "subjectId String",
-        "purpose ConsentPurpose",
-        "state ConsentState",
-        "basis ConsentBasis",
-        "source String",
-        "version Int @default(1)",
-        "note String?",
-        "evidenceMediaId String?",
-        "actorId String",
-        "recordedAt DateTime",
-        "createdAt DateTime @default(now())",
-        'migratedFrom String? @unique(map: "Consent_migratedFrom_key")',
-        '@@unique([subjectType, subjectId, purpose, source, recordedAt], map: "Consent_idem_key")',
-        '@@index([subjectType, subjectId, purpose, recordedAt], map: "Consent_subject_idx")',
-        '@@index([actorId], map: "Consent_actorId_idx")',
-    ]

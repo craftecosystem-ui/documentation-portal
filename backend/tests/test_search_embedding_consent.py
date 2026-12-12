@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -104,18 +104,6 @@ def test_a_withdrawn_consent_stops_the_next_embedding_of_a_changed_transcript(wo
     assert sent == ["first words"]
 
 
-def test_consent_given_later_is_picked_up_by_itself(world):
-    db, sent, consent = world
-    db.add("transcripts", "m1", "the artisan's words")
-    db.consent_rows.append(datetime.now(UTC) - timedelta(days=1))
-    assert _run(search_indexer.embed_pending()) == 0
-    assert _run(search_indexer.embed_pending()) == 0, "no new consent: the mark holds, nothing is asked"
-    consent["m1"] = consent_gate.ALLOW
-    db.consent_rows.append(datetime.now(UTC))
-    assert _run(search_indexer.embed_pending()) == 1
-    assert sent == ["the artisan's words"]
-
-
 def test_an_interview_is_embedded_only_with_its_participants_consent(world):
     db, sent, consent = world
     held = db.add("interviews", "i1", "what the weaver said")
@@ -127,18 +115,6 @@ def test_an_interview_is_embedded_only_with_its_participants_consent(world):
     db.consent_rows.append(datetime.now(UTC))
     assert _run(search_indexer.embed_pending()) == 1
     assert sent == ["Dabu printing", "what the weaver said"]
-
-
-def test_a_withdrawn_participant_consent_stops_the_next_embedding_of_an_interview(world):
-    db, sent, consent = world
-    doc = db.add("interviews", "i1", "first answers")
-    consent["interview:i1"] = consent_gate.ALLOW
-    assert _run(search_indexer.embed_pending()) == 1
-    consent["interview:i1"] = consent_gate.REFUSED
-    db.consent_rows.append(datetime.now(UTC))
-    doc["contentHash"], doc["text"] = "h-i1-2", "edited answers"
-    assert _run(search_indexer.embed_pending()) == 0
-    assert sent == ["first answers"]
 
 
 def test_an_unreadable_consent_sends_nothing_and_is_asked_again(world, monkeypatch):

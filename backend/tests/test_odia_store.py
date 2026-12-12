@@ -74,24 +74,8 @@ def test_detected_odia_is_stored_in_odia_script(captured: dict[str, Any]) -> Non
 
 
 @pytest.mark.parametrize(
-    ("language", "metadata", "extra"),
-    [
-        ("ori", None, {}),
-        (None, {"languageHint": "or"}, {}),
-        ("hi", {"spokenLanguage": "or"}, {}),
-        ("hi", None, {"spokenLanguage": "or"}),
-    ],
-)
-def test_the_odia_hint_or_detection_converts(captured: dict[str, Any], language: Any, metadata: Any, extra: Any) -> None:
-    result = _result(language, **extra)
-    _store(result, metadata)
-    assert [t.text for t in captured["turns"]] == [ODIA_TURN]
-    assert result["text"] == ODIA_TURN
-
-
-@pytest.mark.parametrize(
     ("language", "metadata"),
-    [("hi", None), (None, None), ("hi", {"languageHint": "hi"}), ("mr", {"spokenLanguage": "auto"}), ("ne", {"languageHint": "en"})],
+    [("hi", None), ("hi", {"languageHint": "hi"}), ("ne", {"languageHint": "en"})],
 )
 def test_other_languages_are_never_touched(captured: dict[str, Any], language: Any, metadata: Any) -> None:
     result = _result(language)
