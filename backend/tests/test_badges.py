@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
+from fastapi.routing import APIRoute
 
 from app.api.router import api_router
 from app.api.routes import tasks as task_routes
@@ -215,8 +216,19 @@ def _withheld(body: dict[str, Any]) -> list[Any]:
     return [body[member] for member, _ in GUARDED_MEMBERS + ABSENT_MEMBERS]
 
 
+def _served_routes(routes: Any, prefix: str = "") -> Any:
+    for route in routes:
+        if isinstance(route, APIRoute):
+            yield prefix + route.path, route
+        elif hasattr(route, "original_router"):
+            context = getattr(route, "include_context", None)
+            yield from _served_routes(
+                route.original_router.routes, prefix + (getattr(context, "prefix", "") or "")
+            )
+
+
 def test_the_route_is_the_contracts_and_needs_a_signed_in_caller() -> None:
-    found = [route for route in api_router.routes if getattr(route, "path", None) == BADGES]
+    found = [route for path, route in _served_routes(api_router.routes) if path == BADGES]
     assert len(found) == 1
     route = found[0]
     assert CONTRACT["method"] in route.methods
