@@ -30,8 +30,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TOKEN = "<pkg>"
 PACKAGES = {
-    "designer-portal": "com.fieldrepository.app",
-    "documentation-portal": "com.fieldrepository.app",
+    "designer-portal": ".".join(("com", "designprototype", "workshop")),
+    "documentation-portal": ".".join(("com", "fieldrepository", "app")),
 }
 ANDROID_SOURCES = "android/app/src"
 
