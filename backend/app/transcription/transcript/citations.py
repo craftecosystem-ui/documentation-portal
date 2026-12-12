@@ -175,8 +175,8 @@ def verify_citations(raw: Any, turns: list[CiteTurn], by_short: dict[str, str]) 
 
 def parse_ask(data: dict[str, Any], turns: list[CiteTurn], by_short: dict[str, str]) -> AskResult:
     citations = verify_citations(data.get("citations"), turns, by_short)
-    answer = data.get("answer") if isinstance(data.get("answer"), str) else ""
-    answer = answer.strip()[:ANSWER_MAX_CHARS]
+    raw_answer = data.get("answer")
+    answer = raw_answer.strip()[:ANSWER_MAX_CHARS] if isinstance(raw_answer, str) else ""
     if data.get("covered") is not True or not citations or not answer:
         return AskResult(False, NOT_COVERED, [])
     return AskResult(True, answer, citations)
@@ -216,14 +216,19 @@ def parse_drafts(
     for item in data.get("answers") or []:
         if not isinstance(item, dict):
             continue
+        raw_n = item.get("n")
+        if raw_n is None:
+            continue
         try:
-            n = int(item.get("n"))
+            n = int(raw_n)
         except TypeError, ValueError:
             continue
         if not 1 <= n <= asked or n in out:
             continue
-        original = item.get("original") if isinstance(item.get("original"), str) else ""
-        english = item.get("english") if isinstance(item.get("english"), str) else ""
+        raw_original = item.get("original")
+        raw_english = item.get("english")
+        original = raw_original if isinstance(raw_original, str) else ""
+        english = raw_english if isinstance(raw_english, str) else ""
         citations = verify_citations(item.get("citations"), turns, by_short)
         if not original.strip() or not citations:
             continue

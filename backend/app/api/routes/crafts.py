@@ -100,7 +100,7 @@ async def _with_taxonomy(rows: Any) -> Any:
     items = [row for row in (rows if many else [rows]) if isinstance(row, dict)]
     if not items:
         return rows
-    sub_ids = sorted({row.get("subCategoryId") for row in items if row.get("subCategoryId")})
+    sub_ids = sorted({sub_id for row in items if (sub_id := row.get("subCategoryId"))})
     subs = (
         {s.id: s.categoryId for s in await db.craftsubcategory.find_many(where={"id": {"in": sub_ids}})}
         if sub_ids

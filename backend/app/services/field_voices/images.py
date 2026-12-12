@@ -515,7 +515,7 @@ def _crafts(batch: ImageBatch, group: Group, artisans: list[str]) -> list[str]:
     records: list[str | None] = []
     for placement in group.placements:
         records += placement_crafts(sources, placement)
-    context = [sources.workshop_crafts.get(str(w), []) for w in _workshop_ids(batch, group) if w]
+    context: list[Iterable[str | None]] = [sources.workshop_crafts.get(str(w), []) for w in _workshop_ids(batch, group) if w]
     context += [[(sources.design_workshops.get(d) or {}).get("craftId")] for d in _design_ids(batch, group)]
     craft_ids = [(sources.media.get(m) or {}).get("craftId") for m in group.members]
     craft_ids += [_linked(sources.media.get(m) or {}, "craft") for m in group.members]
@@ -602,9 +602,9 @@ async def _with_copy(copier: Copier, outcome: Outcome, media: dict[str, Any], le
     if ledger_row and ledger_row.get("copyOf") == source and ledger_row.get("copyKey") and stored.get("image"):
         copier.remember(source, str(ledger_row["copyKey"]), dict(stored["image"]))
     made = await copier.copy(media)
-    if made == DEFERRED:
-        return Outcome(item_id=outcome.item_id, withheld=DEFERRED)
-    if made == UNDECODABLE:
+    if isinstance(made, str):
+        if made == DEFERRED:
+            return Outcome(item_id=outcome.item_id, withheld=DEFERRED)
         return items.gone(outcome.item_id, contract.UNLISTED, UNDECODABLE)
     key, meta = made
     payload = dict(outcome.payload or {})

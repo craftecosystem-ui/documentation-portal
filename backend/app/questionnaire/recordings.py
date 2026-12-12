@@ -25,6 +25,7 @@ from app.questionnaire.common import (
 )
 from app.questionnaire.locks import lock_key, lock_subjects
 from app.questionnaire.ports import (
+    TargetRef,
     can_review,
     consent_gate,
     has_rank,
@@ -112,7 +113,7 @@ def offset_age(measured_at: Any, server_now: datetime | None = None) -> timedelt
     return max((server_now or now()) - measured, timedelta(0))
 
 
-def target_ref(*, section_code: str | None, display_code: str | None, is_question: bool) -> naming.TargetRef:
+def target_ref(*, section_code: str | None, display_code: str | None, is_question: bool) -> TargetRef:
     if not is_question:
         return naming.TargetRef(sectionCode=section_code or "")
     code = display_code or ""
@@ -124,7 +125,7 @@ def target_ref(*, section_code: str | None, display_code: str | None, is_questio
     return naming.TargetRef(sectionCode=prefix or section_code or "", displayCode=display_code, questionNumber=number)
 
 
-async def _target_refs(client: Any, rows: list[dict[str, Any]]) -> list[naming.TargetRef]:
+async def _target_refs(client: Any, rows: list[dict[str, Any]]) -> list[TargetRef]:
     return [
         target_ref(section_code=t.get("sectionCode"), display_code=t.get("displayCode"), is_question=bool(t.get("questionLineageId")))
         for t in rows
@@ -202,7 +203,7 @@ async def _mint_object_key(client: Any, payload: Any, user: Any, session: dict[s
     part = await _next_part(client, getattr(payload, "continuationOfId", None))
     position = None
     if roster == 1 and targets and not part:
-        subject = payload.subjectArtisanIds[0] if payload.subjectArtisanIds else (await sessions.participant_ids(client, str(session["id"])) or [None])[0]
+        subject = payload.subjectArtisanIds[0] if payload.subjectArtisanIds else next(iter(await sessions.participant_ids(client, str(session["id"]))), None)
         if subject:
             prior = await coverage.take_rows(client, questionnaire_id, artisan_ids=[subject], target_keys=[targets[0]["targetKey"]])
             position = len({str(p["rootRecordingId"]) for p in prior}) + 1
@@ -479,7 +480,8 @@ async def _flag_subjects(
                 if not same_sitting and session_day and as_date(r.get("sessionDate")) == session_day:
                     other = set(await sessions.participant_ids(tx, str(r["sessionId"])))
                     same_sitting = bool(other & participants)
-                close = abs(aware(r["capturedAt"]) - captured_at) <= CONCURRENT_WINDOW
+                taken_at = aware(r["capturedAt"])
+                close = taken_at is not None and abs(taken_at - captured_at) <= CONCURRENT_WINDOW
                 if same_target and same_sitting and close:
                     concurrent.append(r)
             if concurrent:
@@ -717,7 +719,8 @@ def _bucket() -> str:
 async def recording_rows(client: Any, *, recording_ids: list[str] | None = None, session_id: str | None = None,
                          session_ids: list[str] | None = None, include_removed: bool = False, removed_only: bool = False,
                          artisan_id: str | None = None, media_ids: list[str] | None = None) -> list[dict[str, Any]]:
-    where, params = [], []
+    where: list[str] = []
+    params: list[str | list[str]] = []
     if recording_ids is not None:
         params.append(recording_ids)
         where.append(f'r."id" = ANY(${len(params)}::text[])')
@@ -815,7 +818,7 @@ async def serialize_recordings(client: Any, rows: list[dict[str, Any]], user: An
         part = parts.get(rid) if r.get("continuationOfId") else None
         ext = (str(r.get("objectKey") or "").rsplit(".", 1)[-1] or "m4a") if "." in str(r.get("objectKey") or "") else "m4a"
         download = naming.recording_filename(
-            title_inputs.get(sid) or naming.TitleInput(), captured_at=r["capturedAt"], captured_at_source=r.get("source"),
+            (title_inputs.get(sid) if sid else None) or naming.TitleInput(), captured_at=r["capturedAt"], captured_at_source=r.get("source"),
             targets=[target_ref(section_code=t["_sectionCode"], display_code=t["displayCode"], is_question=bool(t["questionLineageId"]))
                      for t in tlist],
             ext=ext, part=part, position=min(answered_positions) if answered_positions else None,
@@ -957,7 +960,7 @@ async def patch(recording_id: str, payload: Any, user: Any, *, client: Any = Non
             fail("SESSION_UNKNOWN")
         target_session = str(dest["id"])
     if target_session != row.get("sessionId"):
-        dest = await sessions.require_session(db, target_session)
+        dest = await sessions.require_session(db, str(target_session))
         if not (is_admin(user) or str(row["recordedById"]) == str(user.id)):
             fail("FORBIDDEN", "Moving a take to another session is for its uploader or an admin.")
         if str(dest["questionnaireId"]) != str(row.get("questionnaireId")):
@@ -1172,7 +1175,7 @@ async def not_needed(media_id: str, user: Any, *, client: Any = None) -> dict[st
     session_id = getattr(media, "questionnaireInterviewId", None)
     if not allowed and session_id:
         session = await sessions.load_session_row(db, str(session_id))
-        allowed = bool(session) and await sessions.can_work_in(db, user, session)
+        allowed = await sessions.can_work_in(db, user, session) if session else False
     if not allowed:
         fail("FORBIDDEN", "Only the uploader, the session's researchers or an admin can set this aside.")
     await db.execute_raw(

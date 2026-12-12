@@ -7,10 +7,17 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Any, Literal
+from typing import Any, Literal, TypeIs, get_args
 
 from app.services.datareport import exclusions, schema
-from app.services.datareport.contract import Column, Link, ReportContext, Sheet, register
+from app.services.datareport.contract import (
+    Column,
+    ColumnKind,
+    Link,
+    ReportContext,
+    Sheet,
+    register,
+)
 
 CHUNK = 1000
 TABLE_CAP = 50000
@@ -489,7 +496,14 @@ def _owners(m: Any) -> list[str]:
     return out
 
 
-def _kind_of(f: schema.Field) -> str:
+COLUMN_KINDS: frozenset[str] = frozenset(get_args(ColumnKind))
+
+
+def _is_column_kind(kind: str) -> TypeIs[ColumnKind]:
+    return kind in COLUMN_KINDS
+
+
+def _kind_of(f: schema.Field) -> ColumnKind:
     low = f.name.lower()
     if f.type in ("Int", "BigInt") and low.endswith("bytes"):
         return "bytes"
@@ -499,7 +513,8 @@ def _kind_of(f: schema.Field) -> str:
         return "longtext"
     if f.type == "DateTime" and ("date" in low and not low.endswith("at")):
         return "date"
-    return f.kind
+    kind = f.kind
+    return kind if _is_column_kind(kind) else "text"
 
 
 def _describe(table: Table, f: schema.Field, label: str) -> str:
@@ -545,9 +560,9 @@ def plan(table: Table, portal: str, skip: tuple[str, ...] = ()) -> Plan:
             ids.append(Column(f.name, f"{name_label} ID", "id", f"Identifier of the linked {schema.humanize(target).lower()} ({f.source}).", hidden=True, group="ids", source=f.source))
             fields.append((f.name, f.name, None, "id"))
             continue
-        ckind = "id" if (f.is_id or (f.type == "String" and f.name.endswith("Id"))) else _kind_of(f)
+        ckind: ColumnKind = "id" if (f.is_id or (f.type == "String" and f.name.endswith("Id"))) else _kind_of(f)
         hidden = ckind == "id"
-        total = "sum" if ckind in ("bytes", "duration_ms") and table.model == "MediaFile" else None
+        total: Literal["sum", "count"] | None = "sum" if ckind in ("bytes", "duration_ms") and table.model == "MediaFile" else None
         columns.append(Column(f.name, label, ckind, _describe(table, f, label), hidden=hidden, group="ids" if hidden else None, total=total, source=f.source, wrap=ckind in ("longtext", "json") or None))
         fields.append((f.name, f.name, None, "enum" if f.enum and ckind in ("text", "status") else ckind))
     if table.model in MEDIA_OWNERS:

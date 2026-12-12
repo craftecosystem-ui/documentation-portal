@@ -14,6 +14,7 @@ from app.core.roles import (  # noqa: F401
     CONTENT_DELETE_REFUSAL,
     ROLE_LABELS,
     ROLE_RANK,
+    as_instant,
     can_access_review,
     can_create_records,
     can_download_dataset,

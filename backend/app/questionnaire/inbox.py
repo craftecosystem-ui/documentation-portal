@@ -113,7 +113,7 @@ async def inbox(user: Any, *, client: Any = None) -> dict[str, Any]:
             {"recordingId": str(d["id"]), "sessionId": d.get("sessionId"), "decisionKind": d.get("decisionKind"),
              "targets": (d.get("targets") or "").split(",") if d.get("targets") else [], "artisanNames": d.get("names"),
              "capturedAt": iso(d.get("capturedAt")),
-             "otherRecordingId": d.get("twin") or (others.get(str(d["id"])) or [None])[0],
+             "otherRecordingId": d.get("twin") or next(iter(others.get(str(d["id"])) or []), None),
              "otherRecordingIds": [d["twin"]] if d.get("twin") else others.get(str(d["id"]), []),
              "part2OfRecordingId": part2.get(str(d["id"])), "chips": take_chips.get(str(d["id"]))}
             for d in needs
@@ -122,7 +122,7 @@ async def inbox(user: Any, *, client: Any = None) -> dict[str, Any]:
             {"recordingId": str(d["id"]), "sessionId": d.get("sessionId"), "candidates": _list(d.get("candidates")),
              "candidate": next((c for c in _list(d.get("candidates")) if isinstance(c, dict) and not c.get("part2Of")), None),
              "capturedAt": iso(d.get("capturedAt")),
-             "otherRecordingId": (others.get(str(d["id"])) or [None])[0],
+             "otherRecordingId": next(iter(others.get(str(d["id"])) or []), None),
              "part2OfRecordingId": part2.get(str(d["id"])), "chips": take_chips.get(str(d["id"]))}
             for d in legacy
         ],
@@ -139,8 +139,8 @@ async def inbox(user: Any, *, client: Any = None) -> dict[str, Any]:
     stamps = [m.get("createdAt") for m in to_file] + [d.get("createdAt") for d in decisions] + [s.get("createdAt") for s in no_participants]
 
     total = sum(len(v) for k, v in out.items() if isinstance(v, list))
-    out["counts"] = {"total": total, "olderThan24h": sum(1 for s in stamps if s and aware(s) < cutoff)}
-    return out
+    counts = {"total": total, "olderThan24h": sum(1 for s in stamps if s and (at := aware(s)) is not None and at < cutoff)}
+    return {**out, "counts": counts}
 
 
 def _list(value: Any) -> list[Any]:

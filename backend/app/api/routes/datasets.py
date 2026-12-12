@@ -345,7 +345,7 @@ async def mint_dataset_token(payload: DatasetTokenRequest, request: Request) -> 
 
     email = normalise_email(payload.email)
     user = await db.user.find_unique(where={"email": email}) if email else None
-    if not await password_matches(request.scope, user, email, payload.password or ""):
+    if not await password_matches(request.scope, user, email, payload.password or "") or user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password"
         )

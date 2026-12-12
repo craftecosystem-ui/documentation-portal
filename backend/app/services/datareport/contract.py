@@ -189,11 +189,20 @@ CatalogItem = tuple[str, list[Column]] | tuple[str, list[Column], str] | Sheet
 
 
 class SheetPlugin(Protocol):
-    key: str
-    title: str
-    order: int
-    option: str | None
-    portals: tuple[str, ...]
+    @property
+    def key(self) -> str: ...
+
+    @property
+    def title(self) -> str: ...
+
+    @property
+    def order(self) -> int: ...
+
+    @property
+    def option(self) -> str | None: ...
+
+    @property
+    def portals(self) -> tuple[str, ...]: ...
 
     async def build(self, ctx: ReportContext) -> list[Sheet]: ...
 

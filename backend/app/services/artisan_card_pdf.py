@@ -113,9 +113,9 @@ def _photo_reader(photo: bytes | None) -> Any | None:
             return None
         image.draft("RGB", (PHOTO_MAX_PX, PHOTO_MAX_PX))
         image.load()
-        image = image.convert("RGB")
-        image.thumbnail((PHOTO_MAX_PX, PHOTO_MAX_PX))
-        return ImageReader(image)
+        rgb = image.convert("RGB")
+        rgb.thumbnail((PHOTO_MAX_PX, PHOTO_MAX_PX))
+        return ImageReader(rgb)
     except Exception:
         return None
 
