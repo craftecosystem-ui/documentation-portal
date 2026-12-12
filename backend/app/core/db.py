@@ -3,9 +3,8 @@ import logging
 from contextlib import suppress
 from urllib.parse import SplitResult, parse_qsl, urlencode, urlsplit, urlunsplit
 
-from prisma import Prisma
-
 from app.core.config import _is_local_db_host, get_settings
+from prisma import Prisma
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +65,7 @@ async def connect_db() -> None:
         try:
             await db.connect()
             return
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if attempt == attempts:
                 raise
             logger.warning(

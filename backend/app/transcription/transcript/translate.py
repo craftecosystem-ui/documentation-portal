@@ -234,7 +234,8 @@ def parse_reply(
         turn_id = by_short.get(str(item.get("id") or ""))
         if turn_id is None or turn_id not in translate_ids or turn_id not in texts:
             continue
-        english = item.get("english") if isinstance(item.get("english"), str) else ""
+        raw_english = item.get("english")
+        english = raw_english if isinstance(raw_english, str) else ""
         if item.get("alreadyEnglish") is True and normalise(english) in {"", normalise(texts[turn_id])}:
             out[turn_id] = TurnOut(turn_id, ALREADY_ENGLISH, texts[turn_id])
             continue

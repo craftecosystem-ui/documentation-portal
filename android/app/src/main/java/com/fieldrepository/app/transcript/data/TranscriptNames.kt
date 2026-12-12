@@ -1,6 +1,7 @@
 package com.fieldrepository.app.transcript.data
 
 import com.fieldrepository.app.data.Naming
+import com.fieldrepository.app.data.attempt
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -33,12 +34,12 @@ object TranscriptNames {
 
     fun forView(view: Transcript, format: String): String {
         val parts = view.title.split(" · ").map { it.trim() }.filter { it.isNotEmpty() }
-        val day = parts.firstNotNullOfOrNull { p -> runCatching { LocalDate.parse(p, DAY) }.getOrNull() }
+        val day = parts.firstNotNullOfOrNull { p -> attempt { LocalDate.parse(p, DAY) }.getOrNull() }
         val entity = when (parts.firstOrNull()?.lowercase()) {
             "group interview", "group-interview" -> "Group-Interview"
             else -> "Interview"
         }
-        val subject = parts.drop(1).firstOrNull { p -> runCatching { LocalDate.parse(p, DAY) }.isFailure }
+        val subject = parts.drop(1).firstOrNull { p -> attempt { LocalDate.parse(p, DAY) }.isFailure }
         return fileName(what = whatFor(format), ext = format, entity = entity, date = day?.toString(), subject = subject)
     }
 }

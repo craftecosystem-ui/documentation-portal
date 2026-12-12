@@ -40,10 +40,9 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts import qv2_guard  # noqa: E402
-
-from app.services import naming  # noqa: E402
-from app.services.consent_gate import ATTESTATION_CUTOFF, ATTESTATION_RECORDED_AT  # noqa: E402
+from app.services import naming
+from app.services.consent_gate import ATTESTATION_CUTOFF, ATTESTATION_RECORDED_AT
+from scripts import qv2_guard
 
 NOTE = "Owner attested on 18 Oct 2026 that consent exists for all recordings made before this date."
 SOURCE = "owner attestation"

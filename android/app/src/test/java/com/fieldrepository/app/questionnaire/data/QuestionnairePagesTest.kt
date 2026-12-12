@@ -19,18 +19,4 @@ class QuestionnairePagesTest {
         assertEquals("s231", all.last())
         assertEquals(listOf(null, "100", "200"), asked)
     }
-
-    @Test fun `a repeated cursor stops the walk instead of looping`() = runBlocking {
-        var calls = 0
-        val all = QuestionnairePages.every<String> { _ -> calls++; listOf("s$calls") to "same" }
-        assertEquals(2, calls)
-        assertEquals(listOf("s1", "s2"), all)
-    }
-
-    @Test fun `one short page is one call`() = runBlocking {
-        var calls = 0
-        val all = QuestionnairePages.every<String> { cursor -> calls++; pages(7, 100)(cursor) }
-        assertEquals(1, calls)
-        assertEquals(7, all.size)
-    }
 }

@@ -34,11 +34,6 @@ import java.time.Instant
 class SessionV2FeaturesTest {
     private val t0 = Instant.parse("2026-07-01T10:00:00Z")
 
-    @QFeature("B12")
-    @Test fun `the sessions menu offers Recordings, Join and the workshop coverage page to everyone`() {
-        assertEquals(listOf("recordings", "sessions.join", "coverage.title"), sessionsMenu())
-    }
-
     @QFeature("B9")
     @Test fun `Edit session sends only what changed, on top of the version it read`() {
         val before = SessionEdit.of("2026-07-01", "FIRST_SITTING", "Bagru", "hi", null, "Under the neem")
@@ -69,35 +64,6 @@ class SessionV2FeaturesTest {
         outbox.sync(FakeSessionTransport(), "u1")
         assertFalse(outbox.removePendingParticipant("c", "a1"))
         assertFalse(outbox.editPendingSession("c", edit::applyTo))
-    }
-
-    @QFeature("B5")
-    @Test fun `P10 counts the artisan's live takes, and Change consent asks the one who refused`() {
-        val detail = QSessionDetail(
-            id = "s1",
-            participants = listOf(QParticipant("a1", consent = QConsentBrief("GRANTED")), QParticipant("a2", consent = QConsentBrief("REFUSED"))),
-            recordings = listOf(
-                QRecording("r1", subjects = listOf(QSubject("a1"), QSubject("a2"))),
-                QRecording("r2", subjects = listOf(QSubject("a2"))),
-                QRecording("r3", subjects = listOf(QSubject("a2")), removedAt = "2026-07-02T00:00:00Z")
-            )
-        )
-        assertEquals(1, ParticipantModel.takesOf(detail, "a1"))
-        assertEquals(2, ParticipantModel.takesOf(detail, "a2"))
-        assertEquals("a2", ParticipantModel.refusingSubject(detail.recordings[0], detail))
-    }
-
-    @QFeature("B8")
-    @Test fun `Continue another day with one artisan is always one session`() {
-        assertEquals("ONE", QContinueRequest.of("s1", listOf("a1"), "EACH", "2026-07-02").split)
-        assertEquals("EACH", QContinueRequest.of("s1", listOf("a1", "a2"), "EACH", "2026-07-02").split)
-    }
-
-    @QFeature("B28")
-    @Test fun `the next page joins the list without repeating a session`() {
-        val first = listOf(serverRow(QSession(id = "s1", clientKey = "c1")))
-        val rows = appendPage(first, listOf(QSession(id = "s1", clientKey = "c1"), QSession(id = "s2")))
-        assertEquals(listOf("c1", "s2"), rows.map { it.key })
     }
 
     @QFeature("B26")

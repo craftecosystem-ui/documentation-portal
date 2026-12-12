@@ -1,5 +1,6 @@
 package com.fieldrepository.app.transcript.data
 
+import com.fieldrepository.app.data.attempt
 import kotlinx.serialization.json.Json
 import okhttp3.ResponseBody
 import retrofit2.HttpException
@@ -192,7 +193,7 @@ class RetrofitTranscriptBackend(private val api: TranscriptApi) : TranscriptBack
 fun AudioIsolationEnvelope.switches(): TranscriptionSwitches =
     TranscriptionSwitches(autoTranscribe ?: AutoTranscribeSetting(), backfill ?: BackfillProgress(), transcribeOnly)
 
-fun HttpException.transcriptError(json: Json): TranscriptErrorDetail? = runCatching {
+fun HttpException.transcriptError(json: Json): TranscriptErrorDetail? = attempt {
     val body = response()?.errorBody()?.string() ?: return null
     json.decodeFromString(TranscriptError.serializer(), body).detail.takeIf { it.code.isNotBlank() }
 }.getOrNull()

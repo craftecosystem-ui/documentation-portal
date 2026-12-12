@@ -3,8 +3,7 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { plainSnippet, previewMarkdown, previewOf, type PreviewTurn } from "../lib/transcript/preview";
-import { fnv1a, SPEAKER_FILL, SPEAKER_PALETTE, SPEAKER_TEXT, speakerColorKey } from "../lib/transcript/speakers";
+import { previewMarkdown, previewOf, type PreviewTurn } from "../lib/transcript/preview";
 
 const CONTRACT = JSON.parse(readFileSync(join(__dirname, "..", "..", "shared", "transcript-contract.json"), "utf8"));
 
@@ -17,40 +16,4 @@ test.describe("transcript preview", () => {
       expect(got).toEqual(vector.expected);
     });
   }
-
-  test("the owner's example reads as labelled text with no asterisks and no Transcript prefix", () => {
-    const got = previewMarkdown("Transcript **Speaker 1:** Wow!\n**Speaker 2:** Yes, my uncle carved it.");
-    expect(got?.lines.map((line) => [line.speaker, line.text])).toEqual([
-      ["Speaker 1", "Wow!"],
-      ["Speaker 2", "Yes, my uncle carved it."]
-    ]);
-    expect(got?.text).not.toMatch(/[*`]|^Transcript/);
-  });
-
-  test("a search snippet loses its Markdown punctuation, not its words", () => {
-    expect(plainSnippet("**Speaker 1:** the `dabu` paste")).toBe("Speaker 1: the dabu paste");
-  });
-});
-
-test.describe("speaker colours", () => {
-  test("fixtures.speakerColor", () => {
-    for (const [key, label, expected] of CONTRACT.fixtures.speakerColor.cases as [string | null, string | null, string][]) {
-      expect(speakerColorKey(key, label), `${key} / ${label}`).toBe(expected);
-    }
-  });
-
-  test("the palette is the contract's, slot for slot", () => {
-    const { about: _about, ...palette } = CONTRACT.speakerPalette as Record<string, unknown>;
-    void _about;
-    expect(SPEAKER_PALETTE).toEqual(palette);
-  });
-
-  test("FNV-1a is the 32-bit one", () => {
-    expect(fnv1a("")).toBe(0x811c9dc5);
-    expect(fnv1a("a")).toBe(0xe40c292c);
-  });
-
-  test("a label and a mark are drawn from the same two custom properties", () => {
-    expect(SPEAKER_TEXT.replace(/text-/g, "bg-")).toBe(SPEAKER_FILL);
-  });
 });

@@ -200,7 +200,7 @@ Three jobs, deliberately independent, so one red does not hide another's answer:
 
 | Job (the name branch protection needs) | Where it runs | What it runs |
 |---|---|---|
-| **Backend tests** | `backend/` | Python 3.15.3, the release the EC2 box runs (`backend/tests/test_interpreter_pin.py` holds the two together) → `pip install -r requirements.lock` → `pip install --no-deps -e .` → `pip check` → `python -m prisma generate` → `python -m pytest -rf --durations=15` |
+| **Backend tests** | `backend/` | Python 3.15.3, the release the EC2 box runs → `pip install -r requirements.lock` → `pip install --no-deps -e .` → `pip check` → `python -m prisma generate` → `python -m pytest -rf --durations=15` |
 | **Web typecheck, lint and unit specs** | `frontend/` | Node 26, read from `engines.node` in `frontend/package.json` → npm 12 (*npm 12 and the install-script policy* below) → `npm ci` → `npx tsc --noEmit` (TypeScript 7) → `npx tsc6 --noEmit` (TypeScript 6, what `next build` runs; *The web app's two TypeScripts* below) → `npm run lint` → the trace engine's manifest and pairing checks (`scripts/tools/trace_engine_manifest.py --check`, `trace_engine_pairing.py`) → `npm run test:unit`, which includes the trace engine's web conformance runner and presets golden |
 | **Docs check** | repository root | Node 26 (the same field) → `node docs/tools/check-docs.mjs` → `scripts/tools/trace_engine_spec.py --check` (the trace engine's generated files are current) |
 
@@ -310,12 +310,11 @@ one is the thing to argue about in review.
 - **No Android job.** `android-build.yml` already compiles Kotlin and runs `:app:testDebugUnitTest`
   on a pull request, and a second Gradle job would spend five more minutes to learn the same thing.
   **What is missing is two lines in that file, not a job here:** its `pull_request` trigger is
-  filtered to `android/**` (`android-build.yml:8-10`), and the Android suite reads the *web* tree —
-  `android/app/src/test/java/com/fieldrepository/app/ui/WalkthroughStepsTest.kt:222` names
-  `frontend/components/guide/steps.ts` and asserts the Kotlin and web walkthroughs declare the same
-  steps in the same order; `RecordPickersTest.kt` and `AccessRosterTest.kt` name their own web twins
-  the same way. So a frontend-only pull request can break an Android test that nothing will run.
-  Adding `frontend/**` to that filter closes it.
+  filtered to `android/**` (`android-build.yml:8-10`). Until the Android test prune of 2026-12-13
+  the Kotlin suite also read the *web* tree (`WalkthroughStepsTest.kt` held the two walkthroughs
+  equal step for step), so a frontend-only pull request could break an Android test nothing ran.
+  The prune deleted those source-reading tests; the filter is still worth widening for the shared
+  contract files the Kotlin suite reads.
 - **No `ruff`.** It is installed (it is in the `dev` extra, and so in the lock) but `[tool.ruff]` in
   `backend/pyproject.toml` sets only `line-length` and `target-version` — there is no rule selection,
   so a lint job today would gate on whatever the default rule set happens to be rather than on
@@ -726,6 +725,25 @@ deleted; the owner decides.
 | G | Find why FR's `Backend tests` and `Report workbook budget` take 17 minutes each when DR's take 4 | they are the reason the fast tier misses 10 minutes for FR backend changes. Speed them up; do not delete them |
 | H | Delete `release-0.0.4-targeted.yml` | a one-off dispatch workflow for a release that has shipped |
 
+### 1.10 The cuts of 2026-12-12
+
+The owner's order was to remove everything CI does not need. These cuts were made in both portals
+unless a row says otherwise. Where they disagree with §1.8 or §1.9, this section is current.
+
+| Cut | Before | After |
+|---|---|---|
+| Browser jobs | five `… in a browser` jobs and a shared-build job, each with its own checkout, `npm ci` and Chromium | one `Browser specs` job: one build serves the map coverage, transcript, data explorer and back-to-the-list specs; a second build with the place-search key serves the questionnaire screens. Each group keeps its own step, so a failure names its group |
+| Database setup | `Failing-first proofs`, the questionnaire unify job and the real-stack job each started and migrated their own Postgres | they run inside the database shards: failing-first in shard 1, unify in shard 2, the real-stack client in the last shard, each on its own database in the shard's service. A folded group's steps stop at its first failure and never block the shard's own suite |
+| Take-interview on Android | Design fidelity's phone and tablet jobs and `Android instrumented tests`' interview jobs ran the same stack and device script | only Design fidelity's two jobs run it, one emulator session per form factor, which also checks every screen. `Android instrumented tests` has no interview part |
+| Shared code in two portals | both portals ran `Trace models conformance` and `Questionnaire parity (both portals)` | only the designer portal runs them. The field repository relies on `Shared-file manifests`, which proves its copies identical |
+| CodeQL | Kotlin was analysed on every pull request into `main` and every push to `main` | Kotlin is analysed only on the weekly schedule. JavaScript, Python and Actions are unchanged |
+| `release-0.0.4-targeted.yml` | a one-off dispatch workflow for a shipped release | deleted |
+| Android build | a workflow-level `paths:` filter, so an Android-only pull request had no check that always reports | `Changed areas` decides whether to build, and `Android gate` always reports: it passes when the build passed or nothing the build reads changed |
+| Field repository `Backend tests` and `Report workbook budget` | about 17 minutes each. In run 49000087573, one test, `test_every_sheet_in_the_dialog_round_trips_alone_and_unticked[designer]`, took 817 of the 968 seconds; the same file takes 12.8 seconds in the designer portal | the placeholder `DATABASE_URL` carries `connect_timeout=1&pool_timeout=1`. The designer portal's conftest refuses a remote connection at once; the field repository's waits for the pool. The tests are unchanged |
+
+**Required checks.** Branch protection should require `Checks gate`, `Design fidelity gate` and
+`Android gate`, and nothing else.
+
 ## 2. Required repository secrets
 
 **Settings → Secrets and variables → Actions → New repository secret.** Names are case-sensitive.
@@ -911,11 +929,10 @@ because a `.env` that is quietly pointed at a real database is a much worse way 
   moved CI and the box to Python 3.14 (3.15.2 since 0.0.7) and rebuilt the box's venv from the lock, which retired the
   June-vintage versions production had been running.
 - **The Android tests cannot see the change that breaks them.** `android-build.yml`'s `pull_request`
-  trigger is filtered to `android/**` (`android-build.yml:8-10`), and the Kotlin suite reads the web
-  tree: `WalkthroughStepsTest.kt:222` names `frontend/components/guide/steps.ts` and asserts both
-  walkthroughs declare the same steps in the same order, and `RecordPickersTest.kt` and
-  `AccessRosterTest.kt` name their own web twins. Add `frontend/**` to that filter — a two-line
-  change in a file `checks.yml` deliberately does not duplicate.
+  trigger is filtered to `android/**` (`android-build.yml:8-10`), and the Kotlin suite reads
+  `shared/` contract files that a web-only change can edit. (`WalkthroughStepsTest.kt`, which read
+  the web walkthrough's source, was deleted in the 2026-12-13 test prune.) Add `frontend/**` and
+  `shared/**` to that filter — a two-line change in a file `checks.yml` deliberately does not duplicate.
 - ~~**Most actions are still on mutable tags.**~~ **DONE on 2026-10-09, in every workflow.** A tag
   (`actions/checkout@v4`) lets whoever controls that repository decide what runs; a commit SHA does
   not. This bullet asked for the Dependabot config and the pins together, because a hand-pinned SHA
@@ -959,8 +976,8 @@ organisation's runners API with `GH_RUNNER_ADMIN_PAT`, and gives up to that many
 eligible jobs to them: emulator and Android screenshot jobs first, then backend database tests. In Design
 fidelity: Android screens at board size, then the interview phone, then the interview tablet. In Checks:
 database shard 2, Backend tests, shard 1, Failing-first proofs, Questionnaire unify backfill. In
-`android-emulator.yml`: `targeted`; `stack` for parts=stack; for parts=interview the phone, then the
-tablet; otherwise the `ui` smoke, the interview phone, `stack`, the `device` smoke, the interview tablet.
+`android-emulator.yml`: `targeted`; `stack` for parts=stack;
+otherwise the `ui` smoke, `stack`, the `device` smoke.
 Every other job, and every job of a run where the variable is unset, the secret is missing, the API
 fails, nothing is idle or the pull request comes from a fork, runs on its hosted image. Two pickers that
 count at the same moment can both see the same runner idle; the job that loses waits for the next free
@@ -1248,7 +1265,7 @@ parts that are not are exactly the parts that were wrong before.
 | ESLint 10 and its three out-of-range plugins (§1) | `frontend/e2e/eslint-rules-run-unit.spec.ts`, in the Unit specs step, fails if any plugin stops reporting. `npm view eslint-plugin-react peerDependencies` (and the same for eslint-plugin-import and eslint-plugin-jsx-a11y) says when the `ERESOLVE` warnings should stop. |
 | npm 12 and the install-script policy (§1) | The web job's "Install npm 12" step prints `npm --version` (12.x), and its Install step prints no `install scripts blocked` lines. From `frontend/`, with npm 12, `npm install-scripts ls` must print "No packages with unreviewed install scripts". The day the Node in `engines.node` bundles npm 12 (its release notes say so), delete the "Install npm 12" step from `checks.yml` and from `deploy-frontend.yml`. |
 | The runner images | `grep -n "runs-on" .github/workflows/*.yml`: no job names `ubuntu-latest`. Backend and database tests, request-body validation, `targeted-tests.yml`, Deploy scripts, every Design fidelity job except `Changed areas` and backup-db's `pg_dump to S3` name `ubuntu-26.04`; every other job names `ubuntu-24.04` (since 2026-12-12). The jobs a picker routes read `fromJSON(needs.<picker>.outputs.routes)`, which names `iit-fast` only for the jobs given one of the owner's idle runners; everything else falls back to the job's hosted image. Delete `EMULATOR_RUNNER` and every job runs hosted. |
-| The interpreter CI tests and the box runs (§1, §3) | `backend/tests/test_interpreter_pin.py`, in the Backend tests job: `python-version` in `checks.yml` must be the CPython version `deploy-backend.yml` and `infra/terraform/user_data.sh` pin, and those two must pin the same python-build-standalone asset and SHA-256, verified before it is unpacked, with its standard library byte-compiled before the build takes its name. Where each pin came from, and how to move it: [backend/DEPLOY_AWS.md](../backend/DEPLOY_AWS.md) §9. |
+| The interpreter CI tests and the box runs (§1, §3) | No test since 2026-12-12; by hand: `python-version` in `checks.yml` must be the CPython version `deploy-backend.yml` and `infra/terraform/user_data.sh` pin, and those two must pin the same python-build-standalone asset and SHA-256, verified before it is unpacked, with its standard library byte-compiled before the build takes its name. Where each pin came from, and how to move it: [backend/DEPLOY_AWS.md](../backend/DEPLOY_AWS.md) §9. |
 | Branch protection: whether the checks are required | **UNVERIFIED from here** — console state, and the single most load-bearing unverifiable claim on this page. Nothing in `.github/` can assert it. **Settings → Branches**, or `gh api repos/:owner/:repo/branches/main/protection`. |
 | Everything about cutting a release | [RELEASING.md](RELEASING.md), which owns it. This document states only where `publish-android.yml` sits in the pipeline and which secrets it reads; if the two disagree about anything else, RELEASING.md wins. |
 

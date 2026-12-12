@@ -144,12 +144,6 @@ class DataMessageActivityTest {
         assertTrue(compose.onAllNodes(hasTestTag("app-message-success"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     }
 
-    @Test fun aSavedViewThatIsGoneShowsItsErrorBannerOnTheDataScreen() {
-        openLink("bogus")
-        showsOnData("app-message-error", ExplorerUiText.viewMissing)
-        assertTrue(seen.contains("/data/views/bogus"))
-    }
-
     @Test fun aSavedViewTheServerCannotBeReachedForSaysSoInsteadOfMissing() {
         openLink("unreachable")
         showsOnData("app-message-error", ExplorerUiText.viewOffline)

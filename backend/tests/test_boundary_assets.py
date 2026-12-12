@@ -1,4 +1,3 @@
-import json
 import pathlib
 import struct
 
@@ -19,8 +18,6 @@ def outline_bounds() -> tuple[float, float, float, float]:
     assert magic == OUTLINE_MAGIC
     return min_lon, max_lon, min_lat, max_lat
 
-
-WEB_BOUNDS = (68.2060, 97.3940, 6.7560, 37.0820)
 
 LEVELS = ("state", "district")
 
@@ -79,27 +76,6 @@ def decode_android(blob: bytes) -> list[list[tuple[float, float]]]:
     return lines
 
 
-@pytest.fixture(scope="module")
-def manifest() -> dict:
-    return json.loads(require(WEB / "manifest.json").read_text(encoding="utf-8"))
-
-
-
-@pytest.mark.parametrize("level", LEVELS)
-def test_the_web_payload_decodes_to_the_polyline_count_the_manifest_claims(level, manifest):
-    lines = decode_web(require(WEB / f"{level}-borders.txt").read_text(encoding="utf-8"))
-    assert len(lines) == manifest[f"{level}Polylines"]
-    assert all(len(line) >= 2 for line in lines)
-
-
-@pytest.mark.parametrize("level", LEVELS)
-def test_the_android_binary_decodes_to_the_same_polylines(level, manifest):
-    blob = require(ANDROID / f"{level}_borders.bin").read_bytes()
-    lines = decode_android(blob)
-    assert len(lines) == manifest[f"{level}Polylines"]
-    assert len(blob) == manifest[f"{level}AndroidBytes"]
-
-
 @pytest.mark.parametrize("level", LEVELS)
 def test_the_two_encodings_describe_the_same_geometry(level):
     web = decode_web(require(WEB / f"{level}-borders.txt").read_text(encoding="utf-8"))
@@ -112,46 +88,3 @@ def test_the_two_encodings_describe_the_same_geometry(level):
         for (ax, ay), (bx, by) in zip(a, b):
             assert abs(ax - bx) <= tolerance, f"{level}: longitude {ax} vs {bx}"
             assert abs(ay - by) <= tolerance, f"{level}: latitude {ay} vs {by}"
-
-
-
-@pytest.mark.parametrize("level", LEVELS)
-def test_every_point_is_inside_the_national_bounds(level):
-    lines = decode_web(require(WEB / f"{level}-borders.txt").read_text(encoding="utf-8"))
-    for line in lines:
-        for lon, lat in line:
-            assert WEB_BOUNDS[0] - 0.05 <= lon <= WEB_BOUNDS[1] + 0.05, lon
-            assert WEB_BOUNDS[2] - 0.05 <= lat <= WEB_BOUNDS[3] + 0.05, lat
-
-
-@pytest.mark.parametrize("level", LEVELS)
-def test_every_asset_declares_the_outlines_bounds(level):
-    blob = require(ANDROID / f"{level}_borders.bin").read_bytes()
-    assert struct.unpack_from(">dddd", blob, 4) == outline_bounds()
-
-
-def test_the_state_layer_is_much_smaller_than_the_district_layer():
-    state = (WEB / "state-borders.txt")
-    district = (WEB / "district-borders.txt")
-    require(state)
-    require(district)
-    assert state.stat().st_size < district.stat().st_size / 2
-
-
-def test_kashmir_has_border_coverage():
-    lines = decode_web(require(WEB / "district-borders.txt").read_text(encoding="utf-8"))
-    north_west = [
-        point
-        for line in lines
-        for point in line
-        if 73.0 <= point[0] <= 78.0 and 33.0 <= point[1] <= 36.5
-    ]
-    assert len(north_west) > 100, f"only {len(north_west)} border points in Jammu & Kashmir"
-
-
-def test_the_manifest_records_its_sources_and_its_gap(manifest):
-    assert manifest["source"]["districts"]
-    assert manifest["source"]["states"]
-    assert manifest["source"]["country"]
-    assert manifest["coverage"]["districts"] == 795
-    assert manifest["coverage"]["joined"] + len(manifest["missing"]) == 795

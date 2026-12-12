@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,6 +43,7 @@ import com.fieldrepository.app.data.RecordMediaReviewDto
 import com.fieldrepository.app.data.ReturnedRecordDto
 import com.fieldrepository.app.data.ReviewReasonDto
 import com.fieldrepository.app.data.apiErrorMessage
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
 
@@ -145,7 +145,7 @@ fun MediaRejectAction(mediaId: String, label: String) {
         scope.launch {
             busy = true
             error = null
-            runCatching { review.repository.rejectMedia(context, mediaId, label, reason?.code, note) }
+            attempt { review.repository.rejectMedia(context, mediaId, label, reason?.code, note) }
                 .onSuccess { sent ->
                     open = false
                     review.onRejected(
@@ -236,7 +236,7 @@ fun ReviewNoteBanner(repository: FieldRepository, recordType: String, recordId: 
             status = null
             return@LaunchedEffect
         }
-        runCatching { repository.latestReview(recordType, recordId) }
+        attempt { repository.latestReview(recordType, recordId) }
             .onSuccess { answer ->
                 status = answer.status
                 review = answer.review
@@ -284,7 +284,7 @@ fun SentBackCard(
     var failed by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(open) {
         if (!open || items != null) return@LaunchedEffect
-        runCatching { repository.myReturnedRecords() }
+        attempt { repository.myReturnedRecords() }
             .onSuccess { items = it.items; failed = null }
             .onFailure { failed = "Couldn't load what was sent back." }
     }
@@ -382,15 +382,15 @@ fun RecordReviewBar(
             canReview = false
             return@LaunchedEffect
         }
-        runCatching { repository.latestReview(recordType, recordId) }
+        attempt { repository.latestReview(recordType, recordId) }
             .onSuccess { canReview = it.canReview && it.status == "PENDING"; late = it.needsAdminApproval }
             .onFailure { canReview = false }
-        runCatching { repository.reviewReasons() }.onSuccess { reasons = it }
+        attempt { repository.reviewReasons() }.onSuccess { reasons = it }
         val shared = sharedMediaReview?.await()
         if (shared != null) {
             approvesWith = shared.approvesWith
         } else {
-            runCatching { repository.recordMediaReview(recordType, recordId) }.onSuccess { approvesWith = it.approvesWith }
+            attempt { repository.recordMediaReview(recordType, recordId) }.onSuccess { approvesWith = it.approvesWith }
         }
     }
     if (!canReview || decided) return
@@ -400,7 +400,7 @@ fun RecordReviewBar(
         scope.launch {
             busy = true
             error = null
-            runCatching {
+            attempt {
                 when (action) {
                     "approve" -> ReviewFeedbackCopy.approvalOutcome(
                         null, repository.approveRecord(context, recordType, recordId, "Approval")

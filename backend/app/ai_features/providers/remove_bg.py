@@ -23,7 +23,9 @@ class RemoveBgProvider(BackgroundRemovalProvider, ForegroundSeparationProvider):
             image=cutout,
             notes=notes
             + overrun_note(
-                deadline, stage="the remove.bg call", capability=capability,
+                deadline,
+                stage="the remove.bg call",
+                capability=capability,
                 provider=self.provider_id,
             ),
         )
@@ -46,7 +48,9 @@ class RemoveBgProvider(BackgroundRemovalProvider, ForegroundSeparationProvider):
             notes=notes
             + layer_notes
             + overrun_note(
-                deadline, stage="the remove.bg separation", capability=capability,
+                deadline,
+                stage="the remove.bg separation",
+                capability=capability,
                 provider=self.provider_id,
             ),
         )
@@ -92,5 +96,5 @@ class RemoveBgProvider(BackgroundRemovalProvider, ForegroundSeparationProvider):
         notes: list[str] = []
         charged = headers.get("X-Credits-Charged") or headers.get("x-credits-charged")
         if charged:
-            notes.append(f"remove.bg charged {charged} {'credit' if charged.strip() == '1' else 'credits'}")
+            notes.append(f"remove.bg charged {charged} credit{'' if charged.strip() == '1' else 's'}")
         return body, tuple(notes)

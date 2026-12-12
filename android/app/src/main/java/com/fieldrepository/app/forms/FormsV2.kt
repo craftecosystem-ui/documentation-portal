@@ -8,6 +8,7 @@ import android.provider.MediaStore
 import com.fieldrepository.app.data.ApiClient
 import com.fieldrepository.app.data.OutboxSyncWorker
 import com.fieldrepository.app.data.TokenStore
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QuestionnaireExport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,7 +60,7 @@ object FormDownloads {
                 values.put(MediaStore.Downloads.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
             } catch (error: Throwable) {
-                val _ = runCatching { resolver.delete(uri, null, null) }
+                val _ = attempt { resolver.delete(uri, null, null) }
                 throw error
             }
             return "Downloads/$name"

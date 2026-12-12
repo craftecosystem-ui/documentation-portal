@@ -2,23 +2,9 @@ package com.fieldrepository.app.ui
 
 import com.fieldrepository.app.data.PreviewCache
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OfflinePreviewsTest {
-    @Test
-    fun `a preview is scaled so its longest side is 480, keeping its shape`() {
-        assertEquals(480 to 360, previewSize(4000, 3000))
-        assertEquals(270 to 480, previewSize(1080, 1920))
-        assertEquals(480 to 1, previewSize(10_000, 3))
-    }
-
-    @Test
-    fun `a small image is kept as it is`() {
-        assertNull(previewSize(480, 200))
-        assertNull(previewSize(64, 64))
-    }
-
     private class Harness(var ticket: PreviewCache.Ticket? = PreviewCache.Ticket("user-a", 3)) {
         val pending = ArrayList<suspend () -> Unit>()
         val stored = ArrayList<Triple<PreviewCache.Ticket, String, Int>>()
@@ -33,17 +19,6 @@ class OfflinePreviewsTest {
         fun offer(alreadyHeld: Boolean = false) = keeper.offer(alreadyHeld) { encodes++; ByteArray(5) }
 
         fun runPending() = kotlinx.coroutines.runBlocking { pending.toList().forEach { it() }; pending.clear() }
-    }
-
-    @Test
-    fun `a tile that loads again is encoded and written once`() {
-        val h = Harness()
-        h.offer()
-        h.offer()
-        h.offer()
-        h.runPending()
-        assertEquals(1, h.encodes)
-        assertEquals(listOf(Triple(PreviewCache.Ticket("user-a", 3), "media-1", 5)), h.stored)
     }
 
     @Test

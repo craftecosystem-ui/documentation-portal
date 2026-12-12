@@ -32,6 +32,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "ruff>=0.17.7",
+    "mypy>=2.4.1",
     "pytest>=9.2.0",
     "httpx>=0.29.0",
     "pypdf>=7.3.1",
@@ -60,6 +61,84 @@ exclude = ["prisma*"]
 [tool.ruff]
 line-length = 100
 target-version = "py315"
+
+[tool.ruff.lint]
+select = [
+    "F",
+    "E",
+    "W",
+    "I",
+    "UP",
+    "B",
+    "C4",
+    "SIM",
+    "RET",
+    "DTZ",
+    "ISC",
+    "BLE",
+    "PIE",
+    "FURB",
+    "PYI",
+    "RUF",
+    "PLC",
+    "PLE",
+    "PLW",
+]
+
+ignore = [
+    "B008",
+
+    "PLC0415",
+
+    "PLW0603",
+
+    "RUF001",
+    "RUF002",
+    "RUF003",
+
+    "ISC002",
+    "ISC004",
+
+    "SIM105",
+
+    "UP042",
+
+    "B905",
+
+    "E501",
+]
+
+external = ["SLF001", "ANN001"]
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+
+[tool.mypy]
+python_version = "3.15"
+platform = "linux"
+files = ["app"]
+ignore_missing_imports = true
+follow_imports = "silent"
+warn_unused_ignores = true
+warn_redundant_casts = true
+show_error_codes = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["prisma", "prisma.*"]
+follow_imports = "skip"
+
+[[tool.mypy.overrides]]
+module = [
+    "app.api.routes.data_browser",
+    "app.api.routes.data_explorer",
+    "app.services.craft_master",
+    "app.services.data_explorer",
+    "app.services.data_explorer.*",
+    "app.services.field_voices.gone",
+    "app.services.transcript_pipeline",
+]
+ignore_errors = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

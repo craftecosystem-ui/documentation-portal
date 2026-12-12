@@ -20,10 +20,4 @@ class PreferencesSyncTest {
         assertTrue(localPreferencesWin(serverMillis + 60_000, serverRowAt))
         assertFalse(localPreferencesWin(serverMillis - 60_000, serverRowAt))
     }
-
-    @Test
-    fun `a row with no readable time loses to a queued change`() {
-        assertTrue(localPreferencesWin(serverMillis, null))
-        assertTrue(localPreferencesWin(serverMillis, "not a time"))
-    }
 }

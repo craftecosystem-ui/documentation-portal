@@ -50,7 +50,7 @@
     "passing, this file apparently redundant, and no record that the two facts once coexisted.",
     "",
     "So this file names the intended truth once and every surface is joined to IT. The register-to-",
-    "register edge already exists in WalkthroughStepsTest.kt and is deliberately not repeated by the",
+    "register edge lived in WalkthroughStepsTest.kt (deleted in the 2026-12-13 test prune) and is not repeated by the",
     "enforcing test — what was missing is the edge from each register to the form, which is the only",
     "edge that can notice a claim both registers make and neither screen honours.",
     "",
@@ -630,10 +630,9 @@
   "registers": {
     "why": [
       "The three places that DESCRIBE this form to a researcher. Each is joined to the field list",
-      "above, and none of them is joined to another — the register-to-register edge already exists in",
-      "`android/app/src/test/java/com/fieldrepository/app/ui/WalkthroughStepsTest.kt`, which holds",
-      "`walkthroughJourney` equal to `steps.ts` field for field, and which passes today over two",
-      "registers that are equally wrong about the form.",
+      "above, and none of them is joined to another — the register-to-register edge was",
+      "`WalkthroughStepsTest.kt`, which held `walkthroughJourney` equal to `steps.ts` field for field",
+      "and was deleted in the 2026-12-13 test prune as a source-text check.",
       "",
       "A FLOOR AND A CEILING, NOT AN EQUALITY. Every field in this contract must be NAMED in each",
       "register; a register may name MORE, because it describes a whole screen and this contract",

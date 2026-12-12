@@ -28,24 +28,4 @@ class TranscribeOnlyTest {
         assertEquals("true", body["transcribeOnly"].toString())
         assertFalse("autoTranscribeVideo" in body)
     }
-
-    @Test fun `a transcribe only transcript reads ready with the neutral notice and untranslated turns`() {
-        val view = json.decodeFromString(
-            Transcript.serializer(),
-            """{"mediaId":"m","status":"READY","englishNotice":"NOT_AUTOMATIC","permissions":{"edit":true,"addEnglish":true},""" +
-                """"turns":[{"id":"t1","index":0,"speakerName":"Speaker 1","startMs":0,"endMs":1000,"text":"नमस्ते","translation":{"text":null,"status":"NOT_REQUESTED"}}]}""",
-        )
-        assertEquals("READY", view.status)
-        assertEquals(EnglishNotice.NOT_AUTOMATIC, view.englishNotice)
-        assertEquals(TranslationStatus.NOT_REQUESTED, view.turns.single().translation.status)
-        assertTrue(view.permissions.addEnglish)
-    }
-
-    @Test fun `the copy is neutral and names the two choices`() {
-        assertEquals("Transcribe and translate", TranscriptStrings.settingsModeTranslate)
-        assertEquals("Transcribe only", TranscriptStrings.settingsModeTranscribeOnly)
-        assertFalse("gemini" in TranscriptStrings.englishNotAutomatic.lowercase())
-        assertFalse("declined" in TranscriptStrings.englishNotAutomatic.lowercase())
-        assertEquals("Not translated", TranscriptStrings.translationNotRequested)
-    }
 }

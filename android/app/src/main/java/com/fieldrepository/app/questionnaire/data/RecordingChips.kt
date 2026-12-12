@@ -1,5 +1,6 @@
 package com.fieldrepository.app.questionnaire.data
 
+import com.fieldrepository.app.data.attempt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -57,9 +58,9 @@ object ChipRules {
     private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
     fun parse(element: JsonElement?): QChips? =
-        (element as? JsonObject)?.let { runCatching { outboxJson.decodeFromJsonElement(QChips.serializer(), it) }.getOrNull() }
+        (element as? JsonObject)?.let { attempt { outboxJson.decodeFromJsonElement(QChips.serializer(), it) }.getOrNull() }
 
-    fun dayLabel(iso: String): String = runCatching {
+    fun dayLabel(iso: String): String = attempt {
         val d = LocalDate.parse(iso.take(10))
         "${d.dayOfMonth} ${MONTHS[d.monthValue - 1]} ${d.year}"
     }.getOrDefault(iso)

@@ -1,5 +1,6 @@
 package com.fieldrepository.app.questionnaire.data
 
+import com.fieldrepository.app.data.attempt
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -47,7 +48,7 @@ object CoverageRecordings {
         }
 
     fun label(take: Take, zone: ZoneId = ZoneId.systemDefault()): String = listOfNotNull(
-        take.capturedAt?.let { at -> runCatching { OffsetDateTime.parse(at).atZoneSameInstant(zone).format(WHEN) }.getOrNull() },
+        take.capturedAt?.let { at -> attempt { OffsetDateTime.parse(at).atZoneSameInstant(zone).format(WHEN) }.getOrNull() },
         take.researcher?.let(QuestionnaireCopy::firstName),
         take.durationMs?.takeIf { it > 0 }?.let(QuestionnaireCopy::minutes),
     ).joinToString(" · ")

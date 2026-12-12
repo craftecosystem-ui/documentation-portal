@@ -338,7 +338,7 @@ async def peer_refresh(
 ) -> Response:
     link = await _linked_record(artisan_id, remoteArtisanId)
     artisan = await _consenting(link.artisanId) if link is not None else None
-    if artisan is None:
+    if link is None or artisan is None:
         await _log_access(request, ACTION_REFRESH, "NO_MATCH", remote_artisan_id=remoteArtisanId)
         return _signed(settings, request, {"match": None}, status_code=404)
     await _log_access(
@@ -499,7 +499,7 @@ async def require_coverage_peer(
     x_cross_portal_nonce: str | None = Header(default=None),
 ) -> Any:
     settings = get_settings()
-    if not coverage.peer_coverage_active(settings):
+    if not coverage.peer_coverage_active(settings) or settings.cross_portal_token is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
     if not cross_portal.bearer_matches(settings.cross_portal_token, authorization):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authorised.")

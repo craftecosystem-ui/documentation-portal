@@ -54,14 +54,13 @@ def _encode_png(pillow_image: Any) -> bytes:
 
 
 def extract_alpha(cutout_png: bytes, *, capability: Capability, provider: str) -> bytes:
-    from PIL import Image  # noqa: PLC0415
+    from PIL import Image
 
     try:
         with Image.open(BytesIO(cutout_png)) as image:
             image.load()
-            if image.mode != "RGBA":
-                image = image.convert("RGBA")
-            return _encode_png(image.getchannel("A"))
+            rgba = image if image.mode == "RGBA" else image.convert("RGBA")
+            return _encode_png(rgba.getchannel("A"))
     except Exception as exc:
         raise ProviderFailed(
             f"could not read the alpha channel of the cutout: {exc}",
@@ -78,7 +77,7 @@ def compose_layers(
     capability: Capability,
     provider: str,
 ) -> tuple[bytes, bytes, bytes, tuple[str, ...]]:
-    from PIL import Image, ImageChops  # noqa: PLC0415
+    from PIL import Image, ImageChops
 
     notes: list[str] = []
     try:

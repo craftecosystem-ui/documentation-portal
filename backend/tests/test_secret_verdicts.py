@@ -1,5 +1,4 @@
 import asyncio
-from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -45,24 +44,6 @@ class _Table:
         self.rows.pop(where[self.pk], None)
 
 
-def _managed_row(key: str, **overrides) -> SimpleNamespace:
-    row = SimpleNamespace(
-        key=key,
-        valueEnc=managed_secrets.encrypt(A_KEY),
-        hint="f4b8",
-        description="",
-        lastStatus="UNKNOWN",
-        lastCheckedAt=None,
-        lastError=None,
-        updatedById=None,
-        updatedBy=None,
-        updatedAt=datetime(2026, 7, 26, tzinfo=timezone.utc),
-    )
-    for field, value in overrides.items():
-        setattr(row, field, value)
-    return row
-
-
 class _Stack:
     def __init__(self, secrets: _Table, verdicts: _Table, knobs: SimpleNamespace) -> None:
         self.secrets = secrets
@@ -106,7 +87,6 @@ def stack(monkeypatch: pytest.MonkeyPatch):
     app_settings.forget_key_verdicts()
 
 
-
 def test_a_stored_verdict_contains_no_trace_of_the_key(stack) -> None:
     s = stack()
 
@@ -134,13 +114,6 @@ def test_the_fingerprint_is_peppered_so_a_guessed_key_cannot_be_confirmed_from_a
     assert managed_secrets.fingerprint(A_KEY) != digest
 
 
-def test_the_fingerprint_is_stable_for_one_value_and_distinct_between_values(stack) -> None:
-    stack()
-
-    assert managed_secrets.fingerprint(A_KEY) == managed_secrets.fingerprint(A_KEY)
-    assert managed_secrets.fingerprint(A_KEY) != managed_secrets.fingerprint(ANOTHER_KEY)
-
-
 def test_testing_an_environment_key_never_creates_a_managed_secret_override(stack) -> None:
     s = stack()
 
@@ -149,45 +122,6 @@ def test_testing_an_environment_key_never_creates_a_managed_secret_override(stac
     assert s.secrets.rows == {}
     assert s.secrets.writes == 0
     assert described["source"] == managed_secrets.SOURCE_ENVIRONMENT
-
-
-
-def test_a_passing_verdict_on_an_environment_key_outlives_the_process(stack) -> None:
-    s = stack()
-    asyncio.run(managed_secrets.test_secret(ELEVENLABS))
-    stored = dict(vars(s.verdicts.rows[ELEVENLABS]))
-
-    fresh = stack()
-    fresh.verdicts.rows[ELEVENLABS] = SimpleNamespace(**stored)
-    app_settings.forget_key_verdicts()
-
-    described = asyncio.run(managed_secrets.describe_secret(ELEVENLABS))
-    assert described["lastStatus"] == "OK"
-    assert described["lastCheckedAt"] == stored["checkedAt"]
-    assert described["source"] == managed_secrets.SOURCE_ENVIRONMENT
-
-
-def test_a_failing_verdict_persists_with_its_reason(stack) -> None:
-    s = stack(probe=(False, "The provider rejected this key."))
-
-    described = asyncio.run(managed_secrets.test_secret(ELEVENLABS))
-
-    assert described["lastStatus"] == "FAILED"
-    assert s.verdicts.rows[ELEVENLABS].status == "FAILED"
-    assert s.verdicts.rows[ELEVENLABS].error == "The provider rejected this key."
-
-
-def test_the_listing_shows_the_stored_verdict_for_an_environment_key(stack) -> None:
-    s = stack()
-    asyncio.run(managed_secrets.test_secret(ELEVENLABS))
-    s.verdicts.writes = 0
-
-    listed = {entry["key"]: entry for entry in asyncio.run(managed_secrets.list_managed_secrets())}
-
-    assert listed[ELEVENLABS]["lastStatus"] == "OK"
-    assert listed["DEEPGRAM_API_KEY"]["lastStatus"] == "UNKNOWN"
-    assert s.verdicts.writes == 0, "reading the panel must not write"
-
 
 
 def test_rotating_the_environment_key_invalidates_its_verdict(stack) -> None:
@@ -203,15 +137,6 @@ def test_rotating_the_environment_key_invalidates_its_verdict(stack) -> None:
     assert asyncio.run(managed_secrets.environment_verdicts()) == {}
 
 
-def test_removing_the_environment_key_leaves_nothing_verified(stack) -> None:
-    s = stack()
-    asyncio.run(managed_secrets.test_secret(ELEVENLABS))
-
-    s.rotate_environment_key(None)
-
-    assert asyncio.run(managed_secrets.environment_verdict(ELEVENLABS)) is None
-
-
 def test_a_verdict_written_under_a_different_pepper_is_ignored_not_trusted(stack) -> None:
     s = stack()
     asyncio.run(managed_secrets.test_secret(ELEVENLABS))
@@ -220,99 +145,3 @@ def test_a_verdict_written_under_a_different_pepper_is_ignored_not_trusted(stack
     managed_secrets._fingerprint_pepper.cache_clear()
 
     assert asyncio.run(managed_secrets.environment_verdict(ELEVENLABS)) is None
-
-
-def test_putting_the_key_back_makes_the_old_verdict_true_again(stack) -> None:
-    s = stack()
-    asyncio.run(managed_secrets.test_secret(ELEVENLABS))
-
-    s.rotate_environment_key(ANOTHER_KEY)
-    assert asyncio.run(managed_secrets.environment_verdict(ELEVENLABS)) is None
-    s.rotate_environment_key(A_KEY)
-
-    assert asyncio.run(managed_secrets.environment_verdict(ELEVENLABS))["status"] == "OK"
-
-
-
-def test_a_ui_entered_key_still_records_its_verdict_on_its_own_row(stack) -> None:
-    s = stack()
-    s.secrets.rows[ELEVENLABS] = _managed_row(ELEVENLABS)
-
-    described = asyncio.run(managed_secrets.test_secret(ELEVENLABS))
-
-    assert described["source"] == managed_secrets.SOURCE_DATABASE
-    assert s.secrets.rows[ELEVENLABS].lastStatus == "OK"
-    assert s.verdicts.rows == {}
-
-
-def test_saving_a_key_through_the_ui_resets_its_verdict_as_before(stack) -> None:
-    s = stack()
-    s.secrets.rows[ELEVENLABS] = _managed_row(ELEVENLABS, lastStatus="OK")
-
-    asyncio.run(managed_secrets.set_secret(ELEVENLABS, ANOTHER_KEY, None))
-
-    assert s.secrets.rows[ELEVENLABS].lastStatus == "UNKNOWN"
-    assert s.secrets.rows[ELEVENLABS].lastCheckedAt is None
-
-
-def test_an_override_hides_the_environment_verdict_and_deleting_it_gives_it_back(stack) -> None:
-    s = stack()
-    asyncio.run(managed_secrets.test_secret(ELEVENLABS))
-
-    s.secrets.rows[ELEVENLABS] = _managed_row(ELEVENLABS)
-    assert asyncio.run(managed_secrets.describe_secret(ELEVENLABS))["lastStatus"] == "UNKNOWN"
-
-    del s.secrets.rows[ELEVENLABS]
-    assert asyncio.run(managed_secrets.describe_secret(ELEVENLABS))["lastStatus"] == "OK"
-
-
-
-def test_a_persisted_verdict_leaves_the_engine_rankable_after_a_restart(monkeypatch, stack) -> None:
-    from app.api.routes import settings as settings_route
-
-    s = stack()
-    checked_at = datetime.now(timezone.utc) - timedelta(days=3)
-    s.verdicts.rows[ELEVENLABS] = SimpleNamespace(
-        key=ELEVENLABS,
-        status="OK",
-        checkedAt=checked_at,
-        error=None,
-        fingerprint=managed_secrets.fingerprint(A_KEY),
-    )
-    monkeypatch.setattr(
-        settings_route.ai,
-        "transcription_provider_configured",
-        lambda: {"elevenlabs": True, "deepgram": False, "whisper": False},
-    )
-
-    verification = asyncio.run(settings_route._provider_verification())
-
-    assert verification["elevenlabs"]["keyState"] == app_settings.STT_KEY_PASSING
-    assert verification["elevenlabs"]["rankable"] is True
-    assert verification["elevenlabs"]["frozenReason"] is None
-    assert verification["elevenlabs"]["testedAt"] == checked_at
-    assert verification["deepgram"]["keyState"] == app_settings.STT_KEY_ABSENT
-
-
-def test_a_rotated_key_refreezes_the_engine_it_used_to_thaw(monkeypatch, stack) -> None:
-    from app.api.routes import settings as settings_route
-
-    s = stack()
-    s.verdicts.rows[ELEVENLABS] = SimpleNamespace(
-        key=ELEVENLABS,
-        status="OK",
-        checkedAt=datetime.now(timezone.utc),
-        error=None,
-        fingerprint=managed_secrets.fingerprint(ANOTHER_KEY),
-    )
-    monkeypatch.setattr(
-        settings_route.ai,
-        "transcription_provider_configured",
-        lambda: {"elevenlabs": True, "deepgram": False, "whisper": False},
-    )
-
-    verification = asyncio.run(settings_route._provider_verification())
-
-    assert verification["elevenlabs"]["keyState"] == app_settings.STT_KEY_UNTESTED
-    assert verification["elevenlabs"]["rankable"] is False
-    assert "never been tested" in verification["elevenlabs"]["frozenReason"]

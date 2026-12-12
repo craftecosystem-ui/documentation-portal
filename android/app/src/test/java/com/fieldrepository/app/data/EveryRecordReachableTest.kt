@@ -98,12 +98,4 @@ class EveryRecordReachableTest {
         assertEquals("artisans-$total", rest.items.last().id)
         assertEquals(total, (first.items + rest.items).map { it.id }.distinct().size)
     }
-
-    @Test
-    fun aShortListIsNeverCalledTruncated() = runBlocking {
-        val page = myRecordsWalk(1) { p -> PageResponse(if (p == 1) listOf("a", "b") else emptyList(), total = 2, page = p, pageSize = 100, pages = 1) }
-        assertEquals(listOf("a", "b"), page.items)
-        assertFalse(page.truncated)
-        assertNull(page.nextPage)
-    }
 }

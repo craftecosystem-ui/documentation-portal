@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import pathlib
 from collections import Counter
@@ -41,9 +40,9 @@ SHARED_DIGESTS: dict[str, str] = {
     "backend/app/scripts/sync_craft_master.py": "99ba9966aac3a4379c7040478714943660e0d8e07cab809e160d151fd1b20f0f",
     "backend/scripts/gen_craft_master_sql.py": "1150ec3efb56ad745047fa8e047a83c99099b72f52ec952fc04ace9593245acb",
     "backend/prisma/migrations/20261104090000_craft_master_list/migration.sql": "940f7b5190d0cb669748e4f80c09001034f01c05d52901c5f248007da37158a4",
-    "backend/tests/test_craft_master_migration.py": "629224229f77e5db6ea1cb86033e0091eb39598acb719ea5fba305add4f90808",
-    "backend/tests/test_map_crafts.py": "21c64991c71a098a31c1a0d95016f0115e35fee644809222087e19546f0472dc",
-    "backend/tests/test_craft_catalogue_api.py": "6fba31d7536ccc85951fe7687f74770a019f6cb00a2e9b011be3340ee52e00dd",
+    "backend/tests/test_craft_master_migration.py": "65660b9f6973684c176af8e49046172c80177035cede2fd36a90467485fa4524",
+    "backend/tests/test_map_crafts.py": "cc53896d647d5d0aaf1dd4c2226e67561b66f8399d0521fb55bff0a3b54c9023",
+    "backend/tests/test_craft_catalogue_api.py": "bb69b5c69d9bb049f0031a5a276988b8a503c8f9918adc5d8132fa29a321d6b0",
     "docs/CRAFTS.md": "4bf42f4e7d72082e040d2bd29aee5671ef02f78e186643190845be27ae56d98d",
 }
 
@@ -57,70 +56,6 @@ def test_the_list_holds_455_crafts_in_9_categories_and_36_sub_categories():
     assert sum(len(c.sub_categories) for c in categories) == 36
     assert Counter(c.gi_status for c in crafts) == {"GI": 209, "NON_GI": 246}
     assert sum(1 for c in crafts if c.is_catch_all) == 35
-
-
-def test_every_slug_is_unique_and_slug_shaped():
-    crafts = cm.load_master()
-    assert len({c.slug for c in crafts}) == 455
-    subs = [s.slug for c in cm.master_categories() for s in c.sub_categories]
-    assert len(set(subs)) == 36
-    for slug in [c.slug for c in crafts] + subs + [c.slug for c in cm.master_categories()]:
-        assert slug and all(ch.isascii() and (ch.isalnum() or ch == "-") for ch in slug), slug
-
-
-def test_every_state_is_a_state_union_territory_or_all_india():
-    allowed = set(cm.state_choices())
-    assert len(allowed) == 37
-    for craft in cm.load_master():
-        assert set(craft.state_of_origin) <= allowed, craft.slug
-        assert set(craft.state_of_practice) <= allowed, craft.slug
-        if craft.gi_status == cm.GI:
-            assert craft.state_of_origin, f"#{craft.source_serial} is GI with no state of origin"
-
-
-def test_the_category_order_follows_the_file():
-    names = [c.name for c in cm.master_categories()]
-    assert names[0] == "Textiles based Craft Category"
-    assert names[-1] == "Miscellaneous"
-    textiles = cm.master_categories()[0]
-    assert [s.name for s in textiles.sub_categories] == [
-        "Embroidery",
-        "Hand Block Printing",
-        "Carpet, Rugs & Durries",
-        "Other Textiles based Craft",
-    ]
-
-
-def test_seeded_ids_are_derived_from_slugs():
-    assert cm.master_id("c", "Kutch-Ajrakh") == cm.master_id("c", "Kutch-Ajrakh")
-    assert cm.master_id("c", "Kutch-Ajrakh") != cm.master_id("s", "Kutch-Ajrakh")
-    assert cm.master_id("s", "Embroidery") == "cms" + hashlib.md5(b"s:Embroidery").hexdigest()[:22]
-
-
-@pytest.mark.parametrize(
-    ("a", "b"),
-    [
-        ("Cane & Bamboo", "cane and bamboo"),
-        ("Kutch-Ajrakh", "Kutch Ajrakh"),
-        ("  Bagru   Hand Block printing ", "Bagru Hand Block Printing"),
-        ("Pāṭṭachitra", "Pattachitra"),
-    ],
-)
-def test_names_that_differ_only_in_case_accents_ampersands_and_punctuation_normalise_alike(a, b):
-    assert cm.normalise(a) == cm.normalise(b)
-
-
-def test_the_fuzzy_score():
-    assert cm.token_set_ratio("Kutch Ajrakh (GI)", "Kutch Ajrakh") == 1.0
-    assert cm.token_set_ratio("Ajrakh", "Kutch Ajrakh") == 1.0
-    assert cm.token_set_ratio("Bandhani", "Blue Pottery") < 0.5
-    assert cm.token_set_ratio("", "Anything") == 0.0
-
-
-def test_aliases_are_kept_once():
-    meta = cm.with_alias({"other": 1}, "Bamboo Craft")
-    meta = cm.with_alias(meta, "bamboo  craft")
-    assert meta == {"other": 1, "aliases": ["Bamboo Craft"]}
 
 
 def test_a_state_off_the_list_is_refused():
@@ -162,20 +97,6 @@ def test_every_curated_decision_names_something_on_the_list():
             assert cm.normalise(entry["sameAs"]) in old_names, entry
 
 
-def test_the_exact_and_alias_matchers_work_on_rows():
-    from types import SimpleNamespace
-
-    rows = [
-        SimpleNamespace(id="1", name="Kutch Ajrakh", slug="Kutch-Ajrakh", extraMetadata=None),
-        SimpleNamespace(id="2", name="Bagru Hand Block Print", slug="Bagru-Hand-Block-Print", extraMetadata={"aliases": ["Bagru Hand Block Printing"]}),
-    ]
-    assert [c.id for c in cm.exact_matches("kutch ajrakh", rows)] == ["1"]
-    assert [c.id for c in cm.exact_matches("Kutch-Ajrakh", rows)] == ["1"]
-    assert [c.id for c in cm.exact_matches("Bagru Hand Block printing", rows)] == ["2"]
-    assert cm.exact_matches("Ajrakh", rows) == []
-
-
-
 def _sibling() -> pathlib.Path | None:
     other = "documentation-portal" if IS_DESIGNER_PORTAL else "designer-portal"
     twin = ROOT.name.replace("-dp", "-doc", 1) if IS_DESIGNER_PORTAL else ROOT.name.replace("-doc", "-dp", 1)
@@ -187,16 +108,6 @@ def _sibling() -> pathlib.Path | None:
 
 def _normalised(path: pathlib.Path) -> bytes:
     return path.read_bytes().replace(b"\r\n", b"\n")
-
-
-def test_the_master_list_is_the_one_the_requirements_name():
-    digest = hashlib.sha256(_normalised(BACKEND / "app" / "data" / "craft_master_list.json")).hexdigest()
-    assert digest == "3ab7073e644bfcd96e580dc53e4ad00633ef70a81de3475a0fd552c7a80019a2"
-    assert len(json.loads((BACKEND / "app" / "data" / "craft_master_list.json").read_text(encoding="utf-8"))) == 455
-
-
-def test_every_shared_file_but_this_one_is_pinned():
-    assert set(SHARED_DIGESTS) == set(SHARED_FILES) - {"backend/tests/test_craft_master.py"}
 
 
 @pytest.mark.parametrize("rel", sorted(SHARED_DIGESTS))

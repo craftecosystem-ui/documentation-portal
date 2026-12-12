@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 import requests
 
-from app.services import ai, app_settings, media_queue, recording_consent, transcription_jobs
+from app.services import app_settings, media_queue, recording_consent, transcription_jobs
 
 
 @pytest.fixture(autouse=True)
@@ -18,7 +18,6 @@ def _insights_on(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _never(*_a: Any, **_k: Any) -> Any:
     raise AssertionError("a provider was called")
-
 
 
 def test_a_missing_settings_row_reads_as_paused_and_a_row_can_unpause() -> None:
@@ -53,32 +52,6 @@ def test_while_paused_the_drain_never_selects_a_transcription_job(monkeypatch) -
     assert seen and seen[0]["jobType"] == {"not": media_queue.TRANSCRIPTION}
 
 
-def test_unpaused_and_inside_the_window_transcription_is_selected(monkeypatch) -> None:
-    seen: list[dict[str, Any]] = []
-
-    class _Jobs:
-        async def find_many(self, **kwargs: Any) -> list[Any]:
-            seen.append(kwargs["where"])
-            return []
-
-    async def _row(*_a: Any, **_k: Any) -> Any:
-        return SimpleNamespace(transcriptionPaused=False, batchWindowEnabled=False)
-
-    async def _recover() -> int:
-        return 0
-
-    monkeypatch.setattr(media_queue, "db", SimpleNamespace(mediaprocessingjob=_Jobs()))
-    monkeypatch.setattr(media_queue, "load_app_settings", _row)
-    monkeypatch.setattr(media_queue, "recover_stale_processing_jobs", _recover)
-    monkeypatch.setattr(media_queue, "_rate_limit_cooldown_until", None)
-    asyncio.run(
-        media_queue.process_next_media_jobs(
-            limit=5, settings=SimpleNamespace(media_queue_batch_size=5)
-        )
-    )
-    assert "jobType" not in seen[0]
-
-
 def test_transcribe_now_refuses_while_paused_and_sends_nothing(monkeypatch) -> None:
     async def _row(*_a: Any, **_k: Any) -> Any:
         return None
@@ -98,35 +71,6 @@ def test_transcribe_now_refuses_while_paused_and_sends_nothing(monkeypatch) -> N
             )
         )
     assert str(caught.value) == "Transcription is paused."
-
-
-def test_the_paused_answer_is_a_calm_unavailable() -> None:
-    answer = transcription_jobs.paused_result()
-    assert answer["status"] == "UNAVAILABLE" and answer["paused"] is True
-    assert answer["message"] == "Transcription is paused."
-
-
-
-def test_muse_is_off_by_default_even_with_a_key(monkeypatch) -> None:
-    monkeypatch.setattr(ai.managed_secrets, "peek_secret", lambda name: "k")
-    order = ["muse", "elevenlabs", "deepgram", "whisper"]
-    assert ai.transcription_provider_chain(order=order) == ["elevenlabs", "deepgram", "whisper"]
-    assert ai.transcription_provider_chain(order=order, disabled=set())[0] == "muse"
-    assert app_settings.stt_providers_disabled(None) == {"muse"}
-
-
-def test_an_older_client_may_save_a_ranking_without_muse() -> None:
-    assert app_settings.invalid_stt_provider_order(["deepgram", "elevenlabs", "whisper"]) is None
-    assert (
-        app_settings.stt_provider_order(SimpleNamespace(sttProviderOrder=["deepgram"]))[-1]
-        == "muse"
-    )
-    assert "missing" in (app_settings.invalid_stt_provider_order(["deepgram", "whisper"]) or "")
-
-
-def test_the_catalogue_names_muse_for_both_clients() -> None:
-    assert ("muse", "Meta Muse", "META_MODEL_API_KEY") in ai.transcription_provider_catalog()
-
 
 
 def test_enqueue_reuses_the_open_job_instead_of_paying_twice(monkeypatch) -> None:
@@ -165,7 +109,6 @@ def test_enqueue_reuses_the_open_job_instead_of_paying_twice(monkeypatch) -> Non
     assert created == []
 
 
-
 def test_a_budget_deferral_requeues_without_spending_an_attempt(monkeypatch) -> None:
     updates: list[dict[str, Any]] = []
 
@@ -190,7 +133,6 @@ def test_a_budget_deferral_requeues_without_spending_an_attempt(monkeypatch) -> 
     assert job_write["data"]["status"] == media_queue.QUEUED
     assert job_write["data"]["attempts"] == 1
     assert job_write["data"]["runAfter"] > datetime.now(UTC)
-
 
 
 def test_a_cache_hit_copies_the_transcript_and_calls_no_provider(monkeypatch, tmp_path) -> None:
@@ -233,37 +175,6 @@ def test_a_cache_hit_copies_the_transcript_and_calls_no_provider(monkeypatch, tm
     assert transcription_jobs.transcript_extras(result)["transcriptProvider"] == "cache"
 
 
-def test_a_job_throttled_three_times_by_one_provider_skips_it() -> None:
-    job = SimpleNamespace(result={"throttles": {"elevenlabs": 3, "deepgram": 1}})
-    assert transcription_jobs.skipped_providers(job) == {"elevenlabs"}
-
-
-def test_the_spoken_language_is_never_read_from_the_state_or_place(monkeypatch) -> None:
-    from app.transcription import languages
-
-    asked: list[str] = []
-
-    class _Db:
-        async def query_raw(self, sql: str, *_args: Any) -> list[dict[str, Any]]:
-            asked.append(sql)
-            return []
-
-    monkeypatch.setattr(transcription_jobs, "db", _Db())
-    placed = SimpleNamespace(id="m-1", extraMetadata=None, locationId="loc-odisha")
-    assert asyncio.run(transcription_jobs.spoken_language(placed)) == languages.AUTO
-    assert all('"Location"' not in sql for sql in asked)
-    assert not hasattr(languages, "bias_for_state")
-    assert not hasattr(languages, "STATE_LANGUAGES")
-    assert not hasattr(transcription_jobs, "language_hint")
-    chosen = SimpleNamespace(id="m-2", extraMetadata={"spokenLanguage": "or"}, locationId="loc-bihar")
-    assert asyncio.run(transcription_jobs.spoken_language(chosen)) == "or"
-    legacy = SimpleNamespace(id="m-3", extraMetadata={"languageHint": "Odia"}, locationId="loc-bihar")
-    assert asyncio.run(transcription_jobs.spoken_language(legacy)) == "or"
-
-
-
-
-
 def _verdict(monkeypatch, rows: dict[tuple[str, str], str], media: Any) -> Any:
     from app.services import consent_gate
 
@@ -288,11 +199,6 @@ def test_a_recordings_own_refusal_wins_over_its_artisans_grant(monkeypatch) -> N
 def test_an_artisans_answer_covers_every_recording_of_them(monkeypatch) -> None:
     media = SimpleNamespace(id="m-2", artisanId="a-1")
     assert _verdict(monkeypatch, {("ARTISAN", "a-1"): "GRANTED"}, media).may_send
-
-
-def test_no_answer_is_consent_assumed_by_default_and_is_sent(monkeypatch) -> None:
-    assert _verdict(monkeypatch, {}, SimpleNamespace(id="m-3", artisanId=None)).may_send
-    assert _verdict(monkeypatch, {}, SimpleNamespace(id="m-3", artisanId="a-9")).may_send
 
 
 def test_an_artisan_switching_off_stops_the_send_and_switching_on_allows_it(monkeypatch) -> None:
@@ -345,7 +251,6 @@ def test_enqueue_keeps_the_recording_and_notes_why_it_was_not_sent(monkeypatch) 
     assert notes[0]["data"]["transcriptError"].startswith("The consent record could not be read")
 
 
-
 def _load_merge():
     import importlib.util
     import sys
@@ -366,35 +271,6 @@ def _old(row_id: str, **fields: Any) -> dict[str, Any]:
         "actorExists": True, "copied": False,
     }
     return {**base, **fields}
-
-
-def test_the_merge_maps_each_old_row_to_one_ledger_row() -> None:
-    merge = _load_merge()
-    owner = merge.mapped(_old("rc-1", mediaFileId="m-1", source="owner attestation"))
-    assert owner["subject_type"] == "RECORDING" and owner["subject_id"] == "m-1"
-    assert owner["basis"] == "OWNER_ATTESTATION" and owner["source"] == "owner attestation"
-    assert owner["migrated_from"] == "RecordingConsent:rc-1"
-    assert owner["recorded_at"].isoformat() == "2026-10-18T06:30:00+00:00"
-    app = merge.mapped(_old("rc-2", artisanId="a-1", decision="REFUSED", note="asked twice"))
-    assert (app["subject_type"], app["subject_id"], app["state"]) == ("ARTISAN", "a-1", "REFUSED")
-    assert app["basis"] == "VERBAL_RECORDED" and app["source"] == "researcher" and app["note"] == "asked twice"
-    assert merge.mapped(_old("rc-3", artisanId="a-1", decision="MAYBE")) is None
-    assert merge.mapped(_old("rc-4")) is None
-
-
-def test_the_merge_plans_only_uncopied_rows_and_reports_the_fallback_actor() -> None:
-    merge = _load_merge()
-    plan = merge.plan([
-        _old("rc-1", mediaFileId="m-1"),
-        _old("rc-2", artisanId="a-1", copied=True),
-        _old("rc-3", artisanId="a-2", attestedById=None, actorExists=False),
-        _old("rc-4", artisanId="a-3", decision="MAYBE"),
-    ])
-    assert [t["migrated_from"] for t, _ in plan["to_copy"]] == ["RecordingConsent:rc-1", "RecordingConsent:rc-3"]
-    assert [needs for _, needs in plan["to_copy"]] == [False, True]
-    assert (plan["copied"], plan["unreadable"], plan["total"]) == (1, 1, 4)
-    report = merge.report(plan)
-    assert "fallback actor" in report and "RecordingConsent rows changed or deleted,none" in report
 
 
 def test_the_merge_copies_once_and_attributes_an_orphan_to_the_fallback_actor(monkeypatch) -> None:

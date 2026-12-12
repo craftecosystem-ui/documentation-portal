@@ -3,6 +3,7 @@ package com.fieldrepository.app.recording
 import android.content.Context
 import android.media.MediaRecorder
 import android.os.Build
+import com.fieldrepository.app.data.attempt
 import java.io.File
 
 class AdtsRecorder(private val context: Context, private val output: File, private val onEnded: (String) -> Unit) {
@@ -29,20 +30,20 @@ class AdtsRecorder(private val context: Context, private val output: File, priva
         recorder = r
     }
 
-    fun amplitude(): Int = recorder?.let { runCatching { it.maxAmplitude }.getOrDefault(0) } ?: 0
+    fun amplitude(): Int = recorder?.let { attempt { it.maxAmplitude }.getOrDefault(0) } ?: 0
 
     fun pause() {
-        recorder?.let { runCatching { it.pause() }.onSuccess { paused = true } }
+        recorder?.let { attempt { it.pause() }.onSuccess { paused = true } }
     }
 
     fun resume() {
-        recorder?.let { runCatching { it.resume() }.onSuccess { paused = false } }
+        recorder?.let { attempt { it.resume() }.onSuccess { paused = false } }
     }
 
     fun stop() {
         val r = recorder ?: return
         recorder = null
-        val _ = runCatching { r.stop() }
-        val _ = runCatching { r.release() }
+        val _ = attempt { r.stop() }
+        val _ = attempt { r.release() }
     }
 }

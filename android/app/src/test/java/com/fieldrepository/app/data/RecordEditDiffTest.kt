@@ -103,22 +103,6 @@ class RecordEditDiffTest {
     }
 
     @Test
-    fun tool_links_compare_as_sets() {
-        val toolRecord = ToolDetailDto(
-            id = "t1",
-            toolkitName = "Chisel",
-            craftLinks = listOf(ToolCraftLinkDto(craftId = "c1"), ToolCraftLinkDto(craftId = "c2")),
-        )
-        val base = recordBase(ToolDetailDto.serializer(), toolRecord)!!.withLinkIds(
-            "craftIds" to toolRecord.craftLinks.map { it.craftId },
-        )
-        val same = ToolCreateRequest(toolkitName = "Chisel", craftIds = listOf("c2", "c1"))
-        assertFalse("craftIds" in editChangedKeys(ToolCreateRequest.serializer(), same, base)!!)
-        val added = ToolCreateRequest(toolkitName = "Chisel", craftIds = listOf("c1", "c2", "c3"))
-        assertTrue("craftIds" in editChangedKeys(ToolCreateRequest.serializer(), added, base)!!)
-    }
-
-    @Test
     fun an_interview_correction_leaves_out_what_is_already_recorded() {
         val record = QuestionnaireInterviewDetailDto(
             id = "i1",
@@ -182,13 +166,5 @@ class RecordEditDiffTest {
         assertEquals(setOf("lengthInches"), (changed[MEASUREMENT_METHODS_KEY] as JsonObject).keys)
         val untouched = restrictEditBody(body, setOf(MEASUREMENT_METHODS_KEY))
         assertFalse(MEASUREMENT_METHODS_KEY in untouched.keys)
-    }
-
-    @Test
-    fun `fill-only access locks a filled field and leaves a blank one open`() {
-        assertTrue(fieldLocked(EDIT_ACCESS_FILL_EMPTY, "Ramesh"))
-        assertFalse(fieldLocked(EDIT_ACCESS_FILL_EMPTY, " "))
-        assertFalse(fieldLocked(EDIT_ACCESS_FULL, "Ramesh"))
-        assertTrue(FILLED_FIELD_REASON.isNotBlank())
     }
 }

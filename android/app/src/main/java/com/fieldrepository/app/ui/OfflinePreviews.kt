@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import com.fieldrepository.app.data.AppScope
 import com.fieldrepository.app.data.PreviewCache
 import coil3.toBitmap
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -25,7 +26,7 @@ class OfflinePreview(val file: File?, val keep: (coil3.Image) -> Unit)
 fun rememberOfflinePreview(mediaId: String): OfflinePreview {
     var file by remember(mediaId) { mutableStateOf<File?>(null) }
     LaunchedEffect(mediaId) {
-        file = withContext(Dispatchers.IO) { runCatching { PreviewCache.find(mediaId) }.getOrNull() }
+        file = withContext(Dispatchers.IO) { attempt { PreviewCache.find(mediaId) }.getOrNull() }
     }
     val keeper = remember(mediaId) { PreviewKeeper(mediaId) }
     return remember(mediaId, file) {
@@ -51,7 +52,7 @@ internal class PreviewKeeper(
         }
         launch {
             val bytes = encode() ?: return@launch
-            val _ = runCatching { store(pass, mediaId, bytes) }
+            val _ = attempt { store(pass, mediaId, bytes) }
         }
     }
 }
@@ -63,7 +64,7 @@ internal fun previewSize(width: Int, height: Int, maxSide: Int = PREVIEW_MAX_SID
     return (width * scale).toInt().coerceIn(1, maxSide) to (height * scale).toInt().coerceIn(1, maxSide)
 }
 
-internal fun encodePreview(image: coil3.Image): ByteArray? = runCatching {
+internal fun encodePreview(image: coil3.Image): ByteArray? = attempt {
     var bitmap = image.toBitmap()
     if (bitmap.config == Bitmap.Config.HARDWARE) bitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false)
     previewSize(bitmap.width, bitmap.height)?.let { (w, h) -> bitmap = Bitmap.createScaledBitmap(bitmap, w, h, true) }

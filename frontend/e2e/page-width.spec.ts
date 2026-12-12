@@ -34,7 +34,7 @@ const WIDTHS = [
   { width: 1440, height: 900 }
 ] as const;
 
-const THEMES = ["light", "dark"] as const;
+const THEMES = ["light"] as const;
 
 const WINDOW = { from: "2026-10-01T00:00:00Z", to: "2026-10-08T00:00:00Z", days: 7, maxDays: 31, interval: "[from, to)", naiveDatesReadAs: "UTC" };
 const LIMITS = { maxWindowDays: 31, maxRoutesPerRequest: 50, minimumIdentifiedUsers: 3, maxBuckets: 400 };

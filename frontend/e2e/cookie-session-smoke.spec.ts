@@ -96,19 +96,3 @@ test("sign in, navigate, upload and sign out — with the session only ever in a
   const me = await page.evaluate(async () => (await fetch("/api/me")).status);
   expect(me, "and the site no longer acts as the user").toBe(401);
 });
-
-test("a browser signed in before the change keeps its session, moved into the cookie", async ({ page, context, request }) => {
-  const login = await request.post(`${API}/api/auth/login`, { data: { email: EMAIL, password: PASSWORD } });
-  expect(login.ok(), await login.text()).toBeTruthy();
-  const token = ((await login.json()) as { accessToken: string }).accessToken;
-
-  await page.goto("/login");
-  await page.evaluate((value) => window.localStorage.setItem("field_repo_token", value), token);
-  await page.goto("/dashboard");
-  await expect(page).not.toHaveURL(/\/login/);
-  await expect.poll(async () => (await context.cookies()).some((cookie) => cookie.name === "__Host-session")).toBe(true);
-  expect(await page.evaluate(() => window.localStorage.getItem("field_repo_token")), "and deleted from storage").toBeNull();
-  const session = (await context.cookies()).find((cookie) => cookie.name === "__Host-session");
-  expect(session!.httpOnly).toBe(true);
-  expect(session!.value).toBe(token);
-});

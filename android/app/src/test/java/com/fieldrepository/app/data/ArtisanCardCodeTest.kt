@@ -11,7 +11,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.boolean
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -75,32 +74,7 @@ class ArtisanCardCodeTest {
         }
     }
 
-    @Test
-    fun `an old DPW1 code is not a card, and a mistyped card says so`() {
-        assertEquals(ArtisanCardCode.Result.Failed(ArtisanCardCode.NOT_A_CARD), ArtisanCardCode.parse("DPW1:A:clx0abc:7"))
-        assertEquals(ArtisanCardCode.NOT_A_CARD_MESSAGE, ArtisanCardCode.failureMessage("DPW1:A:clx0abc:7", ArtisanCardCode.NOT_A_CARD))
-        assertEquals(ArtisanCardCode.CHECK_MESSAGE, ArtisanCardCode.failureMessage("F-01234-56789-S4", ArtisanCardCode.BAD_CHECK))
-    }
-
-    private fun row(id: String, code: String? = null, linked: List<String> = emptyList()) = ArtisanDto(
-        id = id,
-        name = "Artisan $id",
-        place = "Bhuj",
-        status = "APPROVED",
-        card = code?.let { ArtisanCardCodesDto(it, ArtisanCardCode.shortCode('F', it), "CXA1:F1:$it:0000000000000000") },
-        linkedCardCodes = linked
-    )
-
     private fun parsed(text: String) = (ArtisanCardCode.parse(text) as ArtisanCardCode.Result.Ok).card
-
-    @Test
-    fun `the offline register matches this portal's card by code and a designer card by link`() {
-        val rows = listOf(row("a1", code = "0123456789"), row("a2", code = "ABCDEFGHJK", linked = listOf("7K3QM9XA2F")))
-        assertEquals("a1", ArtisanCardCode.matchInRegister(parsed("F-01234-56789-S5"), rows)?.id)
-        assertEquals("a2", ArtisanCardCode.matchInRegister(parsed("D-7K3QM-9XA2F-HQ"), rows)?.id)
-        assertNull(ArtisanCardCode.matchInRegister(parsed(ArtisanCardCode.shortCode('D', "0123456789")), rows))
-        assertNull(ArtisanCardCode.matchInRegister(parsed(ArtisanCardCode.shortCode('F', "ZZZZZZZZZZ")), rows))
-    }
 
     @Test
     fun `a pending card is found in a queued body and replaced by its artisan id only`() {

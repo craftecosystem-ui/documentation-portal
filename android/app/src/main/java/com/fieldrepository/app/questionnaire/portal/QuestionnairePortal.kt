@@ -20,6 +20,7 @@ import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.OfflineOutbox
 import com.fieldrepository.app.data.OutboxSyncWorker
 import com.fieldrepository.app.data.TokenStore
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.replayableBy
 import com.fieldrepository.app.forms.FormsV2
 import com.fieldrepository.app.questionnaire.data.QWorkshopOption
@@ -88,7 +89,7 @@ object QuestionnairePortal {
 
     suspend fun defaultWorkshopId(context: Context): String? = mostRecentRecordableWorkshop(workshopRows(context))?.id
 
-    suspend fun legacyQuestionnaireWaiting(context: Context): Int = runCatching {
+    suspend fun legacyQuestionnaireWaiting(context: Context): Int = attempt {
         legacyQuestionnaireEntries(OfflineOutbox.all(context).replayableBy(userId(context)))
     }.getOrDefault(0)
 

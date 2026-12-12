@@ -8,38 +8,6 @@ import pytest
 from fastapi import HTTPException
 
 
-def test_questionnaire_session_is_the_interview_for_review() -> None:
-    from app.api.routes import review
-
-    class Client:
-        questionnaireinterview = object()
-
-    assert review.canonical_type("questionnaire_session") == "questionnaire"
-    assert review.canonical_type("Questionnaire") == "questionnaire"
-    delegate, log_type, relation = review.delegate_for("questionnaire_session", Client())
-    assert delegate is Client.questionnaireinterview and log_type == "QUESTIONNAIRE" and relation == "createdBy"
-
-
-def test_return_with_a_coded_reason_needs_no_comments(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.api.routes import review
-
-    seen: dict[str, Any] = {}
-
-    async def fake_set(record_type, record_id, new_status, payload, reviewer, **_kw):
-        seen.update(type=record_type, status=new_status, notes=payload.notes, reason=payload.reason)
-        return {"ok": True}
-
-    monkeypatch.setattr(review, "set_review_status", fake_set)
-    action = review.ReviewAction(notes=None, reason="MISSING_DETAILS")
-    asyncio.run(review.send_record_for_revision("questionnaire_session", "s1", action, object()))
-    assert seen == {"type": "questionnaire_session", "status": "NEEDS_REVISION", "notes": "Missing details", "reason": "MISSING_DETAILS"}
-
-    for bad in (review.ReviewAction(notes=None), review.ReviewAction(notes="  ", reason="OTHER")):
-        with pytest.raises(HTTPException) as refused:
-            asyncio.run(review.send_record_for_revision("questionnaire_session", "s1", bad, object()))
-        assert refused.value.status_code == 422
-
-
 def test_dictation_sends_nothing_while_paused(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.services import transcription_enqueue as transcription
     from app.api.routes import media

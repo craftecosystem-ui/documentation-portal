@@ -24,6 +24,7 @@ import com.fieldrepository.app.BuildConfig
 import com.fieldrepository.app.data.ApiClient
 import com.fieldrepository.app.data.CleanPhotoCopy
 import com.fieldrepository.app.data.CleanPhotoOutcome
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.cleanPhotoDerivation
 import com.fieldrepository.app.data.IMAGE_MODELS
 import com.fieldrepository.app.data.IMAGE_MODEL_NAFNET
@@ -169,7 +170,7 @@ internal object LearnedModelHub {
         }
         if (LearnedEdges.loaded) return
         val loaded = withContext(Dispatchers.IO) {
-            runCatching { LearnedEdges.load(store(app).fileFor(IMAGE_MODEL_TEED).readBytes()) }.isSuccess
+            attempt { LearnedEdges.load(store(app).fileFor(IMAGE_MODEL_TEED).readBytes()) }.isSuccess
         }
         if (!loaded) installedIds = installedIds - id
     }
@@ -213,7 +214,7 @@ internal object LearnedModelHub {
             val id = IMAGE_MODEL_NAFNET.artifactId
             denoise ?: if (id in offeredIds && id in installedIds) {
                 withContext(Dispatchers.IO) {
-                    runCatching { OrtRunner.nafnet(store(app).fileFor(IMAGE_MODEL_NAFNET).readBytes()) }.getOrNull()
+                    attempt { OrtRunner.nafnet(store(app).fileFor(IMAGE_MODEL_NAFNET).readBytes()) }.getOrNull()
                 }.also { denoise = it }
             } else {
                 null
@@ -224,7 +225,7 @@ internal object LearnedModelHub {
     suspend fun probeDenoise(context: Context, width: Int, height: Int): DenoiseProbe? {
         val runner = openDenoise(context) ?: return null
         return withContext(Dispatchers.Default) {
-            runCatching { LearnedCleanPhoto.probe(width, height, runner) }.getOrNull()
+            attempt { LearnedCleanPhoto.probe(width, height, runner) }.getOrNull()
         }
     }
 

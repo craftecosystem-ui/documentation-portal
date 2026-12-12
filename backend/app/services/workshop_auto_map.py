@@ -5,12 +5,16 @@ from datetime import UTC, datetime, time, timedelta, timezone, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from prisma import Json
-
 from app.core.db import db
+from app.services.app_settings import (
+    DEFAULT_TIMEZONE,
+    SINGLETON_ID,
+    get_or_create_app_settings,
+    load_app_settings,
+)
 from app.services.artisan_merge import scrub_expired_merge_snapshots
-from app.services.app_settings import DEFAULT_TIMEZONE, SINGLETON_ID, get_or_create_app_settings, load_app_settings
 from app.services.workshop_inference import CLEAR_CUT_RUNGS, apply_workshop_mapping
+from prisma import Json
 
 logger = logging.getLogger(__name__)
 
@@ -126,7 +130,7 @@ async def maybe_scrub_merge_snapshots(now: datetime, zone: tzinfo) -> int | None
         return None
     try:
         scrubbed = await scrub_expired_merge_snapshots(now)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("Scrubbing expired artisan-merge snapshots failed")
         return None
     _last_scrubbed["at"] = now

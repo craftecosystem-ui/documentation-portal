@@ -338,7 +338,7 @@ async def _iterate(rows: Any) -> AsyncIterator[dict[str, Any]]:
 
 
 def shape(sheet: Sheet, options: contract.ReportOptions) -> Sheet:
-    langs = {c.lang for c in sheet.columns if c.lang}
+    langs: set[str] = {c.lang for c in sheet.columns if c.lang}
     columns = [c for c in sheet.columns if not _drop(c, options, langs)] or list(sheet.columns[:1])
     skip: tuple[str, ...] = ()
     if sheet.row_pairs and options.answers == "original":

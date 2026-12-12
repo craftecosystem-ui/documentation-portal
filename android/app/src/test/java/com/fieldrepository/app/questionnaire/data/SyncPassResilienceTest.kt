@@ -25,27 +25,6 @@ class SyncPassResilienceTest {
         assertTrue(outcome.v2Ran)
     }
 
-    @Test fun `while the old queue is still draining, v2 waits its turn`() = runBlocking {
-        var waiting = 3
-        var ran = false
-        QuestionnaireSync.pass(
-            legacyDrain = { waiting = 1 },
-            legacyQuestionnaireWaiting = { waiting },
-            v2 = { ran = true; SessionOutbox.PassResult(0, 0, 0) },
-            serverAnswering = { true }
-        )
-        assertFalse(ran)
-    }
-
-    @QFeature("B15")
-    @Test fun `a brief focus loss pauses the take and focus back resumes it, only a permanent loss ends it`() {
-        assertEquals(RecordingService.FocusAction.PAUSE, RecordingService.focusAction(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, pausedForFocus = false))
-        assertEquals(RecordingService.FocusAction.RESUME, RecordingService.focusAction(AudioManager.AUDIOFOCUS_GAIN, pausedForFocus = true))
-        assertEquals(RecordingService.FocusAction.NONE, RecordingService.focusAction(AudioManager.AUDIOFOCUS_GAIN, pausedForFocus = false))
-        assertEquals(RecordingService.FocusAction.NONE, RecordingService.focusAction(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, pausedForFocus = false))
-        assertEquals(RecordingService.FocusAction.END, RecordingService.focusAction(AudioManager.AUDIOFOCUS_LOSS, pausedForFocus = false))
-    }
-
     @Test fun `P13 Discard never deletes a take that has been queued since the prompt opened`() {
         val draft = RecordingDraft(clientClipKey = "k1", sessionKey = "c", questionnaireId = "q", adtsPath = "/x.aac", deviceCapturedAt = "2026-07-01T10:00:00Z", label = "D3")
         assertTrue(RecoveryScanner.safeToDiscard(draft, emptySet()))

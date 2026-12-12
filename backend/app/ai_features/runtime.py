@@ -28,7 +28,7 @@ class Deadline:
     started_at: float
 
     @classmethod
-    def start(cls, budget_seconds: float) -> "Deadline":
+    def start(cls, budget_seconds: float) -> Deadline:
         return cls(budget_seconds=budget_seconds, started_at=time.perf_counter())
 
     @property

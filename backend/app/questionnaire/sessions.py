@@ -552,6 +552,8 @@ async def create_session(payload: Any, user: Any, *, client: Any = None, origin:
                 return await session_payload(db, again, user), False
             if "joinCode" not in str(exc):
                 raise
+    if session_id is None:
+        fail("SESSION_UNKNOWN")
     return await session_payload(db, session_id, user), True
 
 
@@ -760,7 +762,8 @@ async def patch_participant(session_id: str, artisan_id: str, payload: Any, user
     row = await require_session(db, session_id)
     await assert_can_work_in(db, user, row)
     sent = payload.model_fields_set
-    sets, params = [], [session_id, artisan_id]
+    sets: list[str] = []
+    params: list[str | None] = [session_id, artisan_id]
     for key in ("joinedAt", "leftAt"):
         if key in sent:
             params.append(naive_utc(aware(getattr(payload, key))))
@@ -1099,8 +1102,8 @@ async def list_sessions(
     next_cursor = None
     if more and rows:
         last = rows[-1]
-        day = as_date(last.get("sessionDate"))
-        next_cursor = f"{day.isoformat() if day else '1900-01-01'}|{naive_utc(aware(last['createdAt']))}|{last['id']}"
+        last_day = as_date(last.get("sessionDate"))
+        next_cursor = f"{last_day.isoformat() if last_day else '1900-01-01'}|{naive_utc(aware(last['createdAt']))}|{last['id']}"
     return {
         "items": await serialize_sessions(db, rows, viewer), "nextCursor": next_cursor, "capped": False,
         "filters": filters.echo(), "state": wanted, "totals": totals,

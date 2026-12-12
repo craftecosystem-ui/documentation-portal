@@ -42,8 +42,8 @@ private val CONSENT_DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM yy
 
 fun consentDay(recordedAt: String?): String? {
     val raw = recordedAt?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    val instant = runCatching { java.time.OffsetDateTime.parse(raw).toInstant() }.getOrNull()
-        ?: runCatching { java.time.LocalDateTime.parse(raw).toInstant(java.time.ZoneOffset.UTC) }.getOrNull()
-        ?: return runCatching { java.time.LocalDate.parse(raw.take(10)).format(CONSENT_DAY) }.getOrNull()
+    val instant = attempt { java.time.OffsetDateTime.parse(raw).toInstant() }.getOrNull()
+        ?: attempt { java.time.LocalDateTime.parse(raw).toInstant(java.time.ZoneOffset.UTC) }.getOrNull()
+        ?: return attempt { java.time.LocalDate.parse(raw.take(10)).format(CONSENT_DAY) }.getOrNull()
     return instant.atZone(Naming.IST).format(CONSENT_DAY)
 }

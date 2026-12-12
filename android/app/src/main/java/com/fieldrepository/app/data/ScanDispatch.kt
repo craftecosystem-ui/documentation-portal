@@ -195,7 +195,7 @@ fun decodeSessionQr(raw: String): ScanSessionQr? {
     var text = raw.trim()
     if (text.uppercase().startsWith(SESSION_QR_PREFIX)) text = text.substring(SESSION_QR_PREFIX.length).trim()
     if (!text.startsWith("{")) return null
-    val obj = runCatching { lenientJson.parseToJsonElement(text) }.getOrNull() as? JsonObject ?: return null
+    val obj = attempt { lenientJson.parseToJsonElement(text) }.getOrNull() as? JsonObject ?: return null
     fun str(key: String): String = (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim().orEmpty()
     val version = obj["v"]
     if (version != null && version !is JsonNull && (version as? JsonPrimitive)?.intOrNull != 1) return null

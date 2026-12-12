@@ -244,12 +244,13 @@ class Profile:
 
 
 def profile_from_dict(raw: dict[str, Any]) -> Profile:
+    born = _as_date(raw.get("dateOfBirth"))
     return Profile(
         id=raw.get("id"),
         name=raw.get("name") or "",
         localName=raw.get("localName"),
         gender=raw.get("gender"),
-        dateOfBirth=_as_date(raw.get("dateOfBirth")),
+        dateOfBirth=born,
         phone=phone10(raw.get("phone")),
         state=raw.get("state"),
         district=raw.get("district"),
@@ -268,7 +269,7 @@ def profile_from_dict(raw: dict[str, Any]) -> Profile:
             "district": raw.get("district"),
             "craft": raw.get("craftName"),
             "workshop": raw.get("workshopTitle"),
-            "birthYear": (_as_date(raw.get("dateOfBirth")).year if _as_date(raw.get("dateOfBirth")) else None),
+            "birthYear": born.year if born else None,
             "photoUrl": None,
             "createdAt": raw.get("createdAt"),
         },
@@ -383,13 +384,6 @@ def score_pair(a: Profile, b: Profile) -> Score | None:
     if band is None:
         return None
     return Score(total, band, tuple(reasons))
-
-
-def score_or_floor(a: Profile, b: Profile) -> tuple[float, list[dict[str, str]]]:
-    result = score_pair(a, b)
-    if result is not None:
-        return result.score, result.reasons_payload()
-    return 0.0, []
 
 
 _PROFILE_SELECT = """

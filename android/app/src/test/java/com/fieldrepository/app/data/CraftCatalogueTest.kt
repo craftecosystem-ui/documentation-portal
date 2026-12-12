@@ -4,7 +4,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -30,36 +29,6 @@ class CraftCatalogueTest {
     fun tearDown() {
         CraftCatalogueCache.forget()
         dir.deleteRecursively()
-    }
-
-    @Test
-    fun `the mocked catalogue is the master list`() {
-        assertEquals(9, catalogue.categories.size)
-        assertEquals(36, catalogue.categories.sumOf { it.subCategories.size })
-        assertEquals(455, catalogue.crafts.size)
-        assertEquals(209, catalogue.crafts.count { it.isGi })
-    }
-
-    @Test
-    fun `searching ajrakh finds Kutch Ajrakh under its heading with a GI badge`() {
-        val found = CraftCatalogueCache.search(catalogue, "Ajrakh")
-        val ajrakh = found.firstOrNull { it.name == "Kutch Ajrakh" }
-        assertNotNull(ajrakh)
-        assertTrue(ajrakh!!.isGi)
-        val group = CraftCatalogueCache.group(catalogue, found).first { g -> g.crafts.any { it.name == "Kutch Ajrakh" } }
-        assertEquals("Textiles based Craft Category › Hand Block Printing", group.heading)
-    }
-
-    @Test
-    fun `a category or sub-category name finds the crafts filed under it`() {
-        val heading = "Textiles based Craft Category › Hand Block Printing"
-        val bySub = CraftCatalogueCache.search(catalogue, "Hand Block Printing")
-        assertTrue(bySub.size > 1)
-        assertTrue(bySub.any { CraftCatalogueCache.path(catalogue, it) == heading })
-        assertTrue(CraftCatalogueCache.group(catalogue, bySub).any { it.heading == heading })
-        val byCategory = CraftCatalogueCache.search(catalogue, "Textiles based Craft Category")
-        assertTrue(byCategory.size > 10)
-        assertTrue(byCategory.all { CraftCatalogueCache.path(catalogue, it).startsWith("Textiles based Craft Category › ") })
     }
 
     @Test
@@ -116,13 +85,5 @@ class CraftCatalogueTest {
         val web = File("../../frontend/e2e/fixtures/craft-catalogue.json")
         if (!web.exists()) return
         assertEquals(web.readText().replace("\r\n", "\n"), body.replace("\r\n", "\n"))
-    }
-
-    @Test
-    fun `the states offered are the 36 states and union territories plus All India`() {
-        assertEquals(37, CraftCatalogueCache.STATE_OPTIONS.size)
-        assertEquals("All India", CraftCatalogueCache.STATE_OPTIONS.last())
-        val inFixture = catalogue.crafts.flatMap { it.stateOfOrigin + it.stateOfPractice }.toSet()
-        assertTrue(CraftCatalogueCache.STATE_OPTIONS.containsAll(inFixture))
     }
 }

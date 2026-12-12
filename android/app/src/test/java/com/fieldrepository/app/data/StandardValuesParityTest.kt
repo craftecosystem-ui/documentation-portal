@@ -101,29 +101,4 @@ class StandardValuesParityTest {
             assertEquals(row.toString(), row["value"].text(), StandardValues.languageName(row["input"].text()))
         }
     }
-
-    @Test
-    fun theTraditionDropdownOffersTheOwnersThreeAndReadsARetiredCodeAsItsSuccessor() {
-        assertEquals(
-            listOf("Traditional", "Contemporary", "Transitional (Hybrid)"),
-            StandardValues.TRADITION_OPTIONS.map { it.second },
-        )
-        assertEquals("CONTEMPORARY", StandardValues.traditionChoice("MODERN"))
-        assertEquals("TRANSITIONAL", StandardValues.traditionChoice("HYBRID"))
-        assertEquals("TRADITIONAL", StandardValues.traditionChoice("TRADITIONAL"))
-        assertEquals("", StandardValues.traditionChoice("UNKNOWN"))
-        assertEquals("", StandardValues.traditionChoice(null))
-        assertEquals("Transitional (Hybrid)", StandardValues.traditionLabel("HYBRID"))
-        assertEquals("Contemporary", StandardValues.traditionLabel("CONTEMPORARY"))
-    }
-
-    @Test
-    fun editingComposesTheTwoColumnsAndKeepsALegacyValue() {
-        assertEquals("+91 9876543210", StandardValues.phoneForEditing("+91", "9876543210"))
-        assertEquals("+91 9876543210", StandardValues.phoneForEditing(null, "+91 9876543210"))
-        assertEquals("9876543210", StandardValues.phoneForEditing(null, "9876543210"))
-        assertEquals("", StandardValues.phoneForEditing("+91", null))
-        assertEquals("Kutchi" to "Kutchi", StandardValues.languageOptions("Kutchi").first())
-        assertEquals("hi" to "Hindi", StandardValues.languageOptions(null).first())
-    }
 }

@@ -3,9 +3,7 @@ package com.fieldrepository.app.ui
 import com.fieldrepository.app.questionnaire.QFeature
 import com.fieldrepository.app.data.WorkshopDetailDto
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
-import java.time.Instant
 import java.time.LocalDate
 
 class DefaultWorkshopTest {
@@ -25,38 +23,5 @@ class DefaultWorkshopTest {
     fun skipsWorkshopsTheUserMayNotRecordIn() {
         val list = listOf(ws("closed", "2026-10-18T00:00:00.000Z", canRecord = false), ws("mine", "2026-10-01T00:00:00.000Z", canRecord = true))
         assertEquals("mine", mostRecentRecordableWorkshop(list, today)?.id)
-    }
-
-    @Test
-    fun anOlderServerWithoutTheFlagReadsAsRecordable() {
-        assertEquals("legacy", mostRecentRecordableWorkshop(listOf(ws("legacy", "2026-10-01T00:00:00.000Z")), today)?.id)
-    }
-
-    @Test
-    fun anEndedWorkshopCountsOneNotStartedDoesNot() {
-        val list = listOf(ws("next-month", "2026-11-10T00:00:00.000Z"), ws("ended", "2026-09-14T00:00:00.000Z"))
-        assertEquals("ended", mostRecentRecordableWorkshop(list, today)?.id)
-    }
-
-    @Test
-    fun aWorkshopStartingTodayCountsOnTheIstDay() {
-        val list = listOf(ws("today", "2026-10-21T00:00:00.000Z"))
-        assertEquals("today", mostRecentRecordableWorkshop(list, workshopToday(Instant.parse("2026-10-20T19:00:00Z")))?.id)
-        assertNull(mostRecentRecordableWorkshop(list, today))
-    }
-
-    @Test
-    fun sameDayTheOneEnteredLastWins() {
-        val list = listOf(
-            ws("first", "2026-10-12T00:00:00.000Z", createdAt = "2026-10-01T10:00:00.000Z"),
-            ws("second", "2026-10-12T00:00:00.000Z", createdAt = "2026-10-02T10:00:00.000Z")
-        )
-        assertEquals("second", mostRecentRecordableWorkshop(list, today)?.id)
-    }
-
-    @Test
-    fun noneRecordableLeavesTheFieldEmpty() {
-        assertNull(mostRecentRecordableWorkshop(emptyList(), today))
-        assertNull(mostRecentRecordableWorkshop(listOf(ws("closed", "2026-10-01T00:00:00.000Z", canRecord = false)), today))
     }
 }

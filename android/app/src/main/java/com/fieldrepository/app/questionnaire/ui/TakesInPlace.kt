@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.Naming
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.explorer.data.ExplorerAudio
 import com.fieldrepository.app.explorer.data.ExplorerEntry
 import com.fieldrepository.app.explorer.ui.ExplorerAudioExpand
@@ -150,7 +151,7 @@ object InPlaceTakes {
 
     fun mediaTypeOf(contentType: String?): String = if (contentType?.lowercase()?.startsWith("video/") == true) "VIDEO" else "AUDIO"
 
-    fun whenLine(capturedAt: String?): String? = capturedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let {
+    fun whenLine(capturedAt: String?): String? = capturedAt?.let { attempt { Instant.parse(it) }.getOrNull() }?.let {
         QuestionnaireCopy.day(it.atZone(Naming.IST).toLocalDate()) + " · " + QuestionnaireCopy.clock(it)
     }
 
@@ -294,7 +295,7 @@ internal fun TakePreview(
             )
         }
     }
-    LaunchedEffect(take.key) { val _ = runCatching { bring.bringIntoView() } }
+    LaunchedEffect(take.key) { val _ = attempt { bring.bringIntoView() } }
     if (full && !take.local) ExplorerMediaDialog(
         entries = listOf(entry),
         start = 0,
@@ -330,7 +331,7 @@ internal fun TakeInPlaceRow(
         delay(250)
         val top = with(density) { clearance.top.toPx() }
         val bottom = with(density) { clearance.bottom.toPx() }
-        val _ = runCatching { bring.bringIntoView(Rect(0f, -top, 1f, rowHeight + bottom)) }
+        val _ = attempt { bring.bringIntoView(Rect(0f, -top, 1f, rowHeight + bottom)) }
     }
     val retry = take.retryStep?.takeIf { onRetry != null }
     Column(Modifier.fillMaxWidth().then(modifier).bringIntoViewRequester(bring).onSizeChanged { rowHeight = it.height }.testTag("questionnaire.take.${take.key}")) {

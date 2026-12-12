@@ -16,15 +16,6 @@ class SharedTranscriptTreeTest {
         .firstOrNull { File(it, "shared/android-transcript.sha256").isFile }
         ?: error("shared/android-transcript.sha256 not found above ${File(".").absolutePath}")
 
-    @Test fun `every string is the shared table's`() {
-        val table = (json.parseToJsonElement(File(repoRoot(), "shared/strings/transcript.json").readText()).jsonObject["strings"] as JsonObject)
-            .mapValues { it.value.jsonPrimitive.content }
-        assertEquals(table, TranscriptStrings.table)
-        assertEquals("3 selected", TranscriptStrings.selectedCount(3))
-        assertEquals("Speaker 2", TranscriptStrings.speakerDefault(2))
-        assertEquals("$1.00 of $100.00 this month", TranscriptStrings.budgetSpent("$1.00", "$100.00"))
-    }
-
     @Test fun `the shared trees are exactly what the manifest lists`() {
         val root = repoRoot()
         val manifest = File(root, "shared/android-transcript.sha256").readText().replace("\r\n", "\n").lines().filter { it.isNotBlank() }

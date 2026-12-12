@@ -1,11 +1,11 @@
 from typing import Any
 
 from fastapi import HTTPException, status
-from app.core.fastapi_lazy import jsonable_encoder
-from prisma import Json
 
 from app.core.db import db
+from app.core.fastapi_lazy import jsonable_encoder
 from app.services.measurement_provenance import MARKER_BODY_KEY
+from prisma import Json
 
 TIER_ORDER = {"DOWNLOAD": 1, "COMMENT": 2, "EDIT": 3}
 
@@ -189,15 +189,6 @@ async def guard_record_edit(
         assert_can_contribute_fields(record, user, data, unchanged=unchanged)
     await record_revision(record, user, data, record_type)
     return privileged
-
-
-async def assert_can_comment(user: Any, owner_id: str | None, record_type: str, record_id: str) -> None:
-    tier = await effective_tier_for_record(user, owner_id, record_type, record_id)
-    if not tier_at_least(tier, "COMMENT"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You need comment access to this researcher's data. Request it from them.",
-        )
 
 
 async def owner_download_scope(user: Any, owner_id: str) -> dict[str, set[str]] | None:

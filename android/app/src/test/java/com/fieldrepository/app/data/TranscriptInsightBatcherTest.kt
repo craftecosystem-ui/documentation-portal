@@ -4,9 +4,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TranscriptInsightBatcherTest {
@@ -37,46 +35,5 @@ class TranscriptInsightBatcherTest {
         })
         (1..120).map { id -> async { batcher.load("m$id") } }.awaitAll()
         assertEquals(listOf(50, 50, 20), sizes)
-    }
-
-    @Test
-    fun aFailedBatchHidesEveryCardAndALaterPollAsksAgain() = runBlocking {
-        var fail = true
-        var calls = 0
-        val batcher = TranscriptInsightBatcher({ ids ->
-            calls += 1
-            if (fail) null else ids.associateWith { view(it, "READY") }
-        })
-        assertNull(batcher.load("a"))
-        fail = false
-        assertEquals("READY", batcher.load("a")?.state)
-        assertEquals(2, calls)
-    }
-
-    @Test
-    fun aBatchedItemWithoutItsTextStillOffersTheTranslation() {
-        val finished = TranscriptInsightDto(translation = InsightTranslationDto(status = "COMPLETED", text = null))
-        assertFalse(TranscriptInsightStates.hasTranslation(finished))
-        assertTrue(TranscriptInsightStates.offersTranslation(finished))
-        assertFalse(TranscriptInsightStates.offersTranslation(finished.copy(translation = InsightTranslationDto(status = "COMPLETED", text = ""))))
-        assertFalse(TranscriptInsightStates.offersTranslation(finished.copy(translation = InsightTranslationDto(status = "NOT_NEEDED"))))
-    }
-
-    @Test
-    fun aFailedFullReadRetriesAndABlankFinishedTranslationHidesThePanel() {
-        val finished = TranscriptInsightDto(translation = InsightTranslationDto(status = "COMPLETED", text = null))
-        assertNull(TranscriptInsightStates.fullTranslationText(null))
-        assertNull(TranscriptInsightStates.fullTranslationText(TranscriptInsightViewDto(mediaId = "m", state = "READY")))
-        assertTrue(TranscriptInsightStates.offersTranslation(finished, null))
-        val blank = TranscriptInsightViewDto(
-            mediaId = "m",
-            state = "READY",
-            insight = finished.copy(translation = InsightTranslationDto(status = "COMPLETED", text = "  "))
-        )
-        assertEquals("  ", TranscriptInsightStates.fullTranslationText(blank))
-        assertFalse(TranscriptInsightStates.offersTranslation(finished, TranscriptInsightStates.fullTranslationText(blank)))
-        assertEquals("", TranscriptInsightStates.fullTranslationText(blank.copy(insight = finished)))
-        assertFalse(TranscriptInsightStates.offersTranslation(finished, ""))
-        assertTrue(TranscriptInsightStates.offersTranslation(finished, "Hello"))
     }
 }

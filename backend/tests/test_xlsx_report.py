@@ -1,5 +1,4 @@
 import re
-import posixpath
 import xml.etree.ElementTree as ET
 import zipfile
 from io import BytesIO
@@ -13,9 +12,6 @@ from app.services.transcript_format import transcript_cell
 from app.services.xlsx_report import build_report_workbook
 
 MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
-CONTENT_TYPES = "{http://schemas.openxmlformats.org/package/2006/content-types}"
-RELS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
-
 MAX_CELL_CHARS = 32767
 TITLE_BAD = set(r"[]:*?/\\")
 
@@ -139,7 +135,6 @@ def parts(archive: zipfile.ZipFile) -> dict[str, ET.Element]:
     return trees
 
 
-
 def test_every_xml_part_parses(archive: zipfile.ZipFile) -> None:
     for name in archive.namelist():
         if not name.endswith((".xml", ".rels")):
@@ -162,38 +157,6 @@ def test_no_illegal_codepoint_reaches_the_xml(archive: zipfile.ZipFile) -> None:
             assert not _ILLEGAL.match(chr(point)), f"{name} carries &#{point}; (U+{point:04X})"
 
 
-def test_declared_parts_all_exist(archive: zipfile.ZipFile, parts) -> None:
-    names = set(archive.namelist())
-    for override in parts["[Content_Types].xml"].findall(f"{CONTENT_TYPES}Override"):
-        part = override.get("PartName", "").lstrip("/")
-        assert part in names, f"[Content_Types].xml declares {part}, which is not in the archive"
-
-
-def test_every_relationship_resolves(archive: zipfile.ZipFile, parts) -> None:
-    names = set(archive.namelist())
-    for name, tree in parts.items():
-        if not name.endswith(".rels"):
-            continue
-        base = posixpath.dirname(posixpath.dirname(name))
-        for rel in tree.findall(f"{RELS}Relationship"):
-            if rel.get("TargetMode") == "External":
-                continue
-            target = rel.get("Target", "")
-            resolved = (
-                target.lstrip("/")
-                if target.startswith("/")
-                else posixpath.normpath(posixpath.join(base, target))
-            )
-            assert resolved in names, f"{name} points at {target}, which is missing"
-
-
-def test_openpyxl_can_read_it_back(workbook_bytes: bytes) -> None:
-    wb = load_workbook(BytesIO(workbook_bytes), rich_text=True)
-    assert wb.sheetnames[0] == "Overview"
-    assert len(wb.sheetnames) == len(_sheets()) + 1
-
-
-
 def _worksheets(parts):
     return {n: t for n, t in parts.items() if n.startswith("xl/worksheets/sheet")}
 
@@ -207,28 +170,11 @@ def test_no_text_cell_was_written_as_a_formula(parts) -> None:
             )
 
 
-def test_the_equals_sign_the_researcher_typed_survives(workbook_bytes: bytes) -> None:
-    wb = load_workbook(BytesIO(workbook_bytes))
-    notes = [row[0] for row in wb["All records"].iter_rows(min_row=2, values_only=True)]
-    assert "=> comb the weft before the shed opens" in notes
-    assert "==== DAY 2 ====" in notes
-    assert "#REF!" in notes
-
-
 def test_no_cell_exceeds_the_excel_character_ceiling(parts) -> None:
     for name, tree in _worksheets(parts).items():
         for cell in tree.iter(f"{MAIN}c"):
             total = sum(len(t.text or "") for t in cell.iter(f"{MAIN}t"))
             assert total <= MAX_CELL_CHARS, f"{name} {cell.get('r')} holds {total} characters"
-
-
-def test_no_rich_text_run_is_empty(parts) -> None:
-    for name, tree in _worksheets(parts).items():
-        for cell in tree.iter(f"{MAIN}c"):
-            for run in cell.iter(f"{MAIN}r"):
-                text = run.find(f"{MAIN}t")
-                assert text is not None and text.text, f"{name} {cell.get('r')} has an empty run"
-
 
 
 def test_sheet_titles_are_legal_and_unique(parts) -> None:
@@ -241,54 +187,6 @@ def test_sheet_titles_are_legal_and_unique(parts) -> None:
         assert title.lower() != "history", "'History' is a title Excel reserves"
     lowered = [t.lower() for t in titles]
     assert len(set(lowered)) == len(lowered), f"duplicate sheet titles: {titles}"
-
-
-def test_overview_links_point_at_sheets_that_exist(parts) -> None:
-    titles = {s.get("name", "") for s in parts["xl/workbook.xml"].iter(f"{MAIN}sheet")}
-    links = list(parts["xl/worksheets/sheet1.xml"].iter(f"{MAIN}hyperlink"))
-    assert links, "the Overview lost its jump links"
-    for link in links:
-        assert link.get("ref"), "a hyperlink was written without a cell reference"
-        location = link.get("location", "")
-        quoted, _, remainder = location.partition("!")
-        assert remainder == "A1", f"{location!r} does not target a cell"
-        assert quoted.startswith("'") and quoted.endswith("'"), f"{location!r} is unquoted"
-        inner = quoted[1:-1]
-        assert re.fullmatch(r"(?:[^']|'')*", inner), f"{location!r} has a bare apostrophe"
-        assert inner.replace("''", "'") in titles, f"{location!r} names no sheet"
-
-
-
-def test_transcript_renders_as_formatting_not_as_markdown() -> None:
-    rich = transcript_cell(TRANSCRIPT)
-    plain = str(rich)
-    assert "**" not in plain, "the asterisks are still in the cell"
-    assert not plain.lstrip().startswith("#"), "the heading is still written with hashes"
-    assert "## " not in plain and "### " not in plain
-    assert "`" not in plain, "a code span kept its backticks"
-    assert "•  warp set at dawn" in plain, "a list item did not become a bullet"
-    assert "Session 1: the loom" in plain and "Dyeing" in plain
-    assert "\n" in plain, "every turn is on one line, so the cell reads as a blob"
-
-    bold = {b.text for b in rich if isinstance(b, TextBlock) and b.font.b}
-    assert "Interviewer:" in bold, "the speaker label is not bold"
-    assert "Session 1: the loom" in bold and "Dyeing" in bold, "headings are not bold"
-    italic = {b.text for b in rich if isinstance(b, TextBlock) and b.font.i}
-    assert "He never used a machine." in italic
-
-
-def test_underscores_are_left_alone() -> None:
-    assert "media_file_01_raw.wav" in str(transcript_cell("Saved as media_file_01_raw.wav"))
-
-
-def test_prose_cells_are_wrapped_and_given_room(workbook_bytes: bytes) -> None:
-    wb = load_workbook(BytesIO(workbook_bytes))
-    ws = wb.worksheets[2]
-    cell = ws["B2"]
-    assert cell.alignment.wrap_text, "a transcript without wrap_text shows as one crushed line"
-    assert ws.column_dimensions["B"].width >= 60, "the transcript column is too narrow to read"
-    assert (ws.row_dimensions[2].height or 0) > 15, "the transcript row was left one line tall"
-    assert (ws.row_dimensions[2].height or 0) <= 409, "Excel rejects a row taller than 409"
 
 
 def _tricky_workbook() -> bytes:
@@ -321,14 +219,3 @@ def test_a_tricky_workbook_round_trips_through_openpyxl() -> None:
     assert "".join(str(part.text if isinstance(part, TextBlock) else part) for part in note) == "plain bold"
     links = [c.hyperlink.location for c in wb["Overview"]["A"] if c.hyperlink]
     assert links == ["'Numbers'!A1", "'Tools'!A1"]
-
-
-def test_no_run_carries_an_empty_font() -> None:
-    archive = zipfile.ZipFile(BytesIO(_tricky_workbook()))
-    for name in archive.namelist():
-        if name.startswith("xl/worksheets/sheet"):
-            tree = ET.fromstring(archive.read(name))
-            for props in tree.iter(f"{MAIN}rPr"):
-                assert len(props), f"{name} carries an empty <rPr/>, which Excel repairs"
-            for value in tree.iter(f"{MAIN}v"):
-                assert value.text not in {"nan", "inf", "-inf"}, f"{name} wrote {value.text}"

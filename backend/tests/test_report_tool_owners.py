@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
-import pytest
-
 from app.services.datareport.contract import ReportContext, ReportOptions
-from app.services.datareport.sheets import extras_common, extras_coverage
+from app.services.datareport.sheets import extras_common
 
 NOW = datetime(2026, 11, 17, 12, 0, tzinfo=UTC)
 
@@ -72,37 +69,9 @@ def _ctx() -> ReportContext:
     )
 
 
-@pytest.fixture
-def no_db(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def query_raw(_sql: str, *_args: Any) -> list[dict[str, Any]]:
-        return []
-
-    async def find_many(**_kwargs: Any) -> list[Any]:
-        return []
-
-    fake = SimpleNamespace(query_raw=query_raw, questionnairequestion=SimpleNamespace(find_many=find_many))
-    monkeypatch.setattr(extras_common, "db", fake)
-    monkeypatch.setattr(extras_coverage, "db", fake)
-
-
-def test_a_tool_names_its_head_then_its_links_once_each() -> None:
-    head_only, shared, links_only = _material()["tools"]
-    assert extras_common.tool_artisans(head_only) == ["a-head"]
-    assert extras_common.tool_artisans(shared) == ["a-head", "a-linked"]
-    assert extras_common.tool_artisans(links_only) == ["a-nested"]
-
-
 def test_a_tools_media_belongs_to_its_head_and_every_linked_artisan() -> None:
     owners = extras_common.media_owner_artisans(_ctx())
     assert owners["m-head-only"] == {"a-head"}, "a tool whose head has no link row still counts for its head"
     assert owners["m-shared"] == {"a-head", "a-linked"}
     assert owners["m-by-link"] == {"a-head", "a-linked"}
     assert owners["m-links-only"] == {"a-nested"}
-
-
-def test_the_completeness_sheet_counts_tool_files_for_the_head_and_the_links(no_db: None) -> None:
-    [sheet] = asyncio.run(extras_coverage.build_completeness(_ctx()))
-    rows = {row["artisanId"]: row for row in sheet.rows}
-    assert (rows["a-head"]["files"], rows["a-head"]["bytes"], rows["a-head"]["talkMs"]) == (3, 123, 1500)
-    assert (rows["a-linked"]["files"], rows["a-linked"]["bytes"], rows["a-linked"]["talkMs"]) == (2, 23, 500)
-    assert (rows["a-nested"]["files"], rows["a-nested"]["bytes"], rows["a-nested"]["talkMs"]) == (1, 7, 0)

@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -138,9 +138,9 @@ async def _provider_verification() -> dict[str, dict[str, Any]]:
         state, tested_at, error = STT_KEY_ABSENT, None, None
         if has_key:
             last_status = entry.get("lastStatus") if entry is not None else None
-            if last_status == _PROBE_OK:
+            if entry is not None and last_status == _PROBE_OK:
                 state, tested_at = STT_KEY_PASSING, entry.get("lastCheckedAt")
-            elif last_status == _PROBE_FAILED:
+            elif entry is not None and last_status == _PROBE_FAILED:
                 state, tested_at = STT_KEY_FAILING, entry.get("lastCheckedAt")
                 error = entry.get("lastError")
             elif entry is not None and entry.get("source") == managed_secrets.SOURCE_DATABASE:
@@ -246,7 +246,7 @@ async def test_transcription_provider(
         remember_key_verdict(
             key_name,
             passing=passing,
-            checked_at=described.get("lastCheckedAt") or datetime.now(timezone.utc),
+            checked_at=described.get("lastCheckedAt") or datetime.now(UTC),
             error=described.get("lastError"),
         )
     logger.warning(

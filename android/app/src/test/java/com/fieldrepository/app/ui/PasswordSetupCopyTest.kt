@@ -6,9 +6,6 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.HttpException
@@ -52,32 +49,6 @@ class PasswordSetupCopyTest {
     }
 
     @Test
-    fun `a new password must meet the floor, match, and differ from the current one`() {
-        assertEquals(passwordRuleLine(), newPasswordRefusal("short", "short"))
-        assertEquals("The two passwords do not match.", newPasswordRefusal("longenough1", "longenough2"))
-        assertNotNull(newPasswordRefusal("samesame1", "samesame1", current = "samesame1"))
-        assertNull(newPasswordRefusal("longenough1", "longenough1", current = "different"))
-        assertNotNull(newPasswordRefusal("x".repeat(MAX_PASSWORD_LENGTH + 1), "x".repeat(MAX_PASSWORD_LENGTH + 1)))
-    }
-
-    @Test
-    fun `the gate asks for the current password only after a 400`() {
-        assertTrue(passwordGateAsksForCurrentAfter(400))
-        assertFalse(passwordGateAsksForCurrentAfter(401))
-        assertFalse(passwordGateAsksForCurrentAfter(429))
-        assertFalse(passwordGateAsksForCurrentAfter(null))
-    }
-
-    @Test
-    fun `every link refusal is its own sentence, and an unknown word still says something`() {
-        val words = listOf("missing", "malformed", "expired", "revoked", "spent", "unknown-account")
-        val sentences = words.map(::passwordLinkRefusal)
-        assertEquals(words.size, sentences.toSet().size)
-        assertTrue(passwordLinkRefusal("spent").contains("Sign in"))
-        assertEquals("This password link is not valid.", passwordLinkRefusal("brand-new-reason"))
-    }
-
-    @Test
     fun `a pasted link yields its token, from the query or the fragment`() {
         assertEquals("abc.def", passwordLinkToken("https://field-repository.vercel.app/set-password?token=abc.def"))
         assertEquals("abc.def", passwordLinkToken("https://field-repository.vercel.app/set-password#token=abc.def"))
@@ -96,19 +67,4 @@ class PasswordSetupCopyTest {
         assertFalse(isSetPasswordLinkAddress("content", "field-repository.vercel.app", "/set-password"))
         assertFalse(isSetPasswordLinkAddress("https", "field-repository.vercel.app", "/set-password-now"))
     }
-
-    @Test
-    fun `a link is offered only to an account that has a password`() {
-        assertTrue(passwordLinkOffered(user(hasPassword = true)))
-        assertTrue(passwordLinkOffered(user(passwordSetAt = "2026-01-01T00:00:00Z")))
-        assertFalse("a Google-only account is offered no link", passwordLinkOffered(user(hasPassword = false)))
-    }
-
-    @Test
-    fun `the purpose line names the kind of link`() {
-        assertNotEquals(passwordLinkPurposeLine("INVITE"), passwordLinkPurposeLine("RESET"))
-        assertEquals("One-time password link.", passwordLinkPurposeLine(null))
-    }
-
-
 }

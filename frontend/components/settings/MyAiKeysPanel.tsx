@@ -65,7 +65,7 @@ function StatusPill({ state }: { state: KeyState }) {
     return <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Paste it again</span>;
   }
   if (!state.configured) {
-    return <span className="rounded-full bg-surface-200 px-2 py-0.5 text-xs text-ink-500">Not set</span>;
+    return <span className="rounded-full bg-field-200 px-2 py-0.5 text-xs text-ink-500">Not set</span>;
   }
   if (state.lastStatus === "OK") {
     return <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-900">Working</span>;
@@ -73,7 +73,7 @@ function StatusPill({ state }: { state: KeyState }) {
   if (state.lastStatus === "FAILED") {
     return <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs text-rose-900">Not working</span>;
   }
-  return <span className="rounded-full bg-surface-200 px-2 py-0.5 text-xs text-ink-500">Untested</span>;
+  return <span className="rounded-full bg-field-200 px-2 py-0.5 text-xs text-ink-500">Untested</span>;
 }
 
 function HowToGetAKey({ provider }: { provider: Provider }) {

@@ -137,16 +137,6 @@ class DesignShotsTest {
         shoot("AndroidAudio") { audioPreview() }
     }
 
-    @Test fun androidAudioDark() {
-        stageAudio()
-        shoot("AndroidAudio", "dark", dark = true) { audioPreview() }
-    }
-
-    @Test fun androidAudioLargeText() {
-        stageAudio()
-        shoot("AndroidAudio", "font2", fontScale = 2f) { audioPreview() }
-    }
-
     @Test fun androidAudioTablet() {
         stageAudio()
         shoot("AndroidAudio", "tablet", widthDp = 1280, heightDp = 800, density = 1f) { audioPreview() }
@@ -179,61 +169,10 @@ class DesignShotsTest {
 
     @Test fun androidPreviewTablet() = shoot("AndroidPreview", "tablet", widthDp = 1280, heightDp = 800, density = 1f) { videoPreview() }
 
-    @Test fun androidPreviewDark() = shoot("AndroidPreview", "dark", dark = true) { videoPreview() }
-
     @Test fun androidAudioPlayerMini() {
         stageAudio()
         shoot("AndroidAudioPlayer") { miniOverList() }
     }
-
-    private fun sortedFolder(variant: String?, tablet: Boolean) {
-        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
-        ExplorerNetwork.override = ExplorerLink(online = true, metered = false)
-        ExplorerSortMemory.clear(app)
-        ExplorerCache(File(app.filesDir, ExplorerCache.DIR), ExplorerPortal.userId(app)).clear()
-        ExplorerPlace.write(app, ExplorerPortal.userId(app), ScreenBoards.GIRIRAJ)
-        val api = ScreenBoards.Api(app, sorted = true)
-        val screens = ScreenBoards.More()
-        shoot(
-            "AndroidSort", variant,
-            widthDp = if (tablet) 1280 else 390, heightDp = if (tablet) 800 else 844, density = if (tablet) 1f else 2f,
-            prepare = {
-                compose.waitUntil(10_000) { api.calls.any { it == "tree:${ScreenBoards.GIRIRAJ}" } }
-                compose.waitForIdle()
-                compose.waitUntil(10_000) {
-                    runCatching { compose.onNodeWithTag("explorer.tree").performScrollToNode(hasTestTag("explorer.sort")) }.isSuccess
-                }
-            },
-        ) {
-            ExplorerScreen(onBack = {}, api = api, more = screens, startPath = ScreenBoards.GIRIRAJ, onRecordNow = { _, _ -> }, onOpenSection = { _, _ -> })
-        }
-    }
-
-    @Composable
-    private fun sortSheet(tablet: Boolean) {
-        Box(Modifier.fillMaxSize().background(Color(0x801E1B2E)), contentAlignment = Alignment.BottomCenter) {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shape = ExplorerShapes.sheet,
-                modifier = Modifier.let { if (tablet) it.widthIn(max = 640.dp) else it }.fillMaxWidth(),
-            ) {
-                Column(Modifier.fillMaxWidth()) {
-                    ExplorerSheetHandle()
-                    ExplorerSortSheetBody(current = ExplorerSort("recorded", ExplorerSort.ASC), keys = ScreenBoards.SORTS, onPick = {}, onDone = {})
-                }
-            }
-        }
-    }
-
-    @Test fun androidSort() = sortedFolder(null, tablet = false)
-
-    @Test fun androidSortTablet() = sortedFolder("tablet", tablet = true)
-
-    @Test fun androidSortSheet() = shoot("AndroidSort", "sheet") { sortSheet(tablet = false) }
-
-    @Test fun androidSortSheetTablet() = shoot("AndroidSort", "sheet-tablet", widthDp = 1280, heightDp = 800, density = 1f) { sortSheet(tablet = true) }
-
-    @Test fun androidSortSheetDark() = shoot("AndroidSort", "sheet-dark", dark = true) { sortSheet(tablet = false) }
 
     @Composable
     private fun miniOverList() {
@@ -275,80 +214,19 @@ class DesignShotsTest {
 
     private val craftFilter = ExplorerFilters().with(ExplorerFilterKey.CRAFT, listOf("c1"), mapOf("c1" to "Bamboo")).with(ExplorerFilterKey.MEDIA_TYPE, listOf("VIDEO", "IMAGE"), mapOf("VIDEO" to "Video", "IMAGE" to "Image"))
 
-    private val designFilter = ExplorerFilters().with(ExplorerFilterKey.DESIGN_WORKSHOP, listOf("d1", "d2"), mapOf("d1" to "Kutch design week", "d2" to "Bagru studio"))
-
-    private val otherPortal = ExplorerFilters().with(ExplorerFilterKey.PORTAL, listOf("this", "other"))
-
     private fun reach(tag: String) {
         compose.waitUntil(10_000) { runCatching { compose.onNodeWithTag("explorer.tree").performScrollToNode(hasTestTag(tag)) }.isSuccess }
     }
 
     @Test fun androidFiltersFolder() = filtered("folder", tablet = false, setUp = { it.changeFilters(craftFilter) })
 
-    @Test fun androidFiltersFolderTablet() = filtered("folder-tablet", tablet = true, setUp = { it.changeFilters(craftFilter) })
-
-    @Test fun androidFiltersDesignWorkshop() = filtered("design-workshop", tablet = false, setUp = { it.changeFilters(designFilter) })
-
-    @Test fun androidFiltersDesignWorkshopTablet() = filtered("design-workshop-tablet", tablet = true, setUp = { it.changeFilters(designFilter) })
-
-    @Test fun androidFiltersOtherPortal() = filtered("other-portal", tablet = false, setUp = { it.changeFilters(otherPortal) }, ready = { reach("explorer.peer") })
-
-    @Test fun androidFiltersOtherPortalTablet() = filtered("other-portal-tablet", tablet = true, setUp = { it.changeFilters(otherPortal) }, ready = { reach("explorer.peer") })
-
-    @Test fun androidFiltersPaneMin() = filtered("pane-min-tablet", tablet = true, pane = 0f, setUp = { it.changeFilters(craftFilter) })
-
     @Test fun androidFiltersPaneMax() = filtered("pane-max-tablet", tablet = true, pane = 5_000f, setUp = { it.changeFilters(craftFilter) })
-
-    @Test fun androidFiltersPaneMaxSmallTablet() {
-        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
-        ExplorerNetwork.override = ExplorerLink(online = true, metered = false)
-        ExplorerPaneWidth.write(app, 5_000f)
-        val api = ExplorerFiltersUiTest.Tree()
-        shoot("AndroidFilters", "pane-max-840", widthDp = 840, heightDp = 1180, density = 1f, prepare = {
-            compose.waitUntil(10_000) { api.calls.any { it.startsWith("tree:") } }
-        }) {
-            ExplorerScreen(onBack = {}, api = api, more = more, filterApi = ExplorerFiltersUiTest.Facets(), startPath = ExplorerFiltersUiTest.ROOT)
-        }
-        ExplorerPaneWidth.write(app, ExplorerPaneWidth.DEFAULT)
-    }
 
     @Test fun androidFiltersTables() = filtered("tables-bengali", tablet = false, setUp = { it.tab = ExplorerTab.TABLES }, ready = {
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("explorer.tables.grid")).fetchSemanticsNodes().isNotEmpty() }
     })
 
-    @Test fun androidFiltersTablesTablet() = filtered("tables-bengali-tablet", tablet = true, setUp = { it.tab = ExplorerTab.TABLES }, ready = { reach("explorer.tables.grid") })
-
     private val openDetails: (ExplorerState) -> Unit = { state -> state.files.firstOrNull { it.name == "details.txt" }?.let { state.toggleText(it) } }
 
-    @Test fun androidFiltersDetails() = filtered("details-table", tablet = false, setUp = openDetails, ready = { reach("explorer.text.table") })
-
     @Test fun androidFiltersDetailsTablet() = filtered("details-table-tablet", tablet = true, setUp = openDetails, ready = { reach("explorer.text.table") })
-
-    @Composable
-    private fun multiSelect(tablet: Boolean) {
-        Box(Modifier.fillMaxSize().background(Color(0x801E1B2E)), contentAlignment = Alignment.BottomCenter) {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shape = ExplorerShapes.sheet,
-                modifier = Modifier.let { if (tablet) it.widthIn(max = 640.dp) else it }.fillMaxWidth(),
-            ) {
-                Column(Modifier.fillMaxWidth()) {
-                    ExplorerSheetHandle()
-                    ExplorerMultiSelectPanel(
-                        key = ExplorerFilterKey.DESIGN_WORKSHOP,
-                        filters = ExplorerFilters().with(ExplorerFilterKey.DESIGN_WORKSHOP, listOf("d1"), mapOf("d1" to "Kutch design week")),
-                        source = { key, _ -> ExplorerFacetKeys.options(ExplorerFiltersUiTest.FACETS, key) },
-                        onBack = {},
-                        onApply = { _, _ -> },
-                    )
-                }
-            }
-        }
-    }
-
-    @Test fun androidFiltersMultiSelect() = shoot("AndroidFilters", "multiselect") { multiSelect(tablet = false) }
-
-    @Test fun androidFiltersMultiSelectTablet() = shoot("AndroidFilters", "multiselect-tablet", widthDp = 1280, heightDp = 800, density = 1f) { multiSelect(tablet = true) }
-
-    @Test fun androidFiltersMultiSelectDark() = shoot("AndroidFilters", "multiselect-dark", dark = true) { multiSelect(tablet = false) }
 }

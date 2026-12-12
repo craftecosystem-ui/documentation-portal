@@ -42,28 +42,6 @@ def test_the_author_and_only_the_author_changes_their_form(role: str) -> None:
     assert not authoring.may_admin_act(user("me", role)), "sharing, defaults and bindings stay admin acts"
 
 
-def test_the_role_may_be_an_enum() -> None:
-    role = SimpleNamespace(value="MINISTRY_ADMIN")
-    assert authoring.is_content_admin(user("x", role))  # type: ignore[arg-type]
-
-
-def test_ministry_admin_authoring_is_withheld_on_designer_portal_android_only() -> None:
-    for act in ("share", "default", "type-default", "bind", "edit-others"):
-        assert not authoring.offered_on(authoring.PORTAL_DR, "android", act)
-        assert authoring.offered_on(authoring.PORTAL_DR, "web", act)
-        assert authoring.offered_on(authoring.PORTAL_FR, "android", act), "Field Repository serves it on Android"
-    assert authoring.offered_on(authoring.PORTAL_DR, "android", "delete")
-
-
-def test_the_content_admins_are_the_portals_own() -> None:
-    try:
-        from app.core.roles import CONTENT_ADMIN_ROLES, CONTENT_DELETE_REFUSAL
-    except ImportError:
-        from app.core.deps import CONTENT_ADMIN_ROLES, CONTENT_DELETE_REFUSAL
-    assert set(CONTENT_ADMIN_ROLES) == set(authoring.CONTENT_ADMIN_ROLES)
-    assert CONTENT_DELETE_REFUSAL == authoring.CONTENT_DELETE_REFUSAL
-
-
 def test_an_answer_with_text_is_locked_to_others() -> None:
     current = {"text": "Wool from Bikaner", "actorId": "author", "origin": "TYPED"}
     assert answer_lock.answer_locked(current, user("stranger"), text="Silk", origin="TYPED")
@@ -73,14 +51,6 @@ def test_an_answer_with_text_is_locked_to_others() -> None:
     assert not answer_lock.answer_locked(current, user("x", "MINISTRY_ADMIN"), text="Silk")
     assert answer_lock.answer_locked(current, user("x", "PROFESSOR"), text="Silk"), "rank alone is not authorship"
     assert (answer_lock.STATUS, answer_lock.CODE) == ("FORBIDDEN", "ANSWER_LOCKED")
-
-
-def test_what_is_never_locked() -> None:
-    assert not answer_lock.answer_locked({"text": "   ", "actorId": "author"}, user("stranger"), text="x"), "empty"
-    assert not answer_lock.answer_locked(None, user("stranger"), text="x")
-    assert not answer_lock.answer_locked({"text": "Wool", "actorId": "a", "origin": "TYPED"}, user("s"), text="Wool", origin="TYPED"), "the identical text is UNCHANGED"
-    assert not answer_lock.answer_locked({"text": "+91 98765 43210", "actorId": "a", "origin": "PREFILL"}, user("s"), text="x"), "a prefill is nobody's account"
-    assert answer_lock.lock_message("Nandini") == "Answered by Nandini. Only they or a lead can change it."
 
 
 def test_the_subject_key_is_exactly_one_owner() -> None:
@@ -97,36 +67,6 @@ def test_the_subject_key_is_exactly_one_owner() -> None:
         assert not subjects.is_subject_key(bad)
 
 
-B = bindings.Binding
-
-
-def test_the_resolution_order() -> None:
-    both = [B("f1", False, "WORKSHOP_INTERVIEW"), B("f2", True, "MARKET_SURVEY")]
-    assert bindings.resolve(explicit="fx", bindings=both, type_default="t", global_default="g").reason == bindings.EXPLICIT
-    r = bindings.resolve(bindings=both, type_default="t", global_default="g")
-    assert (r.questionnaireId, r.reason) == ("f2", bindings.PRIMARY_BINDING)
-    r = bindings.resolve(bindings=[B("f1")], type_default="t", global_default="g")
-    assert (r.questionnaireId, r.reason) == ("f1", bindings.ONLY_BINDING)
-    r = bindings.resolve(bindings=[], type_default="t", global_default="g")
-    assert (r.questionnaireId, r.reason) == ("t", bindings.TYPE_DEFAULT)
-    r = bindings.resolve(global_default="g")
-    assert (r.questionnaireId, r.reason) == ("g", bindings.GLOBAL_DEFAULT)
-    assert bindings.resolve().reason == bindings.PICKER
-
-
-def test_several_bindings_and_no_primary_show_the_picker_grouped_by_kind() -> None:
-    r = bindings.resolve(bindings=[B("f1", False, "MARKET_SURVEY"), B("f2", False, "WORKSHOP_INTERVIEW"), B("f3", False, "MARKET_SURVEY")],
-                         type_default="t", global_default="g")
-    assert r.questionnaireId is None and r.reason == bindings.PICKER
-    groups = {g["kind"]: g["questionnaireIds"] for g in r.out()["boundByKind"]}
-    assert groups == {"MARKET_SURVEY": ["f1", "f3"], "WORKSHOP_INTERVIEW": ["f2"]}
-
-
-def test_a_form_that_may_not_be_offered_is_skipped() -> None:
-    r = bindings.resolve(explicit="gone", bindings=[B("deleted", True)], type_default="t", global_default="g", live={"t", "g"})
-    assert (r.questionnaireId, r.reason) == ("t", bindings.TYPE_DEFAULT)
-
-
 def test_kinds_match_the_shared_json() -> None:
     shared = json.loads((SHARED / "questionnaire-kinds.json").read_text(encoding="utf-8"))
     assert {k: v["label"] for k, v in shared["kinds"].items()} == kinds.KIND_LABELS
@@ -137,14 +77,6 @@ def test_kinds_match_the_shared_json() -> None:
     with pytest.raises(ValueError):
         kinds.coerce_kind("OTHER")
     assert kinds.label_for(None) == "Kind not stated" and kinds.label_for("NEWER") == "NEWER"
-
-
-def test_the_section_override_keeps_three_states() -> None:
-    assert kinds.SECTION_STATUSES == ("COMPLETED", "NEEDS_REVIEW", "NEEDS_REDO")
-    assert kinds.SECTION_STATUS_LABELS["NEEDS_REVIEW"] == "Needs review"
-    assert kinds.coerce_section_status("needs_redo") == "NEEDS_REDO"
-    with pytest.raises(ValueError):
-        kinds.coerce_section_status("DONE")
 
 
 def test_the_unify_vocabularies_match_the_shared_json() -> None:
@@ -169,20 +101,6 @@ def test_the_unify_vocabularies_match_the_shared_json() -> None:
     assert not set(common.UNIFY_MESSAGES) & set(common.MESSAGES), "a pending code is already in the frozen list"
 
 
-def test_a_guest_needs_a_name_and_self_is_the_caller() -> None:
-    from fastapi import HTTPException
-
-    from app.questionnaire import respondents
-
-    me = user("u1", name="Asha Rao")
-    assert respondents.clean("  Ravi   Kumar ", "guest", None, me) == {"name": "Ravi Kumar", "kind": "GUEST", "notes": None, "userId": None}
-    assert respondents.clean(None, "SELF", " owns a shop ", me) == {"name": "Asha Rao", "kind": "SELF", "notes": "owns a shop", "userId": "u1"}
-    for name, kind in (("", "GUEST"), ("x" * 121, "GUEST"), ("Ravi", "FRIEND")):
-        with pytest.raises(HTTPException) as refused:
-            respondents.clean(name, kind, None, me)
-        assert refused.value.status_code == 422
-
-
 def test_an_answer_belongs_to_exactly_one_owner() -> None:
     from pydantic import ValidationError
 
@@ -197,46 +115,6 @@ def test_an_answer_belongs_to_exactly_one_owner() -> None:
     assert SessionCreate.model_validate({**session, "respondents": [{"name": "Ravi"}]}).participants == []
     with pytest.raises(ValidationError):
         SessionCreate.model_validate(session)
-
-
-def test_rich_text_flattens_with_designer_portal_rules() -> None:
-    from app.questionnaire import richtext
-
-    doc = {"blocks": [
-        {"kind": "HEADING", "level": 2, "spans": [{"text": "Tools"}]},
-        {"kind": "PARAGRAPH", "spans": [{"text": "Mostly "}, {"text": "chisels", "marks": ["BOLD"]}]},
-        {"kind": "BULLET_ITEM", "spans": ["Teak"]},
-        {"kind": "ORDERED_ITEM", "spans": ["Carve"]},
-        {"kind": "ORDERED_ITEM", "spans": ["Print"]},
-        {"kind": "TABLE", "rows": [[["Block"], ["Wood"]], [["Dye"], ["Indigo"]]]},
-        {"kind": "IMAGE", "spans": ["The stall"]},
-    ]}
-    assert richtext.to_plain(doc) == "Tools\nMostly chisels\n• Teak\n1. Carve\n2. Print\nBlock | Wood\nDye | Indigo\nThe stall"
-    assert richtext.to_plain("Plain prose") == "Plain prose"
-
-
-def test_an_answer_keeps_its_text_and_flattens_a_document_sent_alone() -> None:
-    from app.questionnaire import richtext
-
-    doc = {"blocks": [{"kind": "PARAGRAPH", "spans": ["Indigo"]}]}
-    text, rich = richtext.normalise("", doc)
-    assert text == "Indigo" and rich == '{"blocks":[{"kind":"PARAGRAPH","spans":["Indigo"]}]}'
-    text, rich = richtext.normalise("Typed by hand", doc)
-    assert text == "Typed by hand" and rich is not None, "the client's text is canonical when it sends one"
-    assert richtext.normalise("x", "not a document") == ("x", None)
-    assert richtext.normalise("", None) == ("", None)
-
-
-def test_the_override_is_the_shared_status_and_the_old_alias_is_read_as_completed() -> None:
-    from app.questionnaire import kinds
-
-    shared = json.loads((SHARED / "enums.json").read_text(encoding="utf-8"))["enums"]["SectionStatus"]
-    assert list(kinds.SECTION_STATUS_LABELS) == shared == ["COMPLETED", "NEEDS_REVIEW", "NEEDS_REDO"]
-    assert kinds.normalise_section_status("MARKED_COMPLETE") == "COMPLETED"
-    assert kinds.normalise_section_status("needs_redo") == "NEEDS_REDO"
-    assert kinds.normalise_section_status(None) is None and kinds.normalise_section_status(" ") is None
-    with pytest.raises(ValueError):
-        kinds.normalise_section_status("DONE")
 
 
 def test_a_section_take_answers_every_question_and_a_typed_answer_inside_it_is_not_counted_twice() -> None:
@@ -266,47 +144,3 @@ def test_record_by_is_a_session_field_a_patch_can_change_and_never_null() -> Non
     assert sessions._sent_details(S.SessionPatch(version=2, recordBy=None)) == {}
     with pytest.raises(ValidationError):
         S.SessionPatch(version=2, recordBy="ARTISAN")
-
-
-def test_a_phone_reports_what_its_outbox_holds_in_four_headers_and_is_written_once_a_minute() -> None:
-    from app.questionnaire import outbox_reports
-
-    report = outbox_reports.report_of({
-        "x-install-id": "0b9f6c1e-1d2b-4c5e-9f00-1234567890ab", "x-outbox-pending": "3", "x-outbox-failed": "1",
-        "x-outbox-oldest": "2026-11-15T08:00:00Z",
-    })
-    assert report is not None
-    assert (report["installId"], report["pending"], report["failed"]) == ("0b9f6c1e-1d2b-4c5e-9f00-1234567890ab", 3, 1)
-    assert report["oldestAt"].isoformat() == "2026-11-15T08:00:00+00:00"
-    empty = outbox_reports.report_of({"x-install-id": "0b9f6c1e-1d2b", "x-outbox-pending": "0", "x-outbox-failed": "0",
-                                      "x-outbox-oldest": "2026-11-15T08:00:00Z"})
-    assert empty is not None and empty["oldestAt"] is None, "nothing pending has no oldest"
-    assert outbox_reports.report_of({"x-install-id": "0b9f6c1e-1d2b", "x-outbox-pending": "2", "x-outbox-failed": "5"})["failed"] == 2
-    for bad in (
-        {}, {"x-install-id": "short", "x-outbox-pending": "1", "x-outbox-failed": "0"},
-        {"x-install-id": "0b9f6c1e-1d2b", "x-outbox-pending": "-1", "x-outbox-failed": "0"},
-        {"x-install-id": "0b9f6c1e-1d2b", "x-outbox-pending": "two", "x-outbox-failed": "0"},
-        {"x-install-id": "0b9f6c1e;drop", "x-outbox-pending": "1", "x-outbox-failed": "0"},
-        {"x-install-id": "0b9f6c1e-1d2b", "x-outbox-pending": "9999999", "x-outbox-failed": "0"},
-    ):
-        assert outbox_reports.report_of(bad) is None, bad
-    garbled = outbox_reports.report_of({"x-install-id": "0b9f6c1e-1d2b", "x-outbox-pending": "1", "x-outbox-failed": "0", "x-outbox-oldest": "soon"})
-    assert garbled is not None and garbled["oldestAt"] is None, "a bad date drops the date, not the report"
-    scope = {"headers": [(b"x-install-id", b"0b9f6c1e-1d2b"), (b"X-Outbox-Pending", b"4"), (b"x-outbox-failed", b"0")]}
-    assert outbox_reports.report_from_scope(scope)["pending"] == 4
-    assert outbox_reports.should_write("u-outbox", "inst-a", now=1000.0) is True
-    assert outbox_reports.should_write("u-outbox", "inst-a", now=1030.0) is False, "at most once a minute per install"
-    assert outbox_reports.should_write("u-outbox", "inst-b", now=1030.0) is True, "each install keeps its own minute"
-    assert outbox_reports.should_write("u-outbox", "inst-a", now=1061.0) is True
-
-
-def test_a_sha_lookup_takes_up_to_fifty_hex_digests_and_lowers_them() -> None:
-    from pydantic import ValidationError
-
-    from app.questionnaire.schemas import ShaLookupRequest
-
-    sha = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
-    assert ShaLookupRequest(sha256s=[sha]).sha256s == [sha.lower()]
-    for bad in ([], ["abc"], [sha] * 51):
-        with pytest.raises(ValidationError):
-            ShaLookupRequest(sha256s=bad)

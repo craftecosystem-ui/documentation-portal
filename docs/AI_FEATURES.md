@@ -522,7 +522,7 @@ it queues nothing twice.
 
 **Tests.** `backend/tests/test_transcript_insights.py` (in-memory; runs everywhere) and
 `backend/tests/test_transcript_insights_db.py` (real Postgres, opt-in with
-`TRANSCRIPT_INSIGHTS_DB_TESTS=1`); `frontend/e2e/transcript-insights-unit.spec.ts`;
+`TRANSCRIPT_INSIGHTS_DB_TESTS=1`); `transcript-insights-unit` (removed 2026-12-13);
 `android/app/src/test/java/com/fieldrepository/app/data/TranscriptInsightsDtoTest.kt`.
 
 

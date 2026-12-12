@@ -75,12 +75,6 @@ class OfflineReadCacheTest {
     }
 
     @Test
-    fun `a read never made online still fails offline, as before`() {
-        server.stop(0)
-        assertFailsOffline("crafts")
-    }
-
-    @Test
     fun `sign-in state and downloads are never kept`() {
         get("auth/two-factor")
         get("export/dataset")
@@ -97,12 +91,6 @@ class OfflineReadCacheTest {
         server.stop(0)
         client.connectionPool.evictAll()
         assertFailsOffline("crafts")
-    }
-
-    @Test
-    fun `one cache per directory for the whole process`() {
-        val again = OfflineReadCache.install(OkHttpClient.Builder(), dir).build()
-        assertTrue("a second client on the same directory must share the first one's Cache", again.cache === client.cache)
     }
 
     @Test

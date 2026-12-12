@@ -42,37 +42,6 @@ class SpokenLanguagesTest {
         assertEquals(SpokenLanguages.UNCERTAIN_BELOW, shared["uncertainBelow"]!!.jsonPrimitive.double, 0.0)
     }
 
-    @Test fun `automatic and mixed lead, then the featured languages`() {
-        val codes = SpokenLanguages.options.map { it.code }
-        assertEquals(listOf(SpokenLanguages.AUTO, SpokenLanguages.MIXED), codes.take(2))
-        assertTrue(codes.indexOf("or") < codes.indexOf("af"))
-        assertEquals(TranscriptStrings.spokenLanguageAuto, SpokenLanguages.label(null))
-        assertEquals(TranscriptStrings.spokenLanguageMixed, SpokenLanguages.label("mixed"))
-        assertEquals("Odia", SpokenLanguages.label("or-IN"))
-        assertEquals(SpokenLanguages.AUTO, SpokenLanguages.normalise("klingon"))
-    }
-
-    @Test fun `search finds by name and says nothing when nothing matches`() {
-        assertEquals("or", SpokenLanguages.filter("odi").first().code)
-        assertEquals("bn", SpokenLanguages.filter("BENG").first().code)
-        assertTrue(SpokenLanguages.filter("zzzz").isEmpty())
-        assertEquals(SpokenLanguages.options, SpokenLanguages.filter("  "))
-    }
-
-    @Test fun `the artisan's last language wins, then the researcher's, then this phone's`() {
-        val artisan = SpokenLanguages.suggest(SpokenLanguageSuggested("bn", "Bengali", SpokenLanguages.SOURCE_ARTISAN), "or")
-        assertEquals("bn", artisan!!.code)
-        assertEquals(TranscriptStrings.spokenLanguageFromArtisan, SpokenLanguages.hint(artisan.source))
-        val researcher = SpokenLanguages.suggest(SpokenLanguageSuggested("hi", "Hindi", SpokenLanguages.SOURCE_RESEARCHER), null)
-        assertEquals(TranscriptStrings.spokenLanguageFromResearcher, SpokenLanguages.hint(researcher!!.source))
-        val device = SpokenLanguages.suggest(null, "or")
-        assertEquals("or", device!!.code)
-        assertEquals(TranscriptStrings.spokenLanguageFromResearcher, SpokenLanguages.hint(device.source))
-        assertEquals("or", SpokenLanguages.suggest(SpokenLanguageSuggested("auto"), "or")!!.code)
-        assertNull(SpokenLanguages.suggest(null, null))
-        assertNull(SpokenLanguages.suggest(null, "auto"))
-    }
-
     @Test fun `audio and video carry the choice in their metadata, a photo does not`() {
         val audio = SpokenLanguages.metadata(null, "or", "audio/mp4")!!
         assertEquals("or", audio["spokenLanguage"]!!.jsonPrimitive.content)

@@ -72,6 +72,7 @@ import com.fieldrepository.app.data.CoverageUnitRecords
 import com.fieldrepository.app.data.CoverageCopy
 import com.fieldrepository.app.data.CoverageStateRow
 import com.fieldrepository.app.data.CoverageSummary
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.coverageSummary
 import com.fieldrepository.app.data.binLabels
 import com.fieldrepository.app.data.coverageMetricValue
@@ -126,7 +127,7 @@ fun CoverageScreen(
     var shapes by remember { mutableStateOf<List<DistrictShape>?>(null) }
     var shapesFailed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        runCatching {
+        attempt {
             withContext(Dispatchers.IO) {
                 Triple(loadIndiaGeometry(context), loadStateBorders(context), loadDistrictShapes(context.resources))
             }
@@ -153,7 +154,7 @@ fun CoverageScreen(
     LaunchedEffect(query, retry) {
         loading = true
         error = null
-        runCatching { fetchCoverage(query) }
+        attempt { fetchCoverage(query) }
             .onSuccess { body ->
                 data = body
                 val names = stateNames.toMutableMap()
@@ -536,7 +537,7 @@ private fun CoverageUnitSheet(
         loading = true
         error = null
         scope.launch {
-            runCatching { fetchUnitRecords(query, unit.stateLgd, district, bucket, cursor) }
+            attempt { fetchUnitRecords(query, unit.stateLgd, district, bucket, cursor) }
                 .onSuccess { page ->
                     val previous = records
                     records = if (bucket == null || previous == null) {

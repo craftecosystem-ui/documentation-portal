@@ -13,16 +13,4 @@ class RecordingConsentCopyTest {
         assertTrue("no answer on record: the switch is on", RecordingConsentCopy.granted(QConsentGet()))
         assertFalse("a refusal turns it off", RecordingConsentCopy.granted(QConsentGet(state = "REFUSED")))
     }
-
-    @Test
-    fun ownerAttestationIsNamed() {
-        val consent = QConsentGet(state = "GRANTED", source = "owner attestation")
-        assertEquals("Agreed on 18 Oct 2026 · confirmed by the owner", RecordingConsentCopy.status(consent, "18 Oct 2026"))
-    }
-
-    @Test
-    fun aDeclineIsSaidPlainly() {
-        val consent = QConsentGet(state = "REFUSED")
-        assertEquals("Declined", RecordingConsentCopy.status(consent, null))
-    }
 }

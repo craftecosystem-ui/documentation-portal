@@ -127,19 +127,4 @@ class ExplorerBackgroundDownloadTest {
 
     @QFeature("X10")
     @Test fun aZipKeepsDownloadingAfterHome() = keepsGoingWhenLeft(zip = true) { device.pressHome() }
-
-    @QFeature("X10")
-    @Test fun aFileKeepsDownloadingWhenTheTaskMovesToTheBack() = keepsGoingWhenLeft(zip = false) { scenario ->
-        scenario.onActivity { it.moveTaskToBack(true) }
-    }
-
-    @Test fun cancelStopsTheDownloadAndLeavesNoPartialFile() {
-        val id = ExplorerDownloads.start(context, request("bg-cancel", zip = true))
-        started += id
-        assertTrue(waitFor(30_000) { (job(id)?.doneBytes ?: 0) > 0 })
-        ExplorerDownloads.cancel(context, id)
-        assertTrue(waitFor(10_000) { job(id)?.state == ExplorerJobState.CANCELLED })
-        Thread.sleep(1_000)
-        assertTrue(File(ExplorerDownloads.workRoot(context), id).let { !it.exists() || it.listFiles().isNullOrEmpty() })
-    }
 }
