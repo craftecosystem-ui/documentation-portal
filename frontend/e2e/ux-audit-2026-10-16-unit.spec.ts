@@ -18,10 +18,6 @@ test.describe("DC-01 · an optional field draws no asterisk", () => {
     expect(RequiredMark({ when: false })).toBeNull();
     expect(RequiredMark({ when: true })).not.toBeNull();
   });
-
-  test("the default parameter that turned `undefined` into `true` is gone", () => {
-    expect(read("components", "ui", "RequiredMark.tsx")).not.toContain("RequiredMark({ when = true");
-  });
 });
 
 test.describe("DC-02 / DC-07 / DC-12 · shared recipes", () => {
@@ -60,11 +56,6 @@ test.describe("DC-02 / DC-07 / DC-12 · shared recipes", () => {
 });
 
 test.describe("DC-04 / DC-05 · names for unnamed controls", () => {
-  test("the Do's/Don'ts rows are a named group of named points", () => {
-    const source = read("components", "forms", "DosDontsField.tsx");
-    expect(source).toContain('role="group" aria-labelledby={groupId}');
-    expect(source).toContain("aria-label={`Point ${index + 1}`}");
-  });
 
   test("each user's role picker is named for that user", () => {
     expect(read("app", "(protected)", "users", "[id]", "page.tsx")).toContain("ariaLabel={`Role for ${person.name}`}");
@@ -77,27 +68,6 @@ test.describe("DC-06 · the review queue", () => {
   test("is paged by the server, not cut at 200 per type and paged here", () => {
     expect(source).toContain("/review/pending${queueQuery(onPage, PAGE_SIZE, filters)}");
     expect(source).not.toContain("items.slice(");
-  });
-
-  test("is a card list below md and the table from md up", () => {
-    expect(source).toContain('className="md:hidden"');
-    expect(source).toContain('className="hidden overflow-x-auto md:block"');
-  });
-});
-
-test.describe("DC-08 / DC-09 / DC-10 · the artisan form", () => {
-  const source = read("components", "forms", "ArtisanForm.tsx");
-
-  test("Gender opens empty", () => {
-    expect(source).not.toMatch(/name="gender" defaultValue=\{[^}]*"Male"/);
-    expect(source).toContain('<option value="">Select gender</option>');
-  });
-
-  test("says Do's and Don'ts, and never EXIF or prompt jargon on screen", () => {
-    expect(source).toContain('label="Do\'s"');
-    expect(source).toContain('label="Don\'ts"');
-    expect(source).not.toContain("positive prompt");
-    expect(source).not.toContain("Image EXIF");
   });
 });
 

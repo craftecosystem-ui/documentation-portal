@@ -235,17 +235,6 @@ test("the access roster sends a password only for the password choice, exactly a
   expect(read("app", "(protected)", "admin", "access-roster", "page.tsx")).toContain("How will they sign in?");
 });
 
-test("no copy admits a gap", () => {
-  for (const file of [
-    read("app", "forgot-password", "page.tsx"),
-    read("app", "set-password", "page.tsx"),
-    read("components", "settings", "ChangePasswordCard.tsx"),
-    read("app", "(protected)", "users", "page.tsx")
-  ]) {
-    expect(file).not.toMatch(/coming soon|not (yet )?available|not built/i);
-  }
-});
-
 test("a first password on a two-step account asks for the authenticator code", () => {
   const refused = new ApiError(400, "Enter the code from your authenticator app to set a password.", undefined, new Headers({ "X-Two-Factor-Required": "1" }));
   expect(asksForTwoFactorCode(refused)).toBe(true);

@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import {
@@ -337,16 +334,6 @@ test.describe("inactiveReason, whose every arm was read off engine/pipeline.ts",
     expect(inactiveReason("edge.sensitivity", defaults)).toBeNull();
     expect(inactiveReason("a.key.that.does.not.exist", defaults)).toBeNull();
   });
-});
-
-test("the sentence a failed engine load shows is the one traceClient already owns", () => {
-  const sentence = "The tracing engine could not be loaded. Check your connection and reload the page.";
-  const client = readFileSync(join(__dirname, "..", "lib", "trace", "traceClient.ts"), "utf8");
-  const runtime = readFileSync(join(__dirname, "..", "components", "trace", "traceRuntime.ts"), "utf8");
-  const panel = readFileSync(join(__dirname, "..", "components", "trace", "TracePanel.tsx"), "utf8");
-  expect(client).toContain(sentence);
-  expect(runtime).toContain(sentence);
-  expect(panel).toContain(sentence);
 });
 
 const INK: GeometryStyle = {

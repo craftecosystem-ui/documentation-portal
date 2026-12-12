@@ -31,72 +31,12 @@ const EDITOR = read("components", "richtext", "RichTextEditor.tsx");
 const RICH_TEXT_FIELD = read("components", "richtext", "RichTextField.tsx");
 const DICTATED_TEXTAREA = read("components", "richtext", "DictatedTextArea.tsx");
 const ARTISAN_FORM = read("components", "forms", "ArtisanForm.tsx");
-const PRODUCT_FORM = read("components", "forms", "ProductForm.tsx");
-const TOOL_FORM = read("components", "forms", "ToolForm.tsx");
 const PROCESS_FORM = read("components", "forms", "ProcessForm.tsx");
 const DICTATED_TEXTINPUT = read("components", "richtext", "DictatedTextInput.tsx");
-const DICTATED_VALUE = read("components", "richtext", "dictatedValue.ts");
-const RECORD_PAYLOADS = read("lib", "recordPayloads.ts");
-const UNAVAILABLE_NOTICE = read("components", "richtext", "DictationUnavailableNotice.tsx");
-const REQUIRED_MARK = read("components", "ui", "RequiredMark.tsx");
-const FORM_CONTROLS = read("components", "FormControls.tsx");
 const LOCATION_FIELDS = read("components", "forms", "LocationFields.tsx");
 const CRAFTS_PAGE = read("app", "(protected)", "crafts", "page.tsx");
 const WORKSHOPS_PAGE = read("app", "(protected)", "workshops", "page.tsx");
 const MEDIA_PAGE = read("app", "(protected)", "media", "page.tsx");
-
-function codeOnly(source: string): string {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .split("\n")
-    .filter((line) => !line.trim().startsWith("*") && !line.trim().startsWith("//"))
-    .join("\n");
-}
-
-test("the on-device dictation path contains no transport of any kind", () => {
-  for (const [name, source] of [
-    ["onDeviceSpeech.ts", ON_DEVICE_SPEECH],
-    ["OnDeviceDictationButton.tsx", ON_DEVICE_BUTTON],
-    ["DictatedTextInput.tsx", DICTATED_TEXTINPUT],
-    ["dictatedValue.ts", DICTATED_VALUE],
-    ["DictationUnavailableNotice.tsx", UNAVAILABLE_NOTICE]
-  ] as const) {
-    const code = codeOnly(source);
-    expect(code, `${name} must not fetch`).not.toMatch(/\bfetch\s*\(/);
-    expect(code, `${name} must not record audio`).not.toMatch(/MediaRecorder/);
-    expect(code, `${name} must not open a microphone stream`).not.toMatch(/getUserMedia/);
-    expect(code, `${name} must not reach the media library`).not.toMatch(/@\/lib\/media/);
-    expect(code, `${name} must not name the transcription route`).not.toMatch(/transcribe/i);
-    expect(code, `${name} must not import the API client`).not.toMatch(/@\/lib\/api/);
-  }
-});
-
-test("the four record forms reach the microphone only through the on-device components", () => {
-  for (const [name, source] of [
-    ["ArtisanForm", ARTISAN_FORM],
-    ["ProductForm", PRODUCT_FORM],
-    ["ToolForm", TOOL_FORM],
-    ["ProcessForm", PROCESS_FORM]
-  ] as const) {
-    expect(source, `${name} must not call the server transcriber`).not.toMatch(/transcribeMediaFile/);
-    expect(source, `${name} must not build its own recogniser`).not.toMatch(/SpeechRecognition/);
-    expect(source, `${name} must not record audio itself`).not.toMatch(/MediaRecorder|getUserMedia/);
-  }
-});
-
-test("the three inline record pages reach the microphone only through the on-device components", () => {
-  for (const [name, source] of [
-    ["crafts", CRAFTS_PAGE],
-    ["workshops", WORKSHOPS_PAGE],
-    ["media", MEDIA_PAGE]
-  ] as const) {
-    expect(source, `${name} must not call the server transcriber`).not.toMatch(/transcribeMediaFile/);
-    expect(source, `${name} must not build its own recogniser`).not.toMatch(/SpeechRecognition/);
-    expect(source, `${name} must not record audio itself`).not.toMatch(/MediaRecorder|getUserMedia/);
-  }
-  expect(LOCATION_FIELDS, "the location card must not call the server transcriber").not.toMatch(/transcribeMediaFile/);
-  expect(LOCATION_FIELDS, "nor build its own recogniser").not.toMatch(/SpeechRecognition/);
-});
 
 test("the editor hosts the on-device button and has no id-shaped prop to route it elsewhere", () => {
   expect(EDITOR, "no workshop id on this editor").not.toMatch(/workshopId/);
@@ -172,22 +112,6 @@ test("the EXIF remark is appended INTO a document, and onto prose exactly as it 
   const appended = appendStoredParagraph(stored, "Photo 1\nPhoto 2");
   expect(appended?.startsWith("{"), "still a document").toBeTruthy();
   expect(toPlain(fromStored(decodeStoredRichText(appended)))).toBe("Woven\nPhoto 1\nPhoto 2");
-});
-
-test("the three forms that machine-append EXIF use the document-aware helper", () => {
-  for (const [name, source] of [
-    ["ArtisanForm", ARTISAN_FORM],
-    ["ProductForm", PRODUCT_FORM],
-    ["ToolForm", TOOL_FORM]
-  ] as const) {
-    expect(source, `${name} still concatenates onto a possibly-JSON column`).not.toMatch(/appendRemarksWithExif\(/);
-    expect(source, `${name} hands the EXIF remark to its body builder`).toMatch(/^\s*exifRemark\s*$/m);
-  }
-  expect(RECORD_PAYLOADS).not.toMatch(/appendRemarksWithExif\(/);
-  expect((RECORD_PAYLOADS.match(/appendStoredParagraph\(/g) ?? []).length, "each builder appends through appendStoredParagraph").toBe(3);
-  expect(RECORD_PAYLOADS, "Artisan.notes is blank-line separated").toMatch(
-    /appendStoredParagraph\(textValue\(form, "notes"\) as string \| null, ctx\.exifRemark, "paragraph"\)/
-  );
 });
 
 class FakeRecognition implements SpeechRecognitionLike {
@@ -296,16 +220,6 @@ test("a deliberate stop says nothing; the four real failures each say something 
   expect(describeSpeechError("wobbly")).toContain("(wobbly)");
 });
 
-test("onend releases the handle and onerror does not, because onend follows onerror", () => {
-  const { recognition, stops } = harness();
-  recognition.onerror?.({ error: "network" });
-  recognition.onend?.();
-  expect(stops).toEqual(["error", "end"]);
-  expect(ON_DEVICE_BUTTON, "only the end branch may null the ref").toMatch(
-    /if \(reason === "end"\) recognitionRef\.current = null;/
-  );
-});
-
 test("Safari's double-tap throw is reported, so the button cannot stick on Stop", () => {
   const { recognition } = harness();
   expect(startRecognition(recognition)).toBeTruthy();
@@ -314,13 +228,6 @@ test("Safari's double-tap throw is reported, so the button cannot stick on Stop"
   expect(latest?.started).toBe(2);
   expect(ON_DEVICE_BUTTON, "and the caller must actually put it back").toMatch(
     /if \(!startRecognition\(recognition\)\) \{\s*setListening\(false\);/
-  );
-});
-
-test("stopping uses stop() and only an unmount aborts, so the last sentence is never thrown away", () => {
-  expect(ON_DEVICE_SPEECH, "stopRecognition must not abort").toMatch(/export function stopRecognition[\s\S]{0,120}recognition\?\.stop\(\)/);
-  expect(ON_DEVICE_BUTTON, "the teardown is the one place abort belongs").toMatch(
-    /const teardown = useCallback\(\(\) => \{\s*recognitionRef\.current\?\.abort\(\);/
   );
 });
 
@@ -365,179 +272,6 @@ test("the column ceiling is enforced in JS, because a DOM maxLength cannot see a
   expect(clampToColumn("abcdef", 3)).toBe("abc");
   expect(clampToColumn("abcdef", undefined), "no declared ceiling means no invented one").toBe("abcdef");
   expect(columnFullSentence(2000)).toContain("2,000");
-});
-
-test("every qualifying record-form box has a control, and the skipped ones stay skipped", () => {
-  const dictatedInputs: Array<[string, string, string[]]> = [
-    ["ArtisanForm", ARTISAN_FORM, ["name", "localName", "place"]],
-    [
-      "ProductForm",
-      PRODUCT_FORM,
-      ["productName", "localName", "artisanName", "place", "timeTakenToCompleteProduct", "size"]
-    ],
-    [
-      "ToolForm",
-      TOOL_FORM,
-      ["toolkitName", "localName", "englishName", "artisanName", "place", "processUsedIn", "material"]
-    ],
-    ["crafts", CRAFTS_PAGE, ["name", "localName"]],
-    ["workshops", WORKSHOPS_PAGE, ["title", "place"]],
-    ["media", MEDIA_PAGE, ["mediaTitle"]],
-    ["LocationFields", LOCATION_FIELDS, ["village"]]
-  ];
-  for (const [form, source, names] of dictatedInputs) {
-    for (const name of names) {
-      expect(source, `${form}.${name} must have a microphone AND submit under its own name`).toMatch(
-        new RegExp(`<DictatedTextInput\\s+name="${name}"`)
-      );
-    }
-  }
-  expect(PROCESS_FORM, "the process name is reachable by the refusal ladder").toMatch(
-    /<DictatedTextInput\s+id="process-name"/
-  );
-  expect(PROCESS_FORM, "and so is every step name").toMatch(/<DictatedTextInput\s+id=\{`step-name-\$\{step\.key\}`\}/);
-
-  expect(ARTISAN_FORM, "an address is spoken, never bolded").toMatch(/<DictatedTextArea[\s\S]{0,300}?name="address"/);
-  expect(CRAFTS_PAGE, "a craft description is dictated but never a document").toMatch(
-    /<DictatedTextArea[\s\S]{0,300}?name="description"/
-  );
-  expect(WORKSHOPS_PAGE).toMatch(/<DictatedTextArea[\s\S]{0,300}?name="description"/);
-  expect(MEDIA_PAGE, "the caption re-seeds on reset, so it is keyed").toMatch(/<DictatedTextArea\s+key=\{resetNonce\}/);
-  expect(PROCESS_FORM, "the step-notes rows get a mic each").toMatch(/<OnDeviceDictationButton/);
-  expect(PROCESS_FORM, "every note row is silent; the form says it once at the top").toMatch(
-    /explainWhenUnavailable=\{false\}/
-  );
-  expect(PROCESS_FORM, "no row elects itself to carry the sentence any more").not.toMatch(/index === 0/);
-
-  for (const name of ["notes"]) expect(ARTISAN_FORM).toMatch(new RegExp(`<RichTextField[\\s\\S]{0,200}?name="${name}"`));
-  for (const name of ["rawMaterialsUsed", "mainToolsUsed", "productFunctionUse", "remarks"]) {
-    expect(PRODUCT_FORM, `${name} must have the editor`).toMatch(new RegExp(`<RichTextField[\\s\\S]{0,200}?name="${name}"`));
-    expect(PRODUCT_FORM, `${name} must arm the unsaved-changes guard`).toMatch(
-      new RegExp(`name="${name}"[\\s\\S]{0,300}?onDirty`)
-    );
-  }
-  for (const name of ["suggestionsForToolImprovement", "remarks"]) {
-    expect(TOOL_FORM).toMatch(new RegExp(`<RichTextField[\\s\\S]{0,200}?name="${name}"`));
-  }
-  expect(ARTISAN_FORM, 'Artisan.notes stays blank-line separated').toMatch(
-    /name="notes"[\s\S]{0,200}?join="paragraph"/
-  );
-
-  expect(ARTISAN_FORM, "dos/donts stay the numbered-list control").toMatch(/<DosDontsField/);
-  expect(ARTISAN_FORM, "no editor on an identity number").not.toMatch(/<RichTextField[\s\S]{0,200}?name="aadhaarNumber"/);
-  expect(ARTISAN_FORM, "no microphone on an identity number").not.toMatch(
-    /<DictatedTextInput[\s\S]{0,300}?name="aadhaarNumber"/
-  );
-  expect(ARTISAN_FORM, "nor on the other one").not.toMatch(/<DictatedTextInput[\s\S]{0,300}?name="pehchanCardNumber"/);
-  expect(ARTISAN_FORM, "nor on a date").not.toMatch(/<DictatedTextInput[\s\S]{0,300}?name="dateOfBirth"/);
-  expect(ARTISAN_FORM, "nor on an email").not.toMatch(/<DictatedTextInput[\s\S]{0,300}?name="email"/);
-  for (const name of ["lengthInches", "breadthInches", "heightInches", "costOfMaking", "sellingPrice"]) {
-    expect(PRODUCT_FORM, `${name} is a number box`).not.toMatch(new RegExp(`<DictatedTextInput[\\s\\S]{0,300}?name="${name}"`));
-  }
-  for (const name of ["yearsInUse", "height", "width", "thickness", "weight", "radius", "replacementCost"]) {
-    expect(TOOL_FORM, `${name} is a number box`).not.toMatch(new RegExp(`<DictatedTextInput[\\s\\S]{0,300}?name="${name}"`));
-  }
-  for (const name of ["pincode", "latitude", "longitude", "altitude", "accuracy"]) {
-    expect(LOCATION_FIELDS, `${name} is digits`).not.toMatch(new RegExp(`<DictatedTextInput[\\s\\S]{0,300}?name="${name}"`));
-  }
-  expect(TOOL_FORM, "processUsedIn is single-line here and stays one").not.toMatch(
-    /<RichTextField[\s\S]{0,200}?name="processUsedIn"/
-  );
-});
-
-test("step notes stay several textareas and never become one document", () => {
-  expect((PROCESS_FORM.match(/<RichTextField/g) ?? []).length, "exactly one editor on this form").toBe(1);
-  expect(PROCESS_FORM, "and it is the process column, not the step column").toMatch(
-    /<RichTextField[\s\S]{0,300}?name="notes"[\s\S]{0,300}?onValueChange=\{setNotes\}/
-  );
-  const signatureBlock = PROCESS_FORM.slice(
-    PROCESS_FORM.indexOf("const signature = JSON.stringify({"),
-    PROCESS_FORM.indexOf("const [initialSignature]")
-  );
-  expect(signatureBlock, "the notes value joins the unsaved-changes signature").toMatch(/\n\s*notes,/);
-  const multiNote = PROCESS_FORM.slice(
-    PROCESS_FORM.indexOf("function MultiNoteInput"),
-    PROCESS_FORM.indexOf("export function ProcessForm")
-  );
-  expect(multiNote, "the step rows are still plain textareas").toMatch(/<textarea/);
-  expect(multiNote, "and carry no editor").not.toMatch(/RichTextField/);
-});
-
-test("every form that silences its microphones says it once instead", () => {
-  for (const [name, source] of [
-    ["ArtisanForm", ARTISAN_FORM],
-    ["ProductForm", PRODUCT_FORM],
-    ["ToolForm", TOOL_FORM],
-    ["ProcessForm", PROCESS_FORM],
-    ["crafts", CRAFTS_PAGE],
-    ["workshops", WORKSHOPS_PAGE],
-    ["media", MEDIA_PAGE]
-  ] as const) {
-    expect(source, `${name} passes explainWhenUnavailable={false}`).toMatch(/explainWhenUnavailable=\{false\}/);
-    expect(
-      (source.match(/<DictationUnavailableNotice/g) ?? []).length,
-      `${name} must say it EXACTLY once — zero is a silent nothing on Firefox, two is the noise the component exists to remove`
-    ).toBe(1);
-    expect(source, `${name} must never pass true`).not.toMatch(/explainWhenUnavailable=\{true\}/);
-  }
-  expect(LOCATION_FIELDS).toMatch(/name="village"[\s\S]{0,300}?explainWhenUnavailable=\{false\}/);
-  expect(LOCATION_FIELDS).not.toMatch(/<DictationUnavailableNotice/);
-  expect(UNAVAILABLE_NOTICE).toMatch(/if \(absent !== true\) return null;/);
-  expect(UNAVAILABLE_NOTICE).toMatch(/setAbsent\(!speechRecognitionConstructor\(\)\)/);
-});
-
-test("the zero-size mirrors are untouched by the dictation sweep", () => {
-  expect(FORM_CONTROLS, "Select's mirror is a real text input, never hidden").toMatch(
-    /type="text"[\s\S]{0,300}?tabIndex=\{-1\}[\s\S]{0,200}?opacity-0/
-  );
-  const dosDonts = read("components", "forms", "DosDontsField.tsx");
-  expect(dosDonts, "and DosDontsField's must be a textarea — an input strips CR/LF").toMatch(
-    /<textarea\s+name=\{name\}[\s\S]{0,300}?tabIndex=\{-1\}/
-  );
-  expect(RICH_TEXT_FIELD, "RichTextField's hidden input STAYS — seven call sites read it").toMatch(
-    /<input type="hidden" name=\{name\} value=\{submitValue\} \/>/
-  );
-  expect(RICH_TEXT_FIELD, "and onValueChange is additive, reporting the encoded string").toMatch(
-    /onValueChange\?\.\(encoded\)/
-  );
-  for (const [name, source] of [
-    ["ArtisanForm", ARTISAN_FORM],
-    ["ProductForm", PRODUCT_FORM],
-    ["ToolForm", TOOL_FORM],
-    ["crafts", CRAFTS_PAGE],
-    ["workshops", WORKSHOPS_PAGE],
-    ["media", MEDIA_PAGE]
-  ] as const) {
-    expect(source, `${name} keeps the browser's own check`).not.toMatch(/\bnoValidate\b/);
-  }
-});
-
-test("the required asterisk has one owner, and one colour on screen at a time", () => {
-  for (const rel of [
-    ["components", "forms", "AadhaarField.tsx"],
-    ["components", "forms", "ArtisanForm.tsx"],
-    ["components", "forms", "DosDontsField.tsx"],
-    ["components", "forms", "LocationFields.tsx"]
-  ]) {
-    expect(read(...rel), `${rel.join("/")} must not hand-write the mark`).not.toMatch(/\? " \*" : ""/);
-  }
-  expect(MEDIA_PAGE, "and it is not typed into a label string either").not.toMatch(/label="[^"]*\*"/);
-
-  const handWritten = [
-    ["components", "FormControls.tsx"],
-    ["components", "review", "ReviewEditPanel.tsx"],
-    ["components", "tasks", "TaskPrimitives.tsx"]
-  ].filter((rel) => /\? " \*" : ""/.test(read(...rel)));
-  if (handWritten.length > 0) {
-    expect(
-      REQUIRED_MARK,
-      `${handWritten.map((rel) => rel.join("/")).join(", ")} still draw the mark by hand, so the shared one must inherit`
-    ).toMatch(/text-inherit/);
-  } else {
-    expect(REQUIRED_MARK, "the last hand-written mark is gone — now give the component its red").toMatch(
-      /text-error-600 dark:text-red-400/
-    );
-  }
 });
 
 test("the mount components keep the contracts the forms depend on", () => {

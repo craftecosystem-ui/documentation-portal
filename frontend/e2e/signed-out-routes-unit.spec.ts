@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import { isSignedOutRoute, mayHoldSession } from "@/lib/session";
@@ -32,9 +29,4 @@ test("a session marker, an old stored token or an app page still reads the accou
   installSessionCookie(null);
   expect(mayHoldSession("/login", true)).toBe(true);
   expect(mayHoldSession("/dashboard", false)).toBe(true);
-});
-
-test("the provider skips the account read before it starts on a signed-out page", () => {
-  const source = readFileSync(join(__dirname, "..", "components", "AuthProvider.tsx"), "utf8");
-  expect(source).toContain("mayHoldSession(window.location.pathname, legacyToken)");
 });

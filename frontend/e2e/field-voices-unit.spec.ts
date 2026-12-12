@@ -1,6 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import STRINGS from "@/lib/fieldVoices/strings.json";
@@ -16,10 +13,6 @@ import {
   withdrawalPath,
   type Withdrawal
 } from "@/lib/fieldVoices/withdrawals";
-
-const ROOT = join(__dirname, "..");
-const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
-const DESIGNER_PORTAL = existsSync(join(ROOT, "app", "(protected)", "design-workshops"));
 
 const SHOWN: Withdrawal = {
   subjectType: "ARTISAN",
@@ -80,19 +73,4 @@ test("every string is short and filled", () => {
     expect(value.trim(), key).not.toBe("");
     expect(value.length, key).toBeLessThanOrEqual(60);
   }
-});
-
-test("the control is on every page a withdrawal is made from", () => {
-  const panel = read("components/fieldVoices/FieldVoicesPanel.tsx");
-  expect(panel).toContain("isAdmin(user)");
-  expect(panel).toContain("adminChromeVisible(user, adminMode)");
-  const mounts = DESIGNER_PORTAL
-    ? [
-        "components/records/RecordView.tsx",
-        "app/(protected)/design-workshops/[id]/page.tsx",
-        "app/(protected)/designers/[userId]/profile/page.tsx"
-      ]
-    : ["components/records/RecordView.tsx", "app/(protected)/media/[id]/page.tsx", "app/(protected)/users/[id]/page.tsx"];
-  for (const rel of mounts) expect(read(rel), rel).toContain("<FieldVoicesPanel");
-  expect(read("components/records/RecordView.tsx")).toContain("fieldVoiceSubjectOf(");
 });

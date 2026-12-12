@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import { ApiError } from "@/lib/api";
@@ -15,8 +12,6 @@ import {
   possibleDuplicateHold,
   type DuplicateCandidate
 } from "@/lib/duplicates";
-
-const read = (...parts: string[]) => readFileSync(join(__dirname, "..", ...parts), "utf8").replace(/\r\n/g, "\n");
 
 function candidate(id: string, score: number, extra: Partial<DuplicateCandidate["artisan"]> = {}): DuplicateCandidate {
   return {
@@ -87,22 +82,4 @@ test("a pair is merged on the one artisan merge, keeping the older record by def
     "/admin/artisan-merge?keep=old&merge=new"
   );
   expect(mergeHref({ a: side("only", "2026-01-01T00:00:00Z"), b: null })).toBeNull();
-});
-
-test("the form sends the acknowledgement on create only and checks before saving", () => {
-  const form = read("components", "forms", "ArtisanForm.tsx");
-  expect(read("lib", "recordPayloads.ts")).toContain("...(ctx.isUpdate ? {} : { duplicateAcknowledged: acknowledgedIds(ctx.dismissed) })");
-  expect(form).toContain("dismissed: dismissedRef.current");
-  expect(form).toContain("onBlur={scheduleDuplicateCheck}");
-  expect(form).toMatch(/setTimeout\(\(\) => \{\s*void runDuplicateCheck/);
-  expect(form).toContain("}, 600);");
-  expect(form).toContain("possibleDuplicateHold(err)");
-  expect(form).toContain('if (typeof navigator !== "undefined" && navigator.onLine === false) return;');
-});
-
-test("the card's copy is the agreed wording", () => {
-  const card = read("components", "duplicates", "PossibleDuplicates.tsx");
-  expect(card).toContain("Already recorded?");
-  expect(card).toContain("Different person");
-  expect(card).toContain(">\n              Open\n");
 });

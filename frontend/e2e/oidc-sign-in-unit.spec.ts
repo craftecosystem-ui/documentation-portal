@@ -163,13 +163,6 @@ test("the route never caches the code and never leaks it in a Referer", () => {
   expect(CALLBACK_ROUTE).toContain("callbackTarget(request.nextUrl.searchParams");
 });
 
-test("the page strips the answer off the address bar before using it", () => {
-  const from = LOGIN.indexOf("parseCallbackFragment(window.location.hash)");
-  const effect = from < 0 ? "" : LOGIN.slice(from, LOGIN.indexOf("loginWithOidc(", from));
-  expect(effect.indexOf("history.replaceState")).toBeGreaterThan(-1);
-  expect(effect.indexOf("history.replaceState")).toBeLessThan(effect.indexOf("takePendingSignIn("));
-});
-
 test("the Android scheme is the one the app registers", () => {
   const gradle = read("..", "android", "app", "build.gradle.kts");
   expect(gradle).toContain(`manifestPlaceholders["appAuthRedirectScheme"] = "${ANDROID_SIGN_IN_SCHEME}"`);

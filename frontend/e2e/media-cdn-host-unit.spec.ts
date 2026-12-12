@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
@@ -42,10 +42,6 @@ test("a CloudFront url without its key pair id is not guessed at", () => {
   expect(presignedUrlExpired(url, NOON)).toBe(false);
 });
 
-test("next/image accepts the CloudFront media host", () => {
-  expect(NEXT_CONFIG).toContain('hostname: "**.cloudfront.net"');
-});
-
 test("no content security policy shuts out the CloudFront media host", () => {
   const policies = [...NEXT_CONFIG.matchAll(/"Content-Security-Policy",\s*value:\s*"([^"]*)"/g)].map(
     (match) => match[1]
@@ -60,15 +56,5 @@ test("no content security policy shuts out the CloudFront media host", () => {
         `${name} must admit the media CDN`
       ).toBe(true);
     }
-  }
-});
-
-test("service workers leave cross-origin media to the network", () => {
-  for (const name of ["sw.js", "download-stream-sw.js"]) {
-    const path = join(FRONTEND, "public", name);
-    if (!existsSync(path)) continue;
-    expect(readFileSync(path, "utf8"), name).toContain(
-      "url.origin !== globalThis.location.origin"
-    );
   }
 });

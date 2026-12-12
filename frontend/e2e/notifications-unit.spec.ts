@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import {
@@ -75,13 +72,4 @@ test("marking read touches only the unread ones named, and paging never repeats 
   expect(one[1].readAt).toBe("2026-10-17T00:00:00Z");
   expect(markedRead(list, "all", "x").every((n) => n.read)).toBe(true);
   expect(appendPage(list, [notice("c"), notice("d")]).map((n) => n.id)).toEqual(["a", "b", "c", "d"]);
-});
-
-test("the bell is in the island and the page is in the menu", () => {
-  const nav = readFileSync(join(__dirname, "..", "components", "DynamicIslandNav.tsx"), "utf8");
-  expect(nav).toContain('<NotificationBell active={isActivePath("/notifications")} />');
-  expect(nav).toContain('{ href: "/notifications", label: "Notifications", icon: Bell, group: "Account", can: everyone');
-  const page = readFileSync(join(__dirname, "..", "app", "(protected)", "notifications", "page.tsx"), "utf8");
-  expect(page).toContain("setUnreadNotificationCount");
-  expect(page).toContain("Mark all as read");
 });

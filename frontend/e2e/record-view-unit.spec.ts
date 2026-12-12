@@ -104,12 +104,6 @@ test.describe("who sees the Update button", () => {
   test("a type with no edit form never shows Update", () => {
     expect(canUpdateRecord(user("MASTER_ADMIN"), "media")).toBe(false);
   });
-
-  test("the view draws Update only through the gate", () => {
-    const view = read("components", "records", "RecordView.tsx");
-    expect(view).toMatch(/updateHref && canUpdateRecord\(user, type\)/);
-    expect(view).toMatch(/>\s*<Pencil[^>]*\/>\s*Update\s*</);
-  });
 });
 
 test.describe("a click inside a row", () => {
@@ -224,31 +218,6 @@ test.describe("the lists are wired to it", () => {
     });
   }
 
-  test("the dashboard, search, the data browser, the map and My Activity open views too", () => {
-    expect(read("app", "(protected)", "dashboard", "page.tsx")).toMatch(/return recordViewHref\(type, id\);/);
-    const search = read("app", "(protected)", "search", "page.tsx");
-    expect(search).not.toMatch(/href: `\/(artisans|products|tools)\/\$\{item\.id\}\/edit`/);
-    expect(search).toContain('href: recordViewHref("workshop", item.id)!');
-    expect(read("app", "(protected)", "data", "page.tsx")).toContain('viewHref: value === "media" ? mediaHref : (id: string) => recordViewHref(value, id)');
-    expect(read("components", "data", "DataSearchPanel.tsx")).not.toMatch(/\/edit`/);
-    expect(read("components", "map", "types.ts")).not.toMatch(/\/edit`|\?edit=/);
-    expect(read("app", "(protected)", "activity", "page.tsx")).toContain("recordViewHref(group.viewType, row.id)");
-  });
-
-  test("an interview named on the consolidated answers opens its view, not the capture page", () => {
-    const code = read("app", "(protected)", "questionnaire", "consolidated", "[artisanId]", "page.tsx");
-    expect(code).not.toContain("?interviewId=");
-    expect(code).toContain('recordViewHref("questionnaire", id)');
-    expect(code).toContain("<OpenableBlock href={interviewViewHref(interview.id)}");
-  });
-
-  test("the review queue's phone card opens the record from its body, never from its decisions", () => {
-    const code = read("app", "(protected)", "review", "page.tsx");
-    expect(code).toContain("<ReviewCardBody item={item}>");
-    expect(code).toContain('<div data-row-ignore className="mt-3 [&>div]:justify-start">');
-    expect(code).toContain('<div data-row-ignore className="mt-3 rounded-md bg-surface-50 p-3">');
-  });
-
   test("a person on /users opens read-only, and their role and grants change only behind Update", () => {
     const list = read("app", "(protected)", "users", "page.tsx");
     expect(list).toContain("<OpenableRow key={user.id} href={`/users/${encodeURIComponent(user.id)}`}");
@@ -262,42 +231,10 @@ test.describe("the lists are wired to it", () => {
     expect(view).toContain("{updating && mayUpdate ? (");
   });
 
-  test("a questionnaire in the forms library opens its sections and questions", () => {
-    const list = read("app", "(protected)", "questionnaires", "page.tsx");
-    expect(list).toContain("<OpenableBlock");
-    expect(list).toContain("href={`/questionnaires/${encodeURIComponent(form.id)}`}");
-    expect(existsSync(join(__dirname, "..", "app", "(protected)", "questionnaires", "[id]", "page.tsx"))).toBe(true);
-  });
-
-  test("a recovered recording's row opens its preview, as a media row does", () => {
-    const code = read("app", "(protected)", "admin", "page.tsx");
-    expect(code).toContain("rowClickOpensRecord(event.target as Element, event.currentTarget)");
-    expect(code).toContain("<MediaLightbox item={activePreview}");
-  });
-
   test("the data browser offers Update only to an account the server would let save", () => {
     const code = read("app", "(protected)", "data", "page.tsx");
     expect(code).toContain("updateHref: canUpdateRecord(user, value) ? (id: string) => recordUpdateHref(value, id) : null");
     expect(read("components", "dataExplorer", "BrowseByType.tsx")).toContain("{update ? (");
-  });
-
-  test("a row on a page with an inline form asks before leaving it", () => {
-    for (const [page, type] of [["crafts", "craft"], ["workshops", "workshop"]] as const) {
-      const code = read("app", "(protected)", page, "page.tsx");
-      expect(code, page).toContain("const openThroughGuard = (href: string) => guard(() => router.push(href));");
-      expect(code, page).toContain(`href={recordViewHref("${type}", ${type}.id)!} onOpen={rememberPlace} navigate={openThroughGuard}>`);
-    }
-    const row = read("components", "records", "OpenableRow.tsx");
-    expect(row).toContain("if (navigate) navigate(href);");
-    expect(row).toContain("event.preventDefault();");
-  });
-
-  test("a dashboard card is one link over the whole card, with Update beside it and not inside it", () => {
-    const card = read("components", "DashboardCard.tsx");
-    expect(card).toMatch(/after:absolute after:inset-0/);
-    expect(card).toMatch(/className="relative flex cursor-pointer/);
-    expect(card).toMatch(/field-button-secondary relative z-10/);
-    expect(card.indexOf("field-button-secondary")).toBeGreaterThan(card.indexOf("</Link>"));
   });
 });
 

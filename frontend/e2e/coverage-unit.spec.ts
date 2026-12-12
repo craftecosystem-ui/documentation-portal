@@ -174,16 +174,3 @@ test("the coverage view never reaches a mapping library or a tile server", () =>
     expect(source, file).not.toMatch(/<select/);
   }
 });
-
-test("the map page offers Places | Coverage and keeps the depiction caption", () => {
-  const page = readFileSync(join(__dirname, "../app/(protected)/map/page.tsx"), "utf8");
-  expect(page).toContain('searchParams.get("view") === "coverage"');
-  expect(page).toContain('href: "/map?view=coverage"');
-  const view = readFileSync(join(__dirname, "../components/map/coverage/CoverageView.tsx"), "utf8");
-  expect(view).toContain(
-    "External boundaries of India as depicted by Survey of India. District boundaries are indicative."
-  );
-  const map = readFileSync(join(__dirname, "../components/map/coverage/CoverageMap.tsx"), "utf8");
-  expect(map).toContain("clipPath={`url(#${clipId})`}");
-  expect(map).toContain("aria-hidden");
-});

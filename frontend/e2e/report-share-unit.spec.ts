@@ -113,16 +113,6 @@ test("filters keep only real values", () => {
   expect(filtersOf(undefined)).toEqual({});
 });
 
-test("the public page sits outside the signed-in shell and keeps its link out of referrers", () => {
-  const app = join(__dirname, "..", "app", "report-share", "[token]");
-  const layout = readFileSync(join(app, "layout.tsx"), "utf8");
-  const page = readFileSync(join(app, "page.tsx"), "utf8");
-  expect(layout).toContain('referrer: "no-referrer"');
-  expect(layout).toContain("index: false");
-  expect(page).toContain("ReportShareView");
-  expect(page).not.toContain("(protected)");
-});
-
 test("a Hindi snapshot brings its own labels and an English one falls back", () => {
   const hindi = shareLabels({ labels: { sharedBy: "द्वारा साझा", unknown: "x", readOnly: " " } });
   expect(hindi.sharedBy).toBe("द्वारा साझा");

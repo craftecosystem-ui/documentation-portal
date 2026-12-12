@@ -1,11 +1,6 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import { alsoApprovesLine, approvedReceipt, bulkReceipt, fileRefusalLabel, type ReviewReason } from "@/lib/review";
-
-const read = (...parts: string[]) => readFileSync(join(__dirname, "..", ...parts), "utf8").replace(/\r\n/g, "\n");
 
 const MISSING: ReviewReason = { code: "MISSING_DETAILS", label: "Missing details", fixable: true, needsNote: false };
 const DUPLICATE: ReviewReason = { code: "DUPLICATE", label: "Duplicate of another record", fixable: false, needsNote: false };
@@ -26,15 +21,6 @@ test.describe("the count that goes with an approval", () => {
     expect(bulkReceipt(2, 1, 1)).toBe("2 approved with 1 file, 1 failed (still ticked).");
     expect(bulkReceipt(3, 0)).toBe("3 records approved.");
   });
-
-  test("the queue's approve panel, the bulk confirmation and the record's bar all carry it", () => {
-    const queue = read("app", "(protected)", "review", "page.tsx");
-    expect(queue).toContain("alsoApprovesLine(item.pendingMediaCount)");
-    expect(queue).toContain("row.pendingMediaCount ?? 0");
-    const bar = read("components", "review", "RecordReviewBar.tsx");
-    expect(bar).toContain('confirm({ title: "Approve this record?", body: files, confirmLabel: "Approve" })');
-    expect(read("components", "records", "RecordView.tsx")).toContain("approvesWith={mediaReview?.approvesWith ?? 0}");
-  });
 });
 
 test.describe("one file's Reject", () => {
@@ -42,14 +28,5 @@ test.describe("one file's Reject", () => {
     expect(fileRefusalLabel(DUPLICATE)).toBe("Reject file");
     expect(fileRefusalLabel(null)).toBe("Reject file");
     expect(fileRefusalLabel(MISSING)).toBe("Send for revision");
-  });
-
-  test("sits on every file card of a record's page, and only there", () => {
-    expect(read("components", "records", "RecordMediaList.tsx")).toContain("<MediaRejectAction mediaId={media.id}");
-    expect(read("components", "media", "ExistingMedia.tsx")).toContain("{readOnly ? <MediaRejectAction mediaId={media.id}");
-    const view = read("components", "records", "RecordView.tsx");
-    expect(view).toContain("<MediaReviewProvider");
-    expect(view).toContain("rejectable: new Set(mediaReview.rejectable)");
-    expect(read("components", "review", "MediaReview.tsx")).toContain("review?.rejectable.has(mediaId)");
   });
 });

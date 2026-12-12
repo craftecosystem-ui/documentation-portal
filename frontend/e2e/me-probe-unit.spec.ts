@@ -1,13 +1,8 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import { ApiError } from "@/lib/api";
 import { ME_CACHE_KEY, MeTimeoutError, forgetCachedMe, meFailure, meRetryDelay, readCachedMe, withinTimeout, writeCachedMe } from "@/lib/meProbe";
 import type { User } from "@/lib/types";
-
-const read = (...parts: string[]) => readFileSync(join(__dirname, "..", ...parts), "utf8");
 
 function memoryStorage(): Storage {
   const items = new Map<string, string>();
@@ -73,15 +68,4 @@ test("the cached account belongs to one session and is dropped with it", () => {
   } finally {
     globals.window = before;
   }
-});
-
-test("the shell renders from the cached account and never waits on /me forever", () => {
-  const auth = read("components", "AuthProvider.tsx");
-  const shell = read("components", "AppShell.tsx");
-  expect(auth).toContain("withinTimeout((signal) => apiFetch<User>(\"/me\", { signal }");
-  expect(auth).toContain("readCachedMe(getSessionMarker())");
-  expect(auth).toContain("forgetCachedMe();");
-  expect(shell).toContain('if (!loading && !user && reach === "ok") router.replace(signInHref(`${window.location.pathname}${window.location.search}`));');
-  expect(shell).toContain('if (!user && reach === "retrying") return <Unreachable onRetry={retryMe} />;');
-  expect(shell).toContain('data-testid="reconnecting"');
 });

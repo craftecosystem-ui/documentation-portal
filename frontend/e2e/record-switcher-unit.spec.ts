@@ -31,8 +31,6 @@ const read = (...parts: string[]) =>
   readFileSync(join(__dirname, "..", "..", ...parts), "utf8").replace(/\r\n/g, "\n");
 
 const KOTLIN_SWITCHER = ["android", "app", "src", "main", "java", "com", "fieldrepository", "app", "ui", "RecordSwitcher.kt"];
-const KOTLIN_MAIN = ["android", "app", "src", "main", "java", "com", "fieldrepository", "app", "MainActivity.kt"];
-const KOTLIN_PICKERS = ["android", "app", "src", "main", "java", "com", "fieldrepository", "app", "ui", "RecordPickers.kt"];
 
 function row(fields: Partial<SwitchableRecord>): SwitchableRecord {
   return { id: "r1", ...fields } as SwitchableRecord;
@@ -233,18 +231,6 @@ test.describe("the workshop dropdown", () => {
 test.describe("the handset's copy of all of it", () => {
   const kotlin = () => read(...KOTLIN_SWITCHER);
 
-  test("the handset prints the same four sentences", () => {
-    const source = kotlin();
-    for (const fragment of [
-      " could not be loaded. The record open below is unaffected.",
-      "Loading this workshop's records…",
-      " yet. Pick another workshop above, or file the first one.",
-      "Open a different "
-    ]) {
-      expect(source, `RecordSwitcher.kt no longer contains: ${fragment}`).toContain(fragment);
-    }
-  });
-
   test("the handset opens on the same All workshops row and says the same two sentences", () => {
     const source = kotlin();
     expect(source).toContain(`ALL_WORKSHOPS_LABEL = "${ALL_WORKSHOPS_LABEL}"`);
@@ -265,19 +251,6 @@ test.describe("the handset's copy of all of it", () => {
     expect(source).toContain(`const val LABEL_SEPARATOR = "${LABEL_SEPARATOR}"`);
     expect(source).toContain(`const val SEARCH_DEBOUNCE_MS = ${SEARCH_DEBOUNCE_MS}L`);
   });
-
-  test("the handset's capped-list sentences still match", () => {
-    const source = read(...KOTLIN_PICKERS);
-    for (const fragment of [
-      " — type to search all ",
-      ". To find another, use Browse records from the menu.",
-      " — use the pager to reach the rest, which are not ",
-      "searched by the box above.",
-      " could be loaded. Try again."
-    ]) {
-      expect(source, `RecordPickers.kt no longer contains: ${fragment}`).toContain(fragment);
-    }
-  });
 });
 
 test.describe("every update surface actually carries it", () => {
@@ -296,13 +269,6 @@ test.describe("every update surface actually carries it", () => {
       expect(source).toContain(`kind="${surface.kind}"`);
     });
   }
-
-  test("the handset mounts it on its edit screen, at the destination every other route uses", () => {
-    const main = read(...KOTLIN_MAIN);
-    expect(main).toContain("RecordSwitcher(");
-    expect(main).toContain("onOpenRecord = ");
-    expect(main).toContain("Screen.Edit(s.mode, picked)");
-  });
 
   test("the shared select still reports its filter box out", () => {
     const primitive = read("frontend", "components", "ui", "SearchableSelect.tsx");

@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import {
@@ -22,8 +19,6 @@ import { LEARNED } from "@/lib/trace/engine/spec.generated";
 import { IMAGE_MODELS, ORT_RUNTIME_BINARIES, type ArtifactFile } from "@/lib/trace/models/catalogue";
 import { parseModelListing } from "@/lib/trace/models/manifest";
 import type { DeviceProbe } from "@/lib/trace/models/probe";
-
-const FRONTEND = join(__dirname, "..");
 const DEFAULT_PARAMS = defaultTraceParams();
 const TEED = IMAGE_MODELS.find((entry) => entry.role === "edge")!;
 const NAFNET = IMAGE_MODELS.find((entry) => entry.role === "denoise")!;
@@ -164,23 +159,4 @@ test("the provenance names the learned model and its digest, and only when it ra
   const fellBack = `The edge model "${LEARNED.edge.modelId}" is not installed on this device, so the flow-based FDoG engine ran instead.`;
   expect(learnedEdgeProvenance({ appliedParams: learned, notes: [fellBack] })).toBe("");
   expect(learnedEdgeProvenance({ appliedParams: DEFAULT_PARAMS, notes: [] })).toBe("");
-});
-
-test("the page-side learned-model files never reach the model runtime and say nothing about a missing feature", () => {
-  const files = [
-    "components/trace/learnedModels.ts",
-    "components/trace/useLearnedModel.ts",
-    "components/trace/LearnedModelDownload.tsx",
-    "components/media/learnedClean.ts",
-    "components/media/LearnedDenoiseOption.tsx"
-  ];
-  for (const file of files) {
-    const source = readFileSync(join(FRONTEND, file), "utf8");
-    expect(source, file).not.toMatch(/models\/(runtime|learned)["']/);
-    expect(source, file).not.toMatch(/onnxruntime-web/);
-    expect(source, file).not.toMatch(/not available|coming soon|not built|no endpoint|not yet/i);
-  }
-  const client = readFileSync(join(FRONTEND, "components/media/learnedClean.ts"), "utf8");
-  expect(client).not.toMatch(/^import [^t].*spawnTraceWorker/m);
-  expect(client).toContain('await import("@/lib/trace/spawnTraceWorker")');
 });

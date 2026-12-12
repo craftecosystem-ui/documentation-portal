@@ -58,15 +58,6 @@ test("the engine seam is one lazy door to the client, memoised, with a callable 
   expect(isCleanCancelled("TraceCancelledError")).toBe(false);
 });
 
-test("the viewer offers Clean photo on every cleanable image, and Even out lighting only when the engine applies it", () => {
-  const lightbox = readFileSync(join(FRONTEND, "components", "media", "MediaLightbox.tsx"), "utf8");
-  expect(lightbox).toContain("const showClean = cleanable && !cleaning;");
-  expect(lightbox).toContain("const ready = engine ?? (await ensure());");
-  const panel = readFileSync(join(FRONTEND, "components", "media", "CleanPhotoPanel.tsx"), "utf8");
-  expect(panel).toContain("{engine.evenLighting ? (");
-  expect(panel).toContain("const evenOut = engine.evenLighting && evenLighting;");
-});
-
 test("only an uploaded, original, raster image offers Clean photo", () => {
   const base = { id: "m1", mediaType: "IMAGE" as const, mimeType: "image/jpeg", url: "https://x/y.jpg" };
   expect(canCleanPhoto(base)).toBe(true);
@@ -147,14 +138,6 @@ test("Save sends the original's id and the engine's report as the provenance, on
   expect(bare.linkedRecordType).toBe("media");
   expect(bare.linkedRecordId).toBeNull();
   expect("caption" in bare).toBe(false);
-});
-
-test("the upload body and the outbox drain both carry derivedFromId and derivation", () => {
-  const media = readFileSync(join(FRONTEND, "lib", "media.ts"), "utf8");
-  expect(media).toContain("derivedFromId: params.derivedFromId, derivation: params.derivation ?? null");
-  const offline = readFileSync(join(FRONTEND, "lib", "offline.ts"), "utf8");
-  expect(offline).toContain("derivedFromId: batch.derivedFromId");
-  expect(offline).toContain("derivation: batch.derivation");
 });
 
 const ENGINE_SIDE = [

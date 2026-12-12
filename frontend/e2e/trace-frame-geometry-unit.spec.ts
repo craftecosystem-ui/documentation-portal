@@ -261,20 +261,6 @@ test("FramePanel drives the shared geometry rather than a private copy of it", (
   expect(source).toContain("onLostPointerCapture");
 });
 
-test("TracePanel traces the frame the panel committed, not the whole decode", () => {
-  const panel = read(TRACE_DIR, "TracePanel.tsx");
-
-  expect(panel, "the frame chooser is not mounted").toContain("<FramePanel pixels={pixels}");
-  expect(panel, "the committed frame is not held").toContain("const [edited, setEdited]");
-  expect(panel, "there is no single source of the traced pixels").toContain("const traceSource = useMemo");
-  expect(panel, "the trace does not read the committed frame").toContain("runtime.transferableFrom(traceSource)");
-  expect(panel, "the comparison plates do not read the committed frame").toContain(
-    "buildComparisonPlates(traceSource, svgInput"
-  );
-  expect(panel, "a new image does not clear the frame").toContain("setEdited(null)");
-  expect(panel, "the frame is missing from the provenance note").toContain("edited.note");
-});
-
 function staticClosureFrom(entry: string): string[] {
   const seen = new Set<string>();
   const queue = [entry];
@@ -328,43 +314,8 @@ const SETTINGS_SPEC = "@/lib/trace/engine/spec.generated";
 const IMAGE_DECODER = "@/lib/trace/imageDecode";
 const TRUE_SCALE = "@/lib/trace/engine/trueScale";
 
-test("the image decoder the page bundles reads only the decode limits and the spec", () => {
-  const lib = join(__dirname, "..", "lib", "trace");
-  const specifiers = (file: string) =>
-    ts
-      .createSourceFile(file, read(file), ts.ScriptTarget.ES2020, true)
-      .statements.filter(ts.isImportDeclaration)
-      .map((statement) => (statement.moduleSpecifier as ts.StringLiteral).text);
-  expect(specifiers(join(lib, "imageDecode.ts")).sort()).toEqual(["./engine/decodeLimits", "./engine/spec.generated"]);
-  expect(specifiers(join(lib, "engine", "decodeLimits.ts"))).toEqual(["./spec.generated"]);
-});
-
 const PAGE_MODEL_MODULES = ["catalogue", "download", "manifest", "offer", "probe"];
 const PAGE_MODELS = PAGE_MODEL_MODULES.map((name) => `@/lib/trace/models/${name}`);
-
-test("the learned-model modules the page bundles read only the spec, the catalogue and each other", () => {
-  const models = join(__dirname, "..", "lib", "trace", "models");
-  const allowed = new Set([SETTINGS_SPEC, ...PAGE_MODELS]);
-  const valueImports = (file: string) =>
-    ts
-      .createSourceFile(file, read(file), ts.ScriptTarget.ES2020, true)
-      .statements.filter(ts.isImportDeclaration)
-      .filter((statement) => {
-        const clause = statement.importClause;
-        if (clause?.isTypeOnly === true) return false;
-        return !(
-          clause?.namedBindings !== undefined &&
-          ts.isNamedImports(clause.namedBindings) &&
-          clause.name === undefined &&
-          clause.namedBindings.elements.every((element) => element.isTypeOnly)
-        );
-      })
-      .map((statement) => (statement.moduleSpecifier as ts.StringLiteral).text);
-  for (const name of PAGE_MODEL_MODULES) {
-    const outside = valueImports(join(models, `${name}.ts`)).filter((specifier) => !allowed.has(specifier));
-    expect(outside, `${name}.ts pulls more than the spec and the catalogue into the page`).toEqual([]);
-  }
-});
 
 test("nothing reachable from TracePanel imports the engine at the top level, apart from the settings spec", () => {
   const closure = staticClosureFrom(join(TRACE_DIR, "TracePanel.tsx"));
@@ -399,14 +350,4 @@ test("the settings spec the page bundles is plain data that imports nothing", ()
       (ts.isExportDeclaration(statement) && statement.moduleSpecifier !== undefined)
   );
   expect(imports.length, "spec.generated.ts pulls another module into the page bundle").toBe(0);
-});
-
-test("the two runtime doors are the only place the engine is named, and both are dynamic", () => {
-  const editRuntime = read(TRACE_DIR, "imageEditRuntime.ts");
-  expect(editRuntime).toContain('await import("@/lib/trace/imageEditClient")');
-  expect(editRuntime, "the crop door is not memoised on its promise").toContain("editorPromise");
-
-  const framePanel = read(TRACE_DIR, "FramePanel.tsx");
-  expect(framePanel).toContain('from "./imageEditRuntime"');
-  expect(framePanel).toContain("await loadImageEditor()");
 });

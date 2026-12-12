@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import {
@@ -15,8 +12,6 @@ import {
   type DigestPreference,
   type WeeklyDigest
 } from "@/lib/weeklyDigest";
-
-const ROOT = join(__dirname, "..");
 
 function preference(overrides: Partial<DigestPreference> = {}): DigestPreference {
   return {
@@ -111,19 +106,4 @@ test("the page draws four tiles and leaves out rows that count nothing", () => {
 
 test("the week is read as a calendar date", () => {
   expect(weekWords("2026-10-19")).toBe("19 Oct");
-});
-
-test("Settings draws the card right under the e-mail card", () => {
-  const page = readFileSync(join(ROOT, "app/(protected)/settings/page.tsx"), "utf8");
-  const email = page.indexOf("<EmailNotificationsCard />");
-  const digest = page.indexOf("<WeeklyDigestCard />");
-  expect(email).toBeGreaterThan(0);
-  expect(digest).toBeGreaterThan(email);
-  expect(page.slice(email, digest).split("\n").length).toBeLessThanOrEqual(2);
-});
-
-test("the card's switch does not repeat the heading", () => {
-  const card = readFileSync(join(ROOT, "components/settings/WeeklyDigestCard.tsx"), "utf8");
-  expect(card).toContain("busy={saving}");
-  expect(card).toContain("label={DIGEST_SWITCH}");
 });

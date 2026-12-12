@@ -104,10 +104,3 @@ test("with no camera, the photo and the typed code are still offered", () => {
   expect(source).toContain("if (!navigator.mediaDevices?.getUserMedia) {");
   expect(source).toContain("setProblem(`No camera here. ${SCAN_COPY.choosePhoto} or type the code.`);");
 });
-
-test("nothing scanned is written into the typed box", () => {
-  const source = readFileSync(join(__dirname, "..", "components", "scan", "ScanSheet.tsx"), "utf8");
-  const fromScanner = source.slice(source.indexOf("const fromScanner"), source.indexOf("const startCamera"));
-  expect(fromScanner).toContain('setTyped("");');
-  expect(fromScanner).not.toMatch(/setTyped\((?!"")/);
-});

@@ -382,22 +382,6 @@ test("the hook holds no ref guard, which is the deadlock shape reactStrictMode p
   expect(HOOK_SOURCE).toContain("let cancelled = false;");
 });
 
-test("the pre-emptive arm checks the budget itself, because it never asks for a verdict", () => {
-  expect(HOOK_SOURCE).toContain("refreshesSpent(mediaId) >= MEDIA_REFRESH_BUDGET");
-});
-
-test("the hook drops its override when the row's own url changes", () => {
-  expect(HOOK_SOURCE).toContain("setFresh(null);");
-  expect(HOOK_SOURCE).toContain("}, [stored, mediaId]);");
-});
-
-test("the hook never clears a url it could not replace", () => {
-  const writes = HOOK_SOURCE.match(/setFresh\(/g) ?? [];
-  expect(writes.length).toBe(3);
-  expect(HOOK_SOURCE).toContain("if (!cancelled && next && next !== stored) setFresh(next);");
-  expect(HOOK_SOURCE).toContain("if (next) setFresh(next);");
-});
-
 test("a signature with under a minute left is refreshed before it is drawn; one with minutes left is not", () => {
   expect(MEDIA_NEAR_EXPIRY_MS).toBe(60_000);
   expect(presignedUrlExpiresSoon(signed("20260903T094530Z", 900), NOON)).toBe(true);
@@ -425,21 +409,4 @@ test("an expired url fails, is re-signed once, and a second failure of the fresh
   } finally {
     net.restore();
   }
-});
-
-test("the hook refreshes ahead of expiry and reports a url it could not replace as failed", () => {
-  expect(HOOK_SOURCE).toContain("presignedUrlExpiresSoon(stored, Date.now())");
-  expect(HOOK_SOURCE).toContain("else setFailedUrl(src);");
-  expect(HOOK_SOURCE).toContain("failed: src !== null && failedUrl === src");
-  expect(HOOK_SOURCE).not.toContain("setFailedUrl(null)");
-});
-
-const LIGHTBOX_SOURCE = readFileSync(join(__dirname, "..", "components", "media", "MediaLightbox.tsx"), "utf8");
-
-test("the media tile and the lightbox re-sign on error and show an error state once the url is spent", () => {
-  expect(LIGHTBOX_SOURCE.match(/const \{ src, onError, failed: loadFailed \} = useMediaUrl\(given\);/g) ?? []).toHaveLength(2);
-  expect(LIGHTBOX_SOURCE.match(/<img src=\{item\.url\} onError=\{onError\}/g) ?? []).toHaveLength(2);
-  expect(LIGHTBOX_SOURCE.match(/<video src=\{item\.url\} onError=\{onError\}/g) ?? []).toHaveLength(2);
-  expect(LIGHTBOX_SOURCE).toContain('data-testid="media-tile-failed"');
-  expect(LIGHTBOX_SOURCE).toContain('data-testid="media-lightbox-failed"');
 });

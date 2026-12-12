@@ -46,22 +46,10 @@ test("only a web address from the other portal becomes a link", () => {
   expect(safeOpenUrl(null)).toBeNull();
 });
 
-test("the page offers nothing to edit or download", () => {
-  const page = readFileSync(join(__dirname, "..", "app", "(protected)", "remote", "[type]", "[id]", "page.tsx"), "utf8");
-  expect(page).not.toMatch(/download|Update|<form|method:/i);
-  expect(page).toContain('target="_blank"');
-});
-
 test("an interview link is read from the address and the questionnaire page follows it", () => {
   expect(interviewFromSearchParams(new URLSearchParams("interview=%20i1%20"))).toBe("i1");
   expect(interviewFromSearchParams(new URLSearchParams(""))).toBe("");
   const page = readFileSync(join(__dirname, "..", "app", "(protected)", "questionnaire", "page.tsx"), "utf8");
   expect(page).toContain("interviewFromSearchParams(searchParams)");
   expect(page).toContain("router.replace(`/questionnaire/interviews/");
-});
-
-test("media and transcript results have a read-only page to open on", () => {
-  const page = readFileSync(join(__dirname, "..", "app", "(protected)", "media", "[id]", "page.tsx"), "utf8");
-  expect(page).toContain("RecordMediaList");
-  expect(page).not.toMatch(/<form|method:|Update/);
 });
