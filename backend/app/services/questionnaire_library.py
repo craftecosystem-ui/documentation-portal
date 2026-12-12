@@ -185,14 +185,6 @@ def bundle_filename(title: str | None) -> str:
     return _shared.bundle_filename(title)
 
 
-async def _write_structure(form_id: str, sections: list[dict[str, Any]]) -> tuple[int, int]:
-    return await _shared.write_structure(form_id, sections)
-
-
-async def _create_form(user: Any, *, title: str, description: str | None, kind: str | None, extra: dict[str, Any] | None = None) -> Any:
-    return await _shared.create_form(user, title=title, description=description, kind=kind, extra=extra)
-
-
 async def reuse(questionnaire_id: str, user: Any, *, title: str | None = None, description: str | None = None,
                 kind: str | None = None, keep_kind: bool = True) -> dict[str, Any]:
     from app.core.deps import can_manage_questionnaire
