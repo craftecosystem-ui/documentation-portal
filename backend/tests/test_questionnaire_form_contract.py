@@ -575,8 +575,8 @@ def _web_register_fields() -> list[str]:
     at = source.find('id: "questionnaire"')
     assert at >= 0, (
         f'{WEB_REGISTER.name} no longer declares a card with `id: "questionnaire"`. That card is '
-        "the web walkthrough's description of this form; if the step was renamed, this file and "
-        "`WalkthroughStepsTest.kt` both have to learn the new id."
+        "the web walkthrough's description of this form; if the step was renamed, this file has "
+        "to learn the new id."
     )
     opener = re.search(r"\bfields:\s*\[", source[at:])
     assert opener, (
