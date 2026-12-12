@@ -13,7 +13,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.fieldrepository.app.data.CrossPortalSharingClient
 import com.fieldrepository.app.data.SharingConsentCopy
 import com.fieldrepository.app.data.SharingConsentDto

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -46,7 +45,6 @@ import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
 import com.fieldrepository.app.questionnaire.ui.PromptButton
 import com.fieldrepository.app.questionnaire.ui.PromptButtons
 import com.fieldrepository.app.questionnaire.ui.QuestionnairePrompt
-import com.fieldrepository.app.questionnaire.ui.serverRow
 import com.fieldrepository.app.ui.AppToggle
 import com.fieldrepository.app.ui.FieldLinearProgressIndicator
 import com.fieldrepository.app.ui.SearchableMultiSelectField

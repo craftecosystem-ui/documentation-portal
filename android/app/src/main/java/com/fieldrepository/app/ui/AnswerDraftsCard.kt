@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.fieldrepository.app.data.AcceptSectionRequest
 import com.fieldrepository.app.data.AnswerDraftDto
 import com.fieldrepository.app.data.AnswerDraftListDto
