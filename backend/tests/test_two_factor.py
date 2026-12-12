@@ -344,7 +344,9 @@ def test_turning_it_off_with_a_recovery_code(monkeypatch, clock) -> None:
     "actor_role,target_role,expected",
     [
         ("ADMIN", "RESEARCHER", 200),
+        ("MASTER_ADMIN", "ADMIN", 200),
         ("ADMIN", "ADMIN", 403),
+        ("PROFESSOR", "RESEARCHER", 403),
         ("RESEARCHER", "FIELD_CONTRIBUTOR", 403),
     ],
 )

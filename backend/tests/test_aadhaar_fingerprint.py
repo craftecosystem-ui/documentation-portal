@@ -62,7 +62,7 @@ def test_every_spelling_of_one_number_is_one_fingerprint(spelling: str) -> None:
     assert fp.fingerprint(validate_aadhaar(typed), KEY) == fp.fingerprint(number, KEY)
 
 
-@pytest.mark.parametrize("raw", ["1234 5678 9012", "１２３４５６７８９０１２", None])
+@pytest.mark.parametrize("raw", ["1234 5678 9012", "12345678901", "１２３４５６７８９０１２", "XXXX XXXX 9012", None])
 def test_only_the_normalised_number_is_fingerprinted(raw: Any) -> None:
     with pytest.raises(ValueError):
         fp.fingerprint(raw, KEY)
@@ -298,7 +298,7 @@ def test_every_export_surface_prints_the_mask_from_the_last_four() -> None:
     _no_secret_in(rendered, number)
 
 
-@pytest.mark.parametrize("sep", ["", "+", "-"])
+@pytest.mark.parametrize("sep", ["", "%20", "+", "-"])
 def test_an_aadhaar_in_a_logged_query_string_is_redacted(sep: str) -> None:
     import logging as _logging
 

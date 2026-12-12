@@ -246,7 +246,7 @@ def test_an_assignee_may_withdraw_their_own_submission(board: _Board) -> None:
     assert board.assignedtask.updates[0]["completedAt"] is None
 
 
-@pytest.mark.parametrize("attempt", ["OPEN", "DONE", SUBMITTED])
+@pytest.mark.parametrize("attempt", ["OPEN", "IN_PROGRESS", "DONE", SUBMITTED])
 def test_an_assignee_cannot_touch_the_status_of_an_approved_task(
     board: _Board, attempt: str
 ) -> None:

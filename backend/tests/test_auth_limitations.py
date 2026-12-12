@@ -108,7 +108,9 @@ def _google_only(monkeypatch: pytest.MonkeyPatch, email: str = "g@example.org", 
     ("label", "proof_kwargs"),
     [
         ("six minutes old", {"seconds_ago": 360}),
+        ("from the future", {"seconds_ago": -600}),
         ("another address", {"email": "someone-else@example.org"}),
+        ("address not verified", {"verified": False}),
         ("no subject", {"sub": None}),
     ],
 )

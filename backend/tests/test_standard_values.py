@@ -62,6 +62,7 @@ def test_phone_vectors() -> None:
     "section, fn",
     [
         ("language", sv.normalize_language),
+        ("gender", sv.normalize_gender),
         ("traditionType", sv.normalize_tradition),
         ("materialFamily", sv.normalize_material_family),
     ],
