@@ -43,10 +43,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  pick-runner:
+    name: Pick the runners for the emulator jobs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      routes: ${{ steps.pick.outputs.routes }}
+    steps:
+      - name: Give the owner's idle runners to the heaviest jobs of this run
+        id: pick
+        env:
+          CANDIDATES: ${{ (inputs.unit-tests != '' || inputs.device-tests != '') && 'targeted' || inputs.parts == 'stack' && 'stack' || inputs.parts == 'interview' && 'interview:phone interview:tablet' || 'smoke:ui interview:phone stack smoke:device interview:tablet' }}
+          LABEL: ${{ vars.EMULATOR_RUNNER }}
+          EVENT: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          RUNNERS_TOKEN: ${{ secrets.GH_RUNNER_ADMIN_PAT }}
+        run: |
+          set -uo pipefail
+          route() {
+            echo "routes=$1" >> "$GITHUB_OUTPUT"
+            echo "$2" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          read -r -a jobs <<< "$CANDIDATES"
+          [ "${#jobs[@]}" -gt 0 ] || route '{}' "No job of this run can use the owner's runners."
+          [ -n "$LABEL" ] || route '{}' "EMULATOR_RUNNER is unset, so every job runs on GitHub's runners."
+          if [ "$EVENT" = pull_request ] && [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            route '{}' "A pull request from a fork runs every job on GitHub's runners."
+          fi
+          [ -n "$RUNNERS_TOKEN" ] || route '{}' "GH_RUNNER_ADMIN_PAT is not available to this run, so every job runs on GitHub's runners."
+          runners="$(curl -fsS --retry 2 --max-time 20 -H "Authorization: Bearer $RUNNERS_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/orgs/$GITHUB_REPOSITORY_OWNER/actions/runners?per_page=100")" \
+            || route '{}' "The organisation's runners did not answer, so every job runs on GitHub's runners."
+          idle="$(jq -r --arg l "$LABEL" '[.runners[] | select(.status == "online" and (.busy | not) and any(.labels[]; .name == $l))] | length' <<< "$runners")" \
+            || route '{}' "The list of the organisation's runners could not be read, so every job runs on GitHub's runners."
+          if ! [[ "$idle" =~ ^[0-9]+$ ]] || [ "$idle" -eq 0 ]; then
+            route '{}' "No runner labelled $LABEL is online and idle, so every job runs on GitHub's runners."
+          fi
+          taken=("${jobs[@]:0:idle}")
+          routes="$(jq -cn --arg l "$LABEL" '[$ARGS.positional[] | {key: ., value: $l}] | from_entries' --args "${taken[@]}")" \
+            || route '{}' "The routes could not be written, so every job runs on GitHub's runners."
+          route "$routes" "$idle runner(s) labelled $LABEL online and idle. On $LABEL: ${taken[*]}. Every other job runs on GitHub's runners."
+
   targeted:
     name: Targeted tests on an API ${{ inputs.api-level || '37.2' }} emulator
-    if: ${{ inputs.unit-tests != '' || inputs.device-tests != '' }}
-    runs-on: ubuntu-24.04
+    needs: pick-runner
+    if: ${{ !cancelled() && (inputs.unit-tests != '' || inputs.device-tests != '') }}
+    runs-on: ${{ fromJSON(needs.pick-runner.outputs.routes || '{}')['targeted'] || 'ubuntu-24.04' }}
     timeout-minutes: 60
     defaults:
       run:
@@ -54,6 +96,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
+        with:
+          android: "true"
+          emulator: "true"
+          aws: "true"
 
       - name: Set up JDK 27
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -92,7 +142,7 @@ jobs:
           ./gradlew :app:testDebugUnitTest "${args[@]}" --console=plain
 
       - name: Enable KVM for the emulator
-        if: ${{ inputs.device-tests != '' }}
+        if: ${{ runner.environment != 'self-hosted' && (inputs.device-tests != '') }}
         working-directory: .
         run: |
           set -euo pipefail
@@ -135,10 +185,17 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+
   smoke:
-    if: ${{ inputs.unit-tests == '' && inputs.device-tests == '' && inputs.parts != 'stack' && inputs.parts != 'interview' }}
+    needs: pick-runner
+    if: ${{ !cancelled() && (inputs.unit-tests == '' && inputs.device-tests == '' && inputs.parts != 'stack' && inputs.parts != 'interview') }}
     name: Debug APK on an API ${{ inputs.api-level || '37.2' }} emulator (${{ inputs.target || 'google_apis_ps16k' }}, ${{ matrix.part }})
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(needs.pick-runner.outputs.routes || '{}')[format('smoke:{0}', matrix.part)] || 'ubuntu-24.04' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -151,6 +208,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
+        with:
+          android: "true"
+          emulator: "true"
+          aws: "true"
 
       - name: Set up JDK 27
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -222,6 +287,7 @@ jobs:
           cp "$apk" "$RUNNER_TEMP/app-debug-lan.apk"
 
       - name: Enable KVM for the emulator
+        if: ${{ runner.environment != 'self-hosted' }}
         working-directory: .
         run: |
           set -euo pipefail
@@ -307,10 +373,17 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+
   stack:
-    if: ${{ inputs.unit-tests == '' && inputs.device-tests == '' && inputs.parts != 'interview' }}
+    needs: pick-runner
+    if: ${{ !cancelled() && (inputs.unit-tests == '' && inputs.device-tests == '' && inputs.parts != 'interview') }}
     name: Record saves on an emulator against a CI backend
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(needs.pick-runner.outputs.routes || '{}')['stack'] || 'ubuntu-24.04' }}
     timeout-minutes: 60
     services:
       postgres:
@@ -341,6 +414,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
+        with:
+          android: "true"
+          emulator: "true"
+          aws: "true"
 
       - name: Checkout the released backend
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -423,6 +504,7 @@ jobs:
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/app-debug-androidTest.apk"
 
       - name: Enable KVM for the emulator
+        if: ${{ runner.environment != 'self-hosted' }}
         run: |
           set -euo pipefail
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"'             | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
@@ -472,10 +554,17 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+
   interview:
     name: Take-interview flow on a ${{ matrix.device }} against a CI backend
-    if: ${{ inputs.unit-tests == '' && inputs.device-tests == '' && inputs.parts != 'stack' }}
-    runs-on: ubuntu-24.04
+    needs: pick-runner
+    if: ${{ !cancelled() && (inputs.unit-tests == '' && inputs.device-tests == '' && inputs.parts != 'stack') }}
+    runs-on: ${{ fromJSON(needs.pick-runner.outputs.routes || '{}')[format('interview:{0}', matrix.device)] || 'ubuntu-24.04' }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
@@ -513,6 +602,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
+        with:
+          android: "true"
+          emulator: "true"
+          aws: "true"
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -559,6 +656,7 @@ jobs:
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/app-debug-androidTest.apk"
 
       - name: Enable KVM for the emulator
+        if: ${{ runner.environment != 'self-hosted' }}
         run: |
           set -euo pipefail
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
@@ -604,3 +702,10 @@ jobs:
             design-fidelity
             interview-device
           if-no-files-found: warn
+
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+          containers: interview-minio
