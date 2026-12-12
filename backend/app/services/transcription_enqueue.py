@@ -104,7 +104,8 @@ HELD_STATUSES = ("AWAITING_CONSENT", "REFUSED_CONSENT")
 
 
 async def requeue_held(*, artisan_id: str | None = None, media_id: str | None = None,
-                       requested_by_id: str | None = None, client: Any = None) -> int:
+                       design_workshop_id: str | None = None, requested_by_id: str | None = None,
+                       client: Any = None) -> int:
     from app.transcription.consent import CONSENT_REFUSED_MESSAGE
 
     db = _db(client)
@@ -126,6 +127,12 @@ async def requeue_held(*, artisan_id: str | None = None, media_id: str | None = 
             '    OR EXISTS (SELECT 1 FROM "ProductDocumentation" p WHERE p."id" = m."productId" AND p."artisanId" = $1) '
             '    OR EXISTS (SELECT 1 FROM "ToolArtisan" t WHERE t."toolId" = m."toolId" AND t."artisanId" = $1))))',
             artisan_id, list(HELD_STATUSES), CONSENT_REFUSED_MESSAGE,
+        )
+    elif design_workshop_id:
+        rows = await db.query_raw(
+            'SELECT m."id" FROM "MediaFile" m JOIN "QuestionnaireInterview" i ON i."id" = m."questionnaireInterviewId" '
+            'WHERE i."designWorkshopId" = $1 AND ' + held,
+            design_workshop_id, list(HELD_STATUSES), CONSENT_REFUSED_MESSAGE,
         )
     else:
         return 0
