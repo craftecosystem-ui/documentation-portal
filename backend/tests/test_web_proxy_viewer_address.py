@@ -34,7 +34,7 @@ def test_the_visitor_is_the_key_when_the_secret_is_right(proxy_secret):
     [
         ((b"x-viewer-address", b"198.51.100.23"),),
         ((b"x-web-proxy-secret", SECRET[:-1].encode()), (b"x-viewer-address", b"198.51.100.23")),
-        ((b"x-origin-verify", SECRET.encode()), (b"x-viewer-address", b"198.51.100.23")),
+        ((b"x-web-proxy-secret", SECRET.encode()), (b"x-viewer-address", b"not-an-ip")),
     ],
 )
 def test_a_forged_or_malformed_address_is_never_believed(proxy_secret, headers):

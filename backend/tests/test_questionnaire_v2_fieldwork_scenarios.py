@@ -469,3 +469,36 @@ def test_an_artisan_who_refused_consent_is_recorded_and_filed_but_never_sent_out
         assert _covered(others)[0] == 3
 
     _scenario(monkeypatch, go, sections={"A": 2, "B": 2, "C": 2}, artisans=3, paused=False)
+
+
+def test_amendment_2_rule_1_an_admin_section_override_has_three_states(monkeypatch) -> None:
+    async def go(api: Api, client: Any, ids: Any) -> None:
+        a0 = ids.artisans[0]
+        await _start(api, ids.lead, ids, [a0], day=DAY1)
+        cell = {"artisanId": a0, "sectionId": ids.sections["D"]}
+        refused = await api.call(ids.lead, "PUT", "/api/questionnaire/completion", json={**cell, "status": "COMPLETED"})
+        assert refused.status_code == 403
+        for state in ("COMPLETED", "NEEDS_REVIEW", "NEEDS_REDO"):
+            await api.ok(ids.admin, "PUT", "/api/questionnaire/completion", json={**cell, "status": state})
+            assert (await _grid(api, ids.lead, ids, artisanIds=a0))["D"][a0]["override"] == state
+
+    _scenario(monkeypatch, go, sections={"D": 2}, artisans=1)
+
+
+def test_amendment_2_rule_2_a_workshop_without_a_binding_gets_its_types_default_form(monkeypatch) -> None:
+    async def go(api: Api, client: Any, ids: Any) -> None:
+        await client.execute_raw('UPDATE "Workshop" SET "workshopType" = \'DESIGN_PROTOTYPE\', "questionnaireId" = NULL WHERE "id" = $1',
+                                 ids.workshop)
+        columns = {r["column_name"] for r in await client.query_raw(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'QuestionnaireTypeDefault'")}
+        assert columns, "QuestionnaireTypeDefault does not exist"
+        await client.execute_raw('DELETE FROM "QuestionnaireTypeDefault" WHERE "workshopType" = \'DESIGN_PROTOTYPE\'')
+        values = {"id": uuid.uuid4().hex, "questionnaireId": ids.q, "workshopType": "DESIGN_PROTOTYPE", "setById": ids.admin.id}
+        names = [c for c in values if c in columns]
+        quoted = ", ".join(f'"{c}"' for c in names)
+        slots = ", ".join(f'${i + 1}::"WorkshopType"' if c == "workshopType" else f"${i + 1}" for i, c in enumerate(names))
+        await client.execute_raw(f'INSERT INTO "QuestionnaireTypeDefault" ({quoted}) VALUES ({slots})', *[values[c] for c in names])
+        chosen = await api.ok(ids.lead, "GET", "/api/questionnaire/form-for", params={"workshopId": ids.workshop})
+        assert (chosen["questionnaireId"], chosen["reason"]) == (ids.q, "TYPE_DEFAULT")
+
+    _scenario(monkeypatch, go, sections={"D": 2}, artisans=1)

@@ -441,3 +441,11 @@ def test_a_more_recent_withdrawal_wins_and_takes_every_link_off_the_kept_record(
     assert consents == [("dup", False), ("keep", True)]
     links = sorted((row.artisanId, row.remoteArtisanId) for row in db.crossportalartisanlink.rows)
     assert links == [("dup", "dp2"), ("keep", "dp1")]
+
+
+def test_a_printed_card_follows_the_person_and_goes_back_on_undo(db: _Db) -> None:
+    _seed(db, "artisancard", {"id": "card1", "artisanId": "dup", "code": "F7K2M9Q4XZ", "revokedAt": None})
+    merge_id = _merge().json()["id"]
+    assert _row(db, "artisancard", "card1").artisanId == "keep"
+    assert _call("POST", f"/artisans/merge/{merge_id}/undo").status_code == 200
+    assert _row(db, "artisancard", "card1").artisanId == "dup"
