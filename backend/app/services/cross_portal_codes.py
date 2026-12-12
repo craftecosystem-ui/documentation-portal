@@ -97,7 +97,9 @@ def question_code(section_code: str | None, prompt: str | None) -> str | None:
 
 
 def is_known_code(code: str | None) -> bool:
-    return bool(code) and shared().craft(code) is not None  # type: ignore[arg-type]
+    if not code:
+        return False
+    return shared().craft(code) is not None
 
 
 

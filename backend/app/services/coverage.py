@@ -477,7 +477,7 @@ def aggregate(fold: Fold, filters: Filters) -> dict[str, Any]:
         craft_sets[key].update(row.craft_keys)
         code_sets[key].update(row.craft_codes)
         if row.bucket == "workshops":
-            workshop_states.add(row.state_lgd)  # type: ignore[arg-type]
+            workshop_states.add(key[0])
             if row.district_lgd is not None:
                 workshop_districts.add(row.district_lgd)
             marker = _marker(row, centre)
@@ -508,8 +508,8 @@ def aggregate(fold: Fold, filters: Filters) -> dict[str, Any]:
 
 def _marker(row: Folded, centre: dict[int, tuple[float, float]]) -> dict[str, Any] | None:
     point, precision = row.pin, "SUBJECT_PIN"
-    if point is None and row.district_lgd is not None:
-        unit = _unit_shell(row.state_lgd, row.district_lgd)  # type: ignore[arg-type]
+    if point is None and row.state_lgd is not None and row.district_lgd is not None:
+        unit = _unit_shell(row.state_lgd, row.district_lgd)
         code = unit["parentLgd"] if unit["polygon"] == lgd.POLYGON_PARENT else row.district_lgd
         point, precision = centre.get(code) if code is not None else None, "DISTRICT_CENTROID"
     if point is None:
