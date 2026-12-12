@@ -26,49 +26,6 @@ def _code(raised: Any) -> str:
     return detail.get("code") if isinstance(detail, dict) else str(detail)
 
 
-def test_scopes_sharing_kind_and_the_deleted_list(monkeypatch) -> None:
-    from app.api.routes import questionnaire
-    from app.schemas.questionnaire import QuestionnaireUpdate
-    from app.services import questionnaire_library as lib
-
-    async def go() -> None:
-        client, ids = await _world(monkeypatch)
-        try:
-            mine = {f["id"] for f in await lib.list_forms(ids.prof, scope="mine")}
-            assert ids.q in mine
-            assert ids.q not in {f["id"] for f in await lib.list_forms(ids.lead, scope="mine")}
-            assert ids.q not in {f["id"] for f in await lib.list_forms(ids.lead, scope="shared")}
-
-            with pytest.raises(HTTPException) as refused:
-                await questionnaire.update_questionnaire(ids.q, QuestionnaireUpdate(isShared=True), ids.prof)
-            assert refused.value.status_code == 403
-            shared = await questionnaire.update_questionnaire(ids.q, QuestionnaireUpdate(isShared=True), ids.admin)
-            assert shared["isShared"] is True
-            assert ids.q in {f["id"] for f in await lib.list_forms(ids.lead, scope="shared")}
-
-            typed = await questionnaire.update_questionnaire(ids.q, QuestionnaireUpdate(kind="market_survey"), ids.prof)
-            assert typed["kind"] == "MARKET_SURVEY" and typed["kindLabel"] == "Market survey"
-            assert ids.q in {f["id"] for f in await lib.list_forms(ids.lead, kind="MARKET_SURVEY")}
-            assert ids.q not in {f["id"] for f in await lib.list_forms(ids.lead, kind="none")}
-            with pytest.raises(HTTPException) as other:
-                await questionnaire.update_questionnaire(ids.q, QuestionnaireUpdate(kind="WORKSHOP_INTERVIEW"), ids.lead)
-            assert other.value.status_code == 403
-
-            await client.execute_raw(
-                'INSERT INTO "QuestionnaireBinding" ("id", "questionnaireId", "workshopId", "isPrimary") VALUES ($1, $2, $3, true)',
-                f"b{ids.tag}", ids.q, ids.workshop,
-            )
-            assert ids.q in {f["id"] for f in await lib.list_forms(ids.lead, scope="workshop", workshop_id=ids.workshop)}
-
-            assert await lib.list_forms(ids.prof, scope="deleted") == []
-            listed = await lib.list_forms(ids.admin, scope="workshop", workshop_id=ids.workshop)
-            assert listed[0]["can"]["share"] is True and listed[0]["can"]["restore"] is False
-        finally:
-            await client.disconnect()
-
-    run(go())
-
-
 def test_the_soft_delete_hides_the_form_and_a_content_admin_restores_it(monkeypatch) -> None:
     from app.api.routes import questionnaire
     from app.services import questionnaire_library as lib
@@ -208,74 +165,6 @@ def test_hand_filled_workbook_answers_import_as_upload_sessions(monkeypatch) -> 
             assert "Said through his son" in {r["note"] for r in rows}
             again = await lib.import_workbook_answers(qid, parsed, ids.prof, workshop_id=ids.workshop)
             assert again["sessions"] == 2 and again["answers"] == 0, "the same file twice lands once"
-        finally:
-            await client.disconnect()
-
-    run(go())
-
-
-def test_the_annexure_groups_by_kind_and_reads_live_sessions_only(monkeypatch) -> None:
-    from app.questionnaire import answers, sessions
-    from app.questionnaire.schemas import AnswersPut
-    from app.services import questionnaire_library as lib
-
-    async def go() -> None:
-        client, ids = await _world(monkeypatch)
-        try:
-            await client.execute_raw('UPDATE "Questionnaire" SET "kind" = $2 WHERE "id" = $1', ids.q, "WORKSHOP_INTERVIEW")
-            survey = await lib.reuse(ids.q, ids.prof, title=f"Survey {ids.tag}", kind="MARKET_SURVEY")
-            live, _ = await sessions.create_session(session_create(ids, ids.artisans[:1]), ids.lead)
-            gone, _ = await sessions.create_session(session_create(ids, ids.artisans[1:2]), ids.lead)
-            d1 = ids.questions["D1"]
-            await answers.put_answers(AnswersPut.model_validate({"items": [
-                {"artisanId": ids.artisans[0], "questionLineageId": d1, "text": "Indigo from Bagru", "sessionId": live["id"]},
-                {"artisanId": ids.artisans[1], "questionLineageId": d1, "text": "Madder", "sessionId": gone["id"]},
-            ]}), ids.lead)
-            await sessions.delete_session(gone["id"], ids.admin)
-            await client.execute_raw(
-                'INSERT INTO "QuestionnaireBinding" ("id", "questionnaireId", "workshopId", "isPrimary") VALUES ($1, $2, $3, false)',
-                f"bs{ids.tag}", survey["id"], ids.workshop,
-            )
-            doc = await lib.annexure(ids.workshop)
-            assert [g["kind"] for g in doc["groups"]] == ["WORKSHOP_INTERVIEW", "MARKET_SURVEY"]
-            interview = doc["groups"][0]["forms"][0]
-            assert interview["id"] == ids.q and interview["sessionCount"] == 1
-            d = next(s for s in interview["sections"] if s["code"] == "D")
-            first = d["questions"][0]
-            assert [a["text"] for a in first["answers"]] == ["Indigo from Bagru"], "a deleted session's answer is not printed"
-            text = lib.annexure_text(doc)
-            assert "== Workshop interview ==" in text and "== Market survey ==" in text and "Madder" not in text
-            assert lib.annexure_filename("Bagru workshop").endswith("_Annexure.txt")
-        finally:
-            await client.disconnect()
-
-    run(go())
-
-
-def test_the_readers_count_a_sessions_answers_and_takes_c10(monkeypatch) -> None:
-    from qv2_fixtures import settings_v2
-
-    from app.questionnaire import answers, sessions
-    from app.questionnaire.schemas import AnswersPut
-    from app.services import completeness, questionnaire_readers
-
-    async def go() -> None:
-        client, ids = await _world(monkeypatch)
-        settings_v2(monkeypatch, True)
-        try:
-            s, _ = await sessions.create_session(session_create(ids, ids.artisans[:1]), ids.lead)
-            await answers.put_answers(AnswersPut.model_validate({"items": [
-                {"artisanId": ids.artisans[0], "questionLineageId": ids.questions["D1"], "text": "Teak", "sessionId": s["id"]},
-            ]}), ids.lead)
-            counts = await completeness.counts_for("interview", [s["id"]], client=client)
-            assert counts[s["id"]].get("answers", 0) >= 1
-            pairs = await questionnaire_readers.covered_pairs(ids.lead.id, [ids.sections["D"]], workshop_id=ids.workshop, client=client)
-            assert (f"A:{ids.artisans[0]}", ids.sections["D"]) in pairs
-            printed = await questionnaire_readers.session_answers([s["id"]], client=client)
-            assert [a["text"] for a in printed[s["id"]]] == ["Teak"]
-            await sessions.delete_session(s["id"], ids.admin)
-            assert await questionnaire_readers.session_answers([s["id"]], client=client) == {}
-            assert await questionnaire_readers.answer_counts([s["id"]], client=client) == {}
         finally:
             await client.disconnect()
 

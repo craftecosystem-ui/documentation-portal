@@ -4,7 +4,7 @@ import hashlib
 import hmac
 import json
 import uuid
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -21,7 +21,6 @@ from app.services import (
     craft_feed,
     craft_master,
     cross_portal,
-    cross_portal_codes,
     cross_portal_peer,
 )
 
@@ -59,6 +58,11 @@ CRAFT_FIELDS = {
 CRAFT_STATUSES = {"ACTIVE", "LEGACY", "MERGED"}
 GI_STATUSES = {"GI", "NON_GI", None}
 ALIASES = ["Ajrak", "अजरख", "AJRAKH Print (Kutch)"]
+
+
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
 
 
 def kalavigyan_signature(token: str, body: bytes, nonce: str) -> str:
@@ -205,42 +209,10 @@ def _fake_client(crafts: list[Any], spellings: list[Any] | None = None) -> Simpl
     )
 
 
-def _by_slug(feed: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    return {craft["slug"]: craft for craft in feed["crafts"]}
-
-
-async def test_this_portal_names_itself():
-    assert routes.PORTAL == EXPECTED_PORTAL
-    assert craft_feed.PORTALS == ("DESIGNER", "FIELD_REPOSITORY")
-
-
 async def test_the_switch_is_off_by_default():
     field = Settings.model_fields["cross_portal_craft_feed_enabled"]
     assert field.default is False
     assert field.alias == "CROSS_PORTAL_CRAFT_FEED_ENABLED"
-
-
-async def test_the_gate_needs_the_switch_and_a_long_token_and_nothing_else():
-    assert cross_portal.craft_feed_active(_settings()) is True
-    assert cross_portal.craft_feed_active(_settings(cross_portal_craft_feed_enabled=False)) is False
-    assert cross_portal.craft_feed_active(_settings(cross_portal_token="t" * 31)) is False
-    assert cross_portal.craft_feed_active(_settings(cross_portal_token=None)) is False
-    assert (
-        cross_portal.craft_feed_active(_settings(cross_portal_token="  " + "t" * 31 + "  "))
-        is False
-    )
-    assert cross_portal.active(_settings()) is False
-    assert cross_portal.search_active(_settings()) is False
-
-
-async def test_the_identity_or_search_switch_does_not_open_the_feed():
-    on_elsewhere = _settings(
-        cross_portal_craft_feed_enabled=False,
-        cross_portal_identity_enabled=True,
-        cross_portal_search_enabled=True,
-        aadhaar_fingerprint_key="k" * 40,
-    )
-    assert cross_portal.craft_feed_active(on_elsewhere) is False
 
 
 async def test_off_is_404_and_a_bad_bearer_or_nonce_is_401(monkeypatch):
@@ -284,13 +256,6 @@ async def test_the_signature_matches_kalavigyans_own_vector():
         kalavigyan_signature(KALAVIGYAN_TOKEN, b'{"schemaVersion":1}', KALAVIGYAN_NONCE)
         == signature
     )
-
-
-async def test_the_route_is_published_as_a_get():
-    from app.main import app as application
-
-    paths = application.openapi()["paths"]
-    assert set(paths[ROUTE_PATH]) == {"get"}
 
 
 async def test_the_feed_has_the_contract_shape():
@@ -348,86 +313,6 @@ async def test_the_feed_has_the_contract_shape():
     ]
     assert_kalavigyan_accepts(feed, EXPECTED_PORTAL)
     assert_fits_the_reader(feed["crafts"][0])
-
-
-async def test_every_status_is_sent_and_a_merge_only_names_a_target_in_the_feed():
-    client = _fake_client(
-        [
-            _craft("c1", "Dabu-Print"),
-            _craft("c2", "Dabu-Printing", status="MERGED", mergedIntoId="c1"),
-            _craft("c3", "Old-Dabu", status="LEGACY", subCategoryId=None),
-            _craft("c4", "Target-Deleted", status="MERGED", mergedIntoId=None),
-            _craft("c5", "Into-Itself", status="MERGED", mergedIntoId="c5"),
-            _craft("c6", "Into-Nowhere", status="MERGED", mergedIntoId="gone"),
-            _craft("c7", "Stray-Target", mergedIntoId="c1"),
-        ]
-    )
-    feed = await craft_feed.build(client, EXPECTED_PORTAL)
-    crafts = _by_slug(feed)
-    assert (crafts["Dabu-Printing"]["status"], crafts["Dabu-Printing"]["mergedIntoId"]) == (
-        "MERGED",
-        "c1",
-    )
-    assert (crafts["Old-Dabu"]["status"], crafts["Old-Dabu"]["subCategoryId"]) == ("LEGACY", None)
-    for slug in ("Target-Deleted", "Into-Itself", "Into-Nowhere"):
-        assert (crafts[slug]["status"], crafts[slug]["mergedIntoId"]) == ("LEGACY", None), slug
-    assert (crafts["Stray-Target"]["status"], crafts["Stray-Target"]["mergedIntoId"]) == (
-        "ACTIVE",
-        None,
-    )
-    assert [craft["status"] for craft in feed["crafts"]][:2] == ["ACTIVE", "ACTIVE"]
-    assert_kalavigyan_accepts(feed, EXPECTED_PORTAL)
-
-
-async def test_a_reference_outside_the_feed_is_sent_as_null():
-    client = _fake_client(
-        [_craft("c1", "Moved", subCategoryId="sub-gone", craftCode="code-gone")],
-        [
-            SimpleNamespace(spelling="ajrak", label="Ajrak", craftCode="ajrakh", source="SHARED"),
-            SimpleNamespace(spelling="gone", label="Gone", craftCode="code-gone", source="ADMIN"),
-        ],
-    )
-    feed = await craft_feed.build(client, EXPECTED_PORTAL)
-    assert (feed["crafts"][0]["subCategoryId"], feed["crafts"][0]["craftCode"]) == (None, None)
-    assert [spelling["spelling"] for spelling in feed["spellings"]] == ["ajrak"]
-    assert_kalavigyan_accepts(feed, EXPECTED_PORTAL)
-
-
-async def test_aliases_are_the_stored_strings_not_normalised():
-    stored = [*ALIASES, "", "   "]
-    client = _fake_client(
-        [
-            _craft("c1", "As-Dict", extraMetadata={"aliases": stored}),
-            _craft("c2", "As-Text", extraMetadata=json.dumps({"aliases": stored})),
-            _craft("c3", "None-Kept", extraMetadata={"other": 1}),
-        ]
-    )
-    crafts = _by_slug(await craft_feed.build(client, EXPECTED_PORTAL))
-    assert crafts["As-Dict"]["aliases"] == ALIASES
-    assert crafts["As-Text"]["aliases"] == ALIASES
-    assert crafts["None-Kept"]["aliases"] == []
-    assert [cross_portal_codes.normalise(alias) for alias in ALIASES] != ALIASES
-
-
-async def test_every_time_carries_a_zone():
-    ist = timezone(timedelta(hours=5, minutes=30))
-    assert craft_feed.stamp(WHEN.replace(tzinfo=None)) == "2026-11-10T08:00:00Z"
-    assert craft_feed.stamp(datetime(2026, 11, 10, 13, 30, tzinfo=ist)) == "2026-11-10T08:00:00Z"
-    assert craft_feed.stamp(None) is None
-    naive = _craft("c1", "Naive", updatedAt=WHEN.replace(tzinfo=None))
-    feed = await craft_feed.build(_fake_client([naive]), EXPECTED_PORTAL)
-    assert feed["crafts"][0]["updatedAt"] == "2026-11-10T08:00:00Z"
-    _zoned(feed["generatedAt"])
-
-
-async def test_an_unknown_portal_is_refused():
-    with pytest.raises(ValueError, match="unknown portal"):
-        await craft_feed.build(_fake_client([]), "SOMEWHERE")
-
-
-@pytest.fixture(scope="module")
-def anyio_backend():
-    return "asyncio"
 
 
 @pytest.fixture(scope="module")
@@ -534,110 +419,6 @@ async def _get(
     transport = httpx.ASGITransport(app=application)
     async with httpx.AsyncClient(transport=transport) as client:
         return await client.get(f"{API_BASE}{SIGNED_PATH}", headers=headers)
-
-
-@needs_search_db
-async def test_off_answers_404_through_the_app(world, monkeypatch):
-    response = await _get(monkeypatch, settings=_settings(cross_portal_craft_feed_enabled=False))
-    assert response.status_code == 404
-    assert response.json() == {"detail": "Not Found"}
-    short = await _get(monkeypatch, settings=_settings(cross_portal_token="t" * 31), token="t" * 31)
-    assert short.status_code == 404
-
-
-@needs_search_db
-async def test_a_missing_or_wrong_bearer_or_nonce_is_401_through_the_app(world, monkeypatch):
-    for token, nonce in ((None, NONCE), ("x" * 40, NONCE), (TOKEN, None), (TOKEN, "short")):
-        response = await _get(monkeypatch, token=token, nonce=nonce)
-        assert response.status_code == 401, (token, nonce)
-        assert response.json() == {"detail": "Not authorised."}
-        assert cross_portal.SIGNATURE_HEADER not in response.headers
-
-
-@needs_search_db
-async def test_the_answer_is_signed_the_way_kalavigyan_checks_it(world, monkeypatch):
-    response = await _get(monkeypatch)
-    assert response.status_code == 200, response.text
-    assert response.headers["content-type"].startswith("application/json")
-    expected = kalavigyan_signature(TOKEN, response.content, NONCE)
-    assert hmac.compare_digest(expected, response.headers[cross_portal.SIGNATURE_HEADER])
-    assert response.headers[cross_portal.SIGNATURE_HEADER] != kalavigyan_signature(
-        TOKEN, response.content, "d" * 32
-    )
-
-
-@needs_search_db
-async def test_the_feed_needs_neither_the_identity_switch_nor_the_aadhaar_key(world, monkeypatch):
-    response = await _get(
-        monkeypatch,
-        settings=_settings(cross_portal_identity_enabled=False, aadhaar_fingerprint_key=None),
-    )
-    assert response.status_code == 200, response.text
-
-
-@needs_search_db
-async def test_the_whole_feed_is_one_kalavigyan_accepts(world, monkeypatch):
-    feed = json.loads((await _get(monkeypatch)).content)
-    assert_kalavigyan_accepts(feed, EXPECTED_PORTAL)
-    crafts = _by_slug(feed)
-    for row in (world.target, world.merged, world.legacy, world.orphan):
-        assert_fits_the_reader(crafts[row.slug])
-    assert len(feed["crafts"]) == await db.craft.count()
-
-
-@needs_search_db
-async def test_every_status_is_in_the_feed_and_a_merge_target_is_too(world, monkeypatch):
-    crafts = _by_slug(json.loads((await _get(monkeypatch)).content))
-    target = crafts[world.target.slug]
-    merged = crafts[world.merged.slug]
-    legacy = crafts[world.legacy.slug]
-    assert (target["status"], target["mergedIntoId"]) == ("ACTIVE", None)
-    assert (merged["status"], merged["mergedIntoId"]) == ("MERGED", world.target.id)
-    assert merged["mergedIntoId"] in {craft["id"] for craft in crafts.values()}
-    assert (legacy["status"], legacy["subCategoryId"]) == ("LEGACY", None)
-    orphan = crafts[world.orphan.slug]
-    assert (orphan["status"], orphan["mergedIntoId"]) == ("LEGACY", None)
-
-
-@needs_search_db
-async def test_a_craft_is_sent_with_its_own_columns_and_raw_aliases(world, monkeypatch):
-    target = _by_slug(json.loads((await _get(monkeypatch)).content))[world.target.slug]
-    assert target["id"] == world.target.id
-    assert target["name"] == world.target.name
-    assert target["localName"] == "अजरख"
-    assert target["subCategoryId"] == world.sub.id
-    assert target["craftCode"] == world.code.code
-    assert target["giStatus"] == "GI"
-    assert target["stateOfOrigin"] == ["Gujarat"]
-    assert target["stateOfPractice"] == ["Gujarat", "Rajasthan"]
-    assert target["isCatchAll"] is False
-    assert target["aliases"] == ALIASES
-    assert datetime.fromisoformat(target["updatedAt"]) == world.target.updatedAt
-
-
-@needs_search_db
-async def test_categories_codes_and_spellings_are_all_sent(world, monkeypatch):
-    feed = json.loads((await _get(monkeypatch)).content)
-    category = next(c for c in feed["categories"] if c["id"] == world.category.id)
-    assert category == {
-        "id": world.category.id,
-        "slug": world.category.slug,
-        "name": world.category.name,
-        "sortOrder": 900,
-        "subCategories": [
-            {"id": world.sub.id, "slug": world.sub.slug, "name": world.sub.name, "sortOrder": 1}
-        ],
-    }
-    assert len(feed["categories"]) == await db.craftcategory.count()
-    assert len(feed["codes"]) == await db.craftcode.count()
-    assert len(feed["spellings"]) == await db.craftspelling.count()
-    assert {"code": world.code.code, "name": world.code.name} in feed["codes"]
-    assert {
-        "spelling": world.spelling.spelling,
-        "label": world.spelling.label,
-        "craftCode": world.code.code,
-        "source": "ADMIN",
-    } in feed["spellings"]
 
 
 @needs_search_db

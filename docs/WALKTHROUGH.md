@@ -370,7 +370,7 @@ It is maintained by walking it.
 | Section | Checked against |
 |---|---|
 | The field list on each step | The form component: `frontend/components/forms/ArtisanForm.tsx`, `ProductForm.tsx`, `ToolForm.tsx`, `ProcessForm.tsx`, and the questionnaire page. `grep -oP 'label="[^"]+"'` over a form gives its labels in one command; diff that against the step's field list. |
-| The field list on step 7 (**Questionnaire**) | Nothing — it is **checked**, not walked. `shared/questionnaire-form-contract.json` declares that form once, and `backend/tests/test_questionnaire_form_contract.py` holds the web form, the Android form, both walkthrough registers and *the sentence in this document* to it. Edit the contract first; the test names the file and line of anything that then disagrees. |
+| The field list on step 7 (**Questionnaire**) | `shared/questionnaire-form-contract.json` declares that form once; no test has held the forms or this document to it since 2026-12-12, so compare them with it by hand. |
 | Which fields are **required** | The same components' validation, and the Pydantic schemas in `backend/app/schemas/records.py`. A field marked *(required)* here that is optional there is the error to look for — it makes the guide stricter than the product, which reads as a bug to the researcher. |
 | The route in each **Screen:** heading | The `(protected)` route tree. `docs/tools/check-docs.mjs` does not check these (they are app routes, not files), so they are the most likely thing here to be stale after a page moves. |
 | The ten-step order | `frontend/app/(protected)/guide/page.tsx` — the in-app Walkthrough. **These two must not diverge**, because a researcher may read either. |
@@ -392,11 +392,8 @@ Step 7, **Questionnaire**, is the exception. It stopped being a design rule on 2
 third report of the same desync — the handset was missing the instrument picker and the notes box,
 called the artisan control something else, drew it as a wall of checkboxes, and all three copies of
 the guide listed a `Date` field the form has not had in months. `shared/questionnaire-form-contract.json`
-now declares that form once and `backend/tests/test_questionnaire_form_contract.py` measures both
-clients and all three guides against it, this document included. Read the contract before editing
-step 7's field list above: the sentence there is checked against it, and a field added to the form
-without being added to the contract fails the backend suite rather than quietly appearing on one
-device.
+now declares that form once. Read the contract before editing step 7's field list above; since
+2026-12-12 no test checks the forms or this document against it.
 
 The other nine steps are still walked by hand, and that is the honest state of them. The contract is
 worth copying to the next form somebody has to desync twice before anyone writes it down — its own

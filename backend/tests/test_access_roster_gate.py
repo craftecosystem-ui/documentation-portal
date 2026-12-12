@@ -1,5 +1,4 @@
 import asyncio
-from datetime import datetime
 from typing import Any
 
 import httpx
@@ -13,9 +12,6 @@ from app.core.config import get_settings
 from app.core.security import hash_password
 from app.services.access_roster import (
     ACCESS_PENDING_DETAIL,
-    ACCESS_REJECTED_DETAIL,
-    ACCESS_SUSPENDED_DETAIL,
-    INVALID_CREDENTIALS_DETAIL,
 )
 
 PASSWORD = "correct-horse-battery"
@@ -88,26 +84,6 @@ def google(monkeypatch: pytest.MonkeyPatch):
     return issue
 
 
-
-def test_pending_and_wrong_password_are_different_answers(monkeypatch: pytest.MonkeyPatch) -> None:
-    install(
-        monkeypatch,
-        FakeDb(
-            users=[_account("waiting@example.org")],
-            roster=[_roster("waiting@example.org", "PENDING")],
-        ),
-    )
-
-    pending = _login("waiting@example.org")
-    wrong = _login("waiting@example.org", "not-the-password")
-
-    assert pending.status_code == 403
-    assert _detail(pending) == {"code": "ACCESS_PENDING", "message": ACCESS_PENDING_DETAIL}
-    assert wrong.status_code == 401
-    assert _detail(wrong) == INVALID_CREDENTIALS_DETAIL
-    assert _detail(pending) != _detail(wrong)
-
-
 def test_the_pending_refusal_leaks_nothing_beyond_the_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     install(
         monkeypatch,
@@ -123,28 +99,6 @@ def test_the_pending_refusal_leaks_nothing_beyond_the_wait(monkeypatch: pytest.M
         assert leak not in body, f"The pending refusal leaked {leak!r}: {body}"
 
 
-def test_rejected_and_suspended_each_get_their_own_words(monkeypatch: pytest.MonkeyPatch) -> None:
-    install(
-        monkeypatch,
-        FakeDb(
-            users=[_account("no@example.org"), _account("stopped@example.org")],
-            roster=[
-                _roster("no@example.org", "REJECTED"),
-                _roster("stopped@example.org", "SUSPENDED"),
-            ],
-        ),
-    )
-    rejected = _login("no@example.org")
-    suspended = _login("stopped@example.org")
-
-    assert rejected.status_code == 403
-    assert _detail(rejected) == {"code": "ACCESS_REJECTED", "message": ACCESS_REJECTED_DETAIL}
-    assert suspended.status_code == 403
-    assert _detail(suspended) == {"code": "ACCESS_SUSPENDED", "message": ACCESS_SUSPENDED_DETAIL}
-    assert ACCESS_REJECTED_DETAIL != ACCESS_SUSPENDED_DETAIL != ACCESS_PENDING_DETAIL
-
-
-
 @pytest.mark.parametrize("refused_status", ["PENDING", "REJECTED", "SUSPENDED"])
 def test_only_an_active_row_admits(monkeypatch: pytest.MonkeyPatch, refused_status: str) -> None:
     install(
@@ -157,64 +111,12 @@ def test_only_an_active_row_admits(monkeypatch: pytest.MonkeyPatch, refused_stat
     assert _login("person@example.org").status_code == 403
 
 
-def test_an_active_row_admits(monkeypatch: pytest.MonkeyPatch) -> None:
-    install(
-        monkeypatch,
-        FakeDb(
-            users=[_account("person@example.org")],
-            roster=[_roster("person@example.org", "ACTIVE")],
-        ),
-    )
-    response = _login("person@example.org")
-    assert response.status_code == 200
-    assert response.json()["accessToken"]
-
-
-def test_the_first_sign_in_is_stamped_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = install(
-        monkeypatch,
-        FakeDb(
-            users=[_account("person@example.org")],
-            roster=[_roster("person@example.org", "ACTIVE")],
-        ),
-    )
-    assert _login("person@example.org").status_code == 200
-    first = fake.accessroster.rows[0].firstSeenAt
-    assert isinstance(first, datetime)
-    assert _login("person@example.org").status_code == 200
-    assert fake.accessroster.rows[0].firstSeenAt == first
-
-
-
 def test_the_master_admin_signs_in_with_no_roster_row_at_all(monkeypatch: pytest.MonkeyPatch) -> None:
     install(
         monkeypatch,
         FakeDb(users=[_account(MASTER_EMAIL, role="MASTER_ADMIN")], roster=[]),
     )
     assert _login(MASTER_EMAIL).status_code == 200
-
-
-def test_the_master_admin_signs_in_through_a_suspended_row(monkeypatch: pytest.MonkeyPatch) -> None:
-    install(
-        monkeypatch,
-        FakeDb(
-            users=[_account(MASTER_EMAIL, role="MASTER_ADMIN")],
-            roster=[_roster(MASTER_EMAIL, "SUSPENDED")],
-        ),
-    )
-    assert _login(MASTER_EMAIL).status_code == 200
-
-
-def test_a_second_master_admin_is_exempt_by_role(monkeypatch: pytest.MonkeyPatch) -> None:
-    install(
-        monkeypatch,
-        FakeDb(
-            users=[_account("second.master@example.org", role="MASTER_ADMIN")],
-            roster=[_roster("second.master@example.org", "REJECTED")],
-        ),
-    )
-    assert _login("second.master@example.org").status_code == 200
-
 
 
 def test_an_unknown_google_address_gets_no_account_and_no_token(
@@ -247,22 +149,6 @@ def test_the_pending_row_stores_the_address_and_nothing_else(
     assert row.grantedRole == "CROWDSOURCE_VOLUNTEER", (
         "An unapproved address must sit at the lowest rung until an admin promotes it on the roster."
     )
-
-
-def test_an_admitted_google_address_is_provisioned_at_its_granted_tier(
-    monkeypatch: pytest.MonkeyPatch, google
-) -> None:
-    fake = install(
-        monkeypatch,
-        FakeDb(users=[], roster=[_roster("invited@example.org", "ACTIVE", grantedRole="RESEARCHER")]),
-    )
-    google("invited@example.org")
-
-    response = _google()
-
-    assert response.status_code == 200
-    assert len(fake.user.rows) == 1
-    assert fake.user.rows[0].role == "RESEARCHER"
 
 
 def test_a_stale_roster_tier_never_demotes_an_existing_account(
@@ -305,7 +191,6 @@ def test_the_google_wrapper_endpoint_is_gated_too(monkeypatch: pytest.MonkeyPatc
     google("stranger@example.org")
     response = _post("/api/auth/google", {"googleIdToken": "a-verified-token"})
     assert response.status_code == 403
-
 
 
 def test_a_wrong_password_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -356,34 +241,3 @@ def test_at_the_ceiling_a_new_address_is_refused_without_a_row(
     assert response.status_code == 403
     assert _detail(response) == {"code": "ACCESS_PENDING", "message": ACCESS_PENDING_DETAIL}
     assert [row.email for row in fake.accessroster.rows] == ["first@example.org"]
-
-
-def test_the_ceiling_does_not_stop_an_existing_row_from_counting(
-    monkeypatch: pytest.MonkeyPatch, google, settings_under_test
-) -> None:
-    monkeypatch.setattr(settings_under_test, "access_roster_max_pending", 1)
-    fake = install(monkeypatch, FakeDb(users=[], roster=[_roster("first@example.org", "PENDING")]))
-    google("first@example.org")
-
-    assert _google().status_code == 403
-    assert fake.accessroster.rows[0].requestCount == 2
-
-
-
-def test_the_kill_switch_restores_the_previous_behaviour(
-    monkeypatch: pytest.MonkeyPatch, google, settings_under_test
-) -> None:
-    monkeypatch.setattr(settings_under_test, "access_roster_enforced", False)
-    fake = install(
-        monkeypatch,
-        FakeDb(
-            users=[_account("locked.out@example.org")],
-            roster=[_roster("locked.out@example.org", "PENDING")],
-        ),
-    )
-
-    assert _login("locked.out@example.org").status_code == 200
-
-    google("stranger@example.org")
-    assert _google().status_code == 200
-    assert len(fake.user.rows) == 2

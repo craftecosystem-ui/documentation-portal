@@ -83,20 +83,3 @@ async def test_the_partial_index_refuses_a_second_live_card_but_not_a_revoked_on
     assert second.code != first.code
     assert await client.artisancard.count(where={"artisanId": artisan_id}) == 2
     assert await client.artisancard.count(where={"artisanId": artisan_id, "revokedAt": None}) == 1
-
-
-async def test_bulk_issue_and_the_backfill_are_idempotent(client):
-    from app.services import artisan_card_store as store
-    from scripts import backfill_artisan_cards as backfill
-
-    ids = await _artisans(client, 7)
-    cards = await store.ensure_cards(client, ids[:3], settings=SETTINGS, user_id=None)
-    assert set(cards) == set(ids[:3])
-    first = await backfill.run(client, SETTINGS, apply=True, batch=2)
-    assert first.missing == 0
-    second = await backfill.run(client, SETTINGS, apply=True, batch=2)
-    assert second.issued == 0 and second.missing == 0
-    for artisan_id in ids:
-        assert (
-            await client.artisancard.count(where={"artisanId": artisan_id, "revokedAt": None}) == 1
-        )

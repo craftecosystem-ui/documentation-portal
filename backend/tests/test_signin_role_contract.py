@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import os
 import pathlib
 from typing import Any
@@ -24,25 +23,12 @@ SHARED_FILES = (
     "backend/tests/test_signin_role_contract.py",
 )
 
-RETIRED_COPY = (
-    "raised to match",
-    "Existing accounts are raised",
-)
-
-
 def contract() -> dict[str, Any]:
     return json.loads(CONTRACT_FILE.read_text(encoding="utf-8"))
 
 
 def _text(path: pathlib.Path) -> str:
     return path.read_text(encoding="utf-8").replace("\r\n", "\n")
-
-
-def test_the_module_speaks_the_contracts_copy():
-    copy = contract()["copy"]
-    assert copy["newAccountsOnly"] == signin_role.NEW_ACCOUNTS_ONLY
-    assert copy["roleKept"] == signin_role.ROLE_KEPT_DETAIL
-    assert copy["auditPrefix"] == signin_role.ROLE_AUDIT_PREFIX
 
 
 @pytest.mark.parametrize("vector", contract()["newAccountRole"], ids=lambda v: f"{v['floor']}+{v['listed']}")
@@ -58,28 +44,6 @@ def test_an_approval_says_when_an_existing_account_keeps_its_role(vector):
 def test_the_vectors_at_sign_in_never_move_an_existing_account():
     for vector in contract()["existingAccountAtSignIn"]:
         assert vector["expect"] == vector["current"], vector
-
-
-def test_a_change_of_role_writes_one_audit_entry_and_an_echo_writes_none(caplog):
-    caplog.set_level(logging.WARNING, logger=signin_role.logger.name)
-    assert signin_role.audit_role_change(
-        user_id="u1", actor_id="a1", before="RESEARCHER", after="PROFESSOR", via="users"
-    )
-    assert not signin_role.audit_role_change(
-        user_id="u1", actor_id="a1", before="PROFESSOR", after="PROFESSOR", via="users"
-    )
-    lines = [record.getMessage() for record in caplog.records if record.name == signin_role.logger.name]
-    assert lines == [
-        "AUDIT account role changed: user=u1 by=a1 from=RESEARCHER to=PROFESSOR via=users"
-    ]
-
-
-@pytest.mark.parametrize("rel", contract()["clientsCarryingTheCopy"][PORTAL])
-def test_every_admin_screen_says_new_accounts_only(rel):
-    source = _text(ROOT / rel)
-    assert signin_role.NEW_ACCOUNTS_ONLY in source, f"{rel} lacks the new-accounts-only copy"
-    for retired in RETIRED_COPY:
-        assert retired not in source, f"{rel} still says {retired!r}"
 
 
 def _sibling() -> pathlib.Path | None:

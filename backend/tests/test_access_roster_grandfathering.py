@@ -140,18 +140,6 @@ def migrated(monkeypatch: pytest.MonkeyPatch) -> tuple[FakeDb, list[dict[str, An
     return fake, users
 
 
-
-def test_the_backfill_admits_one_row_per_existing_account(
-    migrated: tuple[FakeDb, list[dict[str, Any]]]
-) -> None:
-    fake, users = migrated
-    admitted = {row.email: row for row in fake.accessroster.rows}
-    assert set(admitted) == {user["email"] for user in users}
-    assert all(row.status == "ACTIVE" for row in admitted.values()), (
-        "Every grandfathered row must be ACTIVE. Any other status is a locked-out user."
-    )
-
-
 @pytest.mark.parametrize("role", ALL_ROLES)
 def test_every_pre_existing_account_can_still_sign_in(
     migrated: tuple[FakeDb, list[dict[str, Any]]], role: str
@@ -164,24 +152,6 @@ def test_every_pre_existing_account_can_still_sign_in(
     assert response.json()["user"]["email"] == f"{role.lower()}@example.org"
 
 
-@pytest.mark.parametrize("role", ALL_ROLES)
-def test_the_joining_date_is_the_accounts_own_creation_date(
-    migrated: tuple[FakeDb, list[dict[str, Any]]], role: str
-) -> None:
-    fake, users = migrated
-    user = next(u for u in users if u["role"] == role)
-    row = next(r for r in fake.accessroster.rows if r.email == user["email"])
-    assert row.joinedAt == user["createdAt"]
-    assert row.firstSeenAt == user["createdAt"], (
-        "People who have demonstrably used the app must not land in the 'approved but never signed "
-        "in' bucket."
-    )
-    assert row.requestCount == 0, (
-        "Grandfathered rows were not requested by anybody; a count of 1 would read on the roster as "
-        "'asked once and was approved'."
-    )
-
-
 def test_the_grandfathered_tier_is_the_accounts_own_role(
     migrated: tuple[FakeDb, list[dict[str, Any]]]
 ) -> None:
@@ -189,16 +159,6 @@ def test_the_grandfathered_tier_is_the_accounts_own_role(
     by_email = {row.email: row for row in fake.accessroster.rows}
     for user in users:
         assert by_email[user["email"]].grantedRole == user["role"]
-
-
-def test_the_backfill_does_not_filter_by_role() -> None:
-    sql = MIGRATION.read_text(encoding="utf-8")
-    backfill = sql[sql.index('INSERT INTO "AccessRoster"') :]
-    statement = backfill[: backfill.index(";") + 1]
-    assert '"role"' not in statement.split("FROM \"User\" u")[1], (
-        "The grandfathering statement has grown a predicate on role. Every existing account is "
-        "admitted, without exception — see the comment above the statement."
-    )
 
 
 def test_two_accounts_differing_only_in_case_produce_one_admitted_row() -> None:

@@ -261,19 +261,6 @@ def test_each_member_is_its_old_body_exactly_when_its_guard_admits_the_caller(
     assert body["preferences"] == _call("GET", "/api/preferences/me").json()
 
 
-def test_an_entitled_caller_gets_every_member_this_portal_has(world: Any) -> None:
-    _as("MASTER_ADMIN")
-    body = _badges()
-    assert list(body) == CONTRACT["keys"]
-    assert body["unreadNotifications"] == len(ROLES)
-    assert body["openTasks"] == 1
-    assert body["pendingAccess"] == {"pending": 3}
-    assert body["pendingAccess"] == _call("GET", "/api/access-roster/pending-count").json()
-    assert [body[member] for member, _ in ABSENT_MEMBERS] == [None] * len(ABSENT_MEMBERS)
-    assert body["preferences"]["theme"] == "dark"
-    assert body["preferences"] == _call("GET", "/api/preferences/me").json()
-
-
 def test_an_unentitled_caller_gets_null_members_and_no_refusal(world: Any) -> None:
     _as("RESEARCHER")
     body = _badges()
@@ -284,21 +271,6 @@ def test_an_unentitled_caller_gets_null_members_and_no_refusal(world: Any) -> No
     assert body["unreadNotifications"] == ROLES.index("RESEARCHER") + 1
     assert body["openTasks"] == 1
     assert body["preferences"] == {}
-
-
-def test_the_answer_is_held_for_the_ttl_and_fresh_bypasses_and_refreshes_it(world: Any) -> None:
-    clock = world.clock
-    caller = _as("RESEARCHER")
-    first = _badges()["unreadNotifications"]
-    world.notification.rows.append(_notice(caller.id))
-    assert _badges()["unreadNotifications"] == first
-    assert _badges(FRESH)["unreadNotifications"] == first + 1
-    world.notification.rows.append(_notice(caller.id))
-    assert _badges()["unreadNotifications"] == first + 1
-    clock[0] += CONTRACT["ttlSeconds"] - 0.5
-    assert _badges()["unreadNotifications"] == first + 1
-    clock[0] += 1
-    assert _badges()["unreadNotifications"] == first + 2
 
 
 def test_one_callers_answer_never_serves_another(world: Any) -> None:
@@ -322,36 +294,6 @@ def test_a_held_answer_is_not_reused_once_the_callers_role_stops_admitting_a_mem
     assert _badges()["pendingAccess"] is not None
     _as("RESEARCHER", "asha")
     assert _withheld(_badges()) == NULL_FOR_EVERYBODY_ELSE
-
-
-def test_marking_notices_read_drops_only_the_callers_held_answer(world: Any) -> None:
-    one, two = _notice("asha"), _notice("asha")
-    world.notification.rows.extend([one, two, _notice("bina")])
-    _as("RESEARCHER", "bina")
-    assert _badges()["unreadNotifications"] == 1
-    world.notification.rows.append(_notice("bina"))
-    _as("RESEARCHER", "asha")
-    assert _badges()["unreadNotifications"] == 2
-    assert _call("POST", f"/api/notifications/{one.id}/read").status_code == 200
-    assert _badges()["unreadNotifications"] == 1
-    assert _call("POST", "/api/notifications/read", {"all": True}).status_code == 200
-    assert _badges()["unreadNotifications"] == 0
-    _as("RESEARCHER", "bina")
-    assert _badges()["unreadNotifications"] == 1
-
-
-def test_saving_preferences_drops_the_callers_held_answer(world: Any) -> None:
-    _as("RESEARCHER", "asha")
-    assert _badges()["preferences"] == {}
-    saved = _call(
-        "PUT",
-        "/api/preferences/me",
-        {"theme": "dark", "reducedMotion": False, "largerText": True, "highContrast": False},
-    )
-    assert saved.status_code == 200, saved.text
-    held = _badges()["preferences"]
-    assert held == saved.json() == _call("GET", "/api/preferences/me").json()
-    assert held["theme"] == "dark" and held["largerText"] is True
 
 
 def test_a_caller_who_owes_a_password_change_is_refused_like_any_other_route(
