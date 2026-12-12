@@ -16,7 +16,7 @@ concurrency:
 jobs:
   changes:
     name: Changed areas
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       beyond_android: ${{ steps.diff.outputs.beyond_android }}
@@ -172,7 +172,7 @@ jobs:
 
   web:
     name: Web typecheck, lint and unit specs
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -234,7 +234,7 @@ jobs:
     name: Map coverage view in a browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -302,7 +302,7 @@ jobs:
     name: Questionnaire screens in a browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -361,7 +361,7 @@ jobs:
     name: Transcript viewer in a browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -419,7 +419,7 @@ jobs:
     name: Data explorer in a browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -477,7 +477,7 @@ jobs:
     name: Back to the list in a browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
@@ -534,7 +534,7 @@ jobs:
 
   docs:
     name: Docs check
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout
@@ -1017,7 +1017,7 @@ jobs:
 
   questionnaire-parity:
     name: Questionnaire parity (both portals)
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
@@ -1121,7 +1121,7 @@ jobs:
 
   report-budget:
     name: Report workbook budget
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: backend
@@ -1225,7 +1225,7 @@ jobs:
 
   shared-manifests:
     name: Shared-file manifests
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Checkout
@@ -1240,7 +1240,7 @@ jobs:
 
   comment-stripper:
     name: Comment stripper
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout
