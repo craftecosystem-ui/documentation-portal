@@ -22,7 +22,7 @@ concurrency:
 jobs:
   bench:
     name: Hot endpoints, before and after, on production-scale rows
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
 
     services:
@@ -48,6 +48,8 @@ jobs:
       AWS_SECRET_ACCESS_KEY: "ci-placeholder"
       AWS_S3_BUCKET: "ci-placeholder"
       MASTER_ADMIN_EMAIL: "ci@example.invalid"
+      AI_FEATURES_ENABLED: "true"
+      AI_TRANSCRIPT_INSIGHTS_ENABLED: "true"
       BASE_REF: ${{ inputs.base || github.base_ref || 'feature/trace-engine' }}
 
     steps:
@@ -82,8 +84,8 @@ jobs:
         run: |
           set -euo pipefail
           python -m prisma py fetch
-          python -m prisma generate --schema prisma/schema.prisma
-          python -m app.prisma_cli migrate deploy --schema prisma/schema.prisma
+          if [ -f scripts/generate_prisma_client.py ]; then python scripts/generate_prisma_client.py --schema prisma/schema.prisma; else python -m prisma generate --schema prisma/schema.prisma; fi
+          if [ -f app/prisma_cli.py ]; then python -m app.prisma_cli migrate deploy --schema prisma/schema.prisma; else python -m prisma migrate deploy --schema prisma/schema.prisma; fi
           python scripts/perf/seed.py
 
       - name: Add the production database round trip to the runner
@@ -100,7 +102,7 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}/base/backend
         run: |
           set -euo pipefail
-          python -m prisma generate --schema prisma/schema.prisma
+          if [ -f scripts/generate_prisma_client.py ]; then python scripts/generate_prisma_client.py --schema prisma/schema.prisma; else python -m prisma generate --schema prisma/schema.prisma; fi
           python "$GITHUB_WORKSPACE/head/backend/scripts/perf/bench.py" run --out "$GITHUB_WORKSPACE/base.json"
 
       - name: Measure the change
@@ -109,7 +111,7 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}/head/backend
         run: |
           set -euo pipefail
-          python -m prisma generate --schema prisma/schema.prisma
+          if [ -f scripts/generate_prisma_client.py ]; then python scripts/generate_prisma_client.py --schema prisma/schema.prisma; else python -m prisma generate --schema prisma/schema.prisma; fi
           python scripts/perf/bench.py run --out "$GITHUB_WORKSPACE/head.json"
 
       - name: Compare, and prove the outputs did not change

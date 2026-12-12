@@ -12,6 +12,7 @@ if not os.environ.get("AADHAAR_FINGERPRINT_KEY"):
 import pytest  # noqa: E402
 
 os.environ.setdefault("QUESTIONNAIRE_V2", "false")
+os.environ.setdefault("DATA_EXPLORER_WALK_CACHE", "0")
 
 
 @pytest.fixture(autouse=True)
