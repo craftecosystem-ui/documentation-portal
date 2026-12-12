@@ -18,6 +18,7 @@ import com.fieldrepository.app.data.GoogleAuthClient
 import com.fieldrepository.app.data.OidcAuthClient
 import com.fieldrepository.app.data.OidcProviderId
 import com.fieldrepository.app.data.ProviderProof
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.oidcCallbackErrorMessage
 import com.fieldrepository.app.data.reauthLabel
 import kotlinx.coroutines.launch
@@ -60,7 +61,7 @@ fun ProviderConfirmButtons(
             enabled = enabled,
             onClick = {
                 scope.launch {
-                    runCatching { reauth.google.getIdToken() }
+                    attempt { reauth.google.getIdToken() }
                         .onSuccess { onConfirmed(ProviderProof.google(it, System.currentTimeMillis())) }
                         .onFailure { failure ->
                             if (failure !is GetCredentialCancellationException) {
@@ -76,7 +77,7 @@ fun ProviderConfirmButtons(
         OutlinedButton(
             enabled = enabled && pending == null,
             onClick = {
-                runCatching { reauth.oidc.start(option) }
+                attempt { reauth.oidc.start(option) }
                     .onSuccess { started ->
                         pending = "${option.id.name}|${started.rawNonce}"
                         launcher.launch(started.intent)

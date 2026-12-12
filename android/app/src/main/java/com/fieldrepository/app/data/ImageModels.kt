@@ -49,7 +49,7 @@ fun deviceClass(measurement: DeviceMeasurement): DeviceClass {
 fun measureDevice(context: Context): DeviceMeasurement {
     val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
     val memory = manager?.let { ActivityManager.MemoryInfo().also(it::getMemoryInfo) }
-    val free = runCatching { StatFs(context.noBackupFilesDir.absolutePath).availableBytes }.getOrNull()
+    val free = attempt { StatFs(context.noBackupFilesDir.absolutePath).availableBytes }.getOrNull()
     return DeviceMeasurement(
         totalRamBytes = memory?.totalMem?.takeIf { it > 0L },
         lowRamDevice = manager?.isLowRamDevice,

@@ -91,7 +91,7 @@ fun ApiFailure.possibleDuplicates(): List<DuplicateCandidateDto>? {
     if (code != POSSIBLE_DUPLICATE_CODE) return null
     val list = detail?.get("candidates") as? JsonArray ?: return emptyList()
     return list.mapNotNull { element ->
-        runCatching { errorBodyJson.decodeFromJsonElement(DuplicateCandidateDto.serializer(), element) }.getOrNull()
+        attempt { errorBodyJson.decodeFromJsonElement(DuplicateCandidateDto.serializer(), element) }.getOrNull()
     }
 }
 
@@ -203,7 +203,7 @@ fun Throwable.apiFailure(fallback: String): ApiFailure {
     val own = message?.trim()?.takeIf { it.isNotEmpty() && !looksLikeProtocolText(it) }
     val http = this as? HttpException ?: return ApiFailure(null, own ?: fallback)
     val plain = statusSentence(http.code()) ?: fallback
-    val raw = runCatching { http.response()?.errorBody()?.string() }.getOrNull()
+    val raw = attempt { http.response()?.errorBody()?.string() }.getOrNull()
     val body = errorBodyObject(raw) ?: return ApiFailure(null, plain)
     val detail = body["detail"]
     val code = ((detail as? JsonObject)?.get("code") as? JsonPrimitive)?.contentOrNull
@@ -360,7 +360,7 @@ class FieldRepository(
         )
         if (!answer.isSuccessful) throw HttpException(answer)
         answer.headers()[SESSION_TOKEN_HEADER]?.takeIf { it.isNotBlank() }?.let { tokenStore.setToken(it) }
-        val profile = runCatching { refreshUser() }.getOrNull() ?: cachedUser()
+        val profile = attempt { refreshUser() }.getOrNull() ?: cachedUser()
         if (profile?.mustChangePassword == true) {
             tokenStore.setUser(profile.copy(mustChangePassword = false))
         }
@@ -416,7 +416,7 @@ class FieldRepository(
             throw refused
         }
         answer.headers()[SESSION_TOKEN_HEADER]?.takeIf { it.isNotBlank() }?.let { tokenStore.setToken(it) }
-        val profile = runCatching { refreshUser() }.getOrNull() ?: cachedUser()
+        val profile = attempt { refreshUser() }.getOrNull() ?: cachedUser()
         if (profile != null && profile.hasPassword != true) {
             tokenStore.setUser(profile.copy(hasPassword = true, mustChangePassword = false))
         }
@@ -432,7 +432,7 @@ class FieldRepository(
 
     suspend fun mailAvailable(): Boolean {
         knownMailAvailable?.let { return it }
-        val answer = runCatching { recoveryApi.mailStatus().available }.getOrNull() ?: return false
+        val answer = attempt { recoveryApi.mailStatus().available }.getOrNull() ?: return false
         knownMailAvailable = answer
         return answer
     }
@@ -458,8 +458,8 @@ class FieldRepository(
     fun logout(context: Context? = null) {
         val signedOut = tokenStore.getUser()?.id
         tokenStore.clear()
-        if (context != null) { val _ = runCatching { NotificationSync.signOut(context, signedOut) } }
-        if (context != null) { val _ = runCatching { com.fieldrepository.app.explorer.data.ExplorerDownloads.forgetAll(context) } }
+        if (context != null) { val _ = attempt { NotificationSync.signOut(context, signedOut) } }
+        if (context != null) { val _ = attempt { com.fieldrepository.app.explorer.data.ExplorerDownloads.forgetAll(context) } }
         OfflineReadCache.clear()
         PreviewCache.clear()
     }
@@ -1046,7 +1046,7 @@ class FieldRepository(
 
     suspend fun downloadApk(context: Context, url: String, versionCode: Int): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        dir.listFiles()?.forEach { val _ = runCatching { it.delete() } }
+        dir.listFiles()?.forEach { val _ = attempt { it.delete() } }
         val out = File(dir, "field-repository-v$versionCode.apk")
         val request = Request.Builder().url(url).get().build()
         storageClient.newCall(request).execute().use { response ->
@@ -1268,7 +1268,7 @@ class FieldRepository(
         withToolHead(toolId, api.assignToolArtisans(toolId, ToolArtisanAssignRequest(artisanIds)))
 
     private suspend fun withToolHead(toolId: String, linked: List<ArtisanDto>): List<ArtisanDto> =
-        toolArtisansHeadFirst(runCatching { api.tool(toolId) }.getOrNull(), linked)
+        toolArtisansHeadFirst(attempt { api.tool(toolId) }.getOrNull(), linked)
 
     suspend fun unassignToolArtisan(toolId: String, artisanId: String) = api.unassignToolArtisan(toolId, artisanId)
 
@@ -1278,7 +1278,7 @@ class FieldRepository(
         workshops().sortedByDescending { it.occurrenceDate() }
 
     suspend fun workshopSubmissionCheck(workshopId: String, fresh: Boolean = false): WorkshopSubmissionCheckDto? =
-        runCatching { api.workshopSubmissionCheck(workshopId, if (fresh) "no-cache" else null) }.getOrNull()
+        attempt { api.workshopSubmissionCheck(workshopId, if (fresh) "no-cache" else null) }.getOrNull()
 
     suspend fun unmappedRecords(): WorkshopMappingPlanDto = api.unmappedRecords()
 
@@ -1293,7 +1293,7 @@ class FieldRepository(
     suspend fun artisan(id: String): ArtisanDetailDto = api.artisan(id)
 
     suspend fun checkDuplicates(body: DuplicateCheckRequest): List<DuplicateCandidateDto> =
-        runCatching { api.checkDuplicates(body).candidates }.getOrDefault(emptyList())
+        attempt { api.checkDuplicates(body).candidates }.getOrDefault(emptyList())
 
     suspend fun answerPossibleDuplicate(context: Context, entryId: String, samePerson: Boolean) {
         val entry = OfflineOutbox.all(context).firstOrNull { it.id == entryId } ?: return
@@ -1348,7 +1348,7 @@ class FieldRepository(
         val ndjson = response.isSuccessful && body != null &&
             ManifestStream.isNdjson(response.headers()["Content-Type"])
         if (!ndjson) {
-            val _ = runCatching { body?.close() }
+            val _ = attempt { body?.close() }
             val (files, total, truncated) = buffered()
             for (entry in files) onEntry(entry, total)
             return ManifestOutcome(total = total, truncated = truncated, unreadable = 0)
@@ -1389,7 +1389,7 @@ class FieldRepository(
                 deserializer = DatasetFileDto.serializer(),
                 spool = File(context.cacheDir, "$zipName.manifest")
             ) { f, announced ->
-                runCatching {
+                attempt {
                     zip.putNextEntry(ZipEntry(f.path))
                     when {
                         f.content != null -> zip.write(f.content.toByteArray(Charsets.UTF_8))
@@ -1398,7 +1398,7 @@ class FieldRepository(
                     zip.closeEntry()
                 }.onFailure {
                     failed++
-                    val _ = runCatching { zip.closeEntry() }
+                    val _ = attempt { zip.closeEntry() }
                 }
                 written++
                 onProgress(written, if (announced >= 0) announced else written)
@@ -1460,7 +1460,7 @@ class FieldRepository(
                 deserializer = DataManifestFileDto.serializer(),
                 spool = File(context.cacheDir, "$zipName.manifest")
             ) { f, announced ->
-                runCatching {
+                attempt {
                     zip.putNextEntry(ZipEntry(f.path))
                     when {
                         f.content != null -> zip.write(f.content.toByteArray(Charsets.UTF_8))
@@ -1471,7 +1471,7 @@ class FieldRepository(
                     zip.closeEntry()
                 }.onFailure {
                     failed++
-                    val _ = runCatching { zip.closeEntry() }
+                    val _ = attempt { zip.closeEntry() }
                 }
                 written++
                 onProgress(written, if (announced >= 0) announced else written)
@@ -1489,10 +1489,10 @@ class FieldRepository(
     }
 
     private suspend fun writeConvertedMedia(mediaId: String, sink: java.io.OutputStream): Boolean =
-        runCatching {
+        attempt {
             val response = api.downloadDataMedia(mediaId, "mp4")
             val body = response.body()
-            if (!response.isSuccessful || body == null) return@runCatching false
+            if (!response.isSuccessful || body == null) return@attempt false
             body.byteStream().use { it.copyTo(sink) }
             true
         }.getOrDefault(false)
@@ -1993,7 +1993,7 @@ class FieldRepository(
             return UploadTarget(done.objectKey, done.bucket, done.publicUrl, digest.hex())
         } catch (t: Throwable) {
             withContext(NonCancellable) {
-                runCatching {
+                attempt {
                     api.abortMultipart(MultipartAbortRequest(create.objectKey, create.uploadId))
                     StagedJournal.drop(create.objectKey)
                 }
@@ -2269,7 +2269,7 @@ class FieldRepository(
 
     suspend fun syncOutbox(context: Context): Int {
         if (sweptStagedObjects.compareAndSet(false, true)) {
-            AppScope.io.launch { val _ = runCatching { sweepStagedObjects(context) } }
+            AppScope.io.launch { val _ = attempt { sweepStagedObjects(context) } }
         }
         return syncMutex.withLock {
             val queue = OfflineOutbox.all(context).replayableBy(currentUserId())
@@ -2685,7 +2685,7 @@ class FieldRepository(
 
     private suspend fun executeCancellable(call: Call): Response =
         suspendCancellableCoroutine { continuation ->
-            continuation.invokeOnCancellation { val _ = runCatching { call.cancel() } }
+            continuation.invokeOnCancellation { val _ = attempt { call.cancel() } }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
                     if (continuation.isActive) continuation.resumeWithException(e)
@@ -2731,7 +2731,7 @@ class FieldRepository(
 
     private class UploadSource(val size: Long, val open: () -> InputStream, val cleanup: () -> Unit)
 
-    private fun queryContentSize(context: Context, uri: Uri): Long = runCatching {
+    private fun queryContentSize(context: Context, uri: Uri): Long = attempt {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
             val index = cursor.getColumnIndex(OpenableColumns.SIZE)
             if (index >= 0 && cursor.moveToFirst() && !cursor.isNull(index)) cursor.getLong(index) else 0L
@@ -2751,7 +2751,7 @@ class FieldRepository(
             )
         }
         val temp = File.createTempFile("upload-", ".bin", context.cacheDir)
-        runCatching {
+        attempt {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(temp).use { out -> input.copyTo(out, 64 * 1024) }
             } ?: throw IllegalStateException("Unable to open selected media")
@@ -2759,7 +2759,7 @@ class FieldRepository(
         return UploadSource(
             size = temp.length(),
             open = { FileInputStream(temp) },
-            cleanup = { val _ = runCatching { temp.delete() } }
+            cleanup = { val _ = attempt { temp.delete() } }
         )
     }
 
@@ -2909,7 +2909,7 @@ private fun mediaFilename(
     )
 }
 
-private fun stampInstant(stamp: String): java.time.Instant? = runCatching {
+private fun stampInstant(stamp: String): java.time.Instant? = attempt {
     java.time.LocalDateTime.parse(stamp, java.time.format.DateTimeFormatter.ofPattern("ddMMyyyyHHmm"))
         .atZone(java.time.ZoneId.systemDefault())
         .toInstant()

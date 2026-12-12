@@ -34,7 +34,7 @@ object StagedJournal {
     private fun read(context: Context): List<StagedObject> {
         val file = file(context)
         if (!file.exists()) return emptyList()
-        return runCatching { json.decodeFromString<List<StagedObject>>(file.readText()) }.getOrDefault(emptyList())
+        return attempt { json.decodeFromString<List<StagedObject>>(file.readText()) }.getOrDefault(emptyList())
     }
 
     private fun write(context: Context, entries: List<StagedObject>) {

@@ -17,21 +17,21 @@ fun parseDimension(text: String): Double? {
 
 private fun cmScaledFromInches(text: String): Long? {
     val value = parseDimension(text) ?: return null
-    val n = floor(value * CM_PER_INCH * 100.0 + 0.5)
-    if (n > DECIMAL_10_2_MAX_SCALED) return null
-    return n.toLong()
+    val scaled = floor(value * CM_PER_INCH * 100.0 + 0.5)
+    if (scaled > DECIMAL_10_2_MAX_SCALED) return null
+    return scaled.toLong()
 }
 
 private fun inchesScaledFromCm(text: String): Long? {
     val value = parseDimension(text) ?: return null
-    val n = floor(value / CM_PER_INCH * 100.0 + 0.5)
-    if (n > DECIMAL_10_2_MAX_SCALED) return null
-    return n.toLong()
+    val scaled = floor(value / CM_PER_INCH * 100.0 + 0.5)
+    if (scaled > DECIMAL_10_2_MAX_SCALED) return null
+    return scaled.toLong()
 }
 
-private fun renderScaled(n: Long): String {
-    val whole = n / 100
-    val frac = n % 100
+private fun renderScaled(scaled: Long): String {
+    val whole = scaled / 100
+    val frac = scaled % 100
     return when {
         frac == 0L -> whole.toString()
         frac % 10L == 0L -> "$whole.${frac / 10}"
@@ -44,7 +44,7 @@ fun cmTextFromInches(text: String): String? = cmScaledFromInches(text)?.let(::re
 fun inchesTextFromCm(text: String): String? = inchesScaledFromCm(text)?.let(::renderScaled)
 
 fun propagateDimension(text: String, convert: (String) -> String?, setPartner: (String) -> Unit) {
-    if (text.trim().isEmpty()) {
+    if (text.isBlank()) {
         setPartner("")
         return
     }

@@ -1,6 +1,7 @@
 package com.fieldrepository.app.legacyrecording
 
 import android.media.MediaRecorder
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.recording.MicBusyException
 import com.fieldrepository.app.recording.MicLock
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -105,8 +106,8 @@ object LegacyTake {
         file = null
         owner = Unowned
         _holder.value = null
-        val stopped = runCatching { rec.stop() }.isSuccess
-        val _ = runCatching { rec.release() }
+        val stopped = attempt { rec.stop() }.isSuccess
+        val _ = attempt { rec.release() }
         MicLock.release(this)
         if (!stopped) {
             out?.delete()

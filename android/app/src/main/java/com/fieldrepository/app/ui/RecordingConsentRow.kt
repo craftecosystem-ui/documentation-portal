@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QConsentGet
 import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
 import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
@@ -33,7 +34,7 @@ fun RecordingConsentRow(artisanId: String) {
         waiting = v2.consentWaiting(artisanId)
         val queued = v2.knownConsent[artisanId]?.takeIf { waiting }
         consent = if (queued != null) QConsentGet(artisanId = artisanId, state = queued)
-        else runCatching { v2.api.consent(artisanId) }.getOrNull()
+        else attempt { v2.api.consent(artisanId) }.getOrNull()
     }
     val current = consent ?: return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -51,7 +52,7 @@ fun RecordingConsentRow(artisanId: String) {
                         error = RecordingConsentCopy.SAVE_FAILED
                     } else {
                         waiting = v2.consentWaiting(artisanId)
-                        consent = (if (waiting) null else runCatching { v2.api.consent(artisanId) }.getOrNull())
+                        consent = (if (waiting) null else attempt { v2.api.consent(artisanId) }.getOrNull())
                             ?: QConsentGet(artisanId = artisanId, state = state)
                     }
                     busy = false

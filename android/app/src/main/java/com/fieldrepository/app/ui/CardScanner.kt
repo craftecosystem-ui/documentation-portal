@@ -80,6 +80,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.fieldrepository.app.data.ArtisanCardCode
 import com.fieldrepository.app.data.ArtisanCardResolution
 import com.fieldrepository.app.data.FieldRepository
+import com.fieldrepository.app.data.attempt
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -118,7 +119,7 @@ private fun cameraBlocked(context: Context): Boolean {
 }
 
 private fun Context.openAppSettings() {
-    val _ = runCatching {
+    val _ = attempt {
         startActivity(
             Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -127,7 +128,7 @@ private fun Context.openAppSettings() {
 }
 
 private class CardQrReader : AutoCloseable {
-    val scanner: BarcodeScanner? = runCatching {
+    val scanner: BarcodeScanner? = attempt {
         BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
     }.getOrNull()
 
@@ -139,7 +140,7 @@ private class CardQrReader : AutoCloseable {
             image.close()
             return
         }
-        val input = runCatching { InputImage.fromMediaImage(media, image.imageInfo.rotationDegrees) }.getOrNull()
+        val input = attempt { InputImage.fromMediaImage(media, image.imageInfo.rotationDegrees) }.getOrNull()
         if (input == null) {
             image.close()
             return
@@ -151,7 +152,7 @@ private class CardQrReader : AutoCloseable {
 
     fun readPicture(context: Context, uri: Uri, onText: (String) -> Unit, onNone: () -> Unit) {
         val client = scanner ?: return onNone()
-        val input = runCatching { InputImage.fromFilePath(context, uri) }.getOrNull() ?: return onNone()
+        val input = attempt { InputImage.fromFilePath(context, uri) }.getOrNull() ?: return onNone()
         client.process(input)
             .addOnSuccessListener { codes ->
                 val text = codes.firstNotNullOfOrNull { it.rawValue?.takeIf(String::isNotBlank) }
@@ -161,7 +162,7 @@ private class CardQrReader : AutoCloseable {
     }
 
     override fun close() {
-        val _ = runCatching { scanner?.close() }
+        val _ = attempt { scanner?.close() }
     }
 }
 
@@ -362,8 +363,8 @@ private fun CardCameraPreview(reader: CardQrReader, onText: (String) -> Unit, on
             return@LaunchedEffect
         }
         providerHolder.value = provider
-        val hasBack = runCatching { provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrDefault(false)
-        val hasFront = runCatching { provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) }.getOrDefault(false)
+        val hasBack = attempt { provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrDefault(false)
+        val hasFront = attempt { provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) }.getOrDefault(false)
         if (!hasBack && !hasFront) {
             onUnavailable()
             return@LaunchedEffect
@@ -373,7 +374,7 @@ private fun CardCameraPreview(reader: CardQrReader, onText: (String) -> Unit, on
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .build()
             .apply { setAnalyzer(executor) { image -> reader.analyse(image) { text -> onText(text) } } }
-        val bound = runCatching {
+        val bound = attempt {
             provider.unbindAll()
             provider.bindToLifecycle(
                 lifecycleOwner,
@@ -386,8 +387,8 @@ private fun CardCameraPreview(reader: CardQrReader, onText: (String) -> Unit, on
     }
     DisposableEffect(Unit) {
         onDispose {
-            val _ = runCatching { providerHolder.value?.unbindAll() }
-            val _ = runCatching { executor.shutdown() }
+            val _ = attempt { providerHolder.value?.unbindAll() }
+            val _ = attempt { executor.shutdown() }
         }
     }
     surfaceRequest?.let { request -> CameraXViewfinder(surfaceRequest = request, modifier = Modifier.fillMaxSize()) }

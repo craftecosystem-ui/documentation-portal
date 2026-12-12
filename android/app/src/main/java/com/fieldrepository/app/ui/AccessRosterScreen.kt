@@ -49,6 +49,7 @@ import com.fieldrepository.app.data.AccessRosterDto
 import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.UserDto
 import com.fieldrepository.app.data.apiErrorMessage
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.testTag
 import com.fieldrepository.app.data.PageResponse
@@ -112,7 +113,7 @@ fun AccessRosterScreen(
 
     suspend fun loadQueue() {
         queueLoading = true
-        runCatching { accessQueuePages(queuePages) { page -> repository.accessRoster(page = page, pageSize = QUEUE_PAGE_SIZE, status = "PENDING") } }
+        attempt { accessQueuePages(queuePages) { page -> repository.accessRoster(page = page, pageSize = QUEUE_PAGE_SIZE, status = "PENDING") } }
             .onSuccess {
                 queue = it.items
                 queueTotal = it.total
@@ -126,7 +127,7 @@ fun AccessRosterScreen(
 
     suspend fun reload() {
         loadQueue()
-        runCatching {
+        attempt {
             repository.accessRoster(
                 page = rosterPage,
                 pageSize = ROSTER_PAGE_SIZE,
@@ -160,7 +161,7 @@ fun AccessRosterScreen(
         scope.launch {
             busyId = entry.id
             error = null
-            runCatching {
+            attempt {
                 if (approve) repository.approveAccessRosterEntry(entry.id, role)
                 else repository.rejectAccessRosterEntry(entry.id)
             }
@@ -359,7 +360,7 @@ fun AccessRosterScreen(
                             adding = true
                             error = null
                             notice = null
-                            runCatching {
+                            attempt {
                                 repository.addToAccessRoster(
                                     email = newEmail,
                                     fullName = newName,
@@ -437,7 +438,7 @@ fun AccessRosterScreen(
                         scope.launch {
                             busyId = entry.id
                             error = null
-                            runCatching { repository.suspendAccessRosterEntry(entry.id) }
+                            attempt { repository.suspendAccessRosterEntry(entry.id) }
                                 .onSuccess {
                                     notice = "${it.email} suspended."
                                     reload()
@@ -450,7 +451,7 @@ fun AccessRosterScreen(
                         scope.launch {
                             busyId = entry.id
                             error = null
-                            runCatching { repository.approveAccessRosterEntry(entry.id, entry.grantedRole) }
+                            attempt { repository.approveAccessRosterEntry(entry.id, entry.grantedRole) }
                                 .onSuccess { notice = heldSentence(it) ?: "${it.email} can sign in again."; reload() }
                                 .onFailure { error = it.apiErrorMessage("Unable to restore this entry") }
                             busyId = null

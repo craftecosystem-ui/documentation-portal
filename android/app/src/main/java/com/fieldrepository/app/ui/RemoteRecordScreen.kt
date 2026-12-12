@@ -32,6 +32,7 @@ import com.fieldrepository.app.data.cardRows
 import com.fieldrepository.app.data.openInLabel
 import kotlinx.coroutines.CancellationException
 import retrofit2.HttpException
+import java.io.IOException
 
 @Composable
 fun RemoteRecordScreen(repository: FieldRepository, type: String, id: String) {
@@ -44,6 +45,8 @@ fun RemoteRecordScreen(repository: FieldRepository, type: String, id: String) {
             throw e
         } catch (e: HttpException) {
             error = remoteRecordErrorLine(e.code())
+        } catch (e: IOException) {
+            error = remoteRecordErrorLine(503)
         } catch (e: Exception) {
             error = remoteRecordErrorLine(0)
         }

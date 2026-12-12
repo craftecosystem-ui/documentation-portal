@@ -174,7 +174,7 @@ class CarryContextStore(context: Context) {
     fun read(userId: String?, now: Long = System.currentTimeMillis()): StoredCarryContext? {
         if (userId.isNullOrBlank()) return null
         val raw = preferences.getString(key(userId), null) ?: return null
-        val row = runCatching { json.decodeFromString(StoredCarryContext.serializer(), raw) }.getOrNull()
+        val row = attempt { json.decodeFromString(StoredCarryContext.serializer(), raw) }.getOrNull()
         if (row == null || row.userId != userId || now - row.savedAt > TTL_MS) {
             clear(userId)
             return null

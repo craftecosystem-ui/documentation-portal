@@ -1,5 +1,6 @@
 package com.fieldrepository.app.questionnaire.ui
 
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.CoverageState
 import com.fieldrepository.app.data.Naming
 import com.fieldrepository.app.questionnaire.data.OverlayTake
@@ -317,8 +318,8 @@ object AlreadyRecorded {
         if (covered.isEmpty()) return null
         val coveredIds = covered.map { it.artisanId }.toSet()
         val latest = covered.flatMap { it.takes }.maxByOrNull { it.capturedAt ?: "" }
-        val latestDate = latest?.session?.date?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
-            ?: latest?.capturedAt?.let { runCatching { Instant.parse(it).atZone(Naming.IST).toLocalDate() }.getOrNull() }
+        val latestDate = latest?.session?.date?.let { attempt { LocalDate.parse(it.take(10)) }.getOrNull() }
+            ?: latest?.capturedAt?.let { attempt { Instant.parse(it).atZone(Naming.IST).toLocalDate() }.getOrNull() }
         val viaSection = covered.all { it.viaSection }
         val body = if (artisanIds.size == 1 && latestDate != null) {
             QuestionnaireCopy.t("recordedForOn", "name" to names[covered.single().artisanId].orEmpty(), "date" to QuestionnaireCopy.day(latestDate))
@@ -332,7 +333,7 @@ object AlreadyRecorded {
                 a.artisanId,
                 QuestionnaireCopy.p2TakeLine(
                     QuestionnaireCopy.firstName(names[a.artisanId].orEmpty()), t.durationMs, t.recordedBy?.name,
-                    t.session?.date?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }, t.session?.rosterCount ?: 1
+                    t.session?.date?.let { attempt { LocalDate.parse(it.take(10)) }.getOrNull() }, t.session?.rosterCount ?: 1
                 )
             )
         }
@@ -404,7 +405,7 @@ object ArtisanTimeline {
     }
 
     fun sessionHead(session: QSession, artisanId: String, names: Map<String, String>): String {
-        val date = session.sessionDate?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+        val date = session.sessionDate?.let { attempt { LocalDate.parse(it.take(10)) }.getOrNull() }
         val others = session.participants.filter { it.artisanId != artisanId }.map { QuestionnaireCopy.firstName(it.name.ifBlank { names[it.artisanId].orEmpty() }) }
         val count = session.participantCount.coerceAtLeast(session.participants.size)
         val mode = when {
@@ -434,7 +435,7 @@ object ArtisanTimeline {
             if (r.estimated) add(QuestionnaireCopy.s("record.estimated"))
             if (r.provenance == "LEGACY") add(QuestionnaireCopy.s("record.legacy"))
         }
-        val time = if (showTime && !r.estimated) r.capturedAt?.let { runCatching { QuestionnaireCopy.clock(Instant.parse(it)) }.getOrNull() } else null
+        val time = if (showTime && !r.estimated) r.capturedAt?.let { attempt { QuestionnaireCopy.clock(Instant.parse(it)) }.getOrNull() } else null
         return TimelineRow.Take(r.id, time, parts.joinToString(" · "), badges, r.mediaFileId)
     }
 

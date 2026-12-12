@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QWorkshopOption
 import com.fieldrepository.app.ui.SelectOption
 import com.fieldrepository.app.ui.field
@@ -85,7 +86,7 @@ fun isCompactWidth(): Boolean {
 
 fun mostRecentRecordableWorkshop(list: List<QWorkshopOption>, preferredId: String? = null): QWorkshopOption? =
     list.firstOrNull { it.id == preferredId }
-        ?: list.maxByOrNull { w -> w.updatedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.EPOCH }
+        ?: list.maxByOrNull { w -> w.updatedAt?.let { attempt { Instant.parse(it) }.getOrNull() } ?: Instant.EPOCH }
 
 fun outboxDiscardSentence(label: String, files: Int, clash: Boolean): String {
     val filesPart = when (files) {

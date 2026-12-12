@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.ChipFilter
 import com.fieldrepository.app.questionnaire.data.FilterStore
 import com.fieldrepository.app.questionnaire.data.KeptPages
@@ -76,7 +77,7 @@ fun RecordingsList(
     var expandFor by remember { mutableStateOf<AudioExpand?>(null) }
     LaunchedEffect(applied, sort) {
         loading = true
-        val page = runCatching { v2.recordingsPage(applied, sort = sort) }.getOrNull()
+        val page = attempt { v2.recordingsPage(applied, sort = sort) }.getOrNull()
         kept = ListPaging.arrive(kept, applied, page?.items, page?.nextCursor) { it.id }; offline = page?.offline == true
         loading = false
     }
@@ -101,7 +102,7 @@ fun RecordingsList(
         if (cursor != null) PromptButtons(listOf(PromptButton(QuestionnaireCopy.s("sessions.loadMore"), primary = true) {
             val at = cursor ?: return@PromptButton
             scope.launch {
-                runCatching { v2.recordingsPage(applied, at, sort = sort) }
+                attempt { v2.recordingsPage(applied, at, sort = sort) }
                     .onSuccess { next -> kept = ListPaging.more(kept, next.items, next.nextCursor) { it.id } }
                     .onFailure { onError(QuestionnaireCopy.s("error.needsSignal")) }
             }
@@ -172,7 +173,7 @@ fun FormSessionsList(
     val scope = rememberCoroutineScope()
     LaunchedEffect(applied) {
         loading = true
-        val page = runCatching { v2.sessionsPage(applied, limit = 50) }.getOrNull()
+        val page = attempt { v2.sessionsPage(applied, limit = 50) }.getOrNull()
         if (page != null || rows.isEmpty()) {
             rows = page?.items.orEmpty()
             cursor = page?.nextCursor
@@ -201,7 +202,7 @@ fun FormSessionsList(
             if (loadingMore) return@PromptButton
             loadingMore = true
             scope.launch {
-                runCatching { v2.sessionsPage(applied, after, 50) }.onSuccess { next ->
+                attempt { v2.sessionsPage(applied, after, 50) }.onSuccess { next ->
                     val seen = rows.map { it.id }.toHashSet()
                     rows = rows + next.items.filter { it.id !in seen }
                     cursor = next.nextCursor

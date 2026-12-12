@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.fieldrepository.app.data.UserDto
+import com.fieldrepository.app.data.attempt
 
 private const val WALKTHROUGH_PREFS = "fieldrepo_prefs"
 private const val PREF_WALKTHROUGH_SEEN = "walkthrough_seen"
@@ -44,7 +45,7 @@ internal fun markWalkthroughSeen(context: Context) {
 private fun walkthroughReduceMotion(): Boolean {
     val context = LocalContext.current
     val osScale = remember(context) {
-        runCatching {
+        attempt {
             Settings.Global.getFloat(
                 context.contentResolver,
                 Settings.Global.ANIMATOR_DURATION_SCALE,

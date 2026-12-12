@@ -4,6 +4,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import com.fieldrepository.app.data.attempt
 import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
@@ -36,7 +37,7 @@ object Remuxer {
             }
             muxer.stop()
         } finally {
-            val _ = runCatching { muxer.release() }
+            val _ = attempt { muxer.release() }
             extractor.release()
         }
         return Result(m4a, lastUs / 1000, m4a.length(), sha256(m4a))

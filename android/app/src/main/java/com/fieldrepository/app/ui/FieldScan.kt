@@ -51,6 +51,7 @@ import androidx.core.content.ContextCompat
 import com.fieldrepository.app.data.ArtisanCardCode
 import com.fieldrepository.app.data.ArtisanCardResolution
 import com.fieldrepository.app.data.FieldRepository
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.JoinQr
 import com.fieldrepository.app.data.OfflineOutbox
 import com.fieldrepository.app.data.cardWaitingToSync
@@ -90,7 +91,7 @@ private fun Context.scanHostActivity(): Activity? {
 }
 
 private fun Context.openScanAppSettings() {
-    val _ = runCatching {
+    val _ = attempt {
         startActivity(
             Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -98,7 +99,7 @@ private fun Context.openScanAppSettings() {
     }
 }
 
-private fun Context.scanBitmap(uri: Uri): Bitmap? = runCatching {
+private fun Context.scanBitmap(uri: Uri): Bitmap? = attempt {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
