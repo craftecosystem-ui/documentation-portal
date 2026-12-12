@@ -11,7 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.content.FileProvider
@@ -103,7 +103,7 @@ class LegacyClipsDeviceTest {
     }
 
     @After fun stop() {
-        runCatching { LegacyTake.finaliseForLater() }
+        val _ = runCatching { LegacyTake.finaliseForLater() }
         LegacyTake.reset()
         MicLock.reset()
         StagedObjects.reset()

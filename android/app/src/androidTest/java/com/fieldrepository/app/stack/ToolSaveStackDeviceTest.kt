@@ -81,7 +81,7 @@ class ToolSaveStackDeviceTest {
             .post(json.toRequestBody("application/json".toMediaType()))
             .build()
         client.newCall(request).execute().use { response ->
-            val text = response.body?.string().orEmpty()
+            val text = response.body.string()
             Log.i(TAG, "HTTP ${response.code} from ${base}tools: $text")
             return Answer(response.code, text)
         }
