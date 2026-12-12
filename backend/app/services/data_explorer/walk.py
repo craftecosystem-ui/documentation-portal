@@ -296,7 +296,7 @@ async def manifest_files(
     fill: bool = True,
 ) -> tuple[list[dict[str, Any]], bool]:
     name = _level_name(list_level)
-    if media_entries or name is None:
+    if media_entries or fill or name is None:
         return await _walked(list_level, scope, paths, include, media_entries, fill)
     parts = [name, [list(pair) for pair in paths], sorted(include) if include is not None else None, fill]
     return await cached(
