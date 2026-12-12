@@ -64,7 +64,7 @@ import { CarryForwardCards } from "@/components/CarryForwardCards";
 import { artisanStatedSource } from "@/components/forms/statedPrefill";
 import { failedFilesOf, RetryFailedUploads, type FailedUpload } from "@/components/media/RetryFailedUploads";
 import { countNoun } from "@/lib/format";
-import { recordingFilename, splitExtension } from "@/lib/naming";
+import { whenNamingReady, recordingFilename, splitExtension } from "@/lib/naming";
 import { mediaKindWord } from "@/lib/media";
 import { toolOwnArtisans, withOwnArtisans } from "@/lib/toolArtisans";
 
@@ -488,6 +488,7 @@ function ToolFormBody({
     setError(null);
     setKeptAfterRefusal(false);
     try {
+      await whenNamingReady();
       const exifItems = await collectExifMetadata(
         [...Object.values(gridFiles), measurePhoto?.file, ...stageFiles, ...mediaFiles].filter(Boolean) as File[]
       );

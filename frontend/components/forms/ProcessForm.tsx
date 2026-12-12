@@ -28,6 +28,7 @@ import { useLeaveGuard } from "@/components/UnsavedChangesGuard";
 import { ApiError, apiFetch, listResource } from "@/lib/api";
 import { handleFormEnter } from "@/lib/formNav";
 import { describePreProcess, describeProcessStep, extractImageExifMetadata, renameMediaFile, uploadMediaFile } from "@/lib/media";
+import { whenNamingReady } from "@/lib/naming";
 import { saveOrQueue } from "@/lib/offline";
 import { FILL_EMPTY_NOTE, FILLED_FIELD_REASON, fillsOnly, KEPT_AFTER_REFUSAL, lockFilledFields, VIEW_ONLY_NOTE, viewOnly, type EditAccess } from "@/lib/recordDiff";
 import { processBody } from "@/lib/recordPayloads";
@@ -559,6 +560,7 @@ export function ProcessForm({
 
     setSaving(true);
     try {
+      await whenNamingReady();
       const trimmedName = name.trim();
       const payload = processBody({
         isEdit,
