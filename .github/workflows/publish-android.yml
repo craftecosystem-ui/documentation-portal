@@ -32,7 +32,7 @@ env:
 jobs:
   backend-live:
     name: Backend for this commit is live
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
       contents: read
@@ -53,7 +53,7 @@ jobs:
 
   provenance:
     name: The commit is on main
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -83,7 +83,7 @@ jobs:
 
   publish:
     needs: [backend-live, provenance]
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     environment: android-release
     outputs:
       version: ${{ steps.version.outputs.version_name }}
@@ -996,7 +996,7 @@ jobs:
 
   release:
     needs: publish
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     if: ${{ needs.publish.outputs.dry_run == 'false' }}
     permissions:
       contents: write
