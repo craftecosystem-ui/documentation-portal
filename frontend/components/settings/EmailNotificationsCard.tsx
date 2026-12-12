@@ -4,11 +4,33 @@ import { useEffect, useState } from "react";
 import { Mail } from "lucide-react";
 
 import { Toggle } from "@/components/settings/Toggle";
+import { ToggleRowSkeleton } from "@/components/settings/ToggleRowSkeleton";
+import { Skeleton } from "@/components/ui/Skeleton";
 import {
   fetchNotificationPreferences,
   saveNotificationPreferences,
   type NotificationPreferences
 } from "@/lib/notifications";
+
+function EmailNotificationsSkeleton() {
+  return (
+    <section className="panel p-5" aria-labelledby="email-notifications-heading" aria-busy="true">
+      <div className="flex items-center gap-2.5">
+        <span className="grid h-8 w-8 place-items-center rounded-md bg-purple-950 text-purple-100">
+          <Mail className="h-4 w-4" aria-hidden />
+        </span>
+        <h2 id="email-notifications-heading" className="font-display font-bold text-ink-900">
+          E-mail
+        </h2>
+      </div>
+      <p className="mt-1.5 text-xs leading-5 text-ink-500">What this account is sent by e-mail.</p>
+      <div className="mt-3">
+        <ToggleRowSkeleton label="Tasks, reviews and sharing" description="Task updates, review decisions on my records, comments, and access requests." />
+      </div>
+      <Skeleton className="mt-4 h-5 w-48" />
+    </section>
+  );
+}
 
 export function EmailNotificationsCard() {
   const [state, setState] = useState<NotificationPreferences | null>(null);
@@ -25,7 +47,8 @@ export function EmailNotificationsCard() {
     };
   }, []);
 
-  if (!state?.available) return null;
+  if (!state) return <EmailNotificationsSkeleton />;
+  if (!state.available) return null;
 
   async function change(next: boolean) {
     const before = state;
