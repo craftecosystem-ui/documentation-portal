@@ -16,6 +16,11 @@ import _duplicates_db as dbt
 pytestmark = pytest.mark.anyio
 
 
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
 async def test_check_is_rate_limited_per_user(monkeypatch):
     async def no_candidates(*_a, **_k):
         return []

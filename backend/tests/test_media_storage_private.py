@@ -26,6 +26,11 @@ OBJECT_KEY = f"media/{UPLOADER}/0a1b2c3d4e5f/Artisan-Photo-1-07112026.jpg"
 PERMANENT = f"https://fieldrepo-media.s3.dualstack.ap-south-1.amazonaws.com/{OBJECT_KEY}"
 
 
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
 def _storage(monkeypatch, ceiling: int = GIB) -> SimpleNamespace:
     settings = SimpleNamespace(
         aws_s3_bucket="fieldrepo-media-test",

@@ -20,6 +20,11 @@ CONTRACT = json.loads((ROOT / "shared" / "signin-role-contract.json").read_text(
 EMAIL = "person@example.org"
 
 
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
 class _Users:
     def __init__(self, account: Any | None):
         self.account = account

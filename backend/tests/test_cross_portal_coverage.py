@@ -18,6 +18,11 @@ NONCE = "n" * 32
 PATH = "/api/cross-portal/peer/coverage"
 
 
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
 def ns(**kw: Any) -> SimpleNamespace:
     return SimpleNamespace(**kw)
 

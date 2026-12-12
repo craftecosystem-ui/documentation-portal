@@ -19,6 +19,11 @@ pytestmark = [
 ]
 
 
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
 async def _seed_env():
     stamp = uuid.uuid4().hex[:8]
     await db.connect()

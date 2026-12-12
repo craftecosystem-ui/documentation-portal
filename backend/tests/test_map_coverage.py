@@ -18,6 +18,11 @@ BARMER = lgd.district_lgd("Rajasthan", "Barmer")
 JAIPUR = lgd.district_lgd("Rajasthan", "Jaipur")
 KACHCHH = lgd.district_lgd("Gujarat", "Kachchh")
 RAJASTHAN = lgd.state_lgd("Rajasthan")
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
 def ns(**kw: Any) -> SimpleNamespace:
     return SimpleNamespace(**kw)
 

@@ -22,6 +22,11 @@ OPEN_BASE = "https://docs.example"
 
 
 @pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture(scope="module")
 async def world():
     from app.core.db import db
 

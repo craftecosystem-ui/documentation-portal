@@ -18,6 +18,11 @@ KEY = "k" * 40
 NONCE = "n" * 32
 
 
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
 def _ok(row: dict[str, Any], where: dict[str, Any]) -> bool:
     for key, want in (where or {}).items():
         if key == "OR":

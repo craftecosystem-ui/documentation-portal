@@ -60,6 +60,11 @@ GI_STATUSES = {"GI", "NON_GI", None}
 ALIASES = ["Ajrak", "अजरख", "AJRAKH Print (Kutch)"]
 
 
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
 def kalavigyan_signature(token: str, body: bytes, nonce: str) -> str:
     head = "\n".join(("GET", SIGNED_PATH, nonce, "")).encode("utf-8")
     return hmac.new(token.strip().encode("utf-8"), head + body, hashlib.sha256).hexdigest()

@@ -18,6 +18,11 @@ SEEDED_BY_MIGRATION = ("CTW2", "CTW3")
 IS_DESIGNER_PORTAL = any(ROOT.glob("android/app/src/main/java/com/designprototype"))
 
 
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
 def test_the_sql_folding_matches_the_python_folding_on_everything_in_the_file():
     shared = cpc.shared()
     texts = [s for c in shared.crafts for s in (c.name, *c.spellings)] + [
