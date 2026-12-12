@@ -113,8 +113,8 @@ violation. If the script does not cover a new rule, extend the script.
 - When you delete a test, delete the fixtures, helpers and data files that only it used, and fix
   every non-workflow file that lists tests (manifests, shard and duration files, inventories).
 - Never weaken a test that stays, and never change production code to make a test pass.
-- A workflow that names a deleted test is the coordinator's to change. Report it; do not edit
-  `.github/workflows`.
+- A workflow that names a deleted test changes in the same batch, so no job points at a test
+  that is gone.
 
 ## Good and bad
 
