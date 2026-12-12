@@ -414,20 +414,6 @@ def removes_links(stored: Any, wanted: Any) -> bool:
     return any(str(value) not in kept for value in (stored or []) if value)
 
 
-def assert_owner_or_admin(record: Any, user: Any, owner_field: str = "createdById") -> None:
-    if is_content_admin(user):
-        return
-    if get_value(record, owner_field) != get_value(user, "id"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You can only access records you created",
-        )
-
-
-def assert_admin_or_owner(record: Any, user: Any, owner_field: str = "createdById") -> None:
-    assert_owner_or_admin(record, user, owner_field)
-
-
 def assert_can_delete(user: Any) -> None:
     if not is_content_admin(user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=CONTENT_DELETE_REFUSAL)

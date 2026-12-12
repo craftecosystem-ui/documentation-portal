@@ -205,10 +205,6 @@ class TranscriptScope(NamedTuple):
         return f'{alias}."uploadedById" = ANY({owners}::text[])'
 
 
-def transcript_withheld(node: Any, scope: TranscriptScope | None) -> bool:
-    return False
-
-
 async def transcript_scope(viewer: Any) -> TranscriptScope | None:
     return None
 
@@ -762,10 +758,6 @@ def review_update(status_value: str, notes: str | None, reviewer_id: str) -> dic
         "reviewedById": reviewer_id,
         "reviewedAt": datetime.now(UTC),
     }
-
-
-def relation_filter(field: str, value: str | None) -> dict[str, Any]:
-    return {field: value} if value else {}
 
 
 def media_relation_data(record_type: str | None, record_id: str | None) -> dict[str, Any]:
