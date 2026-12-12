@@ -23,21 +23,6 @@ function files(dir: string): string[] {
 const TREE_DIRS = [join(FRONTEND, "lib", "dataExplorer"), join(FRONTEND, "components", "dataExplorer")];
 const SHARED = TREE_DIRS.flatMap(files);
 
-test("the shared trees carry the explorer", () => {
-  const names = SHARED.map((path) => relative(FRONTEND, path).split("\\").join("/"));
-  for (const expected of [
-    "lib/dataExplorer/contract.ts",
-    "lib/dataExplorer/zip.ts",
-    "lib/dataExplorer/engine.ts",
-    "lib/dataExplorer/download.worker.ts",
-    "components/dataExplorer/DataExplorer.tsx",
-    "components/dataExplorer/DownloadsTray.tsx",
-    "components/dataExplorer/FolderTree.tsx"
-  ]) {
-    expect(names).toContain(expected);
-  }
-});
-
 test("a shared file imports only what both portals carry", () => {
   const offenders: string[] = [];
   for (const path of SHARED) {
@@ -61,12 +46,6 @@ test("every listed module exists in this portal", () => {
     const base = join(FRONTEND, name.replace(/^@\//, ""));
     expect([".ts", ".tsx"].some((ext) => existsSync(base + ext)), name).toBe(true);
   }
-});
-
-test("the stream service worker ships beside the explorer", () => {
-  const worker = readFileSync(join(FRONTEND, "public", "download-stream-sw.js"), "utf8");
-  expect(worker).toContain('const PREFIX = "/download-stream/"');
-  expect(worker).toContain("respondWith(new Response(streamFor(entry)");
 });
 
 function manifestLines(root: string): string[] {

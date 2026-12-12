@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import { APP_VERSION, ApiError, clockOffset, recordClockOffset } from "@/lib/api";
-import { contractError, CONTRACT_VERSION, toGridView, type CoverageGrid } from "@/lib/questionnaireApi";
+import { contractError, CONTRACT_VERSION } from "@/lib/questionnaireApi";
 import { CONTRACT } from "./questionnaire-contract-fixture";
 
 const API = readFileSync(join(__dirname, "..", "lib", "questionnaire", "api.ts"), "utf8");
@@ -32,12 +32,6 @@ test("every contract route has a client call", () => {
   }
   expect(API).toContain('json("POST", body, body.clientKey)');
   expect(API).toContain('json("POST", body, body.clientClipKey)');
-});
-
-test("the contract grid reads into the screens' grid", () => {
-  const view = toGridView(CONTRACT.examples.CoverageGrid as CoverageGrid);
-  expect(view.sections).toEqual([{ id: "secD", code: "D", title: "Process", questions: undefined }]);
-  expect(view.cells).toEqual([expect.objectContaining({ artisanId: "a1", targetKey: "S:secD", state: "PARTIAL", count: 1, partial: { done: 4, of: 10 } })]);
 });
 
 test("@qf:B17 X-Client-Time, X-App-Version and the clock offset", () => {

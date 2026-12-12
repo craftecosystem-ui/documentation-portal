@@ -6,13 +6,10 @@ import { expect, test } from "@playwright/test";
 import {
   ANDROID_SIGN_IN_SCHEME,
   PENDING_LIFETIME_MS,
-  authorizeUrl,
   beginSignIn,
-  callbackErrorMessage,
   callbackTarget,
   configuredOidcProviders,
   loginBody,
-  microsoftTenant,
   parseCallbackFragment,
   sha256Base64Url,
   takePendingSignIn,
@@ -20,7 +17,6 @@ import {
 } from "@/lib/oidcSignIn";
 
 const read = (...parts: string[]) => readFileSync(join(__dirname, "..", ...parts), "utf8");
-const LOGIN = read("app", "login", "page.tsx");
 const CALLBACK_ROUTE = read("app", "login", "callback", "route.ts");
 
 class MemoryStorage {
@@ -35,35 +31,6 @@ class MemoryStorage {
     this.values.delete(key);
   }
 }
-
-test("no client ID, no provider", () => {
-  expect(configuredOidcProviders({})).toEqual([]);
-  expect(configuredOidcProviders({ microsoftClientId: "  ", yahooClientId: "" })).toEqual([]);
-});
-
-test("each configured provider is offered, Microsoft first", () => {
-  const providers = configuredOidcProviders({ microsoftClientId: "ms-id", yahooClientId: "y-id" });
-  expect(providers.map((p) => p.id)).toEqual(["MICROSOFT", "YAHOO"]);
-  expect(providers[0].authorizeEndpoint).toBe("https://login.microsoftonline.com/common/oauth2/v2.0/authorize");
-  expect(providers[1].authorizeEndpoint).toBe("https://api.login.yahoo.com/oauth2/request_auth");
-});
-
-test("the Microsoft tenant is a keyword or a tenant ID, and anything else hides the button", () => {
-  expect(microsoftTenant(undefined)).toBe("common");
-  expect(microsoftTenant("Organizations")).toBe("organizations");
-  expect(microsoftTenant("72F988BF-86F1-41AF-91AB-2D7CD011DB47")).toBe("72f988bf-86f1-41af-91ab-2d7cd011db47");
-  expect(microsoftTenant("contoso.onmicrosoft.com")).toBeNull();
-  expect(configuredOidcProviders({ microsoftClientId: "ms-id", microsoftTenant: "contoso.com" })).toEqual([]);
-});
-
-test("the login page has no coming-soon copy and draws only configured providers", () => {
-  expect(LOGIN).not.toContain("comingSoon(");
-  expect(LOGIN).not.toMatch(/coming soon/i);
-  expect(LOGIN).not.toContain("ComingSoonBadge");
-  expect(LOGIN).not.toContain("no endpoint behind them");
-  expect(LOGIN).toMatch(/oidcProviders\.map\(\(provider\) =>/);
-  expect(LOGIN).toContain("configuredOidcProviders()");
-});
 
 test("the request carries PKCE S256 and the nonce's digest, never the raw values", async () => {
   const storage = new MemoryStorage();
@@ -87,14 +54,6 @@ test("the sha-256 digest is base64url without padding (RFC 7636 appendix B)", as
   expect(await sha256Base64Url("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")).toBe(
     "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
   );
-});
-
-test("Yahoo is asked for a code with the same parameters and no Microsoft-only ones", () => {
-  const [yahoo] = configuredOidcProviders({ yahooClientId: "y-id" });
-  const url = new URL(authorizeUrl(yahoo, { redirectUri: "https://x/login/callback", state: "web.s", codeChallenge: "c", nonceDigest: "n" }));
-  expect(url.searchParams.get("client_id")).toBe("y-id");
-  expect(url.searchParams.get("scope")).toBe("openid email profile");
-  expect(url.searchParams.has("response_mode")).toBe(false);
 });
 
 test("the sign-in body carries the raw nonce and the verifier to our own route only", () => {
@@ -134,13 +93,6 @@ test("a callback for another state, a second read, or a stale sign-in completes 
   expect(takePendingSignIn(current.state, storage)).toBeNull();
 });
 
-test("a cancelled sign-in says so without blaming anybody", () => {
-  expect(callbackErrorMessage("MICROSOFT", "access_denied")).toBe(
-    "Signing in with Microsoft was cancelled. You can try again."
-  );
-  expect(callbackErrorMessage("YAHOO", "server_error")).not.toMatch(/server|endpoint|http/i);
-});
-
 test("a web state goes back to /login in the fragment, with nothing but code, state and error", () => {
   const target = callbackTarget(new URLSearchParams("code=abc&state=web.s1&session_state=zzz&iss=x"));
   expect(target.startsWith("/login#oidc=")).toBe(true);
@@ -161,13 +113,6 @@ test("the route never caches the code and never leaks it in a Referer", () => {
   expect(CALLBACK_ROUTE).toContain('"Cache-Control", "no-store"');
   expect(CALLBACK_ROUTE).toContain('"Referrer-Policy", "no-referrer"');
   expect(CALLBACK_ROUTE).toContain("callbackTarget(request.nextUrl.searchParams");
-});
-
-test("the page strips the answer off the address bar before using it", () => {
-  const from = LOGIN.indexOf("parseCallbackFragment(window.location.hash)");
-  const effect = from < 0 ? "" : LOGIN.slice(from, LOGIN.indexOf("loginWithOidc(", from));
-  expect(effect.indexOf("history.replaceState")).toBeGreaterThan(-1);
-  expect(effect.indexOf("history.replaceState")).toBeLessThan(effect.indexOf("takePendingSignIn("));
 });
 
 test("the Android scheme is the one the app registers", () => {

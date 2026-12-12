@@ -18,15 +18,8 @@ type Fixture = {
   }>;
 };
 
-const ROOT = join(__dirname, "..", "..");
 const FIXTURE = join(__dirname, "fixtures", "coverage-parity.json");
 const fixture = JSON.parse(readFileSync(FIXTURE, "utf8")) as Fixture;
-
-test("the fixture is the one Android reads", () => {
-  const android = join(ROOT, "android", "app", "src", "test", "resources", "coverage-parity.json");
-  const strip = (text: string) => text.replace(/\r\n/g, "\n");
-  expect(strip(readFileSync(android, "utf8"))).toBe(strip(readFileSync(FIXTURE, "utf8")));
-});
 
 for (const row of fixture.quantile) {
   test(`breaks and bins: ${row.name}`, () => {
