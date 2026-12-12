@@ -272,8 +272,9 @@ async def gone_pass(client: Any, adapter: Any, streams: Iterable[str] = contract
     wanted = tuple(streams)
     whole = set(wanted) >= set(contract.STREAMS)
     mark = ""
+    resets = 0
     if whole:
-        quiet, mark = await ledger.gone_mark(client)
+        quiet, mark, resets = await ledger.gone_mark(client)
         if quiet and id(adapter) in _swept_here:
             return dict.fromkeys(wanted, 0)
     else:
@@ -288,6 +289,6 @@ async def gone_pass(client: Any, adapter: Any, streams: Iterable[str] = contract
         ]
         written[stream] = await ledger.write_outcomes(client, stream, outcomes)
     if whole:
-        await ledger.set_gone_mark(client, mark)
+        await ledger.set_gone_mark(client, mark, resets)
         _swept_here.add(id(adapter))
     return written

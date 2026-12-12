@@ -122,12 +122,15 @@ all of them, the payload's people, the session, the design workshop and stage ro
 image, whether any record it belongs to is left. The pass is skipped only when nothing it reads can
 have changed: every table it reads has a statement trigger that adds the writing transaction's id
 to `FieldVoiceChange`, once per transaction (on the busy tables, only for the columns the pass
-reads). A whole pass deletes the ids below its mark; while the switch is off nothing runs the pass,
-so the table keeps one small row per writing transaction until it is switched on again.
-A whole pass stores in `FieldVoiceGoneMark` the oldest transaction still running when it started, so
-any write it could not see carries an id at or above that mark. The next state call takes the
-ledger lock, and runs the whole pass again if such a row exists, if the mark is missing or ahead of
-the database, or if this process has not run a whole pass since it started. A new read in the pass
+reads). A whole pass stores in `FieldVoiceGoneMark` the oldest transaction still running when it
+started, so any write it could not see carries an id at or above that mark. The next state call
+takes the ledger lock, and runs the whole pass again if such a row exists, if the mark is missing,
+cleared or ahead of the database, or if this process has not run a whole pass since it started.
+The log stays small: a whole pass deletes the ids below its mark, and the queue worker, every 15
+minutes whether the switch is on or off, deletes them too and, if any row is older than an hour,
+clears the mark and empties the log under the ledger lock. A cleared mark means the next state
+call runs the whole pass, and a pass that was already running when the mark was cleared does not
+store its own (the mark's `resets` count has moved on). A new read in the pass
 needs its table or column added to the trigger list in a new migration
 (`20261221090000_field_voices_gone_mark` holds the list). A copy no live row names any more is queued in
 `FieldVoiceCopyRelease` and deleted at the end of the refresh; a delete that fails stays queued

@@ -24,6 +24,7 @@ __all__ = [
     "encode_cursor",
     "gone_mark",
     "live_rows",
+    "prune_changes",
     "release_copies",
     "revision",
     "set_gone_mark",
@@ -81,16 +82,29 @@ LOCK_SQL = (
     'SELECT count(*) AS "locked" FROM (SELECT pg_advisory_xact_lock(hashtext($1))) AS l'
 )
 MARK_SQL = (
-    'SELECT s."oldest"::text AS "now", coalesce(m."watermark" <= s."oldest" AND NOT EXISTS ('
+    'SELECT s."oldest"::text AS "now", coalesce(m."resets", 0) AS "resets", '
+    'coalesce(m."watermark" <= s."oldest" AND NOT EXISTS ('
     'SELECT 1 FROM "FieldVoiceChange" c WHERE c."xid" >= m."watermark"), false) AS "quiet" '
     'FROM (SELECT pg_snapshot_xmin(pg_current_snapshot())::text::bigint AS "oldest") s '
     'LEFT JOIN "FieldVoiceGoneMark" m ON m."id" = 1'
 )
 SET_MARK_SQL = (
-    'INSERT INTO "FieldVoiceGoneMark" ("id", "watermark", "passedAt") VALUES (1, $1::bigint, now()) '
-    'ON CONFLICT ("id") DO UPDATE SET "watermark" = EXCLUDED."watermark", "passedAt" = EXCLUDED."passedAt"'
+    'INSERT INTO "FieldVoiceGoneMark" ("id", "watermark", "resets", "passedAt") VALUES (1, $1::bigint, $2::int, now()) '
+    'ON CONFLICT ("id") DO UPDATE SET "watermark" = EXCLUDED."watermark", "passedAt" = EXCLUDED."passedAt" '
+    'WHERE "FieldVoiceGoneMark"."resets" = EXCLUDED."resets"'
 )
 PRUNE_CHANGES_SQL = 'DELETE FROM "FieldVoiceChange" WHERE "xid" < $1::bigint'
+PRUNE_BELOW_MARK_SQL = (
+    'DELETE FROM "FieldVoiceChange" c USING "FieldVoiceGoneMark" m WHERE m."id" = 1 AND c."xid" < m."watermark"'
+)
+STALE_CHANGES_SQL = (
+    'SELECT EXISTS (SELECT 1 FROM "FieldVoiceChange" WHERE "at" < now() - make_interval(secs => $1::int)) AS "stale"'
+)
+RESET_MARK_SQL = (
+    'INSERT INTO "FieldVoiceGoneMark" ("id", "watermark", "resets", "passedAt") VALUES (1, NULL, 1, now()) '
+    'ON CONFLICT ("id") DO UPDATE SET "watermark" = NULL, "resets" = "FieldVoiceGoneMark"."resets" + 1'
+)
+CLEAR_CHANGES_SQL = 'DELETE FROM "FieldVoiceChange"'
 
 
 class Busy(Exception):
@@ -182,19 +196,31 @@ async def sync_point(client: Any) -> None:
         await take_lock(tx)
 
 
-async def gone_mark(client: Any) -> tuple[bool, str]:
+async def gone_mark(client: Any) -> tuple[bool, str, int]:
     async with client.tx(max_wait=TX_MAX_WAIT, timeout=TX_TIMEOUT) as tx:
         await take_lock(tx)
         rows = await tx.query_raw(MARK_SQL)
     row = rows[0] if rows else {}
-    return bool(row.get("quiet")), str(row.get("now") or "")
+    return bool(row.get("quiet")), str(row.get("now") or ""), int(row.get("resets") or 0)
 
 
-async def set_gone_mark(client: Any, watermark: str) -> None:
+async def set_gone_mark(client: Any, watermark: str, resets: int) -> None:
     if not watermark:
         return
-    await client.execute_raw(SET_MARK_SQL, watermark)
+    await client.execute_raw(SET_MARK_SQL, watermark, resets)
     await client.execute_raw(PRUNE_CHANGES_SQL, watermark)
+
+
+async def prune_changes(client: Any, *, stale_after: int = contract.CHANGES_STALE_SECONDS) -> dict[str, int]:
+    async with client.tx(max_wait=TX_MAX_WAIT, timeout=TX_TIMEOUT) as tx:
+        await take_lock(tx)
+        pruned = int(await tx.execute_raw(PRUNE_BELOW_MARK_SQL) or 0)
+        rows = await tx.query_raw(STALE_CHANGES_SQL, stale_after)
+        cleared = 0
+        if rows and rows[0].get("stale"):
+            await tx.execute_raw(RESET_MARK_SQL)
+            cleared = int(await tx.execute_raw(CLEAR_CHANGES_SQL) or 0)
+    return {"pruned": pruned, "cleared": cleared}
 
 
 def _row(row: dict[str, Any]) -> dict[str, Any]:

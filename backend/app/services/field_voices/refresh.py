@@ -220,4 +220,22 @@ async def run_lane(stop: asyncio.Event, settings: Any, *, client: Any = None, ad
                 logger.info("field voices refresh: the ledger is busy; it runs again later")
             except Exception:
                 logger.exception("field voices refresh failed; it runs again later")
+        await prune(client)
+        await _wait(stop, contract.REFRESH_INTERVAL_SECONDS)
+
+
+async def prune(client: Any) -> None:
+    try:
+        await ledger.prune_changes(client)
+    except ledger.Busy:
+        logger.info("field voices change log: the ledger is busy; it is pruned later")
+    except Exception:
+        logger.exception("field voices change log prune failed; it runs again later")
+
+
+async def run_quiet_lane(stop: asyncio.Event, *, client: Any = None) -> None:
+    if client is None:
+        from app.core.db import db as client
+    while not stop.is_set():
+        await prune(client)
         await _wait(stop, contract.REFRESH_INTERVAL_SECONDS)

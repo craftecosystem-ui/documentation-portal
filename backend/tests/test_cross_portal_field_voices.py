@@ -671,6 +671,26 @@ def test_concurrent_writers_stamp_strictly_increasing_times() -> None:
     _run(body)
 
 
+def test_a_stale_change_log_is_emptied_and_a_pass_already_running_cannot_store_its_mark() -> None:
+    from app.services import field_voices_portal
+    from app.services.field_voices import gone, ledger
+
+    async def body() -> None:
+        await gone.gone_pass(_db(), field_voices_portal)
+        _quiet, started, resets = await ledger.gone_mark(_db())
+        await _x(
+            'INSERT INTO "FieldVoiceChange" ("xid", "at") '
+            "VALUES (9223372036854775000, now() - interval '2 hours') ON CONFLICT DO NOTHING"
+        )
+        assert (await ledger.prune_changes(_db()))["cleared"] >= 1
+        await ledger.set_gone_mark(_db(), started, resets)
+        mark = await _db().query_raw('SELECT "watermark" FROM "FieldVoiceGoneMark" WHERE "id" = 1')
+        assert mark[0]["watermark"] is None
+        assert (await ledger.gone_mark(_db()))[0] is False
+
+    _run(body)
+
+
 def test_a_held_ledger_lock_answers_busy(monkeypatch: pytest.MonkeyPatch) -> None:
     from datetime import timedelta
 
