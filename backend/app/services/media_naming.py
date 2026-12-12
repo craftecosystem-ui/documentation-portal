@@ -14,7 +14,6 @@ UNSAFE_CHARS = frozenset('<>:"/\\|?*')
 UNSAFE_CATEGORIES = frozenset({"Cc", "Cf", "Cs"})
 KEEP_FORMAT = frozenset({"‌", "‍"})
 RESERVED_NAMES = naming.RESERVED_STEMS
-MARK_CATEGORIES = frozenset({"Mn", "Mc", "Me"})
 
 MAX_NAME_CHARS = naming.MAX_FILE_NAME
 MAX_NAME_BYTES = 200
@@ -113,24 +112,6 @@ def clip(value: str, max_chars: int, max_bytes: int) -> str:
     while value and len(value.encode("utf-8")) > max_bytes:
         value = value[:-1]
     return value
-
-
-def clip_words(value: str, max_chars: int, max_bytes: int) -> str:
-    clipped = clip(value, max_chars, max_bytes)
-    if clipped == value:
-        return value
-    head, sep, _ = clipped.rpartition("-")
-    return (head if sep and head else clipped).strip("-")
-
-
-def hyphenate(value: str | None) -> str:
-    out: list[str] = []
-    for ch in safe_chars(value):
-        if ch.isalnum() or unicodedata.category(ch) in MARK_CATEGORIES or ch in KEEP_FORMAT:
-            out.append(ch)
-        else:
-            out.append("-")
-    return re.sub(r"-{2,}", "-", "".join(out)).strip("-")
 
 
 def split_camel(value: str) -> str:
@@ -473,12 +454,6 @@ def display_filename(
         ),
         suffix,
     )
-
-
-def display_stem(media: Any, **kwargs: Any) -> str:
-    name = display_filename(media, **kwargs)
-    stem, _ = naming.split_extension(name)
-    return stem
 
 
 def transcript_filename(media: Any, **kwargs: Any) -> str:

@@ -18,11 +18,6 @@ _SESSIONS: dict[str, Any] = {}
 _SESSION_LOCK = threading.Lock()
 
 
-def reset_session_cache() -> None:
-    with _SESSION_LOCK:
-        _SESSIONS.clear()
-
-
 class RembgLocalProvider(BackgroundRemovalProvider, ForegroundSeparationProvider):
     provider_id = "rembg_local"
 
