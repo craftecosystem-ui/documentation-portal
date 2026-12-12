@@ -6,9 +6,8 @@ import { Camera, CameraOff, ImageUp, Keyboard, QrCode } from "lucide-react";
 
 import { FieldDialog } from "@/components/dialogs/FieldDialog";
 import { ButtonRow } from "@/components/ui/ButtonRow";
-import { decodeQrFromFile, decodeQrFromVideoFrame } from "@/lib/qrImageDecode";
+import type { QrImageResult } from "@/lib/qrImageDecode";
 import { SCAN_COPY, dispatchScan, type ScanOutcome } from "@/lib/scanDispatch";
-import { runScanAction, scanServices } from "@/lib/scanServices";
 
 const FRAME_INTERVAL_MS = 220;
 
@@ -87,6 +86,11 @@ export function ScanPanel({ onDone }: { onDone?: () => void }) {
   useEffect(() => stopCamera, [stopCamera]);
 
   useEffect(() => {
+    void import("@/lib/qrImageDecode").catch(() => undefined);
+    void import("@/lib/scanServices").catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
     const onHidden = () => {
       if (document.visibilityState === "hidden") stopCamera();
     };
@@ -99,6 +103,7 @@ export function ScanPanel({ onDone }: { onDone?: () => void }) {
     setOutcome(null);
     setBusy(true);
     try {
+      const { scanServices } = await import("@/lib/scanServices");
       setOutcome(await dispatchScan(raw, scanServices()));
     } finally {
       setBusy(false);
@@ -158,8 +163,9 @@ export function ScanPanel({ onDone }: { onDone?: () => void }) {
       timerRef.current = null;
       const element = videoRef.current;
       if (!element || !streamRef.current || handlingRef.current) return;
-      let read: Awaited<ReturnType<typeof decodeQrFromVideoFrame>> = null;
+      let read: QrImageResult | null = null;
       try {
+        const { decodeQrFromVideoFrame } = await import("@/lib/qrImageDecode");
         read = await decodeQrFromVideoFrame(element);
       } catch {
         read = null;
@@ -187,6 +193,7 @@ export function ScanPanel({ onDone }: { onDone?: () => void }) {
     setBusy(true);
     let text: string | null = null;
     try {
+      const { decodeQrFromFile } = await import("@/lib/qrImageDecode");
       const read = await decodeQrFromFile(file, file.name);
       if (read.ok) text = read.text;
       else if (KEEP_LOOKING.has(read.reason) || read.reason === "FILE_UNREADABLE" || read.reason === "NO_IMAGE_SUPPORT") setProblem(read.message);
@@ -203,6 +210,7 @@ export function ScanPanel({ onDone }: { onDone?: () => void }) {
     if (!current.action) return;
     setBusy(true);
     try {
+      const { runScanAction } = await import("@/lib/scanServices");
       const next = await runScanAction(current.action);
       if ("navigate" in next) {
         if (next.external) {

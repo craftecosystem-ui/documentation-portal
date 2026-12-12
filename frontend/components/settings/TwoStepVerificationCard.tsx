@@ -25,7 +25,6 @@ import {
   type TwoFactorSetup,
   type TwoFactorStatus
 } from "@/lib/twoFactor";
-import { exportFilename } from "@/lib/naming";
 
 type Step =
   | { kind: "idle" }
@@ -198,8 +197,9 @@ export function TwoStepVerificationCard() {
     }
   }
 
-  function download(codes: string[]) {
+  async function download(codes: string[]) {
     const blob = new Blob([recoveryCodesFileText(codes, user?.email ?? "")], { type: "text/plain" });
+    const { exportFilename } = await import("@/lib/naming");
     saveBlobToDevice(blob, exportFilename("Account", "Recovery-Codes", "txt"));
     setSaved(true);
   }
@@ -361,7 +361,7 @@ export function TwoStepVerificationCard() {
               <Copy className="h-4 w-4" aria-hidden />
               Copy
             </button>
-            <button type="button" className="field-button-secondary" onClick={() => download(step.codes)}>
+            <button type="button" className="field-button-secondary" onClick={() => void download(step.codes)}>
               <Download className="h-4 w-4" aria-hidden />
               Download
             </button>

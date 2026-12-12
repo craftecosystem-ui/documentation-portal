@@ -16,9 +16,13 @@ import { bytes } from "@/lib/format";
 import { apiFetch } from "@/lib/api";
 import { CLEANED_COPY_QUEUED, CLEANED_COPY_SAVED, CLEAN_PHOTO_LABEL, CLEAN_PHOTO_UNAVAILABLE, canCleanPhoto } from "@/lib/cleanPhoto";
 import { loadCleanPhoto, type CleanPhotoEngine } from "@/lib/cleanPhotoEngine";
-import { downloadUploadedMedia } from "@/lib/localMediaDownload";
 import type { MediaFile, MediaType } from "@/lib/types";
 import { mediaFileMissing } from "@/lib/mediaUrlRefresh";
+
+async function downloadUploadedMediaLazily(url: string, name: string | null | undefined, mimeType?: string | null): Promise<void> {
+  const { downloadUploadedMedia } = await import("@/lib/localMediaDownload");
+  await downloadUploadedMedia(url, name, mimeType);
+}
 
 export type PreviewMedia = {
   key: string;
@@ -353,7 +357,7 @@ export function MediaLightbox({
               <MediaActionButton
                 kind="download"
                 label={`Download ${item.name}`}
-                onClick={() => void downloadUploadedMedia(item.url as string, item.name, item.mimeType)}
+                onClick={() => void downloadUploadedMediaLazily(item.url as string, item.name, item.mimeType)}
               />
             ) : null}
             {item.url ? (
@@ -412,7 +416,7 @@ export function MediaLightbox({
               </div>
               <p className="text-sm text-ink-muted">Download to view this file.</p>
               <div className="flex flex-wrap justify-center gap-2">
-                <button type="button" className="field-button" onClick={() => void downloadUploadedMedia(item.url as string, item.name, item.mimeType)}>
+                <button type="button" className="field-button" onClick={() => void downloadUploadedMediaLazily(item.url as string, item.name, item.mimeType)}>
                   <Download className="h-4 w-4" aria-hidden />
                   Download file
                 </button>
