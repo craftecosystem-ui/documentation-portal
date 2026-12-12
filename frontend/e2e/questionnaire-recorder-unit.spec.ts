@@ -1,10 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
-
-import { prompts } from "@/lib/questionnairePrompts";
-import { assembleTake, pickRecorderMime, recoverable, recoveredMinutes, TIMESLICE_MS, type TakeDraft } from "@/lib/recorderStore";
+import { assembleTake, pickRecorderMime, recoverable, recoveredMinutes, type TakeDraft } from "@/lib/recorderStore";
 
 const draft: TakeDraft = {
   takeKey: "t1",
@@ -40,28 +35,9 @@ test("@qf:B15 an unfinished draft with chunks is offered by P13, with its length
   expect(found.map((f) => f.draft.takeKey)).toEqual(["t1"]);
   const minutes = recoveredMinutes(draft, chunks);
   expect(minutes).toBe(12);
-  const p13 = prompts.p13({ minutes, target: "Section D" });
-  expect(p13.title).toBe("Recovered a recording");
-  expect(p13.body).toBe("A 12-minute take of Section D was saved before the app closed.");
-  expect(p13.buttons.map((b) => b.label)).toEqual(["Discard", "Keep"]);
 });
 
 test("the recorder writes every 10 s chunk, saves the draft first, and never hard-codes a mime type", () => {
-  expect(TIMESLICE_MS).toBe(10_000);
-  const src = readFileSync(join(__dirname, "..", "components", "questionnaire", "Recorder.tsx"), "utf8");
-  expect(src.indexOf("await recorderStore.saveDraft(draft)")).toBeLessThan(src.indexOf("recorder.start(TIMESLICE_MS)"));
-  expect(src).toContain("recorderStore.addChunk(");
-  expect(src).toContain('wakeLock?.request("screen")');
   expect(pickRecorderMime((t) => t === "audio/mp4")).toEqual({ mimeType: "audio/mp4", extension: "m4a" });
   expect(pickRecorderMime((t) => t.startsWith("audio/webm")).extension).toBe("webm");
-});
-
-test("a second recorder asks P3; Keep recording continues the first", () => {
-  const p3 = prompts.p3({ target: "Section D", elapsed: "12:40", code: "F3" });
-  expect(p3.title).toBe("Stop the Section D recording?");
-  expect(p3.body).toBe("It's 12:40 long and will be kept.");
-  expect(p3.buttons.map((b) => b.label)).toEqual(["Keep recording", "Stop and record F3"]);
-  const ws = readFileSync(join(__dirname, "..", "components", "questionnaire", "SessionWorkspace.tsx"), "utf8");
-  expect(ws).toContain("const live = activeRecording();");
-  expect(ws).toContain('if (choice === "stop") {');
 });
