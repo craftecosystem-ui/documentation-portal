@@ -464,46 +464,51 @@ def _memo_key(*parts: Any) -> str:
     return json.dumps(parts, sort_keys=True, default=str)
 
 
+def _media_key(where: dict[str, Any], scope: Scope, named: bool) -> str:
+    return _memo_key("media", where, scope.media, named)
+
+
+async def _media_rows(where: dict[str, Any], scope: Scope, named: bool) -> list[Any]:
+    kwargs: dict[str, Any] = {"include": _NAMING_INCLUDE} if named else {}
+    return await _every(
+        slim.find_media,
+        where=slim.live(_and(where, scope.media)), order={"createdAt": "asc"}, **kwargs
+    )
+
+
 async def _media(where: dict[str, Any], scope: Scope, *, named: bool = False) -> list[Any]:
-    kwargs: dict[str, Any] = {}
-    if named:
-        kwargs["include"] = _NAMING_INCLUDE
+    return await explorer_walk.memo(
+        _media_key(where, scope, named), lambda: _media_rows(where, scope, named)
+    )
 
-    async def load() -> list[Any]:
-        return await _every(
-            slim.find_media,
-            where=slim.live(_and(where, scope.media)), order={"createdAt": "asc"}, **kwargs
-        )
 
-    return await explorer_walk.memo(_memo_key("media", where, scope.media, named), load)
+def _misc_where(wid: str) -> dict[str, Any]:
+    return {
+        "AND": [
+            {"artisanId": None},
+            {"productId": None},
+            {"toolId": None},
+            {"questionnaireInterviewId": None},
+            _record_media_where("workshopId", wid, ["workshop"]),
+        ]
+    }
+
+
+def _own_where(aid: str) -> dict[str, Any]:
+    return {
+        "OR": [
+            {"AND": [{"linkedRecordType": "artisan"}, {"linkedRecordId": aid}]},
+            {"AND": [{"artisanId": aid}, {"linkedRecordType": None}]},
+        ]
+    }
 
 
 async def _workshop_misc_media(wid: str, scope: Scope, *, named: bool = False) -> list[Any]:
-    return await _media(
-        {
-            "AND": [
-                {"artisanId": None},
-                {"productId": None},
-                {"toolId": None},
-                {"questionnaireInterviewId": None},
-                _record_media_where("workshopId", wid, ["workshop"]),
-            ]
-        },
-        scope,
-        named=named,
-    )
+    return await _media(_misc_where(wid), scope, named=named)
 
 
 async def _artisan_own_media(aid: str, scope: Scope) -> list[Any]:
-    return await _media(
-        {
-            "OR": [
-                {"AND": [{"linkedRecordType": "artisan"}, {"linkedRecordId": aid}]},
-                {"AND": [{"artisanId": aid}, {"linkedRecordType": None}]},
-            ]
-        },
-        scope,
-    )
+    return await _media(_own_where(aid), scope)
 
 
 async def _artisan_display_name(aid: str) -> str | None:
@@ -569,6 +574,12 @@ def _interview_answers(interview: Any, info: dict[str, Any]) -> str:
     return header + "\n\n" + "".join(answers)
 
 
+def _require_key(
+    delegate: Any, rec_id: str, include: dict[str, Any] | None, scope_where: dict[str, Any] | None
+) -> str:
+    return _memo_key("require", id(delegate), rec_id, include, scope_where)
+
+
 async def _require(
     delegate: Any,
     rec_id: str,
@@ -586,9 +597,7 @@ async def _require(
             return await delegate.find_first(**kwargs)
         return await delegate.find_unique(**kwargs)
 
-    record = await explorer_walk.memo(
-        _memo_key("require", id(delegate), rec_id, include, scope_where), load
-    )
+    record = await explorer_walk.memo(_require_key(delegate, rec_id, include, scope_where), load)
     if record is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{what} not found")
     return record
@@ -958,9 +967,7 @@ async def _list_artisan_level(segs: list[str], parent: str, scope: Scope) -> Lev
         )
         info = _artisan_info(artisan)
         if info is not None:
-            info["counts"] = {
-                "tools": await db.tooldocumentation.count(where=_and(tools_in_workshop_clause(wid, [aid]), scope.records))
-            }
+            info["counts"] = {"tools": await _tool_count(wid, aid, scope)}
         entries = [
             _folder("Products", f"{parent}/products"),
             _folder("Tools", f"{parent}/tools"),
@@ -986,11 +993,7 @@ async def _list_artisan_level(segs: list[str], parent: str, scope: Scope) -> Lev
 
     if sub == "tools":
         if len(segs) == 5:
-            tools = await _every(
-                db.tooldocumentation.find_many,
-                where=_and(tools_in_workshop_clause(wid, [aid]), scope.records),
-                order={"createdAt": "asc"},
-            )
+            tools = await _artisan_tools(wid, aid, scope)
             used: set[str] = set()
             return [
                 _folder(_uniq(_seg(t.toolkitName, "Tool"), used), f"{parent}/{t.id}", "tool", record=t)
@@ -1004,7 +1007,7 @@ async def _list_artisan_level(segs: list[str], parent: str, scope: Scope) -> Lev
                 include=TOOL_SCOPE_INCLUDE,
                 scope_where=scope.readable,
             )
-            await hide_unseen([tool], scope.readable)
+            await _tool_seen(tool, scope)
             info = _tool_info(tool)
             entries = []
             details = _text(parent, "details.txt", _info_text(info))
@@ -1020,12 +1023,7 @@ async def _list_artisan_level(segs: list[str], parent: str, scope: Scope) -> Lev
 
     if sub == "questionnaire":
         if len(segs) == 5:
-            interviews = await _every(
-                db.questionnaireinterview.find_many,
-                where=live_session_where(_and({"artisans": {"some": {"artisanId": aid}}}, scope.records)),
-                order={"createdAt": "asc"},
-                include={"artisans": {"include": {"artisan": True}}},
-            )
+            interviews = await _artisan_interviews(aid, scope)
             used = set()
             return [
                 _folder(
@@ -1082,19 +1080,7 @@ async def _list_products_level(
     segs: list[str], parent: str, wid: str, aid: str, scope: Scope
 ) -> Level:
     if len(segs) == 5:
-        products = await _every(
-            db.productdocumentation.find_many,
-            where=_and(
-                {
-                    "AND": [
-                        {"artisanId": aid},
-                        {"OR": [{"workshopId": wid}, {"workshopId": None}]},
-                    ]
-                },
-                scope.records,
-            ),
-            order={"createdAt": "asc"},
-        )
+        products = await _artisan_products(wid, aid, scope)
         used: set[str] = set()
         return [
             _folder(_uniq(_seg(p.productName, "Product"), used), f"{parent}/{p.id}", "product", record=p)
@@ -1118,15 +1104,12 @@ async def _list_products_level(
                 parent, media, record_type="Product", record_name=product.productName
             )
         )
-        if await db.process.count(where=_and({"productId": pid}, scope.records)) > 0:
+        if await _process_count(pid, scope) > 0:
             entries.append(_folder("Processes", f"{parent}/processes"))
         return entries, info
 
     if len(segs) == 7 and segs[6] == "processes":
-        processes = await _every(
-            db.process.find_many,
-            where=_and({"productId": pid}, scope.records), order={"createdAt": "asc"}
-        )
+        processes = await _product_processes(pid, scope)
         used = set()
         return [
             _folder(_uniq(_seg(pr.name, "Process"), used), f"{parent}/{pr.id}", "process", record=pr)
@@ -1336,21 +1319,8 @@ async def _list_uploader_level(segs: list[str], parent: str, scope: Scope) -> Le
         ws = await _require(
             db.workshop, wid, "Workshop", include=_WS_CRAFTS_INCLUDE, scope_where=scope.readable
         )
-        uploaders = await _every(
-            db.user.find_many,
-            where={"media": {"some": _and({"workshopId": wid}, scope.media)}},
-            order={"name": "asc"},
-        )
-        authors = await _every(
-            db.user.find_many,
-            where={
-                "OR": [
-                    {"products": {"some": _and({"workshopId": wid}, scope.records)}},
-                    {"tools": {"some": _and({"workshopId": wid}, scope.records)}},
-                ]
-            },
-            order={"name": "asc"},
-        )
+        uploaders = await _workshop_uploaders(wid, scope)
+        authors = await _workshop_authors(wid, scope)
         seen: dict[str, Any] = {}
         for u in [*uploaders, *authors]:
             seen.setdefault(u.id, u)
@@ -1403,7 +1373,9 @@ async def _list_uploader_level(segs: list[str], parent: str, scope: Scope) -> Le
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown data path")
 
     if branch in _UPLOADER_BRANCHES and len(segs) == 4:
-        kind, records = await _uploader_records(branch, wid, uid, scope)
+        kind, records = await explorer_walk.memo(
+            _uploader_key(branch, wid, uid, scope), lambda: _uploader_records(branch, wid, uid, scope)
+        )
         if not kind:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown data path")
         spec = SPECS[kind]
@@ -1425,6 +1397,892 @@ async def _list_uploader_level(segs: list[str], parent: str, scope: Scope) -> Le
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown data path")
 
 
+
+
+def _unique(values: Any) -> list[Any]:
+    return [value for value in dict.fromkeys(values) if value]
+
+
+def _linked_key(wid: str, scope: Scope) -> str:
+    return _memo_key("linked", wid, scope.records)
+
+
+def _tools_key(wid: str, aid: str, scope: Scope) -> str:
+    return _memo_key("tools", wid, aid, scope.records)
+
+
+def _tool_count_key(wid: str, aid: str, scope: Scope) -> str:
+    return _memo_key("tool-count", wid, aid, scope.records)
+
+
+def _products_key(wid: str, aid: str, scope: Scope) -> str:
+    return _memo_key("products", wid, aid, scope.records)
+
+
+def _processes_key(pid: str, scope: Scope) -> str:
+    return _memo_key("processes", pid, scope.records)
+
+
+def _process_count_key(pid: str, scope: Scope) -> str:
+    return _memo_key("process-count", pid, scope.records)
+
+
+def _interviews_key(aid: str, scope: Scope) -> str:
+    return _memo_key("interviews", aid, scope.records)
+
+
+def _seen_key(tid: str, scope: Scope) -> str:
+    return _memo_key("seen", tid, scope.readable)
+
+
+def _uploader_key(branch: str, wid: str, uid: str, scope: Scope) -> str:
+    return _memo_key("uploader", branch, wid, uid, scope.records)
+
+
+_INTERVIEW_LIST_INCLUDE: dict[str, Any] = {"artisans": {"include": {"artisan": True}}}
+_INTERVIEW_ANSWERS_INCLUDE: dict[str, Any] = {
+    "responses": {"include": {"question": True}},
+    "artisans": {"include": {"artisan": True}},
+}
+_ARTISAN_FOLDER_INCLUDE: dict[str, Any] = {"craft": True, "location": True}
+
+
+def _products_where(wid: str, aid: str) -> dict[str, Any]:
+    return {"AND": [{"artisanId": aid}, {"OR": [{"workshopId": wid}, {"workshopId": None}]}]}
+
+
+async def _tool_count(wid: str, aid: str, scope: Scope) -> int:
+    return await explorer_walk.memo(
+        _tool_count_key(wid, aid, scope),
+        lambda: db.tooldocumentation.count(
+            where=_and(tools_in_workshop_clause(wid, [aid]), scope.records)
+        ),
+    )
+
+
+async def _artisan_tools(wid: str, aid: str, scope: Scope) -> list[Any]:
+    return await explorer_walk.memo(
+        _tools_key(wid, aid, scope),
+        lambda: _every(
+            db.tooldocumentation.find_many,
+            where=_and(tools_in_workshop_clause(wid, [aid]), scope.records),
+            order={"createdAt": "asc"},
+        ),
+    )
+
+
+async def _tool_seen(tool: Any, scope: Scope) -> None:
+    await explorer_walk.memo(
+        _seen_key(str(tool.id), scope), lambda: hide_unseen([tool], scope.readable)
+    )
+
+
+async def _artisan_interviews(aid: str, scope: Scope) -> list[Any]:
+    return await explorer_walk.memo(
+        _interviews_key(aid, scope),
+        lambda: _every(
+            db.questionnaireinterview.find_many,
+            where=live_session_where(_and({"artisans": {"some": {"artisanId": aid}}}, scope.records)),
+            order={"createdAt": "asc"},
+            include=_INTERVIEW_LIST_INCLUDE,
+        ),
+    )
+
+
+async def _artisan_products(wid: str, aid: str, scope: Scope) -> list[Any]:
+    return await explorer_walk.memo(
+        _products_key(wid, aid, scope),
+        lambda: _every(
+            db.productdocumentation.find_many,
+            where=_and(_products_where(wid, aid), scope.records),
+            order={"createdAt": "asc"},
+        ),
+    )
+
+
+async def _process_count(pid: str, scope: Scope) -> int:
+    return await explorer_walk.memo(
+        _process_count_key(pid, scope),
+        lambda: db.process.count(where=_and({"productId": pid}, scope.records)),
+    )
+
+
+async def _product_processes(pid: str, scope: Scope) -> list[Any]:
+    return await explorer_walk.memo(
+        _processes_key(pid, scope),
+        lambda: _every(
+            db.process.find_many,
+            where=_and({"productId": pid}, scope.records),
+            order={"createdAt": "asc"},
+        ),
+    )
+
+
+async def _workshop_uploaders(wid: str, scope: Scope) -> list[Any]:
+    return await explorer_walk.memo(
+        _memo_key("uploaders", wid, scope.media),
+        lambda: _every(
+            db.user.find_many,
+            where={"media": {"some": _and({"workshopId": wid}, scope.media)}},
+            order={"name": "asc"},
+        ),
+    )
+
+
+async def _workshop_authors(wid: str, scope: Scope) -> list[Any]:
+    return await explorer_walk.memo(
+        _memo_key("authors", wid, scope.records),
+        lambda: _every(
+            db.user.find_many,
+            where={
+                "OR": [
+                    {"products": {"some": _and({"workshopId": wid}, scope.records)}},
+                    {"tools": {"some": _and({"workshopId": wid}, scope.records)}},
+                ]
+            },
+            order={"name": "asc"},
+        ),
+    )
+
+
+def _record_media_hit(media: Any, fk_field: str, rec_id: str, tags: list[str]) -> bool:
+    if getattr(media, fk_field, None) == rec_id:
+        return True
+    return media.linkedRecordType in tags and media.linkedRecordId == rec_id
+
+
+def _record_media_union(fk_field: str, ids: list[str], tags: list[str]) -> dict[str, Any]:
+    return {
+        "OR": [
+            {fk_field: {"in": ids}},
+            {"AND": [{"linkedRecordType": {"in": tags}}, {"linkedRecordId": {"in": ids}}]},
+        ]
+    }
+
+
+async def _prime_media(
+    scope: Scope,
+    targets: list[tuple[dict[str, Any], Any]],
+    union: Any,
+    *,
+    named: bool = False,
+) -> None:
+    pending = [
+        (where, hit)
+        for where, hit in targets
+        if not explorer_walk.primed(_media_key(where, scope, named))
+    ]
+    if not pending:
+        return
+    rows = await _media_rows(union([where for where, _ in pending]), scope, named)
+    for where, hit in pending:
+        explorer_walk.prime(_media_key(where, scope, named), [m for m in rows if hit(m)])
+
+
+async def _prime_record_media(
+    scope: Scope, fk_field: str, ids: list[str], tags: list[str]
+) -> None:
+    await _prime_media(
+        scope,
+        [
+            (
+                _record_media_where(fk_field, rid, tags),
+                functools.partial(_record_media_hit, fk_field=fk_field, rec_id=rid, tags=tags),
+            )
+            for rid in _unique(ids)
+        ],
+        lambda wheres: _record_media_union(fk_field, [w["OR"][0][fk_field] for w in wheres], tags),
+    )
+
+
+async def _prime_linked_media(scope: Scope, tag: str, ids: list[str]) -> None:
+    def where_for(rid: str) -> dict[str, Any]:
+        return {"AND": [{"linkedRecordType": tag}, {"linkedRecordId": rid}]}
+
+    def hit(media: Any, rid: str) -> bool:
+        return media.linkedRecordType == tag and media.linkedRecordId == rid
+
+    wanted = _unique(ids)
+    await _prime_media(
+        scope,
+        [(where_for(rid), functools.partial(hit, rid=rid)) for rid in wanted],
+        lambda wheres: {
+            "AND": [
+                {"linkedRecordType": tag},
+                {"linkedRecordId": {"in": [w["AND"][1]["linkedRecordId"] for w in wheres]}},
+            ]
+        },
+    )
+
+
+async def _prime_require(
+    delegate: Any,
+    ids: list[str],
+    include: dict[str, Any] | None,
+    scope_where: dict[str, Any] | None,
+) -> dict[str, Any]:
+    wanted = _unique(ids)
+    missing = [
+        rid
+        for rid in wanted
+        if not explorer_walk.primed(_require_key(delegate, rid, include, scope_where))
+    ]
+    if missing:
+        where: dict[str, Any] = {"id": {"in": missing}}
+        if scope_where:
+            where = {"AND": [where, scope_where]}
+        kwargs: dict[str, Any] = {"include": include} if include else {}
+        rows = await _every(delegate.find_many, where=where, **kwargs)
+        found = {str(row.id): row for row in rows}
+        for rid in missing:
+            explorer_walk.prime(_require_key(delegate, rid, include, scope_where), found.get(rid))
+    out: dict[str, Any] = {}
+    for rid in wanted:
+        out[rid] = await explorer_walk.memo(
+            _require_key(delegate, rid, include, scope_where),
+            functools.partial(_require_one, delegate, rid, include, scope_where),
+        )
+    return out
+
+
+async def _require_one(
+    delegate: Any, rec_id: str, include: dict[str, Any] | None, scope_where: dict[str, Any] | None
+) -> Any:
+    kwargs: dict[str, Any] = {"include": include} if include else {}
+    if scope_where:
+        return await delegate.find_first(where={"AND": [{"id": rec_id}, scope_where]}, **kwargs)
+    return await delegate.find_unique(where={"id": rec_id}, **kwargs)
+
+
+def _reach_union(workshops: list[Any]) -> list[dict[str, Any]]:
+    linked: list[str] = []
+    crafts: list[str] = []
+    for ws in workshops:
+        linked += [link.artisanId for link in ws.artisans or [] if getattr(link, "artisanId", None)]
+        crafts += [link.craftId for link in ws.crafts or [] if getattr(link, "craftId", None)]
+    terms: list[dict[str, Any]] = [{"workshopId": {"in": _unique(ws.id for ws in workshops)}}]
+    if linked:
+        terms.append({"id": {"in": _unique(linked)}})
+    if crafts:
+        terms.append({"craftId": {"in": _unique(crafts)}})
+    return terms
+
+
+def _filed_apart(tool: Any, reached: set[str]) -> bool:
+    if not reached:
+        return True
+    if tool.artisanId is not None and tool.artisanId in reached:
+        return False
+    return not any(link.artisanId in reached for link in tool.artisanLinks or [])
+
+
+async def _prime_linked(workshops: dict[str, Any], scope: Scope) -> None:
+    pending = {
+        wid: ws
+        for wid, ws in workshops.items()
+        if ws is not None and not explorer_walk.primed(_linked_key(wid, scope))
+    }
+    if not pending:
+        return
+    reached, filed = await gather_reads(
+        _every(
+            db.artisan.find_many,
+            where=_and({"OR": _reach_union(list(pending.values()))}, scope.records),
+            include={"craft": True},
+            order={"name": "asc"},
+        ),
+        _every(
+            db.tooldocumentation.find_many,
+            where=_and({"workshopId": {"in": list(pending)}}, scope.records),
+            include={"artisanLinks": True},
+        ),
+    )
+    found = {wid: [a for a in reached if workshop_reaches_artisan(ws, a)] for wid, ws in pending.items()}
+    orphans: dict[str, set[str]] = {}
+    for wid, artisans in found.items():
+        near = {a.id for a in artisans}
+        extra = {
+            artisan_id
+            for tool in filed
+            if tool.workshopId == wid and _filed_apart(tool, near)
+            for artisan_id in tool_artisan_ids(tool)
+        }
+        if extra:
+            orphans[wid] = extra
+    if orphans:
+        wider = await _every(
+            db.artisan.find_many,
+            where=_and(
+                {
+                    "OR": [
+                        *_reach_union([pending[wid] for wid in orphans]),
+                        {"id": {"in": sorted(set().union(*orphans.values()))}},
+                    ]
+                },
+                scope.records,
+            ),
+            include={"craft": True},
+            order={"name": "asc"},
+        )
+        for wid, extra in orphans.items():
+            ws = pending[wid]
+            found[wid] = [a for a in wider if workshop_reaches_artisan(ws, a) or a.id in extra]
+    for wid, artisans in found.items():
+        explorer_walk.prime(_linked_key(wid, scope), artisans)
+
+
+async def _prime_workshops(wids: list[str], scope: Scope) -> dict[str, Any]:
+    return await _prime_require(db.workshop, wids, _WS_CRAFTS_INCLUDE, scope.readable)
+
+
+async def _prime_misc(wids: list[str], scope: Scope) -> None:
+    wanted = _unique(wids)
+
+    def union(wheres: list[dict[str, Any]]) -> dict[str, Any]:
+        ids = [w["AND"][4]["OR"][0]["workshopId"] for w in wheres]
+        return {"AND": [*_misc_where("")["AND"][:4], _record_media_union("workshopId", ids, ["workshop"])]}
+
+    await _prime_media(
+        scope,
+        [
+            (
+                _misc_where(wid),
+                functools.partial(_record_media_hit, fk_field="workshopId", rec_id=wid, tags=["workshop"]),
+            )
+            for wid in wanted
+        ],
+        union,
+    )
+
+
+async def _prefetch_workshop(items: list[tuple[str, ...]], scope: Scope) -> None:
+    wids = _unique(item[0] for item in items)
+    workshops = await _prime_workshops(wids, scope)
+    await gather_reads(_prime_linked(workshops, scope), _prime_misc(wids, scope))
+
+
+async def _prefetch_craft(items: list[tuple[str, ...]], scope: Scope) -> None:
+    workshops = await _prime_workshops([item[0] for item in items], scope)
+    crafts = _unique(item[1] for item in items if item[1] != NO_CRAFT)
+    await gather_reads(
+        _prime_linked(workshops, scope),
+        _prime_require(db.craft, crafts, None, None),
+        _prime_record_media(scope, "craftId", crafts, ["craft"]),
+    )
+
+
+def _fits_workshop(
+    tool: Any, links: list[str], wid: str, aid: str, members: set[tuple[str, str]]
+) -> bool:
+    if tool.artisanId != aid and aid not in links:
+        return False
+    return tool.workshopId is None or tool.workshopId == wid or (wid, aid) in members
+
+
+async def _prime_tools(pairs: list[tuple[str, str]], scope: Scope) -> None:
+    pending = [
+        (wid, aid)
+        for wid, aid in dict.fromkeys(pairs)
+        if not (
+            explorer_walk.primed(_tools_key(wid, aid, scope))
+            and explorer_walk.primed(_tool_count_key(wid, aid, scope))
+        )
+    ]
+    if not pending:
+        return
+    aids = _unique(aid for _, aid in pending)
+    tools, homes, joined = await gather_reads(
+        _every(
+            db.tooldocumentation.find_many,
+            where=_and(
+                {
+                    "OR": [
+                        {"artisanId": {"in": aids}},
+                        {"artisanLinks": {"some": {"artisanId": {"in": aids}}}},
+                    ]
+                },
+                scope.records,
+            ),
+            order={"createdAt": "asc"},
+        ),
+        _every(db.artisan.find_many, where={"id": {"in": aids}}),
+        db.workshopartisan.find_many(where={"artisanId": {"in": aids}}),
+    )
+    members = {(a.workshopId, a.id) for a in homes if a.workshopId}
+    members |= {(j.workshopId, j.artisanId) for j in joined}
+    links: dict[str, list[str]] = {}
+    if tools:
+        for link in await _every(
+            db.toolartisan.find_many, where={"toolId": {"in": [t.id for t in tools]}}
+        ):
+            links.setdefault(link.toolId, []).append(link.artisanId)
+    for wid, aid in pending:
+        mine = [t for t in tools if _fits_workshop(t, links.get(t.id, []), wid, aid, members)]
+        explorer_walk.prime(_tools_key(wid, aid, scope), mine)
+        explorer_walk.prime(_tool_count_key(wid, aid, scope), len(mine))
+
+
+async def _prefetch_artisan(items: list[tuple[str, ...]], scope: Scope) -> None:
+    aids = _unique(item[1] for item in items)
+
+    def own(wheres: list[dict[str, Any]]) -> dict[str, Any]:
+        ids = [w["OR"][0]["AND"][1]["linkedRecordId"] for w in wheres]
+        return {
+            "OR": [
+                {"AND": [{"linkedRecordType": "artisan"}, {"linkedRecordId": {"in": ids}}]},
+                {"AND": [{"artisanId": {"in": ids}}, {"linkedRecordType": None}]},
+            ]
+        }
+
+    def mine(media: Any, aid: str) -> bool:
+        if media.linkedRecordType == "artisan" and media.linkedRecordId == aid:
+            return True
+        return media.artisanId == aid and media.linkedRecordType is None
+
+    await gather_reads(
+        _prime_require(db.artisan, aids, _ARTISAN_FOLDER_INCLUDE, scope.readable),
+        _prime_tools([(item[0], item[1]) for item in items], scope),
+        _prime_media(scope, [(_own_where(aid), functools.partial(mine, aid=aid)) for aid in aids], own),
+    )
+
+
+async def _prefetch_products(items: list[tuple[str, ...]], scope: Scope) -> None:
+    pending = [
+        (wid, aid)
+        for wid, aid in dict.fromkeys((item[0], item[1]) for item in items)
+        if not explorer_walk.primed(_products_key(wid, aid, scope))
+    ]
+    if not pending:
+        return
+    rows = await _every(
+        db.productdocumentation.find_many,
+        where=_and(
+            {
+                "AND": [
+                    {"artisanId": {"in": _unique(aid for _, aid in pending)}},
+                    {
+                        "OR": [
+                            {"workshopId": {"in": _unique(wid for wid, _ in pending)}},
+                            {"workshopId": None},
+                        ]
+                    },
+                ]
+            },
+            scope.records,
+        ),
+        order={"createdAt": "asc"},
+    )
+    for wid, aid in pending:
+        explorer_walk.prime(
+            _products_key(wid, aid, scope),
+            [p for p in rows if p.artisanId == aid and p.workshopId in (wid, None)],
+        )
+
+
+async def _prime_processes(pids: list[str], scope: Scope) -> None:
+    pending = [
+        pid
+        for pid in _unique(pids)
+        if not (
+            explorer_walk.primed(_processes_key(pid, scope))
+            and explorer_walk.primed(_process_count_key(pid, scope))
+        )
+    ]
+    if not pending:
+        return
+    rows = await _every(
+        db.process.find_many,
+        where=_and({"productId": {"in": pending}}, scope.records),
+        order={"createdAt": "asc"},
+    )
+    for pid in pending:
+        mine = [row for row in rows if row.productId == pid]
+        explorer_walk.prime(_processes_key(pid, scope), mine)
+        explorer_walk.prime(_process_count_key(pid, scope), len(mine))
+
+
+async def _prefetch_product(items: list[tuple[str, ...]], scope: Scope) -> None:
+    pids = _unique(item[0] for item in items)
+    await gather_reads(
+        _prime_require(db.productdocumentation, pids, None, scope.readable),
+        _prime_record_media(scope, "productId", pids, ["product"]),
+        _prime_processes(pids, scope),
+    )
+
+
+async def _prefetch_processes(items: list[tuple[str, ...]], scope: Scope) -> None:
+    await _prime_processes([item[0] for item in items], scope)
+
+
+async def _prefetch_process(items: list[tuple[str, ...]], scope: Scope) -> None:
+    prids = _unique(item[0] for item in items)
+    await gather_reads(
+        _prime_require(db.process, prids, {"steps": True}, scope.readable),
+        _prime_linked_media(scope, "process", prids),
+    )
+
+
+async def _prime_steps(pairs: list[tuple[str, str]], scope: Scope) -> None:
+    include = {"process": True}
+    if not scope.records:
+        await _prime_require(db.processstep, [sid for _, sid in pairs], include, None)
+        return
+    pending = [
+        (prid, sid)
+        for prid, sid in dict.fromkeys(pairs)
+        if not explorer_walk.primed(_require_key(db.processstep, sid, include, {"processId": prid}))
+    ]
+    if not pending:
+        return
+    rows = await _every(
+        db.processstep.find_many,
+        where={
+            "AND": [
+                {"id": {"in": _unique(sid for _, sid in pending)}},
+                {"processId": {"in": _unique(prid for prid, _ in pending)}},
+            ]
+        },
+        include=include,
+    )
+    found = {(row.processId, str(row.id)): row for row in rows}
+    for prid, sid in pending:
+        explorer_walk.prime(
+            _require_key(db.processstep, sid, include, {"processId": prid}), found.get((prid, sid))
+        )
+
+
+async def _prefetch_step(items: list[tuple[str, ...]], scope: Scope) -> None:
+    pairs = [(item[0], item[1]) for item in items]
+    reads = [
+        _prime_steps(pairs, scope),
+        _prime_linked_media(scope, "processstep", [sid for _, sid in pairs]),
+    ]
+    if scope.records:
+        reads.append(_prime_require(db.process, [prid for prid, _ in pairs], None, scope.readable))
+    await gather_reads(*reads)
+
+
+async def _prefetch_tools(items: list[tuple[str, ...]], scope: Scope) -> None:
+    await _prime_tools([(item[0], item[1]) for item in items], scope)
+
+
+async def _prime_tool_seen(tids: list[str], scope: Scope) -> None:
+    tools = await _prime_require(db.tooldocumentation, tids, TOOL_SCOPE_INCLUDE, scope.readable)
+    pending = [
+        tool
+        for tool in tools.values()
+        if tool is not None and not explorer_walk.primed(_seen_key(str(tool.id), scope))
+    ]
+    if not pending:
+        return
+    await hide_unseen(pending, scope.readable)
+    for tool in pending:
+        explorer_walk.prime(_seen_key(str(tool.id), scope), None)
+
+
+async def _prefetch_tool(items: list[tuple[str, ...]], scope: Scope) -> None:
+    tids = _unique(item[0] for item in items)
+    await gather_reads(
+        _prime_tool_seen(tids, scope),
+        _prime_record_media(scope, "toolId", tids, ["tool"]),
+    )
+
+
+async def _prefetch_interviews(items: list[tuple[str, ...]], scope: Scope) -> None:
+    pending = [
+        aid
+        for aid in _unique(item[0] for item in items)
+        if not explorer_walk.primed(_interviews_key(aid, scope))
+    ]
+    if not pending:
+        return
+    rows = await _every(
+        db.questionnaireinterview.find_many,
+        where=live_session_where(_and({"artisans": {"some": {"artisanId": {"in": pending}}}}, scope.records)),
+        order={"createdAt": "asc"},
+        include=_INTERVIEW_LIST_INCLUDE,
+    )
+    for aid in pending:
+        explorer_walk.prime(
+            _interviews_key(aid, scope),
+            [row for row in rows if any(link.artisanId == aid for link in row.artisans or [])],
+        )
+
+
+async def _prefetch_interview(items: list[tuple[str, ...]], scope: Scope) -> None:
+    iids = _unique(item[0] for item in items)
+    await gather_reads(
+        _prime_require(
+            db.questionnaireinterview, iids, _INTERVIEW_ANSWERS_INCLUDE, live_session_where(scope.readable)
+        ),
+        _prime_record_media(
+            scope, "questionnaireInterviewId", iids, ["questionnaire", "questionnaireinterview"]
+        ),
+    )
+
+
+async def _users_by_workshop(
+    pairs: set[tuple[str, str]], wids: list[str], key: Any
+) -> None:
+    users = (
+        await _every(
+            db.user.find_many,
+            where={"id": {"in": sorted({uid for uid, _ in pairs})}},
+            order={"name": "asc"},
+        )
+        if pairs
+        else []
+    )
+    for wid in wids:
+        explorer_walk.prime(key(wid), [u for u in users if (u.id, wid) in pairs])
+
+
+async def _prime_uploaders(wids: list[str], scope: Scope) -> None:
+    pending = [
+        wid for wid in _unique(wids) if not explorer_walk.primed(_memo_key("uploaders", wid, scope.media))
+    ]
+    if not pending:
+        return
+    groups = await db.mediafile.group_by(
+        by=["uploadedById", "workshopId"],
+        where=_and({"workshopId": {"in": pending}}, scope.media),
+    )
+    pairs = {
+        (str(g["uploadedById"]), str(g["workshopId"]))
+        for g in groups
+        if g.get("uploadedById") and g.get("workshopId")
+    }
+    await _users_by_workshop(pairs, pending, lambda wid: _memo_key("uploaders", wid, scope.media))
+
+
+async def _prime_authors(wids: list[str], scope: Scope) -> None:
+    pending = [
+        wid for wid in _unique(wids) if not explorer_walk.primed(_memo_key("authors", wid, scope.records))
+    ]
+    if not pending:
+        return
+    where = _and({"workshopId": {"in": pending}}, scope.records)
+    products, tools = await gather_reads(
+        db.productdocumentation.group_by(by=["createdById", "workshopId"], where=where),
+        db.tooldocumentation.group_by(by=["createdById", "workshopId"], where=where),
+    )
+    pairs = {
+        (str(g["createdById"]), str(g["workshopId"]))
+        for g in [*products, *tools]
+        if g.get("createdById") and g.get("workshopId")
+    }
+    await _users_by_workshop(pairs, pending, lambda wid: _memo_key("authors", wid, scope.records))
+
+
+async def _prefetch_uploader_workshop(items: list[tuple[str, ...]], scope: Scope) -> None:
+    wids = _unique(item[0] for item in items)
+    await gather_reads(
+        _prime_workshops(wids, scope),
+        _prime_uploaders(wids, scope),
+        _prime_authors(wids, scope),
+    )
+
+
+async def _prefetch_uploader_user(items: list[tuple[str, ...]], scope: Scope) -> None:
+    await _prime_require(db.user, [item[0] for item in items], None, None)
+
+
+async def _workshop_members(artisan_ids: list[str]) -> set[tuple[str, str]]:
+    if not artisan_ids:
+        return set()
+    rows = await db.workshopartisan.find_many(where={"artisanId": {"in": artisan_ids}})
+    return {(row.workshopId, row.artisanId) for row in rows}
+
+
+def _artisan_joined(row: Any, wid: str, uid: str, members: set[tuple[str, str]]) -> bool:
+    return row.createdById == uid and any(link.workshopId == wid for link in row.workshops or [])
+
+
+def _record_filed(row: Any, wid: str, uid: str, members: set[tuple[str, str]]) -> bool:
+    return row.createdById == uid and row.workshopId == wid
+
+
+def _interview_joined(row: Any, wid: str, uid: str, members: set[tuple[str, str]]) -> bool:
+    return row.createdById == uid and any(
+        (wid, link.artisanId) in members for link in row.artisans or []
+    )
+
+
+async def _prime_branch(branch: str, pairs: list[tuple[str, str]], scope: Scope) -> None:
+    wids = _unique(wid for wid, _ in pairs)
+    owned: dict[str, Any] = {"createdById": {"in": _unique(uid for _, uid in pairs)}}
+    members: set[tuple[str, str]] = set()
+    if branch == "artisans":
+        kind, hit = "artisan", _artisan_joined
+        rows = await _every(
+            db.artisan.find_many,
+            where=_and({"AND": [owned, {"workshops": {"some": {"workshopId": {"in": wids}}}}]}, scope.records),
+            order={"createdAt": "asc"},
+            include=_ARTISAN_INCLUDE,
+        )
+    elif branch in ("products", "tools"):
+        kind, hit = ("product" if branch == "products" else "tool"), _record_filed
+        rows = await _every(
+            (db.productdocumentation if branch == "products" else db.tooldocumentation).find_many,
+            where=_and({"AND": [owned, {"workshopId": {"in": wids}}]}, scope.records),
+            order={"createdAt": "asc"},
+            include=_PRODUCT_INCLUDE if branch == "products" else _TOOL_INCLUDE,
+        )
+    elif branch == "questionnaire":
+        kind, hit = "interview", _interview_joined
+        rows = await _every(
+            db.questionnaireinterview.find_many,
+            where=_and(
+                {
+                    "AND": [
+                        owned,
+                        {"artisans": {"some": {"artisan": {"workshops": {"some": {"workshopId": {"in": wids}}}}}}},
+                        live_session_where(),
+                    ]
+                },
+                scope.records,
+            ),
+            order={"createdAt": "asc"},
+            include=_INTERVIEW_INCLUDE,
+        )
+        members = await _workshop_members(
+            _unique(link.artisanId for row in rows for link in row.artisans or [])
+        )
+    else:
+        return
+    for wid, uid in pairs:
+        explorer_walk.prime(
+            _uploader_key(branch, wid, uid, scope),
+            (kind, [row for row in rows if hit(row, wid, uid, members)]),
+        )
+
+
+async def _prefetch_uploader_records(items: list[tuple[str, ...]], scope: Scope) -> None:
+    by_branch: dict[str, list[tuple[str, str]]] = {}
+    for branch, wid, uid in dict.fromkeys(items):
+        if not explorer_walk.primed(_uploader_key(branch, wid, uid, scope)):
+            by_branch.setdefault(branch, []).append((wid, uid))
+    await gather_reads(*(_prime_branch(branch, pairs, scope) for branch, pairs in by_branch.items()))
+
+
+async def _prefetch_uploader_media(items: list[tuple[str, ...]], scope: Scope) -> None:
+    by_slug: dict[str, list[tuple[str, str]]] = {}
+    for slug, wid, uid in dict.fromkeys(items):
+        if slug == "transcripts" or slug in _MEDIA_TYPE_WHERE:
+            by_slug.setdefault(slug, []).append((wid, uid))
+
+    def owned(media: Any, wid: str, uid: str) -> bool:
+        return media.uploadedById == uid and media.workshopId == wid
+
+    async def prime(slug: str, pairs: list[tuple[str, str]]) -> None:
+        extra = {"NOT": {"transcriptText": None}} if slug == "transcripts" else _MEDIA_TYPE_WHERE[slug]
+        await _prime_media(
+            scope,
+            [
+                (
+                    {"AND": [{"uploadedById": uid}, {"workshopId": wid}, extra]},
+                    functools.partial(owned, wid=wid, uid=uid),
+                )
+                for wid, uid in pairs
+            ],
+            lambda wheres: {
+                "AND": [
+                    {"uploadedById": {"in": _unique(w["AND"][0]["uploadedById"] for w in wheres)}},
+                    {"workshopId": {"in": _unique(w["AND"][1]["workshopId"] for w in wheres)}},
+                    extra,
+                ]
+            },
+            named=True,
+        )
+
+    await gather_reads(*(prime(slug, pairs) for slug, pairs in by_slug.items()))
+
+
+def _artisan_need(wid: str, aid: str, rest: list[str]) -> tuple[str, ...] | None:
+    shapes: dict[tuple[str, ...], tuple[str, ...]] = {
+        (): ("artisan", wid, aid),
+        ("products",): ("products", wid, aid),
+        ("tools",): ("tools", wid, aid),
+        ("questionnaire",): ("interviews", aid),
+    }
+    found = shapes.get(tuple(rest))
+    if found is not None:
+        return found
+    if len(rest) == 2 and rest[0] == "products":
+        return ("product", rest[1])
+    if len(rest) == 3 and rest[0] == "products" and rest[2] == "processes":
+        return ("processes", rest[1])
+    if len(rest) == 4 and rest[0] == "products" and rest[2] == "processes":
+        return ("process", rest[3])
+    if len(rest) == 5 and rest[0] == "products" and rest[2] == "processes":
+        return ("step", rest[3], rest[4])
+    if len(rest) == 2 and rest[0] == "tools":
+        return ("tool", rest[1])
+    if len(rest) == 2 and rest[0] == "questionnaire":
+        return ("interview", rest[1])
+    return None
+
+
+def _level_need(segs: list[str]) -> tuple[str, ...] | None:
+    if len(segs) < 2:
+        return None
+    head = segs[0]
+    if head in ("by-workshop", "workshops"):
+        if len(segs) == 2:
+            return ("workshop", segs[1])
+        if segs[2] == "crafts" and len(segs) == 4:
+            return ("craft", segs[1], segs[3])
+        if segs[2] == "crafts" and len(segs) >= 6 and segs[4] == "artisans":
+            return _artisan_need(segs[1], segs[5], segs[6:])
+        if segs[2] == "artisans" and len(segs) >= 4:
+            return _artisan_need(segs[1], segs[3], segs[4:])
+        return None
+    if head == "by-uploader":
+        if len(segs) == 2:
+            return ("uploader-workshop", segs[1])
+        if len(segs) == 3:
+            return ("uploader-user", segs[2])
+        if len(segs) == 4 and segs[3] in _UPLOADER_BRANCHES and segs[3] != "media":
+            return ("uploader-records", segs[3], segs[1], segs[2])
+        if len(segs) == 5 and segs[3] == "media":
+            return ("uploader-media", segs[4], segs[1], segs[2])
+        return None
+    return None
+
+
+_PREFETCH: dict[str, Any] = {
+    "workshop": _prefetch_workshop,
+    "craft": _prefetch_craft,
+    "artisan": _prefetch_artisan,
+    "products": _prefetch_products,
+    "product": _prefetch_product,
+    "processes": _prefetch_processes,
+    "process": _prefetch_process,
+    "step": _prefetch_step,
+    "tools": _prefetch_tools,
+    "tool": _prefetch_tool,
+    "interviews": _prefetch_interviews,
+    "interview": _prefetch_interview,
+    "uploader-workshop": _prefetch_uploader_workshop,
+    "uploader-user": _prefetch_uploader_user,
+    "uploader-records": _prefetch_uploader_records,
+    "uploader-media": _prefetch_uploader_media,
+}
+
+
+async def _prefetch_levels(paths: list[str], scope: Scope) -> None:
+    if not explorer_walk.memoizing():
+        return
+    work: dict[str, list[tuple[str, ...]]] = {}
+    for path in paths:
+        need = _level_need([s for s in path.split("/") if s])
+        if need is not None:
+            work.setdefault(need[0], []).append(tuple(need[1:]))
+    if work:
+        await gather_reads(*(_PREFETCH[kind](items, scope) for kind, items in work.items()))
+
+
+_list_level.prefetch = _prefetch_levels  # type: ignore[attr-defined]
 
 
 async def _workshop_for_artisan(artisan: Any, scope: Scope) -> Any | None:

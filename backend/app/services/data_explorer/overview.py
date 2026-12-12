@@ -183,6 +183,7 @@ async def _workshop_overview(browser: Any, norm: str, scope: Any) -> dict[str, A
                     owners.setdefault(str(mid), set()).add(aid)
         return entries, info
 
+    listing.prefetch = getattr(browser._list_level, "prefetch", None)  # type: ignore[attr-defined]
     files, truncated = await walk.manifest_files(listing, scope, [(norm, "")], None, fill=False)
     totals = stats.totals(files, truncated=truncated)
     sized: dict[str, int] = {}
