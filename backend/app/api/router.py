@@ -11,6 +11,7 @@ from app.api.routes import (
     artisan_merge,
     artisans,
     auth,
+    badges,
     completeness,
     craft_categories,
     craft_codes,
@@ -115,6 +116,7 @@ api_router.include_router(app_versions.router)
 api_router.include_router(feedback.router)
 api_router.include_router(notifications.router)
 api_router.include_router(preferences.router)
+api_router.include_router(badges.router)
 api_router.include_router(settings.router)
 api_router.include_router(transcription_admin.router)
 api_router.include_router(recording_consent.router)
