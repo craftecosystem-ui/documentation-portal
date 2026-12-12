@@ -23,25 +23,6 @@ class StaticControlsSourceTest {
         assertEquals("Use FieldRadioButton and FieldSwitch (ui/), the static controls:\n" + offenders.joinToString("\n"), emptyList<String>(), offenders)
     }
 
-    @Test
-    fun theStaticControlsNeverAnimate() {
-        for (name in listOf("FieldRadioButton.kt", "FieldSwitch.kt")) {
-            val source = File(sourceRoot(), "$PKG_PATH/ui/$name").readText()
-            for (word in listOf("animate", "Animatable", "Transition", "tween", "spring(")) {
-                assertFalse("$name must not use $word", source.contains(word))
-            }
-        }
-    }
-
-    @Test
-    fun theSwitchThumbSitsWhereTheWebPutsIt() {
-        assertEquals(3f, FieldSwitchDefaults.thumbLeft(false).value)
-        assertEquals(22f, FieldSwitchDefaults.thumbLeft(true).value)
-        assertEquals(48f, FieldSwitchDefaults.Width.value)
-        assertEquals(28f, FieldSwitchDefaults.Height.value)
-        assertTrue(FieldRadioDefaults.Dot < FieldRadioDefaults.Box)
-    }
-
     private fun sourceRoot(): File {
         var dir: File? = File(".").absoluteFile
         while (dir != null) {

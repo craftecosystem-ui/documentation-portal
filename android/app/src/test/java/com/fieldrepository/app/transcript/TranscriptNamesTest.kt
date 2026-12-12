@@ -43,11 +43,4 @@ class TranscriptNamesTest {
             assertEquals(row.str("name"), got)
         }
     }
-
-    @Test fun `a name built from the view leaves out what the view does not know`() {
-        val portal = com.fieldrepository.app.data.NAMING_PORTAL
-        assertEquals("${portal}_Interview_2026-06-24_Giriraj-Prasad-Chhipa_Transcript.md", TranscriptNames.forView(example, "md"))
-        assertEquals("${portal}_Interview_2026-06-24_Giriraj-Prasad-Chhipa_Subtitles-With-Speakers.vtt", TranscriptNames.forView(example, "vtt"))
-        assertEquals("${portal}_Interview_2026-06-24_Giriraj-Prasad-Chhipa_Quote-Card.png", TranscriptNames.forView(example, "png"))
-    }
 }

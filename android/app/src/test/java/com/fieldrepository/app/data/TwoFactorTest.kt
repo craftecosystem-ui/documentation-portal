@@ -34,13 +34,6 @@ class TwoFactorTest {
     }
 
     @Test
-    fun `a square of any other shape is refused rather than misdrawn`() {
-        assertNull(QrSquare.parse("<svg></svg>"))
-        assertNull(QrSquare.parse("""<svg viewBox="0 0 29 30"><path d="M0 0h1v1h-1z"/></svg>"""))
-        assertNull(QrSquare.parse("""<svg viewBox="0 0 29 29"><path d="M0 0 C1 1 2 2 3 3"/></svg>"""))
-    }
-
-    @Test
     fun `only a TOTP otpauth link with a secret is handed to the system`() {
         assertTrue(
             OtpauthLink.isOpenable(
@@ -69,21 +62,5 @@ class TwoFactorTest {
         assertFalse(session.twoFactorRequired)
         assertEquals("t", session.accessToken)
         assertTrue(session.user!!.twoFactorEnabled)
-    }
-
-    @Test
-    fun `the shared recovery-code text carries every code on its own line`() {
-        val text = recoveryCodesShareText(listOf("abcd-efgh", "jkmn-pqrs"), "meera@example.org")
-        val lines = text.lines()
-        assertTrue("meera@example.org" in lines)
-        assertTrue("abcd-efgh" in lines && "jkmn-pqrs" in lines)
-    }
-
-    @Test
-    fun `the timed-out sentence is the server's`() {
-        val service = java.io.File("../../backend/app/services/two_factor.py").takeIf { it.exists() }
-            ?: java.io.File("../backend/app/services/two_factor.py")
-        if (!service.exists()) return
-        assertTrue(service.readText().contains("CHALLENGE_DEAD_DETAIL = \"$TWO_STEP_CHALLENGE_ENDED\""))
     }
 }

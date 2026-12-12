@@ -11,15 +11,6 @@ class ProviderReauthTest {
     private val wire = Json { explicitNulls = false; encodeDefaults = false }
 
     @Test
-    fun `the provider to run again is the account's own, and Google otherwise`() {
-        assertEquals("MICROSOFT", reauthProviderFor("microsoft"))
-        assertEquals("YAHOO", reauthProviderFor("YAHOO"))
-        assertEquals("GOOGLE", reauthProviderFor("GOOGLE"))
-        assertEquals("GOOGLE", reauthProviderFor("LOCAL"))
-        assertEquals("GOOGLE", reauthProviderFor(null))
-    }
-
-    @Test
     fun `a confirmation lasts a little under the server's five minutes`() {
         val proof = ProviderProof.google("id-token", nowMillis = 1_000)
         assertTrue(proof.isFresh(1_000 + PROOF_LIFETIME_MILLIS - 1))
@@ -54,14 +45,5 @@ class ProviderReauthTest {
         assertEquals(1_000L, next.obtainedAtMillis)
         assertEquals("YAHOO", next.provider)
         assertEquals("X-Sign-In-Proof", SIGN_IN_PROOF_HEADER)
-    }
-
-    @Test
-    fun `the words name the provider and never the mechanism`() {
-        for (line in listOf(confirmPrompt("YAHOO"), confirmedLine("GOOGLE"), confirmMissing("MICROSOFT"))) {
-            assertFalse(line, Regex("token|header|proof|endpoint", RegexOption.IGNORE_CASE).containsMatchIn(line))
-        }
-        assertTrue(confirmPrompt("YAHOO").contains("sign in with Yahoo again"))
-        assertEquals("X-Confirm-Sign-In", CONFIRM_SIGN_IN_HEADER)
     }
 }

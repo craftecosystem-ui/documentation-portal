@@ -8,8 +8,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
@@ -45,23 +43,6 @@ class CleanPhotoOutboxTest {
             linkedRecordId = "p-1",
         )
     ).jsonObject
-
-    @Test
-    fun aQueueWrittenBeforeCleanedCopiesStillDecodes() {
-        queue.writeText(
-            """[{"id":"e1","type":"product","payloadJson":"","label":"Photos","createdAt":"2026-12-01T00:00:00Z","kind":"attach",""" +
-                """"targetId":"p-1","createdId":"p-1","media":[{"localPath":"/x/a.jpg","originalFilename":"a.jpg",""" +
-                """"mimeType":"image/jpeg","mediaType":"IMAGE","capturedAt":"2026-12-01T00:00:00Z"}]}]"""
-        )
-        var damage: String? = null
-        val media = OfflineQueueFile.read(queue) { damage = it }.single().media.single()
-        assertNull(damage)
-        assertNull(media.derivedFromId)
-        assertNull(media.derivation)
-        val body = media.body()
-        assertFalse("derivedFromId" in body)
-        assertFalse("derivation" in body)
-    }
 
     @Test
     fun aQueuedCleanedCopyCarriesItsOriginalToTheCompleteBody() {

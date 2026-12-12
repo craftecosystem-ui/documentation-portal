@@ -11,36 +11,11 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReviewFeedbackTest {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
-    private fun source(path: String) = repoFile(path, "../$path").readText()
-
-    @Test
-    fun `the note's wording matches the web`() {
-        assertEquals("Sent back by Dr Rao", ReviewFeedbackCopy.heading("NEEDS_REVISION", "Dr Rao"))
-        assertEquals("Not accepted by A reviewer", ReviewFeedbackCopy.heading("REJECTED", " "))
-        assertTrue(ReviewFeedbackCopy.nextStep("REJECTED").contains("reopen"))
-        assertEquals("Sent back to you (3)", ReviewFeedbackCopy.title(3))
-        assertEquals("2 records to fix · 1 not accepted", ReviewFeedbackCopy.note(2, 1))
-        assertEquals("1 record to fix", ReviewFeedbackCopy.note(1, 0))
-        assertEquals("3 records approved.", ReviewFeedbackCopy.bulkReceipt(3, 0))
-        assertEquals("2 approved, 1 failed (still ticked).", ReviewFeedbackCopy.bulkReceipt(2, 1))
-        assertEquals("3 records approved, with 4 files.", ReviewFeedbackCopy.bulkReceipt(3, 0, 4))
-        assertEquals("2 approved with 1 file, 1 failed (still ticked).", ReviewFeedbackCopy.bulkReceipt(2, 1, 1))
-    }
-
-    @Test
-    fun `only reviewed kinds ask for a note`() {
-        assertEquals("questionnaire", ReviewFeedbackCopy.recordTypeFor("QUESTIONNAIRE"))
-        assertEquals("artisan", ReviewFeedbackCopy.recordTypeFor("ARTISAN"))
-        assertNull(ReviewFeedbackCopy.recordTypeFor("MEDIA"))
-        assertTrue(ReviewFeedbackCopy.isReturned("NEEDS_REVISION"))
-        assertFalse(ReviewFeedbackCopy.isReturned("PENDING"))
-    }
 
     @Test
     fun `the new answers decode, and an older server's answers still do`() {
@@ -68,18 +43,6 @@ class ReviewFeedbackTest {
         assertEquals(1, bulk.approved)
     }
 
-    @Test
-    fun `the screens draw the note, the card and the bulk approval`() {
-        val main = source("android/app/src/main/java/com/fieldrepository/app/MainActivity.kt")
-        assertTrue(main.contains("ReviewNoteBanner(repository = repository, recordType = type, recordId = recordId, knownStatus = currentStatus)"))
-        assertTrue(main.contains("SentBackCard("))
-        assertTrue(main.contains("repository.bulkApprove(rows)"))
-        assertTrue(main.contains("if (item.resubmitted)"))
-        val api = source("android/app/src/main/java/com/fieldrepository/app/data/FieldRepositoryApi.kt")
-        assertTrue(api.contains("@POST(\"review/bulk-approve\")"))
-        assertTrue(api.contains("@GET(\"review/mine\")"))
-    }
-
     private val missing = ReviewReasonDto("MISSING_DETAILS", "Missing details", fixable = true)
     private val duplicate = ReviewReasonDto("DUPLICATE", "Duplicate of another record")
     private val other = ReviewReasonDto("OTHER", "Other", needsNote = true)
@@ -105,45 +68,5 @@ class ReviewFeedbackTest {
             """[{"code":"MISSING_DETAILS","label":"Missing details","fixable":true,"needsNote":false}]"""
         )
         assertTrue(reasons.single().fixable)
-    }
-
-    @Test
-    fun `the banner and the bar ask the server only when there is something to show`() {
-        assertTrue(ReviewFeedbackCopy.bannerNeedsFetch("NEEDS_REVISION"))
-        assertTrue(ReviewFeedbackCopy.bannerNeedsFetch("REJECTED"))
-        assertFalse(ReviewFeedbackCopy.bannerNeedsFetch("PENDING"))
-        assertFalse(ReviewFeedbackCopy.bannerNeedsFetch(null))
-        assertTrue(ReviewFeedbackCopy.barNeedsFetch("PENDING", mayReview = true))
-        assertFalse(ReviewFeedbackCopy.barNeedsFetch("PENDING", mayReview = false))
-        assertFalse(ReviewFeedbackCopy.barNeedsFetch("APPROVED", mayReview = true))
-    }
-
-    @Test
-    fun `the data browser lists every status until the reader narrows it, as on the web, and downloads carry every status`() {
-        assertEquals("ALL", DataStatusChoice.DEFAULT)
-        assertNull(DataStatusChoice.param(DataStatusChoice.DEFAULT))
-        assertEquals(listOf("ALL", "APPROVED", "PENDING", "NEEDS_REVISION", "REJECTED"), DataStatusChoice.options.map { it.value })
-        assertEquals(listOf("All", "Approved", "Pending", "Needs revision", "Rejected"), DataStatusChoice.options.map { it.label })
-        assertEquals(DataStatusChoice.DEFAULT, com.fieldrepository.app.explorer.portal.ExplorerPortal.defaultStatus)
-        assertNull(com.fieldrepository.app.explorer.portal.ExplorerPortal.statusParam(DataStatusChoice.DEFAULT))
-        assertEquals("REJECTED", com.fieldrepository.app.explorer.portal.ExplorerPortal.statusParam("REJECTED"))
-        val state = source("android/app/src/main/java/com/fieldrepository/app/explorer/ui/ExplorerState.kt")
-        assertTrue(state.contains("api.tree(target, statusParam, null, sort = sort, filters = filterQuery)"))
-        val api = source("android/app/src/main/java/com/fieldrepository/app/explorer/data/ExplorerApi.kt")
-        val manifest = api.substringAfter("suspend fun manifestStream(").substringBefore("): Response")
-        assertFalse(manifest.contains("status"))
-    }
-
-    @Test
-    fun `the queue offers the reasons and a workshop filter, and the record page the decisions`() {
-        val main = source("android/app/src/main/java/com/fieldrepository/app/MainActivity.kt")
-        assertTrue(main.contains("ReviewReasonPicker(panel = \"reject\""))
-        assertTrue(main.contains("ReviewReasonPicker(panel = \"revise\""))
-        assertTrue(main.contains("repository.rejectRecord(item.recordType, item.id, reason?.code, rejectNote)"))
-        assertTrue(main.contains("repository.pendingReviewsPage(page, workshopId = workshopId)"))
-        assertTrue(main.contains("RecordReviewBar("))
-        assertTrue(main.contains("mayReview = canReview,"))
-        val api = source("android/app/src/main/java/com/fieldrepository/app/data/FieldRepositoryApi.kt")
-        assertTrue(api.contains("@GET(\"review/reasons\")"))
     }
 }

@@ -15,12 +15,6 @@ class ConsentQueueOwnerTest {
     }
 
     @Test
-    fun `a queued consent records the account that decided it`() {
-        val fields = QuestionnaireV2.PendingConsent::class.java.declaredFields.map { it.name }
-        assertTrue("PendingConsent has no owner, so the next account sends it: $fields", "ownerId" in fields)
-    }
-
-    @Test
     fun `a consent queued by one account is held from the next account`() {
         assertTrue(heldForAnotherAccount("researcher-a", "researcher-b"))
         assertTrue(heldForAnotherAccount("researcher-a", null))

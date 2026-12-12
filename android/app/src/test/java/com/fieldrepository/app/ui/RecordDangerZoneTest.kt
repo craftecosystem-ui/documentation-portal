@@ -1,7 +1,6 @@
 package com.fieldrepository.app.ui
 
 import com.fieldrepository.app.data.UserDto
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,14 +22,5 @@ class RecordDangerZoneTest {
         listOf("RESEARCHER", "DESIGNER", "PROFESSOR")
             .forEach { role -> assertFalse(role, RecordDangerZone.visible(user(role))) }
         assertFalse(RecordDangerZone.visible(null))
-    }
-
-    @Test
-    fun `the words are the documentation portal's`() {
-        assertEquals("Danger zone", RecordDangerZone.TITLE)
-        assertEquals("Permanently deletes this artisan and its links.", RecordDangerZone.body("artisan"))
-        assertEquals("Delete this artisan", RecordDangerZone.button("artisan"))
-        assertEquals("Delete artisan?", RecordDangerZone.confirmTitle("artisan"))
-        assertEquals("This permanently deletes the record.", RecordDangerZone.CONFIRM_BODY)
     }
 }

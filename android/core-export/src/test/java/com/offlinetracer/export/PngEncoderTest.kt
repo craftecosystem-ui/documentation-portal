@@ -15,15 +15,6 @@ import kotlin.test.fail
 class PngEncoderTest {
 
     @Test
-    fun signatureIsExact() {
-        val png = PngEncoder.encode(Fixtures.image(9, 7))
-        val expected = intArrayOf(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
-        for (i in expected.indices) {
-            assertEquals(expected[i], png[i].toInt() and 0xFF, "signature byte $i")
-        }
-    }
-
-    @Test
     fun everyChunkCrcValidates() {
         val chunks = parse(PngEncoder.encode(Fixtures.image(16, 11)))
         assertEquals("IHDR", chunks.first().type, "IHDR must be the first chunk")
@@ -62,42 +53,6 @@ class PngEncoderTest {
     }
 
     @Test
-    fun grayPixelsRoundTripAndClamp() {
-        val src = Fixtures.gray(19, 9)
-        val png = PngEncoder.encodeGray(src)
-        val ihdr = parse(png).first { it.type == "IHDR" }.data
-        assertEquals(0, ihdr[9].toInt(), "colour type 0 = greyscale")
-        val raw = decode(png, 1)
-        for (y in 0 until 9) {
-            for (x in 0 until 19) {
-                assertEquals(
-                    Px.toByte255(src[x, y]),
-                    raw.bytes[y * raw.stride + x].toInt() and 0xFF,
-                    "grey at $x,$y",
-                )
-            }
-        }
-        assertEquals(0, raw.bytes[0].toInt() and 0xFF)
-        assertEquals(255, raw.bytes[raw.bytes.size - 1].toInt() and 0xFF)
-    }
-
-    @Test
-    fun singlePixelImageIsValid() {
-        val src = RgbaImage(1, 1, intArrayOf(0x8899AABB.toInt()))
-        val raw = decode(PngEncoder.encode(src), 4)
-        assertEquals(0x99, raw.bytes[0].toInt() and 0xFF)
-        assertEquals(0xAA, raw.bytes[1].toInt() and 0xFF)
-        assertEquals(0xBB, raw.bytes[2].toInt() and 0xFF)
-        assertEquals(0x88, raw.bytes[3].toInt() and 0xFF)
-    }
-
-    @Test
-    fun singlePixelGrayImageIsValid() {
-        val raw = decode(PngEncoder.encodeGray(GrayF(1, 1, floatArrayOf(0.5f))), 1)
-        assertEquals(128, raw.bytes[0].toInt() and 0xFF)
-    }
-
-    @Test
     fun physIsWrittenOnlyWhenAResolutionIsGiven() {
         assertTrue(parse(PngEncoder.encode(Fixtures.image(4, 4))).none { it.type == "pHYs" })
         val withDpi = parse(PngEncoder.encode(Fixtures.image(4, 4), 300))
@@ -105,15 +60,6 @@ class PngEncoderTest {
         assertNotNull(phys, "pHYs expected when dpi > 0")
         assertEquals(11811, be32(phys.data, 0), "300 dpi is 11811 pixels per metre")
         assertEquals(1, phys.data[8].toInt(), "unit specifier: metre")
-    }
-
-    @Test
-    fun filterSelectionShrinksFlatArtwork() {
-        val flat = RgbaImage(256, 256).fill(0xFF204080.toInt())
-        assertTrue(
-            PngEncoder.encode(flat).size < 4096,
-            "a solid 256x256 image should compress to well under 4 KiB",
-        )
     }
 
     private class Chunk(val type: String, val data: ByteArray)

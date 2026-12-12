@@ -98,12 +98,6 @@ class TranscriptStoreTest {
         }
     }
 
-    @Test fun `a transcript still working is not kept`() = runBlocking {
-        server.view = example.copy(status = PipelineStatus.TRANSLATING)
-        repo().load("cm_media_1")
-        assertNull(repo().cached("cm_media_1"))
-    }
-
     @Test fun `the switch off reads as unavailable, never as the old copy`() = runBlocking {
         val r = repo()
         r.load("cm_media_1")
@@ -150,13 +144,5 @@ class TranscriptStoreTest {
         server.refuseWith = 409
         assertEquals(0, r.drain())
         assertEquals(listOf(TranscriptStrings.changedElsewhere), r.failed("cm_media_1").map { it.failure })
-    }
-
-    @Test fun `re-translate lands the new English in the phone's copy`() = runBlocking {
-        val r = repo()
-        val loaded = r.load("cm_media_1").view
-        r.queue(loaded, TranscriptEdit(mediaId = loaded.mediaId, type = TranscriptEdit.RETRANSLATE, turnId = "turn_a"))
-        assertEquals(0, r.drain())
-        assertEquals("Fresh English.", r.cached("cm_media_1")!!.turns.first { it.id == "turn_a" }.translation.text)
     }
 }

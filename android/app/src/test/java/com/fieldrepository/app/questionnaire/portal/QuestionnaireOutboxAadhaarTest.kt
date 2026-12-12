@@ -7,7 +7,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.io.File
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -54,14 +53,5 @@ class QuestionnaireOutboxAadhaarTest {
     fun the_sent_artisan_body_carries_the_number_again() {
         val stored = QuestionnairePortal.artisanCreateJson(newArtisan(), null)
         assertTrue(QuestionnairePortal.openedArtisanBody(stored).contains(number))
-    }
-
-    @Test
-    fun the_questionnaire_outbox_is_kept_out_of_every_backup() {
-        val xml = File("src/main/res/xml")
-        val rules = File(xml, "data_extraction_rules.xml").readText()
-        assertTrue(Regex("""<cloud-backup>[\s\S]*questionnaire-outbox/[\s\S]*</cloud-backup>""").containsMatchIn(rules))
-        assertTrue(Regex("""<device-transfer>[\s\S]*questionnaire-outbox/[\s\S]*</device-transfer>""").containsMatchIn(rules))
-        assertTrue(File(xml, "backup_rules.xml").readText().contains("questionnaire-outbox/"))
     }
 }

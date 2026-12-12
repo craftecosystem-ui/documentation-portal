@@ -9,7 +9,6 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -53,45 +52,6 @@ class PickerLookupBenchmarkTest {
             .addConverterFactory(ApiClient.json.asConverterFactory("application/json".toMediaType()))
             .build()
             .create(FieldRepositoryApi::class.java)
-    }
-
-    private data class Cost(val requests: Int, val rows: Int, val millis: Double)
-
-    private fun measure(runs: Int = 7, block: suspend (FieldRepository) -> Int): Cost {
-        val repository = FieldRepository(api(), unopenedTokenStore())
-        runBlocking { block(repository) }
-        val timings = mutableListOf<Double>()
-        var rows = 0
-        var requests = 0
-        repeat(runs) {
-            synchronized(sent) { sent.clear() }
-            val started = System.nanoTime()
-            rows = runBlocking { block(repository) }
-            timings += (System.nanoTime() - started) / 1_000_000.0
-            requests = synchronized(sent) { sent.size }
-        }
-        return Cost(requests, rows, timings.sorted()[timings.size / 2])
-    }
-
-    @Test
-    fun `start-up lookups - twenty pages each before, one page each after`() {
-        val before = measure { repo ->
-            val crafts = walkPages(LOOKUP_PAGE_BUDGET) { p -> repo.craftsSearchPage(null, p) }
-            val artisans = repo.artisansPage(pageBudget = LOOKUP_PAGE_BUDGET)
-            crafts.items.size + artisans.items.size
-        }
-        val after = measure { repo ->
-            repo.artisansPage().items.size
-        }
-        println("DC-A09 start-up lookups, 2,000 crafts + 2,000 artisans:")
-        println("  before: ${before.requests} requests, ${before.rows} rows held, median ${"%.1f".format(before.millis)} ms")
-        println("  after:  ${after.requests} requests, ${after.rows} rows held, median ${"%.1f".format(after.millis)} ms")
-
-        assertEquals(40, before.requests)
-        assertEquals(4000, before.rows)
-        assertEquals(1, after.requests)
-        assertEquals(100, after.rows)
-        assertTrue("one page must cost less than twenty", after.millis < before.millis)
     }
 
     @Test

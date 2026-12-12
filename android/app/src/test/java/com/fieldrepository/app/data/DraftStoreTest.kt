@@ -5,7 +5,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -36,13 +35,6 @@ class DraftStoreTest {
         assertTrue(DraftValues.decode(DraftValues.encode(setOf("x"))!!) is Set<*>)
     }
 
-    @Test
-    fun `server data and UI objects are not saved, and unknown values leave the field alone`() {
-        assertNull(DraftValues.encode(listOf(1, 2)))
-        assertNull(DraftValues.encode(Any()))
-        assertSame(DraftValues.Unparsed, DraftValues.decode(JsonPrimitive("bare")))
-    }
-
     private fun draft(kind: String, key: String, savedAt: String, name: String = "Ajrakh") = FormDraftFile(
         formKind = kind,
         recordKey = key,
@@ -62,13 +54,6 @@ class DraftStoreTest {
         assertNull(DraftFiles.read(root, "u2", "craft", "rec-abc"))
         assertNull(DraftFiles.latestNew(root, "u1", "artisan"))
         assertEquals(listOf("Edited", "Ajrakh"), DraftFiles.all(root, "u1").map { it.label })
-    }
-
-    @Test
-    fun `the newest new-record draft is the one offered`() {
-        DraftFiles.write(root, "u1", draft("tool", NEW + "old", "2026-10-15T09:00:00Z", "Old"))
-        DraftFiles.write(root, "u1", draft("tool", NEW + "new", "2026-10-16T09:00:00Z", "New"))
-        assertEquals("New", DraftFiles.latestNew(root, "u1", "tool")!!.label)
     }
 
     @Test

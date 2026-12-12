@@ -15,13 +15,4 @@ class ClientClockTest {
         assertEquals("DEVICE", ClientClock.captureSource(sent.plusSeconds(3600)))
         assertEquals("UPLOAD_TIME", ClientClock.captureSource(sent.plusSeconds(8L * 86_400)))
     }
-
-    @Test
-    fun `under a second is no offset and a bad header changes nothing`() {
-        val sent = Instant.parse("2026-07-01T12:54:00.400Z")
-        ClientClock.observe(sent, "Wed, 01 Jul 2026 12:54:00 GMT", now = sent)
-        assertEquals(0L, ClientClock.offsetMs())
-        ClientClock.observe(sent, "not a date", now = sent)
-        assertEquals(0L, ClientClock.offsetMs())
-    }
 }

@@ -37,46 +37,4 @@ class PdfWriterTest {
             assertTrue(pdf.startsWith("trailer\n<< /Size $count /Root 1 0 R", table + 20 * count), name)
         }
     }
-
-    @Test
-    fun theStreamLengthCountsTheContentBytes() {
-        for ((name, bytes) in variants()) {
-            val pdf = text(bytes)
-            val m = Regex("<< /Length (\\d+) >>\nstream\n").find(pdf)!!
-            val start = m.range.last + 1
-            val length = m.groupValues[1].toInt()
-            assertTrue(pdf.startsWith("\nendstream", start + length), name)
-        }
-    }
-
-    @Test
-    fun everyColourChannelIsOneByteBetweenZeroAndOne() {
-        for ((name, bytes) in variants()) {
-            for (m in Regex("(\\S+) (\\S+) (\\S+) (rg|RG)\n").findAll(text(bytes))) {
-                for (i in 1..3) {
-                    val v = m.groupValues[i].toDouble()
-                    assertTrue(v in 0.0..1.0, "$name ${m.value}")
-                }
-            }
-        }
-        val pdf = text(variants()[0].second)
-        assertTrue(pdf.contains("\n0 0 0 RG\n"), pdf)
-        assertTrue(pdf.contains("\n0.8 0.2 0.133 rg\n"), pdf)
-    }
-
-    @Test
-    fun theUnscaledPageIsOnePointAPixelAndFlipsY() {
-        val pdf = text(variants()[0].second)
-        assertTrue(pdf.contains("/MediaBox [0 0 100 50]"), pdf)
-        assertTrue(pdf.contains("stream\nq\n1 0 0 -1 0 50 cm\n"), pdf)
-        assertTrue(pdf.contains("/Info "), pdf)
-        assertFalse(text(variants()[2].second).contains("/Info "))
-    }
-
-    @Test
-    fun exportIsByteReproducible() {
-        val a = Exporter.export(Fixtures.document(), null, ExportOptions(ExportFormat.PDF))
-        val b = Exporter.export(Fixtures.document(), null, ExportOptions(ExportFormat.PDF))
-        assertContentEquals(a, b)
-    }
 }

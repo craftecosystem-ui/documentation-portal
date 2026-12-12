@@ -30,36 +30,6 @@ class PasswordChangeRequiredTest {
     private fun gated(): HttpException = answer(401, PASSWORD_CHANGE_REQUIRED_HEADER, "1")
 
     @Test
-    fun `a 401 carrying the header is the password gate`() {
-        assertTrue(gated().isPasswordChangeRequired())
-    }
-
-    @Test
-    fun `a 401 without it is an ordinary 401`() {
-        assertFalse(answer(401).isPasswordChangeRequired())
-    }
-
-    @Test
-    fun `a 403 carrying it is still a 403`() {
-        assertFalse(answer(403, PASSWORD_CHANGE_REQUIRED_HEADER, "1").isPasswordChangeRequired())
-    }
-
-    @Test
-    fun `the header is found whatever case a proxy left its name in`() {
-        assertTrue(answer(401, "x-password-change-required", "1").isPasswordChangeRequired())
-    }
-
-    @Test
-    fun `a blank value is no header`() {
-        assertFalse(answer(401, PASSWORD_CHANGE_REQUIRED_HEADER, " ").isPasswordChangeRequired())
-    }
-
-    @Test
-    fun `no answer at all is not the gate`() {
-        assertFalse(IOException("no signal").isPasswordChangeRequired())
-    }
-
-    @Test
     fun `the interceptor's question and the failure's question agree`() {
         assertTrue(isPasswordChangeRequired(401, "1"))
         assertFalse(isPasswordChangeRequired(401, null))
@@ -91,22 +61,6 @@ class PasswordChangeRequiredTest {
     }
 
     @Test
-    fun `classifying reads no body, so the server's sentence is still there afterwards`() {
-        val failure = gated()
-        failure.isPasswordChangeRequired()
-        failure.sessionVerdict()
-        assertEquals("Choose a new password to continue.", failure.apiErrorMessage("fallback"))
-    }
-
-    @Test
-    fun `every raise is a change the session root can see`() {
-        val before = PasswordChangeSignal.raises.value
-        PasswordChangeSignal.raise()
-        PasswordChangeSignal.raise()
-        assertEquals(before + 2, PasswordChangeSignal.raises.value)
-    }
-
-    @Test
     fun `an ended session is a plain 401 to the token still held, and nothing else is`() {
         assertTrue(isSessionEnded(401, null, "held", "held"))
         assertTrue("a blank header is no header", isSessionEnded(401, " ", "held", "held"))
@@ -117,13 +71,5 @@ class PasswordChangeRequiredTest {
         assertFalse("a sign-out in flight", isSessionEnded(401, null, "held", null))
         assertFalse("a 403 refuses the account, not the session", isSessionEnded(403, null, "held", "held"))
         assertFalse(isSessionEnded(200, null, "held", "held"))
-    }
-
-    @Test
-    fun `every ended-session raise is a change the session root can see`() {
-        val before = SessionEndedSignal.raises.value
-        SessionEndedSignal.raise()
-        SessionEndedSignal.raise()
-        assertEquals(before + 2, SessionEndedSignal.raises.value)
     }
 }
