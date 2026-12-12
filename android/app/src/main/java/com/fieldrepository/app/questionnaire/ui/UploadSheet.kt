@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fieldrepository.app.data.Naming
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QSessionCreate
 import com.fieldrepository.app.questionnaire.data.QRecording
 import com.fieldrepository.app.questionnaire.data.QShaMatch
@@ -194,7 +195,7 @@ object UploadPlan {
         QuestionnaireCopy.t("uploadFileMeta", "duration" to QuestionnaireCopy.elapsed(file.durationMs), "date" to recordedText(file.recordedAt, sessionDate))
 
     fun uploadedDay(uploadedAt: String?): LocalDate? =
-        uploadedAt?.let { runCatching { Instant.parse(it).atZone(Naming.IST).toLocalDate() }.getOrNull() ?: runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+        uploadedAt?.let { attempt { Instant.parse(it).atZone(Naming.IST).toLocalDate() }.getOrNull() ?: attempt { LocalDate.parse(it.take(10)) }.getOrNull() }
 
     fun duplicateLine(on: LocalDate): String = QuestionnaireCopy.t("alreadyUploadedOn", "date" to QuestionnaireCopy.day(on))
 
@@ -234,8 +235,8 @@ object UploadPlan {
         if (!lookupFailed) return null
         val (owner, step) = queued.firstOrNull() ?: return null
         val day = owner.steps.firstOrNull { it.kind == StepKind.SESSION }?.bodyJson
-            ?.let { runCatching { outboxJson.decodeFromString(QSessionCreate.serializer(), it) }.getOrNull() }
-            ?.sessionDate?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+            ?.let { attempt { outboxJson.decodeFromString(QSessionCreate.serializer(), it) }.getOrNull() }
+            ?.sessionDate?.let { attempt { LocalDate.parse(it.take(10)) }.getOrNull() }
         return UploadDuplicate.OnServer(
             day ?: today, owner.sessionId, step.resultId,
             sameSession = owner.clientKey == currentKey || (owner.sessionId != null && owner.sessionId == currentSessionId)
@@ -444,13 +445,13 @@ private fun AttachChoice(options: List<Pair<AttachKind, String>>, selected: Atta
     }
 }
 
-internal fun displayName(context: Context, uri: Uri): String? = runCatching {
+internal fun displayName(context: Context, uri: Uri): String? = attempt {
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
         if (c.moveToFirst()) c.getString(0) else null
     }
 }.getOrNull()
 
-internal fun lastModified(context: Context, uri: Uri): Instant? = runCatching {
+internal fun lastModified(context: Context, uri: Uri): Instant? = attempt {
     context.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)?.use { c ->
         if (c.moveToFirst() && !c.isNull(0)) c.getLong(0).takeIf { it > 0 }?.let(Instant::ofEpochMilli) else null
     }
@@ -476,7 +477,7 @@ internal fun copyPicked(context: Context, uri: Uri, target: File): PickedFile {
     }
     var metadata: Instant? = null
     var duration = 0L
-    val _ = runCatching {
+    val _ = attempt {
         val retriever = MediaMetadataRetriever()
         retriever.setDataSource(file.absolutePath)
         duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
@@ -489,7 +490,7 @@ internal fun copyPicked(context: Context, uri: Uri, target: File): PickedFile {
     )
 }
 
-internal fun parseMetadataDate(raw: String): Instant? = runCatching {
+internal fun parseMetadataDate(raw: String): Instant? = attempt {
     val d = raw.trim()
     val date = LocalDate.of(d.substring(0, 4).toInt(), d.substring(4, 6).toInt(), d.substring(6, 8).toInt())
     if (date.year < 2000) return null

@@ -1,5 +1,6 @@
 package com.fieldrepository.app.recording
 
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QCompleteSubject
 import com.fieldrepository.app.questionnaire.data.QTargetRef
 import com.fieldrepository.app.questionnaire.data.writeFileAtomically
@@ -45,11 +46,11 @@ object RecordingDrafts {
 
     fun all(filesDir: File): List<RecordingDraft> =
         dir(filesDir).listFiles { f -> f.extension == "json" }.orEmpty()
-            .mapNotNull { runCatching { json.decodeFromString(RecordingDraft.serializer(), it.readText()) }.getOrNull() }
+            .mapNotNull { attempt { json.decodeFromString(RecordingDraft.serializer(), it.readText()) }.getOrNull() }
 
     fun read(filesDir: File, clientClipKey: String): RecordingDraft? =
         File(dir(filesDir), "$clientClipKey.json").takeIf { it.isFile }?.let {
-            runCatching { json.decodeFromString(RecordingDraft.serializer(), it.readText()) }.getOrNull()
+            attempt { json.decodeFromString(RecordingDraft.serializer(), it.readText()) }.getOrNull()
         }
 
     fun delete(filesDir: File, draft: RecordingDraft, keepAudio: Boolean) {

@@ -1,5 +1,6 @@
 package com.fieldrepository.app.ui.trace
 
+import com.fieldrepository.app.data.attempt
 import com.offlinetracer.pipeline.AutoMode
 import com.offlinetracer.pipeline.AutoParams
 import com.offlinetracer.pipeline.CleanupParams
@@ -77,12 +78,12 @@ internal fun traceNestLeaves(leaves: Map<String, TraceValue>): TraceParams =
     traceApplyLeaves(TraceParams(), leaves)
 
 internal fun traceParamsOfWire(wire: String): TraceParams {
-    val root = runCatching { traceParamsJson.parseToJsonElement(wire) }.getOrNull() as? JsonObject
+    val root = attempt { traceParamsJson.parseToJsonElement(wire) }.getOrNull() as? JsonObject
         ?: throw TraceHostFailure(
             TraceFailureKind.ENGINE_ERROR,
             "a parameter tree that is not a JSON object",
         )
-    val decoded = runCatching {
+    val decoded = attempt {
         traceParamsJson.decodeFromJsonElement(TraceParams.serializer(), traceSignColours(root))
     }.getOrElse { cause ->
         throw TraceHostFailure(

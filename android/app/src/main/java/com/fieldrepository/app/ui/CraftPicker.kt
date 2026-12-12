@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.CatalogueCraft
 import com.fieldrepository.app.data.CraftCatalogue
 import com.fieldrepository.app.data.CraftCatalogueCache
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -159,7 +160,7 @@ private fun CraftPickerSheet(
     var query by remember { mutableStateOf("") }
     var refreshing by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        val _ = runCatching { refresh() }
+        val _ = attempt { refresh() }
         refreshing = false
     }
     val groups by produceState<List<CraftCatalogueCache.Group>?>(initialValue = null, catalogue, query, allowedIds) {

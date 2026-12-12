@@ -295,7 +295,7 @@ object Naming {
                 val t = value.trim()
                 if (t.isEmpty()) return null
                 if (DATE_ONLY.matches(t)) return IstMoment(t, null)
-                runCatching {
+                attempt {
                     if (ZONED.containsMatchIn(t)) OffsetDateTime.parse(t).toInstant()
                     else LocalDateTime.parse(t).toInstant(ZoneOffset.UTC)
                 }.getOrNull() ?: return null
