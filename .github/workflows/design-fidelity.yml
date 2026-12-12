@@ -3,15 +3,13 @@ name: Design fidelity
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-  push:
-    branches: ["integration/**", feature/trace-engine]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -84,9 +82,6 @@ jobs:
               ;;
             push)
               why="a push to ${REF#refs/heads/}"
-              if [[ "$REF" == refs/heads/integration/* || "$REF" == refs/heads/feature/trace-engine ]]; then
-                tier=full
-              fi
               ;;
             pull_request)
               if [ "$BASE_REF" = main ]; then
@@ -104,7 +99,7 @@ jobs:
       - name: Give the owner's idle runners to the heaviest jobs of this run
         id: pick
         env:
-          CANDIDATES: ${{ steps.tier.outputs.tier != 'fast' && steps.diff.outputs.android != 'false' && 'android interview-android:phone interview-android:tablet' || '' }}
+          CANDIDATES: ${{ steps.tier.outputs.tier != 'fast' && 'android interview-android:phone interview-android:tablet' || '' }}
           LABEL: ${{ vars.EMULATOR_RUNNER }}
           EVENT: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -201,7 +196,7 @@ jobs:
   android:
     name: Android screens at board size
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' && needs.changes.outputs.android != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ${{ fromJSON(needs.changes.outputs.routes || '{}')['android'] || 'ubuntu-26.04' }}
     timeout-minutes: 60
     defaults:
@@ -390,7 +385,7 @@ jobs:
   interview-web:
     name: Take-interview screens on the web at 360, 768 and 1280
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' && needs.changes.outputs.interview != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     services:
@@ -499,7 +494,7 @@ jobs:
   interview-android:
     name: Take-interview screens on an Android ${{ matrix.device }}
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' && needs.changes.outputs.android != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ${{ fromJSON(needs.changes.outputs.routes || '{}')[format('interview-android:{0}', matrix.device)] || 'ubuntu-26.04' }}
     timeout-minutes: 75
     strategy:
@@ -747,3 +742,26 @@ jobs:
           name: design-fidelity
           path: design-fidelity
           if-no-files-found: error
+
+  gate:
+    name: Design fidelity gate
+    needs: [changes, web, android, interview-web, interview-android, pairs]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed, and in the full tier none was skipped
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          TIER: ${{ needs.changes.outputs.tier }}
+        run: |
+          set -euo pipefail
+          tier="${TIER:-full}"
+          jq -r 'to_entries[] | "  \(.key): \(.value.result)"' <<< "$NEEDS"
+          bad="$(jq -r --arg tier "$tier" 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled" or ($tier != "fast" and .value.result == "skipped")) | "\(.key) is \(.value.result)"' <<< "$NEEDS")"
+          if [ -n "$bad" ]; then
+            printf '%s\n' "$bad"
+            echo "::error::The ${tier} tier did not pass. A failed or cancelled job fails it, and in the full tier so does a skipped one."
+            exit 1
+          fi
+          echo "The ${tier} tier passed." | tee -a "$GITHUB_STEP_SUMMARY"

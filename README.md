@@ -428,6 +428,7 @@ machine. The full reference is [ENVIRONMENT.md](docs/ENVIRONMENT.md) and [DOCKER
 | How is it secured? | [SECURITY.md](docs/SECURITY.md) |
 | Every environment variable | [ENVIRONMENT.md](docs/ENVIRONMENT.md) |
 | How does CI gate a release? | [CI.md](docs/CI.md) |
+| Who merges, how commits look, which CI tier runs? | [WAY_OF_WORKING.md](docs/WAY_OF_WORKING.md), [CI.md](docs/CI.md) §1.8 |
 | How is the Android app released? | [RELEASING.md](docs/RELEASING.md) |
 | How is the API box deployed? | [backend/DEPLOY_AWS.md](backend/DEPLOY_AWS.md) |
 | Counts: models, endpoints, tests | [REPO_FACTS.md](docs/REPO_FACTS.md), generated |
