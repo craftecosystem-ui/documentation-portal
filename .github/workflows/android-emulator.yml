@@ -113,7 +113,8 @@ jobs:
           arch: x86_64
           profile: pixel_7
           cores: 4
-          ram-size: 4096M
+          ram-size: 6144M
+          disk-size: 8G
           emulator-boot-timeout: 900
           emulator-options: >-
             -no-window -gpu swiftshader_indirect -no-boot-anim
@@ -243,7 +244,8 @@ jobs:
           arch: x86_64
           profile: pixel_7
           cores: 4
-          ram-size: 4096M
+          ram-size: 6144M
+          disk-size: 8G
           emulator-boot-timeout: 900
           emulator-options: >-
             -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
@@ -265,7 +267,8 @@ jobs:
           arch: x86_64
           profile: pixel_7
           cores: 4
-          ram-size: 4096M
+          ram-size: 6144M
+          disk-size: 8G
           emulator-boot-timeout: 900
           emulator-options: >-
             -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
@@ -439,7 +442,8 @@ jobs:
           arch: x86_64
           profile: pixel_7
           cores: 4
-          ram-size: 4096M
+          ram-size: 6144M
+          disk-size: 8G
           emulator-boot-timeout: 900
           emulator-options: >-
             -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
@@ -576,7 +580,7 @@ jobs:
           arch: x86_64
           profile: pixel_7
           cores: 4
-          ram-size: 4096M
+          ram-size: 6144M
           disk-size: 8G
           emulator-boot-timeout: 900
           emulator-options: >-
