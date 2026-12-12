@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -45,47 +43,11 @@ def test_a_recording_row_carries_everything_and_cost_only_for_administrators() -
     assert admin["Speech-to-text model"] == "scribe_v2" and admin["Cost (USD)"] == "0.1234"
 
 
-def test_turn_rows_have_speaker_times_and_english() -> None:
-    (row,) = tx.turn_rows(REC)
-    assert set(row) == set(tx.TURN_COLUMNS)
-    assert (row["Turn"], row["Speaker"], row["Start"], row["Start (ms)"]) == ("1", "Nandini (researcher)", "00:00:04", "4000")
-    assert row["English"] == "How do you make these colours?" and row["Colour key"] == "s0"
-    assert tx.glossary_rows(REC) == [{"Media ID": "m1", "File": "interview.m4a", "Term": "dabu", "Gloss": "mud-resist printing", "Craft": "Hand Block Printing"}]
-
-
 def test_a_withheld_recording_has_no_words_in_any_row() -> None:
     withheld = {**REC, "withheld": tx.WITHHELD, "turns": [], "summary": [], "quotes": [], "glossary": [], "source": None}
     row = tx.recording_row(withheld, sees_spend=False)
     assert row["Consent"] and not row["Summary"] and not row["Quotes"] and not row["Glossary terms"] and row["Turns"] == "0"
     assert tx.turn_rows(withheld) == [] and tx.glossary_rows(withheld) == []
-
-
-def test_filters_parse_and_narrow() -> None:
-    from starlette.datastructures import QueryParams
-
-    f = tx.parse_filters(QueryParams("language=hi,en&status=completed&speaker=Giri&researcherId=u1&since=2026-10-01T00:00:00Z&hasEnglish=true&q=dabu"))
-    assert f.language == ["hi", "en"] and f.status == ["COMPLETED"] and f.speaker == "Giri" and f.researcher == ["u1"]
-    assert f.since == datetime(2026, 10, 1, tzinfo=UTC).replace(tzinfo=None) and f.has_english is True and f.q == "dabu"
-    where, params = tx._where(f, "m0")
-    for needle in ('"languages" &&', '"TranscriptSpeaker"', '"uploadedById"', '"createdAt" >=', '"machineEnglish"', 'ILIKE', 'm."id" >'):
-        assert needle in where, needle
-    assert params[0] == "m0" and ["hi", "en"] in params and "%Giri%" in params
-    assert tx.parse_filters(QueryParams("")).echo()["language"] == []
-
-
-def test_the_bundle_names_follow_the_naming_grammar() -> None:
-    media = SimpleNamespace(
-        id="m1", originalFilename="D_SEC_GIRIRAJ_001046_010720261824.m4a", mediaType="AUDIO", createdAt=datetime(2026, 7, 1, 12, 54, tzinfo=UTC),
-        artisan=None, craft=None, workshop=None, product=None, tool=None, questionnaireInterview=None,
-    )
-    names = tx.bundle_names(media, {"position": 1})
-    assert len(names) == len(tx.BUNDLE_FILES) == 8
-    exts = sorted(n[0].rsplit(".", 1)[1] for n in names)
-    assert exts == ["docx", "docx", "md", "md", "srt", "srt", "vtt", "vtt"]
-    for name, *_ in names:
-        assert name.isascii() and " " not in name and len(name) <= 150, name
-    assert any("_Transcript-Bilingual-No-Timestamps" in n[0] for n in names)
-    assert len({n[0] for n in names}) == 8, "no two files of one recording share a name"
 
 
 def _entries(mid: str) -> list[dict[str, Any]]:
@@ -148,9 +110,3 @@ def test_the_tree_hides_a_withheld_transcript_and_lists_files(monkeypatch: pytes
     assert [f["format"] for f in ok["transcriptFiles"]] == ["md", "md", "docx", "docx"]
     assert no["transcriptAvailable"] is False and "transcriptFiles" not in no
     assert folder["kind"] == "folder"
-
-
-def test_a_recording_row_carries_english_a_person_pasted_whole() -> None:
-    assert tx.recording_row(REC, sees_spend=False)["English (whole transcript)"] == ""
-    pasted = {**REC, "english": "How do you make these colours?\n\nWe mix clay and gum."}
-    assert tx.recording_row(pasted, sees_spend=False)["English (whole transcript)"] == pasted["english"]

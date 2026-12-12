@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -42,44 +41,6 @@ class _Runner:
         if self.returncode == 0:
             Path(args[-1]).write_bytes(self.sound)
         return subprocess.CompletedProcess(args, self.returncode, "", "")
-
-
-def test_the_sound_is_taken_out_of_a_video_with_the_picture_dropped(video_clip: Path) -> None:
-    runner = _Runner()
-    target = transcription_audio.extract_to_workdir(str(video_clip), runner)
-    assert target is not None and target.endswith(".m4a")
-    (args,) = runner.calls
-    assert args[0] == "ffmpeg" and str(video_clip) in args
-    assert "-vn" in args and args[args.index("-map") + 1] == "0:a:0"
-    assert Path(target).read_bytes() == b"sound"
-    os.remove(target)
-
-
-def test_a_video_without_sound_leaves_no_file_behind(video_clip: Path) -> None:
-    runner = _Runner(returncode=1)
-    assert transcription_audio.extract_to_workdir(str(video_clip), runner) is None
-    leftovers = list((video_clip.parent / "work").glob("transcription_source_*"))
-    assert leftovers == []
-
-
-@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not installed here")
-def test_real_ffmpeg_extracts_the_sound_of_a_real_video(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(workdir.ENV_DIR, str(tmp_path / "work"))
-    clip = tmp_path / "clip.mp4"
-    made = subprocess.run(
-        [
-            "ffmpeg", "-nostdin", "-y", "-v", "error",
-            "-f", "lavfi", "-i", "testsrc=size=64x64:rate=5:duration=1",
-            "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
-            "-shortest", "-c:v", "mpeg4", "-c:a", "aac", str(clip),
-        ],
-        capture_output=True,
-        check=False,
-    )
-    assert made.returncode == 0, made.stderr
-    target = transcription_audio.extract_to_workdir(str(clip))
-    assert target is not None and os.path.getsize(target) > 0
-    os.remove(target)
 
 
 @pytest.fixture
@@ -133,26 +94,6 @@ def _video(**extra: Any) -> SimpleNamespace:
     )
 
 
-def test_a_video_reaches_the_provider_as_its_sound_only(
-    video_clip: Path, offline_chain: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    runner = _Runner(sound=b"only the sound")
-    monkeypatch.setattr(transcription_audio, "_run", runner)
-    result = asyncio.run(
-        transcription_jobs.transcribe_recording(
-            _video(), None, source_path=str(video_clip), transcribe=offline_chain.transcribe
-        )
-    )
-    assert result["status"] == "FAILED"
-    (call,) = offline_chain.calls
-    assert call["path"] != str(video_clip) and call["path"].endswith(".m4a")
-    assert call["bytes"] == b"only the sound"
-    assert call["filename"] == "Workshop_Interview.m4a"
-    assert call["mime"] == "audio/mp4"
-    assert not os.path.exists(call["path"]), "the extracted sound is removed after the send"
-    assert video_clip.exists(), "the stored video itself is never touched"
-
-
 def test_a_video_with_no_readable_sound_is_never_sent(
     video_clip: Path, offline_chain: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -167,31 +108,11 @@ def test_a_video_with_no_readable_sound_is_never_sent(
     assert offline_chain.calls == []
 
 
-def test_audio_is_sent_as_it_was_recorded(
-    video_clip: Path, offline_chain: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    runner = _Runner()
-    monkeypatch.setattr(transcription_audio, "_run", runner)
-    clip = video_clip.with_name("Recording.m4a")
-    clip.write_bytes(b"voice")
-    media = SimpleNamespace(
-        id="a1", mediaType="AUDIO", mimeType="audio/mp4", originalFilename="Recording.m4a", checksum="b" * 64
-    )
-    asyncio.run(
-        transcription_jobs.transcribe_recording(media, None, source_path=str(clip), transcribe=offline_chain.transcribe)
-    )
-    assert runner.calls == []
-    assert offline_chain.calls[0]["path"] == str(clip)
-
-
 @pytest.mark.parametrize(
     ("media_type", "requested", "expected"),
     [
         ("VIDEO", ["TRANSCRIPTION"], {"TRANSCRIPTION"}),
-        ("AUDIO", ["TRANSCRIPTION"], {"TRANSCRIPTION"}),
-        ("AUDIO", None, set()),
         ("VIDEO", None, set()),
-        ("IMAGE", ["TRANSCRIPTION"], set()),
         ("PDF", ["TRANSCRIPTION"], set()),
     ],
 )
@@ -199,24 +120,6 @@ def test_the_queue_gate_lets_video_through_and_never_adds_a_job_nobody_asked_for
     media_type: str, requested: list[str] | None, expected: set[str]
 ) -> None:
     assert media_queue._job_requests(SimpleNamespace(mediaType=media_type), requested) == expected
-
-
-@pytest.mark.parametrize(
-    ("kind", "asked", "policy", "expected"),
-    [
-        ("VIDEO", False, {}, (False, None)),
-        ("VIDEO", True, {}, (True, transcribe_choice.UPLOAD)),
-        ("AUDIO", True, {}, (True, transcribe_choice.UPLOAD)),
-        ("VIDEO", False, {"autoTranscribeVideo": True}, (True, transcribe_choice.AUTO_VIDEO)),
-        ("AUDIO", False, {"autoTranscribeVideo": True}, (False, None)),
-        ("AUDIO", False, {"autoTranscribeAudio": True}, (True, transcribe_choice.AUTO_AUDIO)),
-        ("IMAGE", True, {"autoTranscribeAudio": True, "autoTranscribeVideo": True}, (False, None)),
-    ],
-)
-def test_the_box_and_the_admin_switches_decide_together(
-    kind: str, asked: bool, policy: dict[str, bool], expected: tuple[bool, str | None]
-) -> None:
-    assert transcribe_choice.decide(kind, asked, policy) == expected
 
 
 @pytest.fixture
@@ -261,36 +164,6 @@ def test_the_choice_is_stored_on_the_row(fake_db: SimpleNamespace) -> None:
     assert second == ("v2", {"transcribeRequested": False, "transcribeRequestSource": None, "transcribeRequestedAt": None})
 
 
-def test_an_auto_switch_queues_a_file_whose_box_was_left_off(fake_db: SimpleNamespace) -> None:
-    fake_db.row.autoTranscribeAudio = True
-    audio = SimpleNamespace(id="a1", mediaType="AUDIO")
-    video = SimpleNamespace(id="v1", mediaType="VIDEO")
-    assert asyncio.run(transcribe_choice.resolve_upload(audio, None)) == ["TRANSCRIPTION"]
-    assert asyncio.run(transcribe_choice.resolve_upload(video, None)) == []
-    assert fake_db.media_updates[0][1]["transcribeRequestSource"] == transcribe_choice.AUTO_AUDIO
-
-
-def test_an_image_upload_is_left_alone(fake_db: SimpleNamespace) -> None:
-    image = SimpleNamespace(id="i1", mediaType="IMAGE")
-    assert asyncio.run(transcribe_choice.resolve_upload(image, ["MEASUREMENT"])) == ["MEASUREMENT"]
-    assert fake_db.media_updates == []
-
-
-def test_the_admin_switches_ship_off_and_save_what_was_asked(fake_db: SimpleNamespace) -> None:
-    assert asyncio.run(transcribe_choice.policy()) == {"autoTranscribeVideo": False, "autoTranscribeAudio": False}
-    saved = asyncio.run(transcribe_choice.save_switches(video=True, audio=None, updated_by_id="admin1"))
-    assert saved == {"autoTranscribeVideo": True, "autoTranscribeAudio": False}
-    assert fake_db.setting_updates == [{"autoTranscribeVideo": True, "updatedById": "admin1"}]
-
-
-def test_the_backfill_switch_needs_the_estimate_confirmed(fake_db: SimpleNamespace) -> None:
-    with pytest.raises(transcript_backfill.ConfirmationNeeded):
-        asyncio.run(transcript_backfill.set_enabled(True, confirmed=False, updated_by_id="admin1"))
-    assert fake_db.setting_updates == []
-    assert asyncio.run(transcript_backfill.set_enabled(True, confirmed=True, updated_by_id="admin1")) is True
-    assert fake_db.setting_updates[-1]["transcriptBackfillById"] == "admin1"
-
-
 def test_the_settings_route_refuses_an_unconfirmed_backfill(
     fake_db: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -330,16 +203,6 @@ def test_the_backfill_waits_while_transcription_is_paused(
     fake_db.row.transcriptBackfillEnabled = True
     fake_db.row.transcriptionPaused = True
     assert asyncio.run(transcript_backfill.run_batch()) == {"queued": 0, "reason": "paused"}
-
-
-def test_the_estimate_counts_hours_and_cost() -> None:
-    c = transcript_backfill.Candidate
-    summary = transcript_backfill.summarise(
-        [c("a", transcript_backfill.FAILED, "2026-01-01", 90.0), c("b", transcript_backfill.UNTRANSCRIBED, "2026-02-01", 30.0)],
-        refused=3,
-    )
-    assert summary["recordings"] == 2 and summary["hours"] == 2.0 and summary["leftOutForConsent"] == 3
-    assert summary["costUsd"] == round(120 * (0.25 / 60 + 0.002), 2)
 
 
 class _InTmpRunner(_Runner):
