@@ -138,7 +138,6 @@ def context(options: contract.ReportOptions | None = None, *, n_artisans: int = 
     return ctx
 
 
-_REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 _CT_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
 _MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 _CELL = re.compile(r"^([A-Z]+)(\d+)$")

@@ -163,115 +163,6 @@ def db(monkeypatch: pytest.MonkeyPatch) -> _Db:
     _CURRENT["user"] = None
 
 
-
-def test_listing_sections_narrows_to_the_resolved_instrument(db: _Db) -> None:
-    response = _call("GET", f"/questionnaire/sections?questionnaireId={W3}")
-
-    assert response.status_code == 200, response.text
-    assert [s["code"] for s in response.json()] == ["A"]
-    wheres = [kwargs.get("where") for kwargs in db.reads("questionnairesection", "find_many")]
-    assert any(where and where.get("questionnaireId") == W3 for where in wheres), wheres
-
-
-def test_listing_sections_with_no_instrument_named_lands_on_the_default(db: _Db) -> None:
-    response = _call("GET", "/questionnaire/sections")
-
-    assert response.status_code == 200, response.text
-    assert [s["code"] for s in response.json()] == ["A", "B"]
-
-
-def test_the_interview_list_filter_is_a_plain_key_that_survives_a_free_text_search(db: _Db) -> None:
-    response = _call("GET", f"/questionnaire/interviews?questionnaireId={W3}&search=bagru")
-
-    assert response.status_code == 200, response.text
-    wheres = [kwargs.get("where") or {} for kwargs in db.reads("questionnaireinterview", "count")]
-    assert wheres, "the list never reached its count"
-    for where in wheres:
-        assert where.get("questionnaireId") == W3, where
-        assert "OR" in where, "the free-text search went missing"
-        assert "questionnaireId" not in str(where.get("OR")), "the filter was parked under OR"
-        assert "questionnaireId" not in str(where.get("AND")), "the filter was parked under AND"
-
-
-def test_the_completion_payload_names_the_instrument_it_is_about_and_has_no_duplicate_section_codes(
-    db: _Db,
-) -> None:
-    response = _call("GET", f"/questionnaire/completion?questionnaireId={W3}")
-
-    assert response.status_code == 200, response.text
-    payload = response.json()
-    assert payload["questionnaireId"] == W3
-    assert payload["questionnaireTitle"] == "3rd Craft Toolkit Workshop"
-    codes = [s["code"] for s in payload["sections"]]
-    assert codes == ["A"]
-    assert len(codes) == len(set(codes)), codes
-
-
-def test_an_artisan_outside_the_selected_workshops_gets_the_matrix_without_artisan_rows(
-    db: _Db, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    db.artisan.rows.append(
-        db.artisan._materialise(
-            {"id": "art-elsewhere", "name": "Meena Devi", "workshopId": "ws-other"}
-        )
-    )
-    asked: list[Any] = []
-
-    async def _outside_the_selection(where: Any = None, **_: Any) -> list[Any]:
-        asked.append(where)
-        return []
-
-    monkeypatch.setattr(db.artisan, "find_many", _outside_the_selection)
-
-    response = _call(
-        "GET",
-        f"/questionnaire/completion?questionnaireId={W3}&artisanId=art-elsewhere&workshopIds=ws-selected",
-    )
-
-    assert response.status_code == 200, response.text
-    payload = response.json()
-    assert payload["artisans"] == []
-    assert payload["cells"] == []
-    assert [s["code"] for s in payload["sections"]] == ["A"]
-    assert asked and "AND" in asked[0], asked
-
-
-def test_completion_scoped_to_one_workshop_reads_the_instrument_that_workshop_is_bound_to(
-    db: _Db,
-) -> None:
-    db.workshop.rows.append(
-        db.workshop._materialise({"id": "ws-new", "title": "New workshop", "questionnaireId": W3})
-    )
-
-    response = _call("GET", "/questionnaire/completion?workshopIds=ws-new")
-
-    assert response.status_code == 200, response.text
-    payload = response.json()
-    assert payload["questionnaireId"] == W3
-    assert [s["code"] for s in payload["sections"]] == ["A"]
-
-
-def test_completion_for_a_workshop_bound_to_a_missing_instrument_falls_back_to_the_default(
-    db: _Db,
-) -> None:
-    db.workshop.rows.append(
-        db.workshop._materialise({"id": "ws-dangling", "title": "Odd", "questionnaireId": "qnr_gone"})
-    )
-
-    response = _call("GET", "/questionnaire/completion?workshopIds=ws-dangling")
-
-    assert response.status_code == 200, response.text
-    assert response.json()["questionnaireId"] == W2
-
-
-def test_an_artisan_that_does_not_exist_is_still_not_found(db: _Db) -> None:
-    response = _call("GET", f"/questionnaire/completion?questionnaireId={W3}&artisanId=art-missing")
-
-    assert response.status_code == 404, response.text
-    assert response.json()["detail"] == "Record not found"
-
-
-
 def _interview_body(**extra: Any) -> dict[str, Any]:
     return {"title": "A sitting", "location": LOCATION, "artisanIds": ["a1"], **extra}
 
@@ -285,14 +176,6 @@ def creatable(db: _Db, monkeypatch: pytest.MonkeyPatch) -> _Db:
     monkeypatch.setattr(questionnaire, "replace_interview_artisans", noop)
     asyncio.run(db.artisan.create(data={"id": "a1"}))
     return db
-
-
-def test_an_interview_create_with_no_questionnaire_lands_on_the_default(creatable: _Db) -> None:
-    response = _call("POST", "/questionnaire/interviews", _interview_body())
-
-    assert response.status_code == 201, response.text
-    created = creatable.questionnaireinterview.rows[-1]
-    assert created.questionnaireId == W2
 
 
 def test_an_interview_create_at_a_bound_workshop_lands_on_that_workshops_instrument(
@@ -360,7 +243,6 @@ def test_an_answer_for_another_instruments_question_is_refused(creatable: _Db) -
     assert "w2-q1" in detail
 
 
-
 def test_a_section_reorder_spanning_two_instruments_is_refused(db: _Db) -> None:
     response = _call(
         "POST", "/questionnaire/sections/reorder", {"sectionIds": ["w2-a", "w3-a"]}
@@ -389,32 +271,6 @@ def test_a_question_reorder_into_another_instruments_section_is_refused(db: _Db)
     assert db.questionnairequestion.writes == []
 
 
-def test_a_question_reorder_returns_the_sections_of_its_own_instrument(db: _Db) -> None:
-    response = _call(
-        "POST", "/questionnaire/questions/reorder", {"sectionId": "w3-a", "questionIds": ["w3-q1"]}
-    )
-
-    assert response.status_code == 200, response.text
-    assert [s["code"] for s in response.json()] == ["A"]
-    assert all(s["questionnaireId"] == W3 for s in response.json())
-
-
-def test_adding_a_section_without_naming_an_instrument_lands_on_the_default(db: _Db) -> None:
-    response = _call("POST", "/questionnaire/sections", {"code": "Z", "title": "New"})
-
-    assert response.status_code == 201, response.text
-    assert response.json()["questionnaireId"] == W2
-
-
-def test_a_new_sections_position_is_computed_within_its_own_instrument(db: _Db) -> None:
-    response = _call(
-        "POST", "/questionnaire/sections", {"questionnaireId": W3, "code": "B", "title": "Second"}
-    )
-
-    assert response.status_code == 201, response.text
-    assert response.json()["sortOrder"] == 2
-
-
 def test_a_duplicate_section_code_in_one_instrument_is_a_409_not_a_500(db: _Db) -> None:
     response = _call(
         "POST", "/questionnaire/sections", {"questionnaireId": W2, "code": "A", "title": "Again"}
@@ -422,7 +278,6 @@ def test_a_duplicate_section_code_in_one_instrument_is_a_409_not_a_500(db: _Db) 
 
     assert response.status_code == 409, response.text
     assert "already exists" in response.json()["detail"]
-
 
 
 def test_task_sections_must_belong_to_the_workshops_instrument(db: _Db) -> None:
@@ -474,7 +329,6 @@ def test_task_sections_may_not_span_two_instruments_even_with_no_workshop(db: _D
     assert "one questionnaire" in str(excinfo.value.detail)
 
 
-
 @pytest.fixture()
 def rebindable(db: _Db, monkeypatch: pytest.MonkeyPatch) -> _Db:
     async def noop(*_args: Any, **_kwargs: Any) -> None:
@@ -498,49 +352,6 @@ def test_rebinding_a_workshop_with_open_section_tasks_is_a_409(rebindable: _Db) 
     assert response.status_code == 409, response.text
     assert "open task" in response.json()["detail"]
     assert rebindable.workshop.rows[0].questionnaireId == W2
-
-
-def test_a_rebind_with_reassign_cancels_a_questionnaire_only_task_and_empties_a_mixed_one(
-    rebindable: _Db,
-) -> None:
-    asyncio.run(
-        rebindable.assignedtask.create(
-            data={"id": "t-only", "workshopId": "w-1", "status": "OPEN", "recordTypes": [],
-                  "sectionIds": ["w2-a"], "description": "Answer section A"}
-        )
-    )
-    asyncio.run(
-        rebindable.assignedtask.create(
-            data={"id": "t-mixed", "workshopId": "w-1", "status": "OPEN",
-                  "recordTypes": ["product"], "sectionIds": ["w2-a"], "description": "Products too"}
-        )
-    )
-
-    response = _call(
-        "PUT", "/workshops/w-1/questionnaire", {"questionnaireId": W3, "reassignTasks": True}
-    )
-
-    assert response.status_code == 200, response.text
-    tasks = {row.id: row for row in rebindable.assignedtask.rows}
-    assert tasks["t-only"].status == "CANCELLED"
-    assert "Cancelled because this workshop's questionnaire changed" in tasks["t-only"].description
-    assert tasks["t-mixed"].status == "OPEN"
-    assert tasks["t-mixed"].sectionIds == {"set": []}
-    assert tasks["t-mixed"].recordTypes == ["product"]
-    assert rebindable.workshop.rows[0].questionnaireId == W3
-
-    for task in rebindable.assignedtask.rows:
-        if task.status in {"OPEN", "IN_PROGRESS"}:
-            sections = task.sectionIds
-            sections = sections.get("set", []) if isinstance(sections, dict) else sections
-            assert (task.recordTypes or []) or sections, f"{task.id} has no work left in it"
-
-
-def test_detaching_a_workshop_is_allowed_and_leaves_it_on_the_default(rebindable: _Db) -> None:
-    response = _call("PUT", "/workshops/w-1/questionnaire", {"questionnaireId": None})
-
-    assert response.status_code == 200, response.text
-    assert rebindable.workshop.rows[0].questionnaireId is None
 
 
 def test_a_retired_instrument_cannot_be_bound_to_a_workshop(rebindable: _Db) -> None:

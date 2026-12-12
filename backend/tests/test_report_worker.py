@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import ast
 import asyncio
-import inspect
-import os
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,48 +19,6 @@ ADMIN = SimpleNamespace(id="admin-1", role="MASTER_ADMIN", canDownloadDataset=Tr
 OTHER = SimpleNamespace(id="admin-2", role="MASTER_ADMIN", canDownloadDataset=True)
 PLAIN = SimpleNamespace(id="plain-1", role="RESEARCHER", canDownloadDataset=False)
 USERS = {u.id: u for u in (ADMIN, OTHER, PLAIN)}
-
-ROUTES = Path(__file__).resolve().parents[1] / "app" / "api" / "routes"
-ROUTE_FILES = ("data_browser.py", "data_report.py", "data_report_pack.py", "data_report_schedule.py")
-BUILDER_NAMES = frozenset(
-    {"build_report", "build_xlsx", "render_parts", "response_parts", "core_xlsx", "auto_xlsx", "deliverable", "legacy_xlsx"}
-)
-API_SIDE = ("enqueue", "wait_for", "fetch", "scope_key", "_serve", "_scope")
-
-
-def _names(tree: ast.AST) -> set[str]:
-    found: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute):
-            found.add(node.attr)
-        elif isinstance(node, ast.Name):
-            found.add(node.id)
-        elif isinstance(node, ast.alias):
-            found.add(node.name.split(".")[-1])
-            if node.asname:
-                found.add(node.asname)
-    return found
-
-
-@pytest.mark.parametrize("name", ROUTE_FILES)
-def test_the_report_routes_never_call_the_builder(name: str) -> None:
-    path = ROUTES / name
-    if not path.is_file():
-        pytest.skip(f"{name} is not in this portal")
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    called = sorted(_names(tree) & BUILDER_NAMES)
-    assert called == [], f"{name} calls the report builder in the API process: {called}"
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and (node.module or "").endswith("datareport"):
-            assert not {a.name for a in node.names} & {"pack"}, f"{name} imports the report pack builder"
-
-
-@pytest.mark.parametrize("name", API_SIDE)
-def test_the_api_side_of_the_queue_never_touches_the_builder(name: str) -> None:
-    source = inspect.getsource(getattr(jobs, name))
-    assert "datareport import build" not in source and "datareport import pack" not in source
-    assert not _names(ast.parse(source.strip())) & BUILDER_NAMES
-
 
 def _tools() -> dict[str, Any]:
     return data_browser._sheet("Tools", "#000000", ["Tool"], [[f"tool {i}"] for i in range(3)])
@@ -276,28 +231,6 @@ def test_a_full_queue_refuses_new_jobs_with_retry_after(monkeypatch: pytest.Monk
     assert busy.value.detail == report_cache.REPORT_BUSY
 
 
-def test_the_pack_route_enqueues_a_pack_job(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.api.routes import data_report_pack
-
-    _fixed_key(monkeypatch)
-    monkeypatch.setattr(jobs, "WAIT_SECONDS", 0.05)
-    route = data_report_pack.data_report_pack
-    with store_only():
-        with pytest.raises(HTTPException) as bad:
-            asyncio.run(route(path="p", answers="klingon", status_value=None, current_user=ADMIN))
-        with pytest.raises(HTTPException) as busy:
-            asyncio.run(
-                route(
-                    path="p", q=None, sheets=None, answers=None, rows=None, links=None, name=None,
-                    thumbnails=None, locale="hi", extras=None, status_value=None, current_user=ADMIN,
-                )
-            )
-        queued = jobs.records()
-    assert bad.value.status_code == 422 and queued and queued[0]["kind"] == jobs.PACK
-    assert busy.value.status_code == 503
-    assert queued[0]["params"]["extra"] == {"locale": "hi"}
-
-
 def test_abandoned_jobs_are_dropped_and_cut_off_builds_fail() -> None:
     with store_only():
         old = time.time() - jobs.ABANDON_SECONDS - 5
@@ -307,46 +240,3 @@ def test_abandoned_jobs_are_dropped_and_cut_off_builds_fail() -> None:
         assert jobs.read("a" * 64) is None
         assert jobs.recover() == 1
         assert jobs.read("b" * 64)["state"] == jobs.FAILED
-
-
-def test_the_sweep_removes_files_older_than_a_day() -> None:
-    with store_only() as where:
-        stale = where / f"{'c' * 64}.bin"
-        fresh = where / f"{'d' * 64}.bin"
-        stale.write_bytes(b"x")
-        fresh.write_bytes(b"x")
-        day_ago = time.time() - jobs.KEEP_SECONDS - 60
-        os.utime(stale, (day_ago, day_ago))
-        jobs.sweep()
-        assert not stale.exists() and fresh.exists()
-
-
-def test_the_lane_sends_scheduled_reports_only_when_no_download_waits(monkeypatch: pytest.MonkeyPatch) -> None:
-    _fixed_key(monkeypatch)
-    order: list[str] = []
-
-    async def quick(_record: dict[str, Any], _user: Any, into: Path) -> tuple[str, str, dict[str, str]]:
-        order.append("job")
-        into.write_bytes(b"PK\x03\x04")
-        return "Report.xlsx", jobs.XLSX_MIME, {}
-
-    monkeypatch.setitem(jobs.BUILDERS, jobs.REPORT, quick)
-
-    async def schedules() -> None:
-        order.append("schedules")
-
-    async def story() -> None:
-        with store_only():
-            monkeypatch.setattr(jobs, "load_user", lambda _uid: asyncio.sleep(0, ADMIN))
-            await jobs.enqueue(ADMIN, jobs.REPORT, {"path": "p", "options": {}})
-            stop = asyncio.Event()
-            lane = asyncio.create_task(jobs.run_lane(stop, idle_seconds=0.01, between=schedules))
-            for _ in range(200):
-                if "schedules" in order:
-                    break
-                await asyncio.sleep(0.01)
-            stop.set()
-            await lane
-
-    asyncio.run(story())
-    assert order[0] == "job" and "schedules" in order

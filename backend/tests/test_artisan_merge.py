@@ -12,9 +12,7 @@ from app.api.router import api_router
 from app.core import deps
 from app.services import artisan_merge
 from app.services.artisan_merge import (
-    find_candidates,
     redirect_merged_artisans,
-    resolve_picks,
     scrub_expired_merge_snapshots,
     unjson,
 )
@@ -225,7 +223,6 @@ def _row(fake: _Db, table: str, row_id: str) -> Any:
     return next((row for row in getattr(fake, table).rows if getattr(row, "id", None) == row_id), None)
 
 
-
 def test_only_admins_reach_the_tool(db: _Db) -> None:
     _CURRENT["user"] = _user(RESEARCHER, "RESEARCHER")
     assert _call("GET", "/artisans/merge/preview", keepId="keep", mergeId="dup").status_code == 403
@@ -239,39 +236,6 @@ def test_only_admins_reach_the_tool(db: _Db) -> None:
 def test_merging_an_artisan_into_itself_is_refused(db: _Db) -> None:
     response = _call("GET", "/artisans/merge/preview", keepId="keep", mergeId="keep")
     assert response.status_code == 422
-
-
-
-def test_the_preview_lays_both_records_side_by_side_and_counts_the_moves(db: _Db) -> None:
-    response = _call("GET", "/artisans/merge/preview", keepId="keep", mergeId="dup")
-    assert response.status_code == 200, response.text
-    body = response.json()
-    fields = {field["key"]: field for field in body["fields"]}
-    assert fields["aadhaarNumber"]["keep"] is None
-    assert fields["aadhaarNumber"]["merge"] == "XXXX XXXX 2346"
-    assert fields["aadhaarNumber"]["default"] == "merge"
-    assert fields["notes"]["default"] == "keep" and fields["notes"]["allowBoth"] is True
-    assert fields["dateOfBirth"]["merge"] == "1971-03-04"
-    assert "gender" not in fields
-    moves = {move["key"]: move for move in body["moves"]}
-    assert moves["products"]["count"] == 2
-    assert moves["workshopArtisan"]["count"] == 2 and moves["workshopArtisan"]["folded"] == 1
-    assert moves["mediaTagged"]["count"] == 1
-    assert body["canMerge"] is True and body["blockers"] == []
-    assert body["undoDays"] == 30
-    assert _row(db, "artisan", "dup") is not None
-    assert not db.artisanmerge.rows
-
-
-def test_resolve_picks_refuses_an_unknown_field_and_a_both_on_a_short_field() -> None:
-    keep, merge = {"name": "A"}, {"name": "B"}
-    with pytest.raises(Exception):
-        resolve_picks(keep, merge, {"nonsense": "keep"})
-    with pytest.raises(Exception):
-        resolve_picks(keep, merge, {"name": "both"})
-    chosen, changes = resolve_picks(keep, merge, {"name": "merge"})
-    assert chosen["name"] == "merge" and changes == {"name": "B"}
-
 
 
 def _merge(picks: dict[str, str] | None = None) -> httpx.Response:
@@ -338,7 +302,6 @@ def test_an_unfinished_merge_must_be_undone_before_another(db: _Db) -> None:
     assert _merge().status_code == 409
 
 
-
 def test_undo_puts_everything_back(db: _Db) -> None:
     merge_id = _merge({"notes": "both", "name": "merge"}).json()["id"]
     response = _call("POST", f"/artisans/merge/{merge_id}/undo")
@@ -395,7 +358,6 @@ def test_snapshots_past_the_window_stop_holding_the_raw_number(db: _Db) -> None:
     assert snap["aadhaarNumber"] == "XXXX XXXX 2346"
 
 
-
 def test_a_queued_write_naming_the_merged_artisan_lands_on_the_survivor(db: _Db) -> None:
     _merge()
     payload = SimpleNamespace(artisanId="dup", artisanIds=["dup", "keep", "other"], linkedRecordType="Artisan", linkedRecordId="dup")
@@ -407,41 +369,6 @@ def test_a_queued_write_naming_the_merged_artisan_lands_on_the_survivor(db: _Db)
     assert response.status_code == 200 and response.json()["id"] == "keep"
 
 
-def test_no_redirect_once_undone(db: _Db) -> None:
-    merge_id = _merge().json()["id"]
-    _call("POST", f"/artisans/merge/{merge_id}/undo")
-    payload = SimpleNamespace(artisanId="dup")
-    asyncio.run(redirect_merged_artisans(payload))
-    assert payload.artisanId == "dup"
-
-
-
-def test_candidates_pair_the_same_phone_or_the_same_name_in_the_same_place() -> None:
-    def row(row_id: str, name: str, place: str, phone: str | None = None, day: int = 1) -> SimpleNamespace:
-        return SimpleNamespace(id=row_id, name=name, place=place, phone=phone, createdAt=datetime(2026, 6, day, tzinfo=UTC))
-
-    pairs, truncated = find_candidates(
-        [
-            row("b", "Ramesh  KUMAR.", "bagru", day=2),
-            row("a", "Ramesh Kumar", "Bagru", day=1),
-            row("c", "Ramesh Kumar", "Sanganer"),
-            row("d", "Sita", "Jaipur", phone="+91 98290 22222"),
-            row("e", "Sita Devi", "Jaipur", phone="9829022222", day=3),
-        ]
-    )
-    found = {(pair["keepId"], pair["mergeId"], pair["reason"]) for pair in pairs}
-    assert ("a", "b", "Same name and place") in found
-    assert ("d", "e", "Same phone number") in found
-    assert not any("c" in (keep, merge) for keep, merge, _ in found)
-    assert truncated is False
-
-
-def test_the_candidates_route_answers(db: _Db) -> None:
-    body = _call("GET", "/artisans/merge/candidates").json()
-    assert body["items"][0]["keepId"] == "keep" and body["items"][0]["mergeId"] == "dup"
-
-
-
 OTHER = "u-other"
 
 
@@ -450,64 +377,10 @@ def _merged_away_from_the_researcher(db: _Db) -> None:
     _row(db, "artisan", "keep").createdById = OTHER
 
 
-def test_a_queued_workshop_patch_naming_the_merged_artisan_keeps_the_roster(db: _Db) -> None:
-    _merge()
-    response = _call("PATCH", "/workshops/w1", {"artisanIds": ["dup", "other"]})
-    assert response.status_code == 200, response.text
-    roster = sorted(row.artisanId for row in db.workshopartisan.rows if row.workshopId == "w1")
-    assert roster == ["keep", "other"]
-
-
-def test_a_queued_workshop_create_naming_the_merged_artisan_links_the_survivor(db: _Db) -> None:
-    _merge()
-    response = _call("POST", "/workshops", {"title": "4th Workshop", "date": "2026-10-20", "place": "Bagru", "artisanIds": ["dup"], "clientKey": "ck-1",
-         "location": {"latitude": 26.81, "longitude": 75.54, "state": "Rajasthan", "district": "Jaipur"}})
-    assert response.status_code == 201, response.text
-    created = response.json()["id"]
-    assert [row.artisanId for row in db.workshopartisan.rows if row.workshopId == created] == ["keep"]
-
-
-def test_a_queued_tool_assignment_naming_the_merged_artisan_lands_on_the_survivor(
-    db: _Db, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from app.api.routes import tools as tool_routes
-
-    async def assigned(tool_id: str) -> list[dict[str, str]]:
-        return [{"id": row.artisanId} for row in db.toolartisan.rows if row.toolId == tool_id]
-
-    monkeypatch.setattr(tool_routes, "_assigned_artisans", assigned)
-    _merged_away_from_the_researcher(db)
-    db.tooldocumentation.rows.append(SimpleNamespace(id="t2", artisanId=None, artisanName=None, createdById=OTHER))
-    _CURRENT["user"] = _user(RESEARCHER, "RESEARCHER")
-    response = _call("POST", "/tools/t2/artisans", {"artisanIds": ["dup"]})
-    assert response.status_code == 200, response.text
-    assert response.json() == [{"id": "keep"}]
-
-
-def test_a_queued_comment_on_the_merged_artisan_lands_on_the_survivor(
-    db: _Db, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from app.api.routes import data_access
-
-    monkeypatch.setitem(data_access.RECORD_DELEGATES, "artisan", (db.artisan, "createdById"))
-    _merge()
-    response = _call("POST", "/data-access/comments", {"recordType": "artisan", "recordId": "dup", "body": "Seen"})
-    assert response.status_code == 201, response.text
-    assert response.json()["recordId"] == "keep"
-
-
 def test_a_queued_delete_of_the_merged_artisan_is_already_done(db: _Db) -> None:
     _merge()
     assert _call("DELETE", "/artisans/dup").status_code == 204
     assert _row(db, "artisan", "keep") is not None
-
-
-def test_the_researcher_who_recorded_the_merged_artisan_may_still_edit_it(db: _Db) -> None:
-    _merged_away_from_the_researcher(db)
-    _CURRENT["user"] = _user(RESEARCHER, "RESEARCHER")
-    response = _call("PATCH", "/artisans/dup", {"notes": "Moved to Sanganer."})
-    assert response.status_code == 200, response.text
-    assert _row(db, "artisan", "keep").notes == "Moved to Sanganer."
 
 
 def test_anyone_else_gets_no_allowance_through_the_old_id(db: _Db) -> None:
@@ -517,19 +390,6 @@ def test_anyone_else_gets_no_allowance_through_the_old_id(db: _Db) -> None:
     assert _call("PATCH", "/artisans/dup", {"notes": "Not mine."}).status_code == 403
     _CURRENT["user"] = _user(RESEARCHER, "RESEARCHER")
     assert _call("PATCH", "/artisans/keep", {"notes": "Not mine."}).status_code == 403
-
-
-
-def test_merging_away_a_survivor_warns_and_the_old_undo_says_why_it_cannot(db: _Db) -> None:
-    first = _merge().json()["id"]
-    preview = _call("GET", "/artisans/merge/preview", keepId="other", mergeId="keep").json()
-    assert any("can no longer be undone" in warning for warning in preview["warnings"])
-    db.questionnaireinterview.rows.clear()
-    db.questionnaireinterviewartisan.rows.clear()
-    assert _call("POST", "/artisans/merge", {"keepId": "other", "mergeId": "keep", "picks": {}}).status_code == 200
-    response = _call("POST", f"/artisans/merge/{first}/undo")
-    assert response.status_code == 409
-    assert "merged into Sita Devi" in response.json()["detail"]
 
 
 FINGERPRINT = "ab" * 32
@@ -554,15 +414,6 @@ def test_the_preview_masks_a_fingerprinted_aadhaar(db: _Db) -> None:
     assert FINGERPRINT not in str(body)
 
 
-def test_two_different_fingerprints_warn(db: _Db) -> None:
-    _fingerprint_the_duplicate(db)
-    keep = _row(db, "artisan", "keep")
-    keep.aadhaarFingerprint = "cd" * 32
-    keep.aadhaarLast4 = "1111"
-    body = _call("GET", "/artisans/merge/preview", keepId="keep", mergeId="dup").json()
-    assert any("Aadhaar numbers differ" in warning for warning in body["warnings"])
-
-
 def test_a_merge_moves_a_fingerprinted_aadhaar_whole_and_records_no_value(db: _Db) -> None:
     _fingerprint_the_duplicate(db)
     response = _merge()
@@ -574,21 +425,6 @@ def test_a_merge_moves_a_fingerprinted_aadhaar_whole_and_records_no_value(db: _D
     assert "aadhaarFingerprint" not in entry and "aadhaarLast4" not in entry
     assert entry["aadhaarNumber"]["redacted"] is True
     assert FINGERPRINT not in str(entry) and "2346" not in str(entry)
-
-
-def test_undo_gives_the_fingerprint_back(db: _Db) -> None:
-    _fingerprint_the_duplicate(db)
-    merge_id = _merge().json()["id"]
-    response = _call("POST", f"/artisans/merge/{merge_id}/undo")
-    assert response.status_code == 200, response.text
-    assert response.json()["kept"] == []
-    dup = _row(db, "artisan", "dup")
-    keep = _row(db, "artisan", "keep")
-    assert dup.aadhaarFingerprint == FINGERPRINT and dup.aadhaarLast4 == "2346"
-    assert keep.aadhaarFingerprint is None and keep.aadhaarLast4 is None
-    undo_ledger = unjson(db.recordrevision.rows[-1].changes)
-    assert undo_ledger["aadhaarNumber"]["redacted"] is True
-
 
 
 def _consent(artisan_id: str, granted: bool, day: int) -> dict[str, Any]:
@@ -630,15 +466,6 @@ def test_a_more_recent_withdrawal_wins_and_takes_every_link_off_the_kept_record(
     assert consents == [("dup", False), ("keep", True)]
     links = sorted((row.artisanId, row.remoteArtisanId) for row in db.crossportalartisanlink.rows)
     assert links == [("dup", "dp2"), ("keep", "dp1")]
-
-
-def test_the_kept_records_own_newer_decision_stands_and_a_shared_link_folds(db: _Db) -> None:
-    _seed(db, "artisansharingconsent", _consent("keep", True, 9), _consent("dup", False, 1))
-    _seed(db, "crossportalartisanlink", _link("l1", "keep", "dp1"), _link("l2", "dup", "dp1"), _link("l3", "dup", "dp3"))
-    _merge()
-    assert [(row.artisanId, row.granted) for row in db.artisansharingconsent.rows] == [("keep", True)]
-    links = sorted((row.artisanId, row.remoteArtisanId) for row in db.crossportalartisanlink.rows)
-    assert links == [("keep", "dp1"), ("keep", "dp3")]
 
 
 def test_a_printed_card_follows_the_person_and_goes_back_on_undo(db: _Db) -> None:

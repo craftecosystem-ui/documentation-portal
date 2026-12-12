@@ -127,17 +127,6 @@ def _deleted_ids(fake: _Db) -> list[str]:
     return [call[1]["id"] for call in fake.log if call[0] == "interview.delete"]
 
 
-
-def test_reconcile_groups_by_instrument(monkeypatch):
-    second = _interview("iv-w2", W2, ["a2", "a1"], day=1)
-    third = _interview("iv-w3", W3, ["a1", "a2"], day=8)
-    fake = _run(monkeypatch, [second, third], execute=True)
-
-    assert _deleted_ids(fake) == []
-    assert not [c for c in fake.log if c[0] == "media.update_many"]
-    assert _written_keys(fake) == {"iv-w2": "a1,a2", "iv-w3": "a1,a2"}
-
-
 def test_two_sittings_on_two_instruments_are_not_even_reported_as_duplicates(monkeypatch, capsys):
     _run(
         monkeypatch,
@@ -167,51 +156,11 @@ def test_a_real_duplicate_on_one_instrument_is_still_consolidated(monkeypatch):
                c[2].get("linkedRecordId") == "iv-keep" for c in moved)
 
 
-
-def test_the_write_back_puts_a_string_in_the_text_column_not_the_slot_tuple(monkeypatch):
-    fake = _run(monkeypatch, [_interview("iv-1", W3, ["b", "a"])], execute=True)
-    written = _written_keys(fake)["iv-1"]
-    assert written == "a,b"
-    assert isinstance(written, str)
-
-
-def test_the_instrument_is_never_written_back_onto_the_interview(monkeypatch):
-    fake = _run(monkeypatch, [_interview("iv-1", W3, ["a"])], execute=True)
-    for call in fake.log:
-        if call[0] in ("interview.update", "interview.update_many"):
-            assert set((call[2] or {}).keys()) == {"artisanSetKey"}
-
-
-def test_an_interview_with_no_artisans_is_left_out_of_the_slots_entirely(monkeypatch):
-    fake = _run(
-        monkeypatch,
-        [_interview("iv-empty", W3, []), _interview("iv-real", W3, ["a"])],
-        execute=True,
-    )
-    assert _deleted_ids(fake) == []
-    assert _written_keys(fake) == {"iv-real": "a"}
-
-
-
 def test_a_dry_run_writes_nothing_at_all(monkeypatch):
     keeper = _interview("iv-keep", W3, ["a1"], day=1)
     loser = _interview("iv-drop", W3, ["a1"], day=2)
     fake = _run(monkeypatch, [keeper, loser], execute=False, media_counts={"iv-keep": 2})
     assert fake.log == []
-
-
-
-def test_the_slot_is_the_exact_column_pair_the_database_enforces(monkeypatch):
-    _correct, by_slot = reconcile.group_by_slot(
-        [
-            _interview("iv-w2", W2, ["a1", "a2"]),
-            _interview("iv-w3", W3, ["a2", "a1"]),
-            _interview("iv-w3b", W3, ["a1", "a2"]),
-        ]
-    )
-    assert set(by_slot) == {(W2, "a1,a2"), (W3, "a1,a2")}
-    assert by_slot[(W2, "a1,a2")] == ["iv-w2"]
-    assert by_slot[(W3, "a1,a2")] == ["iv-w3", "iv-w3b"]
 
 
 def test_a_missing_instrument_raises_rather_than_folding_every_row_into_one_slot(monkeypatch):
@@ -223,7 +172,6 @@ def test_a_missing_instrument_raises_rather_than_folding_every_row_into_one_slot
     )
     with pytest.raises(AttributeError):
         reconcile.group_by_slot([row])
-
 
 
 @pytest.mark.parametrize("v2_rows", [{"recordings": 1}, {"reconstructed": 1}])

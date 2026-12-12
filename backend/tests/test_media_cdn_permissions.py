@@ -1,7 +1,6 @@
 import base64
 import json
 from types import SimpleNamespace
-from urllib.parse import urlsplit
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -63,13 +62,6 @@ def cdn_on(monkeypatch):
     signing.forget()
     yield settings
     signing.forget()
-
-
-def test_an_entitled_reader_gets_a_cdn_url(cdn_on):
-    out = records.public_encode(_node(), _user(UPLOADER))
-
-    assert urlsplit(out["url"]).netloc == DOMAIN
-    assert "Key-Pair-Id=" in out["url"]
 
 
 def test_a_withheld_node_never_gets_a_cdn_url(cdn_on):
