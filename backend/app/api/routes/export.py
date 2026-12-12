@@ -328,7 +328,8 @@ async def dataset_manifest(
         for craft_id, bucket in buckets.items():
             if not bucket:
                 continue
-            cbase = _uniq(f"{wbase}/{craft_names.get(craft_id) or NO_CRAFT_FOLDER}", used_dirs)
+            craft_folder = craft_names.get(craft_id) if craft_id is not None else None
+            cbase = _uniq(f"{wbase}/{craft_folder or NO_CRAFT_FOLDER}", used_dirs)
             for artisan in bucket:
                 abase = _uniq(f"{cbase}/{_seg(artisan.name, artisan.id)}", used_dirs)
                 add_text(abase, "details.txt", _details("artisan", artisan))

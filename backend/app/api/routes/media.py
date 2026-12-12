@@ -118,8 +118,8 @@ def _questionnaire_media_filters(request: Request | None) -> Any:
 
 
 async def _with_questionnaire_chips(payload: Any) -> Any:
-    rows = payload.get("items") if isinstance(payload, dict) and isinstance(payload.get("items"), list) else (
-        payload if isinstance(payload, list) else [payload])
+    items = payload.get("items") if isinstance(payload, dict) else None
+    rows = items if isinstance(items, list) else (payload if isinstance(payload, list) else [payload])
     ids = [str(r.get("id")) for r in rows if isinstance(r, dict) and r.get("questionnaireInterviewId")]
     if ids:
         found = await questionnaire_chips.for_media(db, ids)
@@ -134,7 +134,7 @@ async def _with_transcript_previews(rows: list[Any]) -> None:
     from app.services import transcript_pipeline
 
     texts = {
-        str(r.get("id")): (r.get("transcriptText") if isinstance(r.get("transcriptText"), str) and r.get("transcriptText").strip() else None)
+        str(r.get("id")): (text if isinstance(text := r.get("transcriptText"), str) and text.strip() else None)
         for r in rows if isinstance(r, dict) and r.get("id")
     }
     if not any(texts.values()):
@@ -220,8 +220,9 @@ async def _v2(model: Any, body: dict[str, Any]) -> Any:
     try:
         return model.model_validate(body)
     except ValidationError as exc:
-        errors = [{"loc": [str(p) for p in e.get("loc", ())], "msg": e.get("msg")} for e in exc.errors()]
-        fail("VALIDATION_FAILED", errors[0]["msg"] if errors else None, errors=errors)
+        details = exc.errors()
+        errors = [{"loc": [str(p) for p in e.get("loc", ())], "msg": e.get("msg")} for e in details]
+        fail("VALIDATION_FAILED", details[0].get("msg") if details else None, errors=errors)
 
 
 @router.post("/presign")
@@ -363,10 +364,10 @@ async def complete_multipart(
 ) -> dict[str, Any]:
     _assert_owns_object(payload.objectKey, current_user)
     settings = get_settings()
-    parts = sorted(
-        ({"PartNumber": part.partNumber, "ETag": part.etag} for part in payload.parts),
-        key=lambda item: item["PartNumber"],
-    )
+    parts = [
+        {"PartNumber": part.partNumber, "ETag": part.etag}
+        for part in sorted(payload.parts, key=lambda part: part.partNumber)
+    ]
     if not parts:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="No parts to complete")
     await asyncio.to_thread(complete_multipart_upload, payload.objectKey, payload.uploadId, parts)
