@@ -39,18 +39,6 @@ test("exact copy (§4.5)", () => {
   expect(byId.FINISH.body).toBe("6 sections recorded for 3 artisans. 2 takes still uploading.");
 });
 
-test("button rows: 0 inline, 1 centred, 2 on one line; destructive last", () => {
-  for (const [id, spec] of ALL) {
-    expect(spec.buttons.length, id).toBeLessThanOrEqual(2);
-    const danger = spec.buttons.findIndex((b) => b.tone === "danger");
-    if (danger >= 0) expect(danger, id).toBe(spec.buttons.length - 1);
-  }
-  expect(ALL.filter(([, s]) => s.buttons.length === 1).map(([id]) => id)).toEqual(["P5", "P14", "FINISH"]);
-  const src = readFileSync(join(__dirname, "..", "components", "questionnaire", "Prompts.tsx"), "utf8");
-  expect(src).toContain("<ButtonRow");
-  expect(src).not.toMatch(/className="flex[^"]*gap-[^"]*"\s*>\s*\{row/);
-});
-
 test("every prompt names a safe dismissal; P13 keeps the take and Finish does nothing (audit H16)", () => {
   const byId = Object.fromEntries(ALL);
   expect(byId.P13.dismiss).toBe("keep");

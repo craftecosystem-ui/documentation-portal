@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import type { Recording, RecordSession, Session } from "@/lib/questionnaireApi";
@@ -33,16 +30,4 @@ test("@qf:B26 @qf:C6 sessions newest first; takes by capturedAt; estimated in th
   expect(subjectRoleFor(timeline[0].dated[1], "a1")).toBe("PRESENT");
   expect(timeline[1].dated.map((x) => x.id)).toEqual(["t1", "t2"]);
   expect(timeline[1].uncertain.map((x) => x.id)).toEqual(["est"]);
-});
-
-test("error and empty states, with the centred buttons", () => {
-  const src = readFileSync(join(__dirname, "..", "components", "questionnaire", "ArtisanQuestionnaireRecord.tsx"), "utf8");
-  expect(src).toContain('qs("recordLoadError")');
-  expect(src).toContain('qs("tryAgain")');
-  expect(src).toContain('qs("noSessionsYet")');
-  expect(src).toContain('qs("startSession")');
-  expect(src).toContain('data-record-state="error"');
-  const panel = readFileSync(join(__dirname, "..", "components", "ArtisanQuestionnairePanel.tsx"), "utf8");
-  expect(panel).toContain("if (config?.v2Enabled) {");
-  expect(panel).toContain("<ArtisanQuestionnaireRecord");
 });

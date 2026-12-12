@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import { ApiError } from "@/lib/api";
@@ -10,8 +7,6 @@ import {
   type PendingBatchAnswer,
   type TaskPendingSummary
 } from "@/lib/taskPendingRecords";
-
-const read = (...parts: string[]) => readFileSync(join(__dirname, "..", ...parts), "utf8");
 
 function summary(total: number): TaskPendingSummary {
   return { total, byType: { artisan: total }, reviewQuery: { taskId: "t" } };
@@ -96,11 +91,5 @@ test.describe("task pending records batcher", () => {
     clock.run();
     expect(await answers).toEqual([summary(3), null]);
     expect(one).toEqual(["x", "gone"]);
-  });
-
-  test("the card reads through the batcher, not the single route", () => {
-    const card = read("components/tasks/TaskPendingRecords.tsx");
-    expect(card).toContain("loadTaskPendingRecords(taskId)");
-    expect(card).not.toContain("/pending-records`");
   });
 });

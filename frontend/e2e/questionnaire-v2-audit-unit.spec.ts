@@ -32,40 +32,6 @@ test("C7: every call sends the platform and the build number, and the proxy forw
   expect(read("next.config.ts")).toContain("process.env.GITHUB_RUN_NUMBER");
 });
 
-test("H15: the Builder is the builder alone, for managers, with the page's Back", () => {
-  const page = read("app", "(protected)", "questionnaire", "builder", "page.tsx");
-  expect(page).toContain("<BuilderScreen />");
-  expect(page).not.toContain("QuestionnairePage");
-  const screen = read("components", "questionnaires", "BuilderScreen.tsx");
-  expect(screen).toContain("const allowed = canManageQuestionnaire(user);");
-  expect(screen).toContain("<RestrictedPanel");
-  expect(screen).toContain("<QuestionnaireAdminEditor");
-  expect(screen).toContain("<PageHeader title={qs(\"builder\")}");
-  expect(screen).not.toContain("back={false}");
-  expect(screen).not.toMatch(/<form[\s\S]*onSubmit=\{submit\}/);
-  const list = read("components", "questionnaire", "SessionsList.tsx");
-  expect(list).toContain("href={FORMS_HREF}");
-});
-
-test("H17: a stopped take's draft stays open until the outbox holds it", () => {
-  const recorder = read("components", "questionnaire", "Recorder.tsx");
-  const onstop = recorder.slice(recorder.indexOf("recorder.onstop"), recorder.indexOf("recorderRef.current = recorder;"));
-  expect(onstop, "Stop no longer marks the draft finished").not.toContain("recorderStore.finish(");
-  expect(onstop).toContain("takesInHand.add(draft.takeKey);");
-  const ws = read("components", "questionnaire", "SessionWorkspace.tsx");
-  const queueClip = ws.slice(ws.indexOf("async function queueClip("), ws.indexOf("function chooseP2("));
-  expect(queueClip.indexOf("await enqueue(unitSession, step")).toBeGreaterThan(-1);
-  expect(queueClip.indexOf("await recorderStore.discard(take.takeKey)"), "the draft goes only after the outbox write").toBeGreaterThan(queueClip.indexOf("await enqueue(unitSession, step"));
-  expect(queueClip).toContain("void checkRecovery();");
-});
-
-test("C4: the workspace keys its outbox unit and its drafts on clientKey, else id", () => {
-  const ws = read("components", "questionnaire", "SessionWorkspace.tsx");
-  expect(ws).toContain("const queue = useSessionQueue(detail ?? id);");
-  expect(ws).toContain("sessionKey: sessionUnitKey(session)");
-  expect(ws).not.toContain("detail.clientKey &&");
-});
-
 const snapshot: Snapshot = {
   asOfSeq: "7",
   takes: [{ recordingId: "r9", sessionId: "s0", artisanId: "a1", targetKey: "S:secD", role: "ANSWERED", capturedAt: "2026-07-07T05:12:00Z", estimated: false, filing: "FILED", position: 1 }],

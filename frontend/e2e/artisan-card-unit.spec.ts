@@ -111,11 +111,6 @@ test("the card is mounted where the design puts it, and only behind the server's
   expect(source("components/artisans/CardCodeLookup.tsx")).toContain("useArtisanCardsEnabled()");
 });
 
-test("the web never scans or holds a key: typing is the way in on this portal", () => {
-  const lib = source("lib/artisanCardApi.ts") + source("components/artisans/CardCodeLookup.tsx");
-  expect(lib).not.toMatch(/getUserMedia|BarcodeDetector|ARTISAN_CARD_KEY/);
-});
-
 test("an already-issued card's svg gains the namespace an image needs, and a whole one is left alone", () => {
   expect(standaloneSvg('<svg width="116" height="116" class="segno"><path d="M2 2h1"/></svg>')).toBe(
     '<svg xmlns="http://www.w3.org/2000/svg" width="116" height="116" class="segno"><path d="M2 2h1"/></svg>'

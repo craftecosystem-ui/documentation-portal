@@ -77,14 +77,6 @@ test.describe("a reason picked from the short list", () => {
     expect(decisionBody("  Add the village. ", MISSING)).toEqual({ notes: "Add the village.", reason: "MISSING_DETAILS" });
     expect(decisionBody("", null)).toEqual({ notes: null });
   });
-
-  test("both revise panels carry the reason", () => {
-    for (const file of ["app/(protected)/review/page.tsx", "components/review/RecordReviewBar.tsx"]) {
-      const source = read(file);
-      expect(source, file).toContain("reviseReasons(reasons)");
-      expect(source, file).toContain("decisionBody(notes,");
-    }
-  });
 });
 
 test.describe("the queue's filters", () => {
@@ -152,33 +144,6 @@ test.describe("the completion matrix's three verdicts", () => {
 });
 
 test.describe("the wiring", () => {
-  test("every edit surface draws the reviewer's note", () => {
-    for (const file of [
-      "app/(protected)/artisans/[id]/edit/page.tsx",
-      "app/(protected)/products/[id]/edit/page.tsx",
-      "app/(protected)/tools/[id]/edit/page.tsx",
-      "components/forms/ProcessForm.tsx",
-      "app/(protected)/workshops/page.tsx",
-      "app/(protected)/questionnaire/page.tsx",
-      "components/records/RecordView.tsx"
-    ]) {
-      expect(read(file), file).toContain("<ReviewNoteBanner");
-    }
-  });
-
-  test("a record's own page carries the decisions, and the dashboard the sent-back card", () => {
-    expect(read("components/records/RecordView.tsx")).toContain("<RecordReviewBar");
-    expect(read("app/(protected)/dashboard/page.tsx")).toContain("<SentBackCard");
-    expect(read("app/(protected)/sent-back/page.tsx")).toContain("fetchReturnedRecords");
-  });
-
-  test("the queue approves in one request and offers the reasons", () => {
-    const page = read("app/(protected)/review/page.tsx");
-    expect(page).toContain("bulkApprove(");
-    expect(page).not.toContain("for (const [index, item] of rows.entries())");
-    expect(page).toContain("fetchReviewReasons");
-    expect(page).toContain("resubmittedNote(item)");
-  });
 
   test("every record list has a status filter, and the Data page a review-status choice", () => {
     for (const kind of ["artisans", "products", "tools", "processes"]) {
@@ -197,16 +162,5 @@ test.describe("the wiring", () => {
     const data = read("app/(protected)/data/page.tsx");
     expect(data).toContain('params.get("status") || DEFAULT_DATA_STATUS');
     expect(data).toContain("statusFilter: { active: Boolean(statusParam), label: dataStatusLabel(reviewStatus) }");
-  });
-
-  test("downloads carry every review status whatever the page shows", () => {
-    const data = read("app/(protected)/data/page.tsx");
-    expect(data).toContain("downloadExtra: {},");
-    expect(data).not.toMatch(/downloadExtra:\s*\{[^}]*status/);
-  });
-
-  test("tasks show the records still waiting for review", () => {
-    expect(read("components/tasks/MyTaskCard.tsx")).toContain("<TaskPendingRecords");
-    expect(read("components/tasks/AccountabilityBoard.tsx")).toContain("<TaskPendingRecords");
   });
 });

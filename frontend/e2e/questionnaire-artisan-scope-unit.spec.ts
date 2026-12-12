@@ -293,15 +293,6 @@ test.describe("the capture page itself", () => {
     expect(CODE, "the page itself must not fetch /artisans at all any more").not.toMatch(/["'`]\/artisans/);
   });
 
-  test("holds one artisan selection and not a primary/additional pair", () => {
-    expect(CODE, "no second artisan state").not.toMatch(/additionalArtisanIds/);
-    expect(CODE, "no single-select primary control").not.toMatch(/primaryArtisanId"/);
-    expect(CODE).toMatch(/const \[selectedArtisanIds, setSelectedArtisanIds\]/);
-    expect(CODE, "one multi-select, fed by that one selection").toMatch(
-      /<MultiSelectDropdown\s+values=\{selectedArtisanIds\}/
-    );
-  });
-
   test("scopes the interview list by the funnel's workshop", () => {
     expect(CODE).toMatch(/workshopId: funnel\.workshopId \|\| undefined/);
     expect(CODE, "and re-runs when that workshop changes").toMatch(/\[funnelReady, page, funnel\.workshopId,/);

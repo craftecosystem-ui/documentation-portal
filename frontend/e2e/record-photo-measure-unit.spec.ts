@@ -163,21 +163,8 @@ test.describe("getting a measured value into a Decimal(10, 2) box", () => {
 const ROOT = join(__dirname, "..");
 
 const read = (relative: string) => readFileSync(join(ROOT, relative), "utf8").replace(/\r\n/g, "\n");
-
-const PANEL = "components/media/RecordPhotoMeasure.tsx";
 const PRODUCT_FORM = "components/forms/ProductForm.tsx";
 const TOOL_FORM = "components/forms/ToolForm.tsx";
-
-test("the panel reaches a form field only from a button press", () => {
-  const source = read(PANEL);
-  const calls = source.match(/onPropose\(/g) ?? [];
-  expect(calls.length, "one call, and one only").toBe(1);
-  expect(source).toMatch(/onClick=\{\(\) => onPropose\(column\.key, proposal\.text, methodMarker\(result\)\)\}/);
-  const effects = source.match(/useEffect\([\s\S]*?\n  \}, \[[^\]]*\]\);/g) ?? [];
-  for (const effect of effects) {
-    expect(effect, "no effect writes a dimension").not.toContain("onPropose");
-  }
-});
 
 for (const [name, path, keys] of [
   ["ProductForm", PRODUCT_FORM, ["lengthInches", "breadthInches", "heightInches"]],

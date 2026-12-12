@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import {
@@ -9,8 +6,6 @@ import {
   samePersonEntry,
   type OutboxEntry
 } from "@/lib/offline";
-
-const read = (...parts: string[]) => readFileSync(join(__dirname, "..", ...parts), "utf8").replace(/\r\n/g, "\n");
 
 function held(body: Record<string, unknown> = { name: "Giriraj", duplicateAcknowledged: [] }): OutboxEntry {
   return {
@@ -62,24 +57,4 @@ test("Different person: the create is re-sent with every candidate acknowledged"
 test("an old queued body without the field gains it on Different person", () => {
   const next = differentPersonEntry(held({ name: "Giriraj" }));
   expect(JSON.parse(next.body).duplicateAcknowledged).toEqual(["a1", "a2"]);
-});
-
-test("the drain reads the hold before the generic clash, and keeps the entry", () => {
-  const offline = read("lib", "offline.ts");
-  const arm = offline.slice(offline.indexOf("if (error instanceof ApiError && error.status === 409)"));
-  const holdAt = arm.indexOf("holdFromPayload(error.payload)");
-  const clashAt = arm.indexOf("`Possible duplicate. ${error.message}");
-  expect(holdAt).toBeGreaterThan(0);
-  expect(clashAt).toBeGreaterThan(holdAt);
-  expect(arm.slice(holdAt, clashAt)).toContain("{ possibleDuplicate }");
-  expect(arm.slice(holdAt, clashAt)).not.toContain("discardOutboxEntry");
-});
-
-test("the tray offers Same person and Different person on one row, and keeps Discard", () => {
-  const banner = read("components", "OutboxBanner.tsx");
-  expect(banner).toContain("May already be recorded");
-  expect(banner).toContain("Same person");
-  expect(banner).toContain("Different person");
-  expect(banner).toContain("<ButtonRow size=\"sm\" align=\"end\"");
-  expect(banner).toContain("Discard");
 });

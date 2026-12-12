@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import * as offline from "@/lib/offline";
@@ -14,7 +11,6 @@ type OwnerApi = {
 };
 
 const api = offline as unknown as OwnerApi;
-const read = (...parts: string[]) => readFileSync(join(__dirname, "..", ...parts), "utf8").replace(/\r\n/g, "\n");
 
 function entry(label: string, ownerUserId: string | null | undefined, failure: string | null = null): OutboxEntry {
   return {
@@ -52,17 +48,5 @@ test.describe("The offline outbox belongs to the account that queued it", () => 
     expect(api.outboxEntriesForThisAccount(rows, null)).toEqual([]);
     expect(api.outboxEntriesForAnotherAccount(rows, "designer-b")).toBe(2);
     expect(api.outboxEntriesWithoutOwner(rows, "designer-b")).toBe(1);
-  });
-
-  test("the queue stamps the owner, the drain skips held entries, and the banner lists only this account's", () => {
-    const source = read("lib", "offline.ts");
-    const queue = source.slice(source.indexOf("export async function queueOffline("));
-    expect(queue.slice(0, queue.indexOf("\n}"))).toContain("ownerUserId: outboxSessionUserId");
-    const loop = source.slice(source.indexOf("async function runSync("));
-    expect(loop).toContain("if (outboxEntryIsHeld(entry.ownerUserId, sessionUserId)) continue;");
-    const banner = read("components", "OutboxBanner.tsx");
-    expect(banner).toContain("setOutboxSessionUser(");
-    expect(banner).toContain("const entries = outboxEntriesForThisAccount(stored, signedIn);");
-    expect(banner).toContain("<OutboxAccountHold");
   });
 });

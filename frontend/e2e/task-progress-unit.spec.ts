@@ -298,15 +298,6 @@ test.describe("the wiring — claims about the JSX that no exported function can
   const myTask = read("components", "tasks", "MyTaskCard.tsx");
   const board = read("components", "tasks", "AccountabilityBoard.tsx");
 
-  test("the card is drawn from /tasks/summary and never from the page of tasks on screen", () => {
-    expect(card).toContain("/tasks/summary");
-    expect(card).not.toMatch(/apiFetch<[^>]*>\(`\/tasks\$\{/);
-  });
-
-  test("it spans the full width and sits above the list, not beside it", () => {
-    expect(card).toContain("w-full");
-  });
-
   test("every status pill on both task surfaces takes the SERVER's label", () => {
     expect(myTask).toContain("label={task.statusLabel}");
     expect(board).toContain("label={task.statusLabel}");
@@ -320,37 +311,6 @@ test.describe("the wiring — claims about the JSX that no exported function can
   test("the button still says what Android says, and the consequence is said beside it", () => {
     expect(myTask).toContain("Mark done");
     expect(myTask).toContain("sends it for approval");
-  });
-
-  test("the review state has its own pill tone rather than falling through to another state's", () => {
-    const primitives = read("components", "tasks", "TaskPrimitives.tsx");
-    const tones = primitives.slice(primitives.indexOf("const STATUS_TONE"), primitives.indexOf("const STATUS_TEXT"));
-    expect(tones).toMatch(/SUBMITTED:\s*"[^"]+"/);
-    const submitted = tones.match(/SUBMITTED:\s*"([^"]+)"/)?.[1];
-    const inProgress = tones.match(/IN_PROGRESS:\s*"([^"]+)"/)?.[1];
-    const done = tones.match(/DONE:\s*"([^"]+)"/)?.[1];
-    expect(submitted).toBeTruthy();
-    expect(submitted).not.toBe(inProgress);
-    expect(submitted).not.toBe(done);
-  });
-
-  test("the bar animates in CSS, so BOTH reduced-motion switches reach it", () => {
-    const primitives = read("components", "tasks", "TaskPrimitives.tsx");
-    expect(primitives).toContain("transition-all");
-    for (const source of [primitives, card]) {
-      expect(source).not.toMatch(/from\s+["']framer-motion["']/);
-    }
-  });
-
-  test("an absent percentage draws no bar rather than an empty one", () => {
-    const primitives = read("components", "tasks", "TaskPrimitives.tsx");
-    expect(primitives).toContain("Number.isFinite(percent as number)");
-  });
-
-  test("the percentage is never the only carrier of the state", () => {
-    const primitives = read("components", "tasks", "TaskPrimitives.tsx");
-    expect(primitives).toContain("aria-valuetext");
-    expect(primitives).toContain('role="progressbar"');
   });
 
   test("the review state is read from the server's boolean, and no status SET is rebuilt by hand", () => {

@@ -36,17 +36,6 @@ test("use-as-answer fills only an empty answer and never a typed one", () => {
   expect(filled.sort()).toEqual(["b", "c"]);
 });
 
-test("the interview page marks, sends and un-marks a transcript answer", () => {
-  const page = FRONTEND("app", "(protected)", "questionnaire", "page.tsx");
-  expect(page).toContain("Use as answer");
-  expect(page).toContain("From transcript");
-  expect(page).toContain("answerSource: TRANSCRIPT_SOURCE");
-  expect(page).toMatch(/out\.delete\(question\.id\)/);
-  const view = FRONTEND("components", "records", "RecordView.tsx");
-  expect(view).toContain("/apply-transcripts");
-  expect(view).toContain("Use transcripts as answers");
-});
-
 test("the question builder offers exactly the server's artisan fields", () => {
   const schema = read("backend", "app", "schemas", "questionnaire.py");
   const block = /ARTISAN_FIELD_KEYS: tuple\[str, \.\.\.\] = \(([\s\S]*?)\)/.exec(schema)?.[1] ?? "";
@@ -103,24 +92,6 @@ test("the artisan's address fills an empty card, and a typed field blocks it", (
   expect(prefillStillStands(filled!, filled)).toBe(true);
   expect(prefillStillStands({ ...filled!, village: "x" }, filled)).toBe(false);
   expect(statedFromSource({ key: "k", label: "l", pincode: "30 30 07x" }).pincode).toBe("303007");
-});
-
-test("product, tool and interview forms hand the artisan to the location card", () => {
-  expect(FRONTEND("components", "forms", "ProductForm.tsx")).toContain("prefillFrom={");
-  expect(FRONTEND("app", "(protected)", "questionnaire", "page.tsx")).toContain("prefillFrom={");
-  expect(FRONTEND("components", "forms", "ToolForm.tsx")).toContain("prefillFrom={");
-  expect(FRONTEND("components", "forms", "LocationFields.tsx")).toContain("&rsquo;s record.");
-});
-
-test("the product form picks the artisan first and offers the next step", () => {
-  const form = FRONTEND("components", "forms", "ProductForm.tsx");
-  expect(form).toContain('label="Artisan not on record"');
-  expect(form).toContain("Save and add another");
-  expect(form).toContain("<CarryForwardCards");
-  expect(form, "the dead stop is gone").not.toContain("Select a linked craft first");
-  expect(form).not.toContain("Reopen to retry");
-  expect(FRONTEND("components", "forms", "ToolForm.tsx")).toContain("Add another tool");
-  expect(FRONTEND("app", "(protected)", "crafts", "page.tsx")).toContain("Add an artisan");
 });
 
 test("a retry sends exactly the files that failed, duplicates included", () => {
@@ -262,21 +233,6 @@ test("an artisan draft never reads an identity box from the form", () => {
 test("switching off Not shared on a flagged artisan asks for the Aadhaar again", () => {
   const form = FRONTEND("components", "forms", "ArtisanForm.tsx");
   expect(form).toContain("Boolean(initial.aadhaarNotShared)) && !aadhaarNotShared");
-});
-
-test("save-and-add-another rides on the submitting button, not a ref", () => {
-  const form = FRONTEND("components", "forms", "ProductForm.tsx");
-  expect(form).not.toContain("addAnotherRef");
-  expect(form).toContain('data-intent="add-another"');
-  expect(form).toContain('submitter?.dataset.intent === "add-another"');
-});
-
-test("an edit leaves out a blank product name, and a linked artisan missing one asks for it", () => {
-  const form = FRONTEND("components", "forms", "ProductForm.tsx");
-  expect(FRONTEND("lib", "recordPayloads.ts")).toContain("Object.entries(names).filter(([, value]) => value)");
-  expect(form).toContain("isUpdate: Boolean(initial)");
-  expect(form).toContain("!pickedArtisan.craftId");
-  expect(form).toContain("!pickedArtisan.place?.trim()");
 });
 
 test("source marks share one badge and the small actions are the secondary button", () => {

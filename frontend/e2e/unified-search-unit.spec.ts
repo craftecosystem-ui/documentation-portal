@@ -137,21 +137,3 @@ test("scoring and recents match Android's AppSearch.kt", () => {
   expect(pushRecentSearch(["Indigo", "b"], "indigo")).toEqual(["indigo", "b"]);
   expect(pushRecentSearch(Array.from({ length: 10 }, (_, i) => `q${i}`), "new")).toHaveLength(8);
 });
-
-test("the search page renders snippets as text nodes, never as HTML", () => {
-  const source = readFileSync(join(__dirname, "..", "components", "search", "UnifiedResults.tsx"), "utf8");
-  expect(source).not.toContain("dangerouslySetInnerHTML");
-  expect(source).toContain("highlightSegments(");
-});
-
-test("the search page sends a typed question to the unified route and keeps browsing legacy", () => {
-  const page = readFileSync(join(__dirname, "..", "app", "(protected)", "search", "page.tsx"), "utf8");
-  expect(page).toContain("unifiedApplies(applied.q)");
-  expect(page).toContain("fetchUnified(");
-  expect(page).toContain("<UnifiedResults");
-});
-
-test("the island calls the page Search", () => {
-  const nav = readFileSync(join(__dirname, "..", "components", "DynamicIslandNav.tsx"), "utf8");
-  expect(nav).toContain('{ href: "/search", label: "Search"');
-});

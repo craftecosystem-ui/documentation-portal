@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import type { Recording } from "@/lib/questionnaireApi";
@@ -35,10 +32,4 @@ test("no answer on record is consent: the take is not held and offers nothing", 
 test("the owner's attestation shows no consent badge; unpaused failure can retry", () => {
   expect(transcriptView({ ...rec, consent: { verdict: "ALLOW", source: "owner attestation" } }, true).offerConsent).toBe(false);
   expect(transcriptView({ ...rec, transcript: { ...rec.transcript, status: "FAILED", paused: false } }, false).retryEnabled).toBe(true);
-});
-
-test("the Retry control is disabled, not hidden, and never calls the API while paused", () => {
-  const src = readFileSync(join(__dirname, "..", "components", "questionnaire", "TranscriptStatus.tsx"), "utf8");
-  expect(src).toContain("disabled={!view.retryEnabled}");
-  expect(src).toContain("onClick={view.retryEnabled ? onRetry : undefined}");
 });

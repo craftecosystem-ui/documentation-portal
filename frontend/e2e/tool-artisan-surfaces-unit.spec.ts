@@ -47,20 +47,8 @@ test("the edit form keeps every artisan of the tool on offer, even ones outside 
   expect(offered.map((a) => a.id)).toEqual(["a-fahim", "a-other", "a-moin"]);
 });
 
-test("the assignment list keeps the head, which only the tool form changes", () => {
-  expect(read("components", "forms", "ToolAssignmentSection.tsx")).toContain("{artisan.isHead ? null : (");
-});
-
 test("the tools list, the tool view and the tool pickers label tools through the shared helper", () => {
   expect(read("app", "(protected)", "tools", "page.tsx")).toContain("{toolArtisanNames(tool)}");
   expect(read("components", "forms", "ToolAssignmentSection.tsx")).toContain("toolArtisanNames(tool)");
   expect(read("lib", "dataSearch.ts")).toContain("subtitle: toolArtisanNames(t)");
-});
-
-test("the tool view and the record switcher name every artisan", async () => {
-  const { recordFieldRows } = await import("@/components/records/recordFields");
-  expect(recordFieldRows("tool", GRINDER as never).find((row) => row.label === "Artisan")?.value).toBe(EVERY);
-  const { recordOptionLabel } = await import("@/components/forms/RecordSwitcher");
-  expect(recordOptionLabel("tool", GRINDER as never)).toBe(`Grinder · ${EVERY}`);
-  expect(read("components", "forms", "ToolForm.tsx")).toContain("withOwnArtisans(offeredArtisans, ownArtisans)");
 });

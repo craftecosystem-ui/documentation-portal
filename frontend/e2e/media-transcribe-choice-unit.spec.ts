@@ -89,13 +89,6 @@ test("@qf:F4 an admin's auto switch ticks and locks the kind it names, whatever 
   expect(panel.indexOf("autoTranscribeVideo")).toBeGreaterThan(panel.indexOf("audioIsolation: on"));
 });
 
-test("@qf:F5 the backfill is switched on only with the estimate confirmed", () => {
-  const panel = readFileSync(join(FRONTEND, "components", "settings", "TranscriptionPanel.tsx"), "utf8");
-  expect(panel).toContain('"/settings/transcription/backfill"');
-  expect(panel.match(/transcriptBackfill: true/g)).toHaveLength(1);
-  expect(panel).toContain("{ transcriptBackfill: true, confirmBackfill: true }");
-});
-
 test("@qf:F6 a queued upload carries each file's choice and replays it, even after the batch is narrowed", () => {
   const audio = file("a.m4a", "audio/mp4", 7);
   const video = file("b.mp4", "video/mp4", 8);

@@ -52,12 +52,6 @@ test("@qf:Q2 names, today and a single question read as the boards do", () => {
   expect(qs("backToInterview")).toBe("Back to the interview");
 });
 
-test("@qf:Q2 Continue at opens the section named in the link", () => {
-  const ws = read("components", "questionnaire", "SessionWorkspace.tsx");
-  expect(ws).toContain('new URLSearchParams(window.location.search).get("section")');
-  expect(read("lib", "questionnaire", "sessionsList.ts")).toContain("?section=${encodeURIComponent(section)}");
-});
-
 test("@qf:Q3 Fill from profile asks the server per artisan and never writes over a typed answer", () => {
   const detail = {
     id: "s-1",

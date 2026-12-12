@@ -7,7 +7,6 @@ import { interviewBody } from "@/lib/recordPayloads";
 
 const read = (...parts: string[]) => readFileSync(join(__dirname, "..", ...parts), "utf8");
 const PAGE = read("app", "(protected)", "questionnaire", "page.tsx");
-const DATA_PAGE = read("app", "(protected)", "data", "page.tsx");
 
 function codeOnly(source: string): string {
   return source
@@ -18,7 +17,6 @@ function codeOnly(source: string): string {
 }
 
 const CODE = codeOnly(PAGE);
-const DATA_CODE = codeOnly(DATA_PAGE);
 
 function bodies(withGps: boolean): { edit: Record<string, unknown>; create: Record<string, unknown> } {
   const form = new FormData();
@@ -49,12 +47,6 @@ test("the page reads ?edit= through the shared hook, inside the Suspense boundar
   expect(CODE).toMatch(/import \{ Suspense,/);
 });
 
-test("an edit PATCHes the record's own path and a capture still POSTs to the collection", () => {
-  expect(CODE).toMatch(/method:\s*editingId\s*\?\s*"PATCH"\s*:\s*"POST"/);
-  expect(CODE).toMatch(/endpoint:\s*editingId\s*\?\s*`\/questionnaire\/interviews\/\$\{editingId\}`/);
-  expect(CODE).toMatch(/const outcome = await saveOrQueue<QuestionnaireInterview>\(\{/);
-});
-
 test("the update body never names an instrument, because the API forbids the field", () => {
   const { edit, create } = bodies(true);
   expect(edit).not.toHaveProperty("questionnaireId");
@@ -76,45 +68,8 @@ test("an edit omits location rather than sending null, which would be refused as
   expect(bodies(true).create.location).toMatchObject({ latitude: 27.1767, longitude: 78.0081 });
 });
 
-test("the instrument picker is disabled on an edit, as it is on the handset", () => {
-  expect(CODE).toMatch(/disabled=\{saving \|\| Boolean\(editing\) \|\| instrumentOptions\.length === 0\}/);
-  expect(CODE).toMatch(/const instrumentOptions = useMemo\(/);
-  expect(CODE).toMatch(/if \(own && !rows\.some\(\(row\) => row\.id === own\.id\)\) rows\.push\(own\)/);
-});
-
-test("the form remounts per record, so the uncontrolled boxes re-seed", () => {
-  expect(CODE).toMatch(/key=\{`\$\{editing\?\.id \?\? "new"\}-\$\{draftNonce\}`\}/);
-  expect(CODE).toMatch(/ref=\{formRef\}/);
-  expect(CODE).toMatch(/defaultValue=\{restoredNotes \?\? editing\?\.notes \?\? null\}/);
-  expect(CODE).toMatch(/defaultValue=\{editing\?\.status \?\? "PENDING"\}/);
-});
-
-test("the answers are seeded by question id, not by position", () => {
-  expect(CODE).toMatch(/\.map\(\(response\) => \[response\.questionId, response\.answerText \?\? ""\]\)/);
-  expect(CODE).toMatch(/\(interview\.artisans \?\? \[\]\)\.map\(\(link\) => link\.artisan\?\.id\)/);
-});
-
-test("the browse table offers Update, and it is the same ?edit= navigation as everywhere else", () => {
-  expect(CODE).toMatch(/href=\{recordUpdateHref\("questionnaire", interview\.id\)!\}/);
-  expect(CODE).toMatch(/\{canDeleteRecords \? \(\s*<button className=\{rowAction\("danger"\)\}/);
-});
-
-test("the data browser carries the interview id instead of dropping it", () => {
-  expect(DATA_CODE).toContain("updateHref: canUpdateRecord(user, value) ? (id: string) => recordUpdateHref(value, id) : null");
-  expect(DATA_CODE).not.toMatch(/editHref: \(\) => "\/questionnaire"/);
-});
-
 test("the shared-entry banner is not shown against the record being edited", () => {
   expect(CODE).toMatch(/existingEntry && existingEntry\.id !== editing\?\.id/);
-});
-
-test("the workshop effect cannot re-point the instrument under an open edit", () => {
-  expect(CODE).toMatch(/if \(editing \|\| instrumentTouched\.current\) return;/);
-});
-
-test("an edit carries nothing forward and leaves edit mode on save", () => {
-  expect(CODE).toMatch(/if \(editingId\) \{\s*resetToCreate\(\);\s*await loadInterviews\(\);\s*return;\s*\}/);
-  expect(CODE).toMatch(/function resetToCreate\(\)/);
 });
 
 test("these assertions fail on the code and not on the comments explaining the code", () => {

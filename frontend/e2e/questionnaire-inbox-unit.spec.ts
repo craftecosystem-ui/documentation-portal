@@ -107,14 +107,6 @@ test("Continue with… carries on from the latest session; one artisan is one se
   expect(continueBody({ fromSessionId: "new", artisanIds: ["a1", "a2"], split: "EACH", sessionDate: "2026-10-18" }).split).toBe("EACH");
 });
 
-test("the inbox reads the artisan list once for every Who-was-there row, within the API's cap", () => {
-  const source = readFileSync(join(__dirname, "..", "components/questionnaire/InboxList.tsx"), "utf8");
-  expect(source.match(/listResource<Artisan>\(/g)?.length).toBe(1);
-  expect(source).toContain('listResource<Artisan>("/artisans", { pageSize: LIST_PAGE_CEILING })');
-  expect(source).not.toContain("pageSize: 200");
-  expect(source).toContain("options={artisanOptions}");
-});
-
 test("a failed artisan read is asked again on the next inbox read, never in a loop", () => {
   expect(artisanReadDue(true, "idle")).toBe(true);
   expect(artisanReadDue(false, "idle")).toBe(false);

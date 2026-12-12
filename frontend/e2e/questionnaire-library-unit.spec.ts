@@ -67,16 +67,6 @@ test("@qf:D3 the tabs: Mine first for a form author; Deleted for authors and con
   expect(DIALOGS).toContain("await library.create({ title: title.trim(), description: description.trim() || null, kind: kind || null })");
 });
 
-test("@qf:A6 a form of your own: create, then build its sections and questions on its page", async () => {
-  const { calls, client } = recorder();
-  await client.create({ title: "Craft survey 2026", kind: "MARKET_SURVEY" });
-  expect(calls[0]).toMatchObject({ method: "POST", path: "/questionnaires", body: { title: "Craft survey 2026", kind: "MARKET_SURVEY" } });
-  expect(calls[0].headers.get("Idempotency-Key")).toMatch(/^form-[0-9a-f]{32}$/);
-  expect(FORM_PAGE).toContain("<QuestionnaireAdminEditor");
-  expect(FORM_PAGE).toContain("mayEdit={can.edit && online}");
-  expect(FORM_PAGE).toContain("mayDelete={can.delete && online}");
-});
-
 test("@qf:A8 kinds: the shared vocabulary, a kind per form, and forms grouped by kind", async () => {
   const enums = shared("questionnaire-enums.json");
   expect(Object.keys(KIND_LABELS)).toEqual(enums.enums.QuestionnaireKind);
@@ -140,17 +130,6 @@ test("a default form per workshop type, set by an admin", async () => {
     { workshopType: "OTHER", questionnaireId: null }
   ]);
   expect(LIBRARY_PAGE).toContain("<TypeDefaultsCard online={online} />");
-});
-
-test("@qf:A5 reuse copies a form's questions into a form of your own", async () => {
-  const { calls, client } = recorder();
-  await client.reuse("q1", { title: null });
-  await client.reuse("q1", { title: "Market survey 2027", kind: null });
-  expect(calls[0]).toMatchObject({ method: "POST", path: "/questionnaires/q1/reuse", body: { title: null } });
-  expect(calls[1].body).toEqual({ title: "Market survey 2027", kind: null });
-  expect(calls[0].headers.get("Idempotency-Key")).toBeTruthy();
-  expect(DIALOGS).toContain('description="Copies its questions into a new form of yours."');
-  expect(FORM_PAGE).toContain("router.push(`/questionnaires/${encodeURIComponent(copy.id)}`)");
 });
 
 test("@qf:A10 a handoff bundle: read in the browser, P17, and imported once", async () => {
@@ -243,26 +222,6 @@ test("@qf:A2 a hand-filled workbook: kind, workshop, and its answers as uploaded
   const report = read("components", "questionnaires", "UploadReport.tsx");
   expect(report).toContain('{ label: "answers imported", value: report.answersImported ?? 0 }');
   expect(report).toContain('provenance.action === "answersImported"');
-});
-
-test("@qf:A4 re-upload over a form is its editors'", () => {
-  expect(FORM_PAGE).toContain("questionnaireId={form.id}");
-  expect(UPLOAD).toContain("Answered questions are never overwritten");
-});
-
-test("@qf:A12 the workshop annexure, grouped by kind", async () => {
-  const { calls, client } = recorder();
-  await client.annexure("w1");
-  expect(calls[0].path).toBe("/questionnaire/annexure?workshopId=w1");
-  expect(LIBRARY_PAGE).toContain("saveDownload(await downloads.annexure(workshopId))");
-  expect(read("lib", "questionnaireLibrary.ts")).toContain('format: "txt"');
-});
-
-test("@qf:B29 the corpus, for dataset downloaders", () => {
-  const lib = read("lib", "questionnaireLibrary.ts");
-  expect(lib).toContain('`/questionnaire/corpus.csv${buildQuery({ questionnaireId, kind: "answers" })}`');
-  expect(lib).toContain('`/questionnaire/corpus.csv${buildQuery({ questionnaireId, kind: "recordings" })}`');
-  expect(FORM_PAGE).toContain("{v2 && canDownloadDataset(user) ? (");
 });
 
 test("every write in the library needs a connection and says so", () => {

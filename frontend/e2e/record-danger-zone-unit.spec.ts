@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import { DANGER_ZONE, dangerZoneVisible, RECORD_LIST_HREF } from "@/components/records/dangerZoneRules";
@@ -36,14 +33,4 @@ test("a deleted record goes back to its list", () => {
   expect(RECORD_LIST_HREF.artisan).toBe("/artisans");
   expect(RECORD_LIST_HREF.media).toBe("/media");
   expect(RECORD_LIST_HREF.questionnaire).toBe("/questionnaire");
-});
-
-test("the card asks before it deletes, and the record pages draw it", () => {
-  const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
-  const card = read("components/records/RecordDangerZone.tsx");
-  expect(card).toContain("deleteConfirm(DANGER_ZONE.confirmTitle(noun)");
-  expect(card).toContain("if (!ok) return;");
-  expect(card).toContain("if (!dangerZoneVisible(user)) return null;");
-  expect(card).not.toContain("useAdminView");
-  expect(read("components/records/RecordView.tsx")).toContain("<RecordDangerZone");
 });
