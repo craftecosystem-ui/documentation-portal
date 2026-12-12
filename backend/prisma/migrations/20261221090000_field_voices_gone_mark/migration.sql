@@ -1,12 +1,14 @@
 CREATE TABLE "FieldVoiceChange" (
     "xid" BIGINT NOT NULL DEFAULT (pg_current_xact_id())::text::bigint,
+    "at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "FieldVoiceChange_pkey" PRIMARY KEY ("xid")
 );
 
 CREATE TABLE "FieldVoiceGoneMark" (
     "id" INTEGER NOT NULL DEFAULT 1,
-    "watermark" BIGINT NOT NULL,
+    "watermark" BIGINT,
+    "resets" INTEGER NOT NULL DEFAULT 0,
     "passedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "FieldVoiceGoneMark_pkey" PRIMARY KEY ("id")

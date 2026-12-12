@@ -61,11 +61,11 @@ async def run_reports_lane(stop: asyncio.Event, settings: Any) -> None:
 
 async def run_field_voices_lane(stop: asyncio.Event, settings: Any) -> None:
     from app.services import cross_portal
-
-    if not cross_portal.field_voices_active(settings):
-        return
     from app.services.field_voices import refresh as field_voices_refresh
 
+    if not cross_portal.field_voices_active(settings):
+        await field_voices_refresh.run_quiet_lane(stop)
+        return
     await field_voices_refresh.run_lane(stop, settings)
 
 

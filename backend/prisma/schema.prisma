@@ -3726,11 +3726,13 @@ model FieldVoiceCopyRelease {
 }
 
 model FieldVoiceChange {
-  xid BigInt @id @default(dbgenerated("(pg_current_xact_id())::text::bigint"))
+  xid BigInt   @id @default(dbgenerated("(pg_current_xact_id())::text::bigint"))
+  at  DateTime @default(now())
 }
 
 model FieldVoiceGoneMark {
   id        Int      @id @default(1)
-  watermark BigInt
+  watermark BigInt?
+  resets    Int      @default(0)
   passedAt  DateTime @default(now())
 }
