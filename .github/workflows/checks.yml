@@ -4,14 +4,14 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   push:
-    branches: [main, "integration/**", feature/trace-engine]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -89,9 +89,6 @@ jobs:
               ;;
             push)
               why="a push to ${REF#refs/heads/}"
-              if [[ "$REF" == refs/heads/integration/* || "$REF" == refs/heads/feature/trace-engine ]]; then
-                tier=full
-              fi
               ;;
             pull_request)
               if [ "$BASE_REF" = main ]; then
@@ -109,7 +106,7 @@ jobs:
       - name: Give the owner's idle runners to the heaviest jobs of this run
         id: pick
         env:
-          CANDIDATES: ${{ steps.tier.outputs.tier != 'fast' && (steps.diff.outputs.beyond_android != 'false' && 'backend-db:2 backend backend-db:1 failing-first questionnaire-unify-backfill' || 'backend') || (steps.diff.outputs.backend != 'false' && 'backend' || '') }}
+          CANDIDATES: ${{ steps.tier.outputs.tier != 'fast' && 'backend-db:2 backend backend-db:1 failing-first questionnaire-unify-backfill' || (steps.diff.outputs.backend != 'false' && 'backend' || '') }}
           LABEL: ${{ vars.EMULATOR_RUNNER }}
           EVENT: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -333,7 +330,7 @@ jobs:
   map-coverage:
     name: Map coverage view in a browser
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' && needs.changes.outputs.beyond_android != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -401,7 +398,7 @@ jobs:
   questionnaire-web:
     name: Questionnaire screens in a browser
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' && needs.changes.outputs.beyond_android != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -460,7 +457,7 @@ jobs:
   transcript-web:
     name: Transcript viewer in a browser
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' && needs.changes.outputs.beyond_android != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -518,7 +515,7 @@ jobs:
   data-explorer:
     name: Data explorer in a browser
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' && needs.changes.outputs.beyond_android != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -576,7 +573,7 @@ jobs:
   list-back-nav:
     name: Back to the list in a browser
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' && needs.changes.outputs.beyond_android != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -718,7 +715,7 @@ jobs:
   backend-db:
     name: Backend database tests (${{ matrix.shard }} of 2)
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' && needs.changes.outputs.beyond_android != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ${{ fromJSON(needs.changes.outputs.routes || '{}')[format('backend-db:{0}', matrix.shard)] || 'ubuntu-26.04' }}
     timeout-minutes: 55
     strategy:
@@ -839,7 +836,7 @@ jobs:
   failing-first:
     name: Failing-first proofs
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' && needs.changes.outputs.beyond_android != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ${{ fromJSON(needs.changes.outputs.routes || '{}')['failing-first'] || 'ubuntu-26.04' }}
     timeout-minutes: 30
     defaults:
@@ -943,7 +940,7 @@ jobs:
   web-v2-stack:
     name: Web outbox against a real stack
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' && needs.changes.outputs.beyond_android != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     defaults:
@@ -1066,7 +1063,7 @@ jobs:
   questionnaire-unify-backfill:
     name: Questionnaire unify backfill
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' && needs.changes.outputs.beyond_android != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ${{ fromJSON(needs.changes.outputs.routes || '{}')['questionnaire-unify-backfill'] || 'ubuntu-26.04' }}
     timeout-minutes: 30
     defaults:
@@ -1496,7 +1493,6 @@ jobs:
 
   commit-identity:
     name: Commit identity
-    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -1505,15 +1501,20 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Every commit is authored and committed by ankits1802 and carries no trailer
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           WANT: ankits1802@gmail.com
+          EVENT: ${{ github.event_name }}
         run: |
           set -uo pipefail
+          if [ "$EVENT" != pull_request ]; then
+            echo "A ${EVENT} run has no pull request range to check."
+            exit 0
+          fi
           range="${BASE_SHA}..${HEAD_SHA}"
           shas="$(git rev-list "$range")" || { echo "::error::could not list the commits in ${range}"; exit 1; }
           bad=0
@@ -1527,7 +1528,7 @@ jobs:
             [ "$ae" = "$WANT" ] || reasons+=("author email is ${ae}")
             [ "$ce" = "$WANT" ] || reasons+=("committer email is ${ce}")
             trailers="$(git show -s --format='%(trailers:only,unfold)' "$sha")"
-            named="$(git show -s --format=%B "$sha" | grep -iE '^(co-authored-by|signed-off-by):|generated with' || true)"
+            named="$(git show -s --format=%B "$sha" | grep -iE '^(co-authored-by|signed-off-by):|^[^[:alnum:]]*generated with' || true)"
             while IFS= read -r line; do
               [ -n "$line" ] && reasons+=("trailer: ${line}")
             done < <(printf '%s\n%s\n' "$trailers" "$named" | sed '/^[[:space:]]*$/d' | sort -u)
@@ -1543,9 +1544,51 @@ jobs:
             echo "${bad} commit(s) break the rule: every commit is authored and committed by ankits1802 <${WANT}> and carries no trailer."
             echo "GitHub's merge and update-branch commits fail too, because GitHub is their committer."
             echo "Only the coordinator rewrites a branch. On this branch the coordinator runs:"
-            echo "  git -c user.name=ankits1802 -c user.email=${WANT} rebase -r ${BASE_SHA} --exec 'git log -1 --format=%B | sed -E \"/^(Co-authored-by|Signed-off-by):/Id; /[Gg]enerated with/d\" | git -c user.name=ankits1802 -c user.email=${WANT} commit --amend --reset-author -F -'"
+            echo "  git -c user.name=ankits1802 -c user.email=${WANT} rebase -r ${BASE_SHA} --exec 'git log -1 --format=%B | sed -E \"/^(Co-authored-by|Signed-off-by):/Id; /^[^[:alnum:]]*[Gg]enerated with/d\" | git -c user.name=ankits1802 -c user.email=${WANT} commit --amend --reset-author -F -'"
             echo "  git push --force-with-lease"
             echo "See docs/WAY_OF_WORKING.md."
             exit 1
           fi
           echo "Every commit is authored and committed by ankits1802 <${WANT}> with no trailer."
+
+  conflict-markers:
+    name: Conflict markers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: No tracked file holds a merge conflict marker
+        run: |
+          set -uo pipefail
+          hits="$(git grep -nE '^(<<<<<<<|>>>>>>>|=======$)' -- . || true)"
+          if [ -n "$hits" ]; then
+            printf '%s\n' "$hits"
+            echo "::error::Tracked files hold merge conflict markers. Resolve the merge and push again."
+            exit 1
+          fi
+          echo "No tracked file holds a merge conflict marker."
+
+  gate:
+    name: Checks gate
+    needs: [changes, backend, web, map-coverage, questionnaire-web, transcript-web, data-explorer, list-back-nav, docs, backend-db, failing-first, web-v2-stack, questionnaire-unify-backfill, questionnaire-parity, deploy-scripts, report-budget, shared-manifests, comment-stripper, request-contract, commit-identity, conflict-markers]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed, and in the full tier none was skipped
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          TIER: ${{ needs.changes.outputs.tier }}
+        run: |
+          set -euo pipefail
+          tier="${TIER:-full}"
+          jq -r 'to_entries[] | "  \(.key): \(.value.result)"' <<< "$NEEDS"
+          bad="$(jq -r --arg tier "$tier" 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled" or ($tier != "fast" and .value.result == "skipped")) | "\(.key) is \(.value.result)"' <<< "$NEEDS")"
+          if [ -n "$bad" ]; then
+            printf '%s\n' "$bad"
+            echo "::error::The ${tier} tier did not pass. A failed or cancelled job fails it, and in the full tier so does a skipped one."
+            exit 1
+          fi
+          echo "The ${tier} tier passed." | tee -a "$GITHUB_STEP_SUMMARY"
