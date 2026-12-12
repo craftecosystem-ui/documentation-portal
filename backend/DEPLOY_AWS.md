@@ -199,10 +199,12 @@ Fully annotated version: `backend/.env.example`. Every variable with its default
 required and whether it is a secret: [docs/ENVIRONMENT.md](../docs/ENVIRONMENT.md).
 
 ```dotenv
-# SESSION pooler URL (:5432) — migrations need it; the app re-routes runtime queries to the
-# transaction pooler (:6543) automatically (DATABASE_USE_TRANSACTION_POOLER, default true).
+# SESSION pooler URL (:5432) — migrations need it. Production keeps the app on it too, with
+# prepared statements, and bounds each process: 2 processes x 5 = 10 of the 15 session slots.
 DATABASE_URL=postgresql://...supabase-pooler...:5432/postgres   # keep Supabase
-# DATABASE_CONNECTION_LIMIT=10   # per worker; do NOT raise to 40 — that exhausted the pooler
+DATABASE_USE_TRANSACTION_POOLER=false   # true re-routes runtime queries to :6543, pgbouncer=true
+DATABASE_CONNECTION_LIMIT=5   # per process; see docs/ENVIRONMENT.md before changing it
+DATABASE_POOL_TIMEOUT=5
 JWT_SECRET=<long-random>
 MASTER_ADMIN_EMAIL=you@example.com
 # DEFAULT_SIGNUP_ROLE=CROWDSOURCE_VOLUNTEER  # tier for brand-new Google sign-ins
