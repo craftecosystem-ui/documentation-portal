@@ -5,6 +5,7 @@ import com.offlinetracer.export.ExportOptions
 import com.offlinetracer.export.SvgExport
 import com.offlinetracer.imaging.Classify
 import com.offlinetracer.imaging.GrayF
+import com.offlinetracer.imaging.Mask
 import com.offlinetracer.imaging.RgbaImage
 import com.offlinetracer.vector.ColourRegions
 import com.offlinetracer.vector.FillRule
@@ -13,7 +14,10 @@ import com.offlinetracer.vector.VecDocument
 import com.offlinetracer.vector.compoundRuns
 import com.offlinetracer.vector.VecPath
 import com.offlinetracer.vector.VecSeg
+import com.offlinetracer.vector.VecShape
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
@@ -24,6 +28,7 @@ import kotlin.math.hypot
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -115,13 +120,15 @@ class BenchTest {
         val runs = LinkedHashMap<String, JsonElement>()
         for ((presetId, params) in chosen) {
             runs[presetId] = try {
-                val a = traceOnce(photo, params)
+                val stages = ArrayList<String>()
+                val a = traceOnce(photo, params, stages)
                 val raster = rasterise(a.result.document)
+                val traceScale = min(1.0, params.preprocess.workingLongEdge.toDouble() / max(photo.width, photo.height))
                 var stability: JsonElement = JsonNull
                 var perturbedError: JsonElement = JsonNull
                 try {
                     val b = traceOnce(perturbed, params)
-                    stability = JsonPrimitive(fScore(rasterise(b.result.document), raster))
+                    stability = JsonPrimitive(fScore(rasterise(b.result.document, traceScale), rasterise(a.result.document, traceScale)))
                 } catch (e: Throwable) {
                     perturbedError = JsonPrimitive(failure(e))
                 }
@@ -131,6 +138,7 @@ class BenchTest {
                     put("stability", stability)
                     put("perturbedError", perturbedError)
                     put("svgSha256", MessageDigest.getInstance("SHA-256").digest(svg).joinToString("") { "%02x".format(it) })
+                    put("stageHashes", JsonArray(stages.map { JsonPrimitive(it) }))
                     put("totalMillis", a.result.totalMillis)
                     put("notes", a.result.notes.size)
                     for ((k, v) in efficiency(a.result)) put(k, v)
@@ -222,14 +230,77 @@ class BenchTest {
         return listOf("default" to base) + Subjects.ALL.map { "subject:${it.id}" to it.adjust(base) }
     }
 
-    private fun traceOnce(image: RgbaImage, params: TraceParams): Traced {
+    private fun traceOnce(image: RgbaImage, params: TraceParams, stages: MutableList<String>? = null): Traced {
         var gray: GrayF? = null
         var denoised: GrayF? = null
         val result = Pipeline.run(image, params, observer = StageObserver { id, output ->
             if (id == "grayscale" && output is GrayF) gray = output
             if (id == "denoise" && output is GrayF) denoised = output
+            stages?.add("$id:${stageHash(output)}")
         })
         return Traced(result, gray, denoised)
+    }
+
+    private fun stageHash(output: Any?): String {
+        val parts = java.io.ByteArrayOutputStream()
+        fun i32(v: Int) = parts.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(v).array())
+        fun f32(v: Float) = parts.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putFloat(v).array())
+        fun shapes(list: List<VecPath>) {
+            i32(list.size)
+            for (p in list) {
+                f32(p.start.x)
+                f32(p.start.y)
+                i32(p.segments.size)
+                i32(if (p.closed) 1 else 0)
+                for (s in p.segments) {
+                    when (s) {
+                        is VecSeg.Line -> i32(1)
+                        is VecSeg.Cubic -> {
+                            i32(3)
+                            f32(s.c1.x)
+                            f32(s.c1.y)
+                            f32(s.c2.x)
+                            f32(s.c2.y)
+                        }
+                        is VecSeg.Quad -> {
+                            i32(2)
+                            f32(s.c.x)
+                            f32(s.c.y)
+                        }
+                    }
+                    f32(s.to.x)
+                    f32(s.to.y)
+                }
+                val w = p.strokeWidths
+                i32(w?.size ?: -1)
+                if (w != null) for (v in w) f32(v)
+            }
+        }
+        when (output) {
+            is RgbaImage -> {
+                i32(output.width)
+                i32(output.height)
+                val b = ByteBuffer.allocate(output.pixels.size * 4).order(ByteOrder.LITTLE_ENDIAN)
+                for (v in output.pixels) b.putInt(v)
+                parts.write(b.array())
+            }
+            is GrayF -> {
+                i32(output.width)
+                i32(output.height)
+                val b = ByteBuffer.allocate(output.data.size * 4).order(ByteOrder.LITTLE_ENDIAN)
+                for (v in output.data) b.putFloat(v)
+                parts.write(b.array())
+            }
+            is Mask -> {
+                i32(output.width)
+                i32(output.height)
+                parts.write(ByteArray(output.data.size) { if (output.data[it]) 1 else 0 })
+            }
+            is VecDocument -> shapes(output.layers.flatMap { layer -> layer.shapes.map { it.path } })
+            is List<*> -> shapes(output.filterIsInstance<VecShape>().map { it.path })
+            else -> i32(-1)
+        }
+        return MessageDigest.getInstance("SHA-256").digest(parts.toByteArray()).joinToString("") { "%02x".format(it) }.substring(0, 16)
     }
 
     private fun sameSize(a: GrayF?, b: GrayF?): Boolean =
@@ -285,9 +356,9 @@ class BenchTest {
         return pts.toDoubleArray()
     }
 
-    private fun rasterise(doc: VecDocument): Bits {
-        val width = ceil(doc.width.toDouble()).toInt()
-        val height = ceil(doc.height.toDouble()).toInt()
+    private fun rasterise(doc: VecDocument, scale: Double = 1.0): Bits {
+        val width = ceil(doc.width.toDouble() * scale).toInt()
+        val height = ceil(doc.height.toDouble() * scale).toInt()
         val bits = ByteArray(width * height)
         fun mark(x: Double, y: Double) {
             val px = floor(x).toInt()
@@ -296,12 +367,13 @@ class BenchTest {
         }
         for (shape in doc.layers.flatMap { it.shapes }) {
             val pts = samples(shape.path)
+            if (scale != 1.0) for (k in pts.indices) pts[k] *= scale
             mark(pts[0], pts[1])
             var i = 2
             while (i < pts.size) {
                 val x0 = pts[i - 2]
                 val y0 = pts[i - 1]
-                val steps = max(1, ceil(hypot(pts[i] - x0, pts[i + 1] - y0) / RASTER_STEP).toInt())
+                val steps = max(1, ceil(sqrt((pts[i] - x0) * (pts[i] - x0) + (pts[i + 1] - y0) * (pts[i + 1] - y0)) / RASTER_STEP).toInt())
                 for (k in 1..steps) mark(x0 + (pts[i] - x0) * k / steps, y0 + (pts[i + 1] - y0) * k / steps)
                 i += 2
             }
