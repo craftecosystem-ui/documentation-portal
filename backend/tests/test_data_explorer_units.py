@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import dataclasses
 import io
 import tracemalloc
 import zipfile
@@ -296,6 +297,72 @@ def test_a_failed_lookup_is_not_remembered():
             walk.end(token)
 
     assert asyncio.run(run()) == "ok"
+
+
+LEVEL_CALLS: list[str] = []
+
+
+async def _counted_level(path: str, _scope: Any) -> Any:
+    LEVEL_CALLS.append(path)
+    return [_media_entry("m-1", "IMAGE", "p.jpg")], None
+
+
+@dataclasses.dataclass
+class _WalkScope:
+    records: dict[str, Any]
+
+
+def _versions(monkeypatch: Any, *values: str) -> None:
+    pending = list(values)
+
+    async def version(_db: Any, _tables: Any = None) -> str:
+        return pending.pop(0) if len(pending) > 1 else pending[0]
+
+    monkeypatch.setattr(walk.report_cache, "data_version", version)
+
+
+def test_a_repeat_walk_is_served_from_the_cache_until_the_data_changes(monkeypatch):
+    monkeypatch.setenv(walk.CACHE_SWITCH, "1")
+    walk.WALK_CACHE.clear()
+    LEVEL_CALLS.clear()
+    _versions(monkeypatch, "1:1", "1:1", "1:1", "1:2")
+    scope = _WalkScope(records={})
+
+    async def walked() -> tuple[list[dict[str, Any]], bool]:
+        return await walk.manifest_files(_counted_level, scope, [("", "")], None, fill=False)
+
+    async def run() -> list[Any]:
+        first = await walked()
+        second = await walked()
+        second[0][0]["path"] = "changed"
+        third = await walked()
+        fourth = await walked()
+        return [first, third, fourth]
+
+    first, third, fourth = asyncio.run(run())
+    assert first == third == fourth
+    assert third[0][0]["path"] == "p.jpg"
+    assert LEVEL_CALLS == ["", ""]
+
+
+def test_a_local_listing_or_a_switched_off_cache_walks_every_time(monkeypatch):
+    walk.WALK_CACHE.clear()
+    LEVEL_CALLS.clear()
+    _versions(monkeypatch, "1:1")
+    scope = _WalkScope(records={})
+
+    async def local(path: str, level_scope: Any) -> Any:
+        return await _counted_level(path, level_scope)
+
+    async def twice(level: Any) -> None:
+        for _ in range(2):
+            await walk.manifest_files(level, scope, [("", "")], None, fill=False)
+
+    monkeypatch.setenv(walk.CACHE_SWITCH, "1")
+    asyncio.run(twice(local))
+    monkeypatch.setenv(walk.CACHE_SWITCH, "0")
+    asyncio.run(twice(_counted_level))
+    assert len(LEVEL_CALLS) == 4
 
 
 def test_tree_pages_carry_links_and_leave_transcript_text_out_when_lean():

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.services.concurrency import gather_reads
 from app.services.field_voices import contract, items, ledger, people
 from app.services.field_voices.items import Outcome, Subjects
 
@@ -71,7 +71,7 @@ async def _gone_facts(client: Any, adapter: Any, stream: str, payloads: dict[str
     }
     design_ids |= {record for kind, record in placed if kind == DESIGN_WORKSHOP and record}
     stage_rows = {r for p in payloads.values() for r in _stage_rows(stream, p)}
-    facts.sessions_gone, facts.designs, facts.rows_gone, facts.present, facts.survivors = await gather_reads(
+    facts.sessions_gone, facts.designs, facts.rows_gone, facts.present, facts.survivors = await asyncio.gather(
         _sessions_gone(client, session_ids),
         adapter.design_workshops(client, design_ids),
         adapter.stage_rows_gone(client, stage_rows),
@@ -132,7 +132,7 @@ async def _records_present(client: Any, wanted: Iterable[tuple[str, str | None]]
         if kind in RECORD_SQL and record_id:
             by_kind.setdefault(kind, set()).add(record_id)
     kinds = sorted(by_kind)
-    found = await gather_reads(*(_query(client, RECORD_SQL[kind], by_kind[kind]) for kind in kinds))
+    found = await asyncio.gather(*(_query(client, RECORD_SQL[kind], by_kind[kind]) for kind in kinds))
     return {(kind, str(r["id"])) for kind, rows in zip(kinds, found, strict=True) for r in rows}
 
 
@@ -223,7 +223,7 @@ async def gone_reasons(
     if not ids:
         return {}
     payloads = {i: (live[i].get("payload") or {}) for i in ids}
-    media_rows, recording_rows, facts = await gather_reads(
+    media_rows, recording_rows, facts = await asyncio.gather(
         _query(client, MEDIA_SQL, ids),
         _query(client, RECORDING_SQL, ids) if stream == contract.TRANSCRIPTS else _no_rows(),
         _gone_facts(client, adapter, stream, payloads),
