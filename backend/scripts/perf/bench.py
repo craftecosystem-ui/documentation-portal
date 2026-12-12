@@ -12,8 +12,10 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 VOLATILE = frozenset({"generatedAt", "expiresAt", "signedUrl", "requestId", "serverTime", "elapsedMs"})
+SIGNING_PARAMS = frozenset({"X-Amz-Date", "X-Amz-Signature", "X-Amz-Credential", "X-Amz-Security-Token"})
 BATCH_IDS = ",".join(f"pm-{n}" for n in range(1, 51))
 FIELD_VOICES_TOKEN = "perf-bench-cross-portal-token-0123456789"
 COLD_REPEATS = 3
@@ -57,11 +59,19 @@ CALLS = (
 )
 
 
+def unsigned(url: str) -> str:
+    parts = urlsplit(url)
+    kept = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in SIGNING_PARAMS]
+    return urlunsplit(parts._replace(query=urlencode(kept)))
+
+
 def stable(value: Any) -> Any:
     if isinstance(value, dict):
         return {k: stable(v) for k, v in sorted(value.items()) if k not in VOLATILE}
     if isinstance(value, list):
         return [stable(v) for v in value]
+    if isinstance(value, str) and "X-Amz-Signature=" in value:
+        return unsigned(value)
     return value
 
 
