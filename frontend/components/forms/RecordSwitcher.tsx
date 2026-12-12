@@ -14,12 +14,11 @@ import { useLeaveInterceptor } from "@/components/UnsavedChangesGuard";
 import { listResource } from "@/lib/api";
 import type { Workshop } from "@/lib/types";
 import { loadWorkshopList } from "@/lib/workshopList";
+import { recordEditHref, type RecordKind } from "@/lib/recordEditHref";
 import { toolArtisanNames } from "@/lib/toolArtisans";
 
 
-export const RECORD_KINDS = ["artisan", "craft", "process", "product", "tool"] as const;
-
-export type RecordKind = (typeof RECORD_KINDS)[number];
+export { EDIT_QUERY_PARAM, isInlineEditSurface, RECORD_KINDS, recordEditHref, type RecordKind } from "@/lib/recordEditHref";
 
 export type SwitchableRecord = {
   id: string;
@@ -132,28 +131,6 @@ export function recordSingular(kind: RecordKind): string {
 export function recordOptionLabel(kind: RecordKind, record: SwitchableRecord): string {
   const label = RECORD_KIND_SPECS[kind].label(record).trim();
   return label || `Untitled ${RECORD_KIND_SPECS[kind].singular}`;
-}
-
-export const EDIT_QUERY_PARAM = "edit";
-
-export function recordEditHref(kind: RecordKind, id: string): string {
-  const encoded = encodeURIComponent(id);
-  switch (kind) {
-    case "craft":
-      return `/crafts?${EDIT_QUERY_PARAM}=${encoded}`;
-    case "process":
-      return `/processes?${EDIT_QUERY_PARAM}=${encoded}`;
-    case "artisan":
-      return `/artisans/${encoded}/edit`;
-    case "product":
-      return `/products/${encoded}/edit`;
-    case "tool":
-      return `/tools/${encoded}/edit`;
-  }
-}
-
-export function isInlineEditSurface(kind: RecordKind): boolean {
-  return kind === "craft" || kind === "process";
 }
 
 export function recordSwitcherTitle(kind: RecordKind): string {

@@ -1,5 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 
+import { presentSessionCookies } from "./support/fakeSessionCookie";
+
 type Account = { id: string; email: string; name: string; role: string };
 
 const ADMIN: Account = { id: "u-admin", email: "admin@example.org", name: "Asha Admin", role: "MASTER_ADMIN" };
@@ -16,6 +18,7 @@ async function signInAs(page: Page, account: Account) {
     if (path.includes("count")) return json({ count: 0, total: 0 });
     return json({ items: [], total: 0, page: 1, pageSize: 20, pages: 0 });
   });
+  await presentSessionCookies(page.context(), "test-token");
   await page.addInitScript(() => window.localStorage.setItem("field_repo_token", "test-token"));
 }
 

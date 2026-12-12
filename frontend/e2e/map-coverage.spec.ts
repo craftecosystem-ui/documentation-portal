@@ -1,5 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 
+import { presentSessionCookies } from "./support/fakeSessionCookie";
+
 const SHOTS = process.env.SHOT_DIR ?? "shots/coverage";
 
 const UNIT = {
@@ -143,6 +145,7 @@ async function mockApi(page: Page) {
     if (path === "/reference/district-lineage") return json({ parents: {}, stateFallback: [] });
     return json({});
   });
+  await presentSessionCookies(page.context(), "test-token");
   await page.addInitScript(() => window.localStorage.setItem("field_repo_token", "test-token"));
   return { aliases };
 }

@@ -6,6 +6,8 @@ import { Copy, Download, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { ButtonRow } from "@/components/ui/ButtonRow";
 import { OtpCodeInput } from "@/components/ui/OtpCodeInput";
+import { ToggleRowSkeleton } from "@/components/settings/ToggleRowSkeleton";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { Toggle } from "@/components/ui/Toggle";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError } from "@/lib/api";
@@ -25,7 +27,6 @@ import {
   type TwoFactorSetup,
   type TwoFactorStatus
 } from "@/lib/twoFactor";
-import { exportFilename } from "@/lib/naming";
 
 type Step =
   | { kind: "idle" }
@@ -198,8 +199,9 @@ export function TwoStepVerificationCard() {
     }
   }
 
-  function download(codes: string[]) {
+  async function download(codes: string[]) {
     const blob = new Blob([recoveryCodesFileText(codes, user?.email ?? "")], { type: "text/plain" });
+    const { exportFilename } = await import("@/lib/naming");
     saveBlobToDevice(blob, exportFilename("Account", "Recovery-Codes", "txt"));
     setSaved(true);
   }
@@ -302,7 +304,12 @@ export function TwoStepVerificationCard() {
       </div>
 
       {status === null ? (
-        error ? null : <p className="mt-3 text-sm text-ink-500">Loading…</p>
+        error ? null : (
+          <div className="mt-3 sm:max-w-xl" aria-busy="true">
+            <span className="sr-only">Loading…</span>
+            <ToggleRowSkeleton label="Two-step verification" description={<Skeleton className="h-5 w-48 max-w-full" />} />
+          </div>
+        )
       ) : (
         <div className="mt-3 sm:max-w-xl">
           <Toggle
@@ -361,7 +368,7 @@ export function TwoStepVerificationCard() {
               <Copy className="h-4 w-4" aria-hidden />
               Copy
             </button>
-            <button type="button" className="field-button-secondary" onClick={() => download(step.codes)}>
+            <button type="button" className="field-button-secondary" onClick={() => void download(step.codes)}>
               <Download className="h-4 w-4" aria-hidden />
               Download
             </button>

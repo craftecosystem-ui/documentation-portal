@@ -1,5 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 
+import { presentSessionCookies } from "./fakeSessionCookie";
 import { QuestionnaireFake } from "./qv2Fake";
 
 type Json = Record<string, unknown>;
@@ -152,6 +153,7 @@ export class ListBackNavFake {
   }
 
   async install(page: Page): Promise<void> {
+    await presentSessionCookies(page.context(), "e2e-list-back-nav");
     await page.addInitScript(() => {
       window.localStorage.setItem("field_repo_token", "e2e-list-back-nav");
       window.localStorage.setItem("field_repo_preferences", JSON.stringify({ theme: "light", reducedMotion: true, largerText: false, highContrast: false }));

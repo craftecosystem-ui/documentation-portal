@@ -123,6 +123,7 @@ identically (`shared/signin-role-contract.json`, `tests/test_signin_role_contrac
 | Capability | Gate | VOL 10 | FIELD 20 | RESEARCH 30 | PROF 40 | ADMIN 50 | MASTER 60 |
 |---|---|:--:|:--:|:--:|:--:|:--:|:--:|
 | Sign in, read lists and search | `get_current_user` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Read the **header badges** in one call — `GET /api/badges` (§2.2) | `get_current_user`; `pendingAccess` behind `is_admin`, `null` otherwise | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Upload media, answer an open interview, comment | `get_current_user` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Create** artisan / product / tool / process / interview | `require_record_creator` | ⬜ | ⬜ | ✅ | ✅ | ✅ | ✅ |
 | Edit **own** record | ownership | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -325,6 +326,29 @@ is checked **last**, after ownership and rank have both failed. That ordering is
 unprivileged contribution possible without ever letting it overwrite somebody's work — and the guard
 covers clearing a populated field as well as changing it, because an earlier version skipped incoming
 empty values and let anyone blank a field out.
+
+### 2.2 The header badges in one call
+
+`GET /api/badges` (`backend/app/api/routes/badges.py`) gives every signed-in account the counts the
+web's header used to fetch one by one. Its only gate is `get_current_user`, it is not on the
+password-change allow-list, and it never refuses a member: a member whose own route would refuse the
+caller is `null`. Each member is its old route's body, computed by the same function and admitted by
+the predicate that route's guard raises on:
+
+| Member | Same body as | Admitted by |
+|---|---|---|
+| `unreadNotifications` | `GET /notifications/unread-count`, its `unreadCount` | every signed-in account |
+| `openTasks` | `GET /tasks?view=assigned&status=OPEN`, its `total` | every signed-in account |
+| `pendingAccess` | `GET /access-roster/pending-count` | `deps.is_admin` (`require_admin`) |
+| `awaitingApproval`, `awaitingInspection`, `awaitingSanction` | no route in this portal | always `null` |
+| `preferences` | `GET /preferences/me` | every signed-in account |
+
+The answer is held in-process for 15 seconds per user id, with the caller's admission beside it; it
+is reused only for the same id holding the same admission, so a changed role is honoured on the next
+call. `?fresh=1` recomputes and replaces it, and `PUT /preferences/me` and both mark-read routes drop
+the caller's entry. The keys, the TTL and the parameter are `shared/badges-contract.json`,
+byte-identical in both portals; designer-portal fills the three design-workshop members for the
+accounts their routes admit. The old routes are unchanged; Android calls them, not this one.
 
 ---
 
@@ -632,6 +656,7 @@ mechanical standing behind it.
 |---|---|
 | Role names and ranks | Generated into [REPO_FACTS.md](REPO_FACTS.md), and `docs/tools/check-docs.mjs` **fails** if `ROLE_RANK` in `backend/app/core/roles.py` and `frontend/lib/permissions.ts` ever disagree. That parity check is the one piece of this document that cannot silently rot. |
 | The §2 capability matrix | `backend/tests/test_permission_matrix.py`. Run `python -m pytest -q backend/tests/test_permission_matrix.py`. Every ⬜/✅ should correspond to a case there; a row with no test is a row to distrust. |
+| The header badges (§2.2) | `backend/tests/test_badges.py`: for every tier, each member equals its old route's body when that route answers 200 and is `null` when it answers 403; the keys equal `shared/badges-contract.json`; `?fresh=1` bypasses the held answer, which serves only its own account. `scripts/ci/peer_checkout.sh` fails a contract that differs from the other portal's. |
 | The gate named in each matrix row | Re-derive with §6's step 1 across `backend/app/api/routes/*.py`. A route whose dependency changed but whose row did not is the failure mode this column exists to catch. |
 | The state machine (§3) | `RecordStatus` in `backend/prisma/schema.prisma` for the states; `set_review_status`, `apply_status_policy_update` and `resubmit_status` for the transitions. |
 | The late-submission gate (§3.3) | `backend/app/services/workshop_access.py` — `enforce_workshop_submission`, `stamp_workshop_submission`, `pin_pending_if_late`. The four numbered properties were each a docstring paragraph there until the 0.0.10 strip (`git show v0.0.9:backend/app/services/workshop_access.py`). |

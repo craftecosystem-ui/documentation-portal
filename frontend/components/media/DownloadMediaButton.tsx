@@ -1,7 +1,7 @@
 "use client";
 
 import { MediaActionButton } from "@/components/media/MediaActionButton";
-import { downloadLocalMedia, downloadUploadedMedia } from "@/lib/localMediaDownload";
+import { downloadNamedLocalMedia } from "@/lib/localMediaName";
 
 export function DownloadMediaButton({
   file,
@@ -23,8 +23,13 @@ export function DownloadMediaButton({
       label={`Download ${name}`}
       className={className}
       onClick={() => {
-        if (file) downloadLocalMedia(file, name);
-        else if (url) void downloadUploadedMedia(url, name, mimeType);
+        if (file) {
+          if (downloadNamedLocalMedia(file, name) === null) {
+            void import("@/lib/localMediaDownload").then(({ downloadLocalMedia }) => downloadLocalMedia(file, name));
+          }
+        } else if (url) {
+          void import("@/lib/localMediaDownload").then(({ downloadUploadedMedia }) => downloadUploadedMedia(url, name, mimeType));
+        }
       }}
     />
   );

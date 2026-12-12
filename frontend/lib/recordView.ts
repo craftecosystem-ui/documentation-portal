@@ -1,4 +1,4 @@
-import { recordEditHref } from "@/components/forms/RecordSwitcher";
+import { recordEditHref } from "@/lib/recordEditHref";
 import { canManageCrafts, canManageWorkshops } from "@/lib/permissions";
 import type { User } from "@/lib/types";
 

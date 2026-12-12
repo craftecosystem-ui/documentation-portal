@@ -53,9 +53,13 @@ async def _accounts_for(rows: list[Any]) -> dict[str, Any]:
 
 
 
+async def pending_count_body() -> dict[str, int]:
+    return {"pending": await pending_count()}
+
+
 @router.get("/pending-count")
 async def pending_requests_count(_: Any = Depends(require_admin)) -> dict[str, int]:
-    return {"pending": await pending_count()}
+    return await pending_count_body()
 
 
 
