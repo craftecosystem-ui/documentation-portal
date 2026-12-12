@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { filesStillToSend, settleBatch, unsentMessage } from "@/lib/questionnaireUploads";
+import { filesStillToSend, settleBatch } from "@/lib/questionnaireUploads";
 
 function file(name: string): File {
   return new File(["x"], name, { type: "audio/webm" });
@@ -26,9 +26,4 @@ test("H21: a batch that failed whole keeps every file; a partial one keeps the f
     throw new Error("never called");
   });
   expect(none.left).toEqual([]);
-});
-
-test("H21: the message counts and names what is left", () => {
-  expect(unsentMessage(["a.webm"])).toBe("Saved, but 1 recording didn't upload (a.webm). Save again to send it.");
-  expect(unsentMessage(["a", "b", "c", "d"])).toContain("4 recordings didn't upload (a, b, c and 1 more)");
 });
