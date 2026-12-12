@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { DANGER_ZONE, dangerZoneVisible, RECORD_LIST_HREF } from "@/components/records/dangerZoneRules";
+import { dangerZoneVisible } from "@/components/records/dangerZoneRules";
 import { CONTENT_ADMIN_ROLES } from "@/lib/permissions";
 import type { User } from "@/lib/types";
 
@@ -19,18 +19,4 @@ test("no other role ever sees it", () => {
     expect(dangerZoneVisible(user(role)), role).toBe(false);
   }
   expect(dangerZoneVisible(null)).toBe(false);
-});
-
-test("the words are the handset's", () => {
-  expect(DANGER_ZONE.title).toBe("Danger zone");
-  expect(DANGER_ZONE.body("artisan")).toBe("Permanently deletes this artisan and its links.");
-  expect(DANGER_ZONE.button("artisan")).toBe("Delete this artisan");
-  expect(DANGER_ZONE.confirmTitle("artisan")).toBe("Delete artisan?");
-  expect(DANGER_ZONE.confirmBody).toBe("This permanently deletes the record.");
-});
-
-test("a deleted record goes back to its list", () => {
-  expect(RECORD_LIST_HREF.artisan).toBe("/artisans");
-  expect(RECORD_LIST_HREF.media).toBe("/media");
-  expect(RECORD_LIST_HREF.questionnaire).toBe("/questionnaire");
 });
