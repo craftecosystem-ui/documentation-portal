@@ -138,9 +138,9 @@ async def _provider_verification() -> dict[str, dict[str, Any]]:
         state, tested_at, error = STT_KEY_ABSENT, None, None
         if has_key:
             last_status = entry.get("lastStatus") if entry is not None else None
-            if last_status == _PROBE_OK:
+            if entry is not None and last_status == _PROBE_OK:
                 state, tested_at = STT_KEY_PASSING, entry.get("lastCheckedAt")
-            elif last_status == _PROBE_FAILED:
+            elif entry is not None and last_status == _PROBE_FAILED:
                 state, tested_at = STT_KEY_FAILING, entry.get("lastCheckedAt")
                 error = entry.get("lastError")
             elif entry is not None and entry.get("source") == managed_secrets.SOURCE_DATABASE:

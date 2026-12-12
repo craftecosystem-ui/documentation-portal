@@ -743,8 +743,9 @@ async def _provider_proof(payload: ChangePasswordRequest, account: Any) -> tuple
     return used, (issued_at or 0.0) + PROVIDER_PROOF_MAX_AGE_SECONDS
 
 
-def _refuse_code(detail: str) -> HTTPException:
-    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail, headers={TWO_FACTOR_REQUIRED_HEADER: "1"})
+def _refuse_code(detail: str, extra_headers: dict[str, str] | None = None) -> HTTPException:
+    headers = {TWO_FACTOR_REQUIRED_HEADER: "1", **(extra_headers or {})}
+    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail, headers=headers)
 
 
 async def _first_sign_in_code_allowance(account: Any, code: str) -> Any:
@@ -776,9 +777,10 @@ async def _set_first_password(
     if two_step:
         if not await two_factor.consume_any_code(fresh, code):
             logger.info("auth: first-password two-step code refused for user %s", current_user.id)
-            refused = _refuse_code(two_factor.WRONG_CODE_DETAIL)
-            refused.headers[SIGN_IN_PROOF_HEADER] = _mint_sign_in_proof(current_user.id, provider, proof_expires_at)
-            raise refused
+            raise _refuse_code(
+                two_factor.WRONG_CODE_DETAIL,
+                {SIGN_IN_PROOF_HEADER: _mint_sign_in_proof(current_user.id, provider, proof_expires_at)},
+            )
         await two_factor.refund_first_password_check(current_user.id)
     updated = await _write_own_password(current_user, payload.newPassword)
     logger.warning("AUDIT first password set by the account itself: user=%s", current_user.id)
