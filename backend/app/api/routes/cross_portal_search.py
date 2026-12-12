@@ -8,8 +8,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.db import db
-from app.services import cross_portal, search_embeddings, search_query
-from app.services import unified_search as us
+from app.services import cross_portal, search_embeddings, search_query, unified_search as us
 from app.services.access_roster import gate_enforced, normalise_email, roster_admits
 from app.services.cross_portal_peer import requested_by, require_search_peer, signed
 from app.services.records import plain

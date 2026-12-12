@@ -4,13 +4,12 @@ from typing import Any, NamedTuple
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.core.db import db
-from app.services.artisan_merge import created_merged_record, merged_redirects, redirect_merged_artisans
 from app.core.deps import (
-    require_record_creator,
     assert_can_contribute_relation,
-    removes_links,
     assert_can_delete,
     get_current_user,
+    removes_links,
+    require_record_creator,
 )
 from app.schemas.records import (
     TOOL_CRAFT_NAME_MAX,
@@ -18,17 +17,14 @@ from app.schemas.records import (
     ToolCreate,
     ToolUpdate,
 )
-from app.services import craft_master
+from app.services import completeness as completeness_module, craft_master
 from app.services.access import guard_record_edit, record_edit_privilege, with_edit_access
-from app.services.concurrency import gather_reads
-from app.services.standard_values import StandardValueError, apply_tool_values, retired_tradition_codes
-from app.services.tool_scope import head_first_links, tool_artisans_head_first
-from app.services.workshop_access import (
-    enforce_workshop_submission,
-    pin_pending_if_late,
-    stamp_workshop_submission,
+from app.services.artisan_merge import (
+    created_merged_record,
+    merged_redirects,
+    redirect_merged_artisans,
 )
-from app.services import completeness as completeness_module
+from app.services.concurrency import gather_reads
 from app.services.pagination import normalize_pagination, page_payload
 from app.services.record_filters import (
     tool_artisan_clause,
@@ -38,7 +34,6 @@ from app.services.record_filters import (
 from app.services.record_names import fill_linked_names
 from app.services.records import (
     Relation,
-    public_encode,
     add_date_range,
     apply_status_policy_create,
     apply_status_policy_update,
@@ -53,10 +48,22 @@ from app.services.records import (
     hydrate_relations,
     include_of,
     merge_field_provenance,
+    public_encode,
     require_record,
     resubmit_status,
     take_expected_updated_at,
     viewable_where,
+)
+from app.services.standard_values import (
+    StandardValueError,
+    apply_tool_values,
+    retired_tradition_codes,
+)
+from app.services.tool_scope import head_first_links, tool_artisans_head_first
+from app.services.workshop_access import (
+    enforce_workshop_submission,
+    pin_pending_if_late,
+    stamp_workshop_submission,
 )
 
 router = APIRouter(prefix="/tools", tags=["tools"])
@@ -404,7 +411,7 @@ async def create_tool(
     pin_pending_if_late(data, current_user, check=check)
     try:
         created = await db.tooldocumentation.create(data=data, include=INCLUDE)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raced = await client_key_replay_after_violation(
             db.tooldocumentation, payload.clientKey, exc, user_id=current_user.id, include=INCLUDE
         )

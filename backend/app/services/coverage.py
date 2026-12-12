@@ -11,10 +11,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from app.questionnaire.live import live_media_where
 from app.scale.replica import read_via_replica
 from app.services import cross_portal_codes, lgd
 from app.services.concurrency import gather_reads
-from app.questionnaire.live import live_media_where
 from app.services.record_filters import build_record_wheres
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -468,7 +468,7 @@ def aggregate(fold: Fold, filters: Filters) -> dict[str, Any]:
         unit = units.get(key)
         if unit is None:
             unit = _unit_shell(*key)
-            unit["counts"] = {name: 0 for name in COUNT_KEYS}
+            unit["counts"] = dict.fromkeys(COUNT_KEYS, 0)
             unit["peer"] = None
             units[key] = unit
         unit["counts"][row.bucket] += 1
@@ -738,7 +738,7 @@ def peer_payload(fold: Fold, filters: Filters) -> dict[str, Any]:
         key = unit_key(row, LEVEL_DISTRICT)
         if key is None:
             continue
-        counts = units.setdefault(key, {name: 0 for name in PEER_COUNT_KEYS})
+        counts = units.setdefault(key, dict.fromkeys(PEER_COUNT_KEYS, 0))
         counts[row.bucket] += 1
     reg = lgd.register()
     return {

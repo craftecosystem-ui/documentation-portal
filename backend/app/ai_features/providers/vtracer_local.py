@@ -15,7 +15,7 @@ class VtracerLocalProvider(VectorisationProvider):
         capability = Capability.VECTORISATION
         deadline.check("tracing", capability=capability, provider=self.provider_id)
 
-        import vtracer  # noqa: PLC0415
+        import vtracer
 
         settings = self.settings
         with tempfile.TemporaryDirectory(prefix="ai_vectorise_") as workspace:

@@ -3,18 +3,18 @@ from __future__ import annotations
 import logging
 import re
 import time as monotonic_time
+from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Iterable
-
-from app.core.fastapi_lazy import HTTPException, jsonable_encoder, status
-from prisma import Json
+from typing import Any
 
 from app.core.db import db
+from app.core.fastapi_lazy import HTTPException, jsonable_encoder, status
 from app.core.roles import get_value, values_match
 from app.services import aadhaar_fingerprint
 from app.services.artisan_identity import mask_aadhaar
 from app.services.concurrency import gather_reads
 from app.services.standard_values import phone_of
+from prisma import Json
 
 logger = logging.getLogger("app.artisan_merge")
 

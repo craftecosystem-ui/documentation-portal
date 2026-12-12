@@ -43,12 +43,12 @@ class LocationInput(APIModel):
     _clean_pincode = field_validator("pincode")(lambda cls, v: validate_pincode(v))
 
     @model_validator(mode="after")
-    def _clean_district(self) -> "LocationInput":
+    def _clean_district(self) -> LocationInput:
         self.district = validate_district(self.state, self.district)
         return self
 
     @model_validator(mode="after")
-    def _pin_is_a_pair(self) -> "LocationInput":
+    def _pin_is_a_pair(self) -> LocationInput:
         if (self.subjectLatitude is None) != (self.subjectLongitude is None):
             raise ValueError(
                 "A map pin needs both subjectLatitude and subjectLongitude. Send the pair, or omit "
