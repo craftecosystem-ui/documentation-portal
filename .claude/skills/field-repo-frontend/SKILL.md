@@ -299,7 +299,7 @@ form — they are siblings. Signed-in-only dialogs live in the protected layout,
 ```
 
 **`lg:pt-24` (96px) IS the island clearance contract**, and below `lg` the two `calc()`s clear the
-search header (60px + its 12px offset + 8px) and the bottom island (§7.11: `--bottom-nav-h`, the bar and its offset, plus 1.5rem, so a page's last action ends above the bar; `e2e/questionnaire-bottom-actions.spec.ts` measures it). Never reduce them and
+search header (60px + its 12px offset + 8px) and the bottom island (§7.11: `--bottom-nav-h`, the bar and its offset, plus 1.5rem, so a page's last action ends above the bar; `questionnaire-bottom-actions` (removed 2026-12-13) measures it). Never reduce them and
 never add your own top or bottom padding for the nav. `key={pathname}` is what replays the 6px-rise fade on every navigation.
 
 Four mutually exclusive branches, in order: route-locked → admin-view settling → admin-chrome hidden →
@@ -421,7 +421,7 @@ html.nav-scroll-locked body { padding-right: var(--nav-scroll-gutter, 0px) }
 **On `<html>`, not only `<body>`** — iOS Safari ignores `overflow: hidden` on the body and keeps panning
 the page under the open menu. `position: fixed` chrome cannot inherit body padding, so
 `.nav-island-frame` and `.nav-sheet-overlay` re-pay the gutter themselves.
-Verified by `frontend/e2e/nav-sheet-scroll.spec.ts`.
+Verified by `nav-sheet-scroll` (removed 2026-12-13).
 
 ### 7.7 The sheet — three layers, and the scrim is a sibling
 
@@ -1319,7 +1319,7 @@ dark the literal purple-700 fill was 2.32:1 on the card.
   (`bg-progress-*`, `stroke-progress-*`).
 - **Never hand-roll one.** `<div className="h-2 overflow-hidden rounded-full bg-line-200"><div
   className="h-full rounded-full bg-purple-700" style={{ width }} /></div>` is the shape that
-  shipped invisible; `e2e/progress-indicator-unit.spec.ts` fails on it and pins the token contrasts.
+  shipped invisible; `progress-indicator-unit` (removed 2026-12-13) fails on it and pins the token contrasts.
   A scoped surface may re-tint both halves with utilities (the ministry dashboard's bar is
   `bg-ministry-200 dark:bg-ministry-900` under a ministry fill) but must re-measure the 3:1.
 - **Android:** `ui/FieldProgress.kt` — `FieldLinearProgressIndicator`, `FieldCircularProgressIndicator`
@@ -1359,7 +1359,7 @@ rendered children (fragments unwrapped, `null` dropped) and lays them out by num
   widens the click area only, so heights stay what the buttons carry (`h-9 pointer-coarse:h-11`).
   It is on `DashboardCard`, the `/sent-back` cards, the review phone card's Confirm/Cancel and the
   inbox legacy-take Confirm. Use it only in a bordered card; a row in a page-wide panel or a table
-  row stays as it is. `e2e/button-row-unit.spec.ts` measures it at 360, 768 and 1280px.
+  row stays as it is. `button-row-unit` (removed 2026-12-13) measures it at 360, 768 and 1280px.
 - Trap: the 2-button case is a `grid` below `sm`. A child with `w-fit`/`inline-flex` sizing still
   fills its cell (`[&>*]:w-full`); do not add `shrink-0` or a fixed width to a button inside it.
 
