@@ -1,6 +1,7 @@
 import asyncio
 import json
-from typing import Any, Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
+from typing import Any
 
 from pydantic_core import to_json
 
@@ -103,7 +104,7 @@ async def cached_response(
         value = await loader()
         try:
             encoded = to_json(value)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - an unencodable response is still a valid response
             log_once(
                 f"cache.encode.{namespace}",
                 "Could not encode the response for namespace %s (%s); it will not be cached. %s",
