@@ -39,8 +39,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-emulator-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   pick-runner:

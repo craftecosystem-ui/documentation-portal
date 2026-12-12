@@ -549,6 +549,183 @@ It refuses an entry whose paths are identical at `to` and `HEAD`, or that have l
 writes a proven or NOT proven table to the job summary. An empty array passes. An entry is proof for
 the release that adds it: delete it once that release is on `main`.
 
+### 1.8 Two tiers: fast on every pull request, full before a release (2026-12-12)
+
+Every push to every pull request used to run about 25 jobs per portal, whatever changed. On
+2026-12-12 that queued 446 jobs. Since then CI has two tiers. This section supersedes any earlier
+statement in this file about cancellation or about which jobs a run starts. The rules for who merges, cancels and reruns are in
+[WAY_OF_WORKING.md](WAY_OF_WORKING.md).
+
+**Cancellation.** Every workflow with a concurrency key uses
+`group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}` and
+`cancel-in-progress: ${{ github.event_name == 'pull_request' }}`. A new push to a pull request
+cancels that pull request's older run. Any other run is its own group, so a push to `main`, a
+schedule or a dispatch never cancels or queues behind another run. Deploy, publish and Ops workflows keep their fixed
+groups and never cancel. Nobody cancels a run by hand.
+
+**Which tier runs.** The `Changed areas` job in Checks and in Design fidelity writes a `tier`
+output. The tier is `full` when any of these holds:
+
+| Event | Tier |
+|---|---|
+| a pull request whose base is `main` (the release pull request, draft or not) | full |
+| a pull request with the `full-ci` label | full |
+| `workflow_dispatch` | full |
+| a push to `main` | fast, with every area treated as changed |
+| any other pull request | fast |
+
+No push to an integration branch starts a run: with the release pull request open, every push
+would otherwise start two full runs. The pull request trigger lists `opened`, `synchronize`,
+`reopened` and `labeled`, so adding `full-ci` starts a full run at once. Adding
+any other label also restarts the pull request's run in its current tier, and cancels the run in
+progress.
+
+Heavy jobs test `needs.changes.outputs.tier != 'fast'`, so if `Changed areas` fails they still run.
+In the full tier no path filter applies: every job runs. A job that reads the picker's `routes`
+falls back to the hosted label when `Changed areas` produced no routes.
+
+**The gate.** Checks ends in `Checks gate` and Design fidelity in `Design fidelity gate`. Each gate
+runs `if: always()`, needs every other job in its workflow, and fails when any of them failed or was
+cancelled. In the full tier it also fails when any of them was skipped. If `Changed areas` failed,
+the gate treats the run as full. These two gates are the only checks branch protection should
+require. Checks and Design fidelity have no workflow-level `paths:` filter, so their gates always
+report.
+
+**The fast tier.** The fast tier runs on every pull request, filtered by the areas it touches:
+
+| Job | Runs in the fast tier when |
+|---|---|
+| `Backend tests` (one job, no database) | `backend/`, `shared/`, `scripts/`, `.github/actions/` or `checks.yml` changed |
+| `Web typecheck, lint and unit specs` | `frontend/`, `shared/`, `scripts/`, `.github/actions/` or `checks.yml` changed |
+| `Android build` (its own workflow) | its `paths:` list changed |
+| `Trace models conformance` (its own workflow) | its `paths:` list changed |
+| `README check` (its own workflow) | `README.md` changed |
+| `Docs check` (which also fails when `docs/REPO_FACTS.md` is stale), `Comment stripper`, `Shared-file manifests`, `Deploy scripts`, `Questionnaire parity (both portals)`, `Container and manifest packaging` (designer portal only) | always |
+| `Commit identity`, `Conflict markers` | always |
+
+A push to `main` has no pull request diff, so every fast job runs. The three jobs in `GATING_JOBS`
+(`Backend tests`, `Web typecheck, lint and unit specs`, `Docs check`) are all fast-tier jobs, so the
+deploy gate on `main` is unchanged.
+
+**The full tier.** The full tier adds:
+
+- Checks: the database shards (`Backend integration tests` ×3 here, `Backend database tests` ×2 in
+  the field repository), `Failing-first proofs`, the questionnaire unify job, the real-stack job, the
+  five `… in a browser` jobs, `Report workbook budget` and the request-body contract job.
+- All of Design fidelity.
+- `Trace runtime APK size`.
+
+CodeQL already runs only for pull requests into `main`, pushes to `main` and its schedule.
+`Android instrumented tests` and `E2E live` run only by dispatch, as part of a release.
+
+**The runner picker.** In the fast tier the picker offers only `Backend tests` to the idle `iit-fast`
+runners, and only when the backend changed. In the full tier it offers the same heavy jobs as before.
+Every fallback to GitHub's runners is unchanged.
+
+**Commit identity.** On a pull request, this job checks out with full history and lists every
+commit in `pull_request.base.sha..pull_request.head.sha`. It never uses `HEAD`, which is GitHub's
+synthetic merge commit. On any other event it passes with nothing to check. It fails if a
+commit's author or committer email is not `ankits1802@gmail.com`, or if its message carries a
+trailer: any git trailer, `Co-authored-by:`, `Signed-off-by:`, or a line beginning
+"Generated with". GitHub's merge and update-branch commits fail too, because GitHub is their
+committer. The job names each commit and why, and prints the `git rebase -r` that resets the
+author. Only the coordinator runs it.
+
+**Conflict markers.** This job fails when any tracked file has a line matching
+`^(<<<<<<<|>>>>>>>|=======$)`.
+
+**Expected fast-tier time.** This is the `Changed areas` job plus the slowest fast job the change
+starts, using the hosted medians in §1.9 and excluding queue time:
+
+- a frontend-only change takes about 8.5 minutes, set by `Web typecheck, lint and unit specs`;
+- a designer-portal backend change takes about 4.5 minutes;
+- a field-repository backend change takes about 17.5 minutes, because its `Backend tests` alone
+  take 17.3 minutes;
+- an Android change takes 12 to 17 minutes, set by `Android build`;
+- a docs-only change takes about 1.5 minutes.
+
+The 10-minute target holds except for field-repository backend changes and Android changes.
+
+### 1.9 Test inventory
+
+The durations below are medians from the five most recent successful runs of each workflow, read
+from the Actions API on 2026-12-12. Each figure is in minutes, from a job's start to its end, so it
+excludes queue time. A job that ran on an `iit-fast` runner is counted on that runner. DR is the
+designer portal and FR the field repository; "–" means the portal has no such job. No test has been
+deleted; the owner decides.
+
+| Workflow / job | DR | FR | Tier | Guards |
+|---|---|---|---|---|
+| Checks / Changed areas | 0.1 | 0.1 | both | changed areas, tier and runner routes |
+| Checks / Commit identity | new | new | fast | commit author, committer and trailers |
+| Checks / Backend tests | 4.2 | 17.3 | fast if backend | backend pytest without a database; deploy gate |
+| Checks / Web typecheck, lint and unit specs | 8.4 | 8.3 | fast if frontend | tsc, eslint and unit specs; deploy gate |
+| Checks / Docs check | 0.2 | 0.2 | fast | docs set, REPO_FACTS and the trace engine's generated files; deploy gate |
+| Checks / Comment stripper | 1.2 | 0.9 | fast | no code comments |
+| Checks / Shared-file manifests | 0.1 | 0.1 | fast | shared files match their manifests |
+| Checks / Deploy scripts | 0.3 | 0.4 | fast | shellcheck on the deploy scripts |
+| Checks / Questionnaire parity (both portals) | 1.0 | 0.8 | fast | questionnaire definitions agree across the portals |
+| Checks / Container and manifest packaging | 0.2 | – | fast | the manifest tree is present |
+| Checks / Backend integration or database tests, per shard | 6.3 ×3 | 21.8 ×2 | full | backend pytest against Postgres |
+| Checks / Failing-first proofs | 2.5 | 1.7 | full | each fix's test failed before the fix |
+| Checks / Questionnaire unify migration or backfill | 1.4 | 1.3 | full | the unify data migration |
+| Checks / real-stack job | 1.7 | 1.7 | full | the web client against a real backend and database |
+| Checks / Map coverage view in a browser | 1.9 | 1.6 | full | the map coverage route in Playwright |
+| Checks / Questionnaire screens in a browser | 3.6 | 3.3 | full | questionnaire screens in Playwright |
+| Checks / Transcript viewer in a browser | 3.0 | 2.5 | full | the transcript viewer in Playwright |
+| Checks / Data explorer in a browser | 6.0 | 6.8 | full | the data explorer in Playwright |
+| Checks / Back to the list in a browser | 4.1 | 3.7 | full | list back-navigation in Playwright |
+| Checks / Report workbook budget | 4.6 | 16.9 | full | report workbook budgets, strings, round-trips and a comparison with main |
+| Checks / request-body contract | 5.2 | 4.9 | full | every client request body validates against its backend model |
+| Design fidelity / Boards and the web build at board size | 6.5 | 6.1 | full | web screens against the approved boards |
+| Design fidelity / Android screens at board size | 19.5 | 16.7 | full if android | Android screens against the boards (emulator) |
+| Design fidelity / Take-interview screens on the web | 6.1 | 5.7 | full if interview | interview screens at 360, 768 and 1280 |
+| Design fidelity / Take-interview screens on an Android phone | 11.5 | 13.1 | full if android | interview screens on an emulator |
+| Design fidelity / Take-interview screens on an Android tablet | 12.6 | 9.8 | full if android | interview screens on an emulator |
+| Design fidelity / Board and build side by side | 1.9 | 1.1 | full | the side-by-side report |
+| Android build / build | 16.7 | 12.1 | fast if android | APK build and JVM unit tests |
+| Trace models conformance | 2.6 | 3.2 | fast if engine | TEED and NAFNet on the JVM and on onnxruntime-web against PyTorch |
+| Trace runtime APK size | 15.6 | 12.5 | full | release APK size before and after |
+| README check | 7.9 | 7.3 | fast if README | the README kit's tools, assets and SVGs |
+| CodeQL / actions, java-kotlin, javascript-typescript, python | 0.8, 9.2, 3.1, 2.6 | 0.8, 6.7, 2.1, 1.9 | PRs into main | static analysis |
+| Android instrumented tests (dispatch) / connectedDebugAndroidTest or Debug APK on API 37.2 | 26.8 and 29.5 | 14.6 and 29.9 | release | instrumented tests on an emulator |
+| Android instrumented tests (dispatch) / Take-interview flow on a phone and a tablet | 10.9 and 12.5 | 10.8 and 11.9 | release | interview flow against a CI backend |
+| Android instrumented tests (dispatch) / Targeted tests | 8.7 | 9.2 to 10.7 | by hand | chosen test classes |
+| Android instrumented tests (dispatch) / Record saves | – | 8.4 | release | record saves against a CI backend |
+| E2E live | 4.1 | 2.6 | release | the interview flow and browser specs against a seeded or live stack |
+
+**Overlaps.**
+
+1. **The take-interview flow is tested five ways.** It is tested by Design fidelity's web and two
+   Android interview jobs, by Android instrumented tests' phone and tablet flows, by E2E live, and
+   by Checks' `Questionnaire screens in a browser` and real-stack job. Two of these start an
+   emulator per device for the same flow.
+2. **The same code runs in both portals.** Shared-file manifests prove that the trace engine, the
+   questionnaire, the data report and field voices are byte-identical in both portals. Even so, both
+   portals run `Trace models conformance`, `Questionnaire parity (both portals)` and the comment
+   stripper's self-test on the same code.
+3. **Browser specs overlap Design fidelity.** `Questionnaire screens in a browser`,
+   `Data explorer in a browser` and `Back to the list in a browser` render routes that Design
+   fidelity's `Boards and the web build at board size` also renders. Each of the five browser jobs
+   pays its own checkout, `npm ci`, Playwright install and build.
+4. **The Android app is compiled three times.** `Android build`, CodeQL's java-kotlin job and
+   `Trace runtime APK size` (which builds it twice) each compile it.
+5. **The same database is set up again and again.** The database shards, `Failing-first proofs`,
+   the unify job and the real-stack job each start and migrate the same `pgvector` service.
+
+**Candidates to merge or delete (the owner decides).**
+
+| Candidate | Change | Reason |
+|---|---|---|
+| A | Merge the five `… in a browser` jobs into one Playwright job | five setups become one; saves about 6 runner-minutes and 4 job slots per full run per portal |
+| B | Drop Design fidelity's two Android take-interview jobs, or the instrumented phone and tablet flows | both start an emulator per device for the same flow; about 23 runner-minutes |
+| C | Run `Trace models conformance` and `Questionnaire parity` in one portal only | Shared-file manifests already prove both copies identical |
+| D | Fold the unify job, `Failing-first proofs` and the real-stack job into the database shards | one `pgvector` setup instead of four |
+| E | Run CodeQL java-kotlin on its schedule only | it recompiles the app the Android build already compiles; 7 to 9 minutes per release pull request |
+| F | Merge `Shared-file manifests`, `Deploy scripts` and `Container and manifest packaging` into `Docs check` | each takes under 30 s of work, but each costs a runner start and a queue slot |
+| G | Find why FR's `Backend tests` and `Report workbook budget` take 17 minutes each when DR's take 4 | they are the reason the fast tier misses 10 minutes for FR backend changes. Speed them up; do not delete them |
+| H | Delete `release-0.0.4-targeted.yml` | a one-off dispatch workflow for a release that has shipped |
+
 ## 2. Required repository secrets
 
 **Settings → Secrets and variables → Actions → New repository secret.** Names are case-sensitive.
