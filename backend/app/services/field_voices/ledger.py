@@ -22,9 +22,11 @@ __all__ = [
     "decode_cursor",
     "digest",
     "encode_cursor",
+    "gone_mark",
     "live_rows",
     "release_copies",
     "revision",
+    "set_gone_mark",
     "stamp_text",
     "sync_point",
     "write_outcomes",
@@ -78,6 +80,17 @@ FAILED_RELEASE_SQL = (
 LOCK_SQL = (
     'SELECT count(*) AS "locked" FROM (SELECT pg_advisory_xact_lock(hashtext($1))) AS l'
 )
+MARK_SQL = (
+    'SELECT s."oldest"::text AS "now", coalesce(m."watermark" <= s."oldest" AND NOT EXISTS ('
+    'SELECT 1 FROM "FieldVoiceChange" c WHERE c."xid" >= m."watermark"), false) AS "quiet" '
+    'FROM (SELECT pg_snapshot_xmin(pg_current_snapshot())::text::bigint AS "oldest") s '
+    'LEFT JOIN "FieldVoiceGoneMark" m ON m."id" = 1'
+)
+SET_MARK_SQL = (
+    'INSERT INTO "FieldVoiceGoneMark" ("id", "watermark", "passedAt") VALUES (1, $1::bigint, now()) '
+    'ON CONFLICT ("id") DO UPDATE SET "watermark" = EXCLUDED."watermark", "passedAt" = EXCLUDED."passedAt"'
+)
+PRUNE_CHANGES_SQL = 'DELETE FROM "FieldVoiceChange" WHERE "xid" < $1::bigint'
 
 
 class Busy(Exception):
@@ -167,6 +180,21 @@ async def take_lock(tx: Any) -> None:
 async def sync_point(client: Any) -> None:
     async with client.tx(max_wait=TX_MAX_WAIT, timeout=TX_TIMEOUT) as tx:
         await take_lock(tx)
+
+
+async def gone_mark(client: Any) -> tuple[bool, str]:
+    async with client.tx(max_wait=TX_MAX_WAIT, timeout=TX_TIMEOUT) as tx:
+        await take_lock(tx)
+        rows = await tx.query_raw(MARK_SQL)
+    row = rows[0] if rows else {}
+    return bool(row.get("quiet")), str(row.get("now") or "")
+
+
+async def set_gone_mark(client: Any, watermark: str) -> None:
+    if not watermark:
+        return
+    await client.execute_raw(SET_MARK_SQL, watermark)
+    await client.execute_raw(PRUNE_CHANGES_SQL, watermark)
 
 
 def _row(row: dict[str, Any]) -> dict[str, Any]:

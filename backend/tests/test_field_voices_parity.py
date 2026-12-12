@@ -64,7 +64,13 @@ def test_every_package_file_is_listed() -> None:
 def test_the_schema_holds_the_shared_models_word_for_word() -> None:
     shared = _models(FRAGMENT.read_text(encoding="utf-8"))
     schema = _models(SCHEMA.read_text(encoding="utf-8"))
-    assert set(shared) == {"FieldVoiceItem", "FieldVoiceRefresh", "FieldVoiceCopyRelease"}
+    assert set(shared) == {
+        "FieldVoiceItem",
+        "FieldVoiceRefresh",
+        "FieldVoiceCopyRelease",
+        "FieldVoiceChange",
+        "FieldVoiceGoneMark",
+    }
     for name, body in shared.items():
         assert schema.get(name) == body, f"backend/prisma/schema.prisma's {name} differs from shared/field-voices.prisma"
 

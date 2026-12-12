@@ -3724,3 +3724,16 @@ model FieldVoiceCopyRelease {
   queuedAt DateTime @default(now())
   attempts Int      @default(0)
 }
+
+model FieldVoiceChange {
+  id  BigInt @id @default(autoincrement())
+  xid BigInt @default(dbgenerated("(pg_current_xact_id())::text::bigint"))
+
+  @@index([xid])
+}
+
+model FieldVoiceGoneMark {
+  id        Int      @id @default(1)
+  watermark BigInt
+  passedAt  DateTime @default(now())
+}

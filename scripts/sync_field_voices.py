@@ -14,6 +14,7 @@ SHARED_EXTRA = (
     "backend/app/api/routes/field_voices_admin.py",
     "backend/app/scripts/refresh_field_voices.py",
     "backend/prisma/migrations/20261218100000_field_voices/migration.sql",
+    "backend/prisma/migrations/20261221090000_field_voices_gone_mark/migration.sql",
     "backend/tests/test_field_voices_units.py",
     "backend/tests/test_field_voices_parity.py",
     "backend/tests/test_cross_portal_field_voices.py",
