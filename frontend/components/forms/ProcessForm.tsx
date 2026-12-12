@@ -7,7 +7,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { LIST_PAGE_CEILING, listCut, mergeById, type ListCut } from "@/components/data/cappedList";
 import { CappedListNotice } from "@/components/data/CappedListNotice";
 import { OnDeviceDictationButton } from "@/components/dictation/OnDeviceDictationButton";
-import { Field, Select, TextInput } from "@/components/FormControls";
+import { Field, Select } from "@/components/FormControls";
 import { FieldProvenance } from "@/components/FieldProvenance";
 import { CarryContextBanner, carryScope, useCarryContext, type CarryScopeState } from "@/components/forms/CarryContextBanner";
 import { MediaCaptureField } from "@/components/forms/MediaCaptureField";

@@ -41,7 +41,7 @@ import { useListMemory } from "@/components/hooks/useListMemory";
 import { queueMediaOnly, uploadFailureIsOffline } from "@/lib/offline";
 import { ComboBox, Dropdown } from "@/components/ui/Dropdown";
 import { apiFetch, listResource } from "@/lib/api";
-import { bytes, countNoun, formatDateTime } from "@/lib/format";
+import { bytes, formatDateTime } from "@/lib/format";
 import { rowClickOpensRecord } from "@/lib/recordView";
 import { toolArtisanNames } from "@/lib/toolArtisans";
 import { locationFromForm, textValue } from "@/lib/forms";
