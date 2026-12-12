@@ -23,25 +23,25 @@ Counts are test functions (`def test_`), read from the syntax tree; parametrize 
 
 | Area | Files before | Files after | Tests before | Tests after |
 |---|---:|---:|---:|---:|
-| Sign-in, passwords, two-step, providers and Aadhaar | 17 | 13 | 272 | 166 |
+| Sign-in, passwords, two-step, providers and Aadhaar | 17 | 13 | 272 | 168 |
 | Permissions, role ladder, access gate, rosters and privacy | 12 | 11 | 162 | 82 |
 | Platform: rate limits, proxies, idempotency, bounds, exports, request contract | 35 | 27 | 241 | 96 |
 | AI features, providers, model downloads and allowances | 12 | 12 | 225 | 67 |
 | Transcription, consent, dictation and subtitles | 23 | 21 | 256 | 99 |
 | Media, uploads, storage and signing | 19 | 18 | 184 | 82 |
 | Questionnaire | 10 | 9 | 113 | 48 |
-| Questionnaire v2, instruments, workbooks and interviews | 37 | 37 | 330 | 177 |
+| Questionnaire v2, instruments, workbooks and interviews | 37 | 37 | 330 | 179 |
 | Reports (A to O) | 4 | 4 | 47 | 17 |
 | Data report, exports, packs, schedules and shares | 20 | 19 | 169 | 71 |
 | Badges, designer roster, inspectors, oversight, census, usage and digests | 4 | 4 | 61 | 26 |
 | Stages, custom sections, ratings, reviews, tasks and workshop scope | 17 | 17 | 190 | 71 |
 | Record writes, replay, preconditions, completeness and reference carry | 8 | 8 | 83 | 37 |
 | Vocabularies, provenance, ledger, measurements, rich text and tool links | 9 | 9 | 185 | 58 |
-| Artisans, cards, duplicates, merges and crafts | 13 | 10 | 156 | 70 |
+| Artisans, cards, duplicates, merges and crafts | 13 | 10 | 156 | 71 |
 | Cross-portal identity, search, cards, codes, feeds and field voices | 12 | 12 | 217 | 98 |
 | Search, datasets, mail, notifications, feedback and maps | 26 | 24 | 329 | 96 |
 | Left untouched (owned by other lanes) | 21 | 21 | 174 | 174 |
-| **Total, backend/tests** | **299** | **276** | **3394** | **1535** |
+| **Total, backend/tests** | **299** | **276** | **3394** | **1540** |
 
 The script self-tests that CI runs by name were trimmed too and are counted separately:
 
@@ -69,7 +69,7 @@ performance lane, and `test_trace_engine_parity.py` belongs to the trace engine 
 
 ## Sign-in, passwords, two-step, providers and Aadhaar
 
-17 files and 272 tests before; 13 files and 166 tests after.
+17 files and 272 tests before; 13 files and 168 tests after.
 
 ### Deleted files
 
@@ -91,7 +91,6 @@ performance lane, and `test_trace_engine_parity.py` belongs to the trace engine 
 - `test_the_password_link_mail_says_who_asked_and_carries_the_link`: notice wording
 - `test_email_delivery_without_mail_is_refused_and_spends_nothing`: mail-off refusal
 - `test_the_outbox_opens_the_seal_to_send_and_then_forgets_it`: same sealing rule as test 7
-- `test_forgot_password_limits_each_connection`: connection limit and address format, covered by test 15
 - `test_forgot_password_refuses_a_malformed_address`: connection limit and address format, covered by test 15
 - `test_a_password_set_by_an_administrator_can_be_final`: optional final password
 - `test_every_allowed_route_is_a_route_this_api_publishes`: route table meta check
@@ -117,7 +116,6 @@ performance lane, and `test_trace_engine_parity.py` belongs to the trace engine 
 
 `test_auth_library_swap.py`
 
-- `test_an_expired_python_jose_token_is_still_refused`: expiry covered by test_oidc_sign_in and jwt checks
 - `test_a_token_from_this_module_has_the_shape_python_jose_gave_one`: token shape
 - `test_an_enormous_sign_in_body_is_a_wrong_password_not_a_crash`: oversized and missing input variants
 - `test_a_missing_stored_hash_is_simply_false`: oversized and missing input variants
@@ -227,9 +225,9 @@ performance lane, and `test_trace_engine_parity.py` belongs to the trace engine 
 ### Kept
 
 - `test_aadhaar_fingerprint.py`: KEEP 3: the fingerprint formula is the cross-portal code; KEEP 1: one fingerprint per number, nothing stored without the key; KEEP 2: sealing, lookups, duplicate guard and edits store the fingerprint only; KEEP 1: every viewer and export sees the mask; logs are redacted; KEEP 2: the drop migration ships guarded; 13 of 15 tests kept
-- `test_account_passwords.py`: KEEP 1: the account never shows the hash and only to the list's readers; KEEP 1: links set passwords, end sessions, never skip two-step, and only the right issuers mint them; KEEP 1: forgot password does not enumerate, end sessions or trust the host, and is capped; KEEP 1: password changes, provider-only first passwords and temporary passwords; KEEP 1: sign-out everywhere and turning off two-step end sessions; KEEP 1: forged tokens fail, sessions are bound, temporary passwords are never logged; KEEP 1: who may add whom, duplicates refused, all or nothing; KEEP 1: a used account gets a two-hour reset; 24 of 42 tests kept
+- `test_account_passwords.py`: KEEP 1: the account never shows the hash and only to the list's readers; KEEP 1: links set passwords, end sessions, never skip two-step, and only the right issuers mint them; KEEP 1: forgot password does not enumerate, end sessions or trust the host, and is capped; KEEP 1: password changes, provider-only first passwords and temporary passwords; KEEP 1: sign-out everywhere and turning off two-step end sessions; KEEP 1: forged tokens fail, sessions are bound, temporary passwords are never logged; KEEP 1: who may add whom, duplicates refused, all or nothing; KEEP 1: a used account gets a two-hour reset; KEEP 1: forgot password limits each connection; 25 of 42 tests kept
 - `test_account_security_review.py`: KEEP 1: wrong passwords spend one shared, capped budget; KEEP 1: changes end old sessions and a first password asks for the second factor; KEEP 1: password writes alert the owner and the old address; KEEP 1: address changes and master-admin resets are refused; KEEP 1: unknown addresses answer and cost like real ones; 12 of 18 tests kept
-- `test_auth_library_swap.py`: KEEP 1: existing session and dataset tokens still work with their scope; KEEP 1: only the configured algorithm and key; unsigned, confused and incomplete tokens refused; KEEP 2: every stored hash still verifies; KEEP 1: NUL bytes and malformed hashes never match; KEEP 2: passwords bcrypt cannot store are refused; 13 of 20 tests kept
+- `test_auth_library_swap.py`: KEEP 1: existing session and dataset tokens still work with their scope; KEEP 1: only the configured algorithm and key; unsigned, confused and incomplete tokens refused; KEEP 2: every stored hash still verifies; KEEP 1: NUL bytes and malformed hashes never match; KEEP 2: passwords bcrypt cannot store are refused; KEEP 1: an expired token is refused; 14 of 20 tests kept
 - `test_auth_limitations.py`: KEEP 1: malformed keys stop the API unprinted; secrets are sealed and resealed under the key; KEEP 1: stale or foreign provider proofs are refused; fresh ones set the first password; KEEP 1: the first-password code budget and locks; KEEP 1: a stand-in for sign-in is no session; 9 of 23 tests kept
 - `test_auth_roster_standing.py`: KEEP 1: nobody raises an account to or above their own tier or bars a peer; KEEP 1: a bar ends sessions and cannot be dodged by a password change; KEEP 1: suspended owners lose dataset tokens and share links; KEEP 1: an email change withdraws the old address; KEEP 1: rate-limit keys cannot be rotated or forged; KEEP 1: links die with their issuer; KEEP 1: the digest skips a suspended admin; 16 of 21 tests kept
 - `test_oidc_sign_in.py`: KEEP 1: genuine Microsoft and Yahoo tokens are accepted; KEEP 1: keys, algorithms, payloads, audiences, issuers and tenants are enforced; KEEP 1: expiry, future tokens and nonces; KEEP 1: only verified addresses; KEEP 1: code redemption, no logged credential, unconfigured providers, one credential per body; 21 of 27 tests kept
@@ -1373,7 +1371,7 @@ performance lane, and `test_trace_engine_parity.py` belongs to the trace engine 
 
 ## Questionnaire v2, instruments, workbooks and interviews
 
-37 files and 330 tests before; 37 files and 177 tests after.
+37 files and 330 tests before; 37 files and 179 tests after.
 
 ### Deleted tests
 
@@ -1497,8 +1495,6 @@ performance lane, and `test_trace_engine_parity.py` belongs to the trace engine 
 - `test_a_question_recorded_again_on_later_days_is_reported_preselects_its_reason_and_keeps_every_take`: further scenario variants
 - `test_section_and_question_takes_follow_the_hierarchy_rule_and_a_group_answer_stays_a_group_answer`: further scenario variants
 - `test_the_record_and_the_workshop_grid_cost_a_fixed_number_of_statements_however_many_sessions`: statement counts, performance
-- `test_amendment_2_rule_1_an_admin_section_override_has_three_states`: amendment rules covered by test_questionnaire_core and test_questionnaire_scope
-- `test_amendment_2_rule_2_a_workshop_without_a_binding_gets_its_types_default_form`: amendment rules covered by test_questionnaire_core and test_questionnaire_scope
 - `test_amendment_2_rule_3_a_professor_makes_their_own_form_and_uses_it_but_only_admins_bind`: amendment rules covered by test_questionnaire_core and test_questionnaire_scope
 - `test_amendment_2_rule_4_a_typed_answer_with_text_covers_its_question_and_section`: amendment rules covered by test_questionnaire_core and test_questionnaire_scope
 
@@ -1630,7 +1626,7 @@ performance lane, and `test_trace_engine_parity.py` belongs to the trace engine 
 - `test_questionnaire_v2_backfill.py`: KEEP 2: the v2 backfill dry-runs, applies, undoes, and purges only verified old copies; 3 of 3 tests kept
 - `test_questionnaire_v2_complete.py`: KEEP 2: presign and complete are idempotent, atomic, deadlock-free and never refuse a late clip; 7 of 7 tests kept
 - `test_questionnaire_v2_coverage.py`: KEEP 2: removed media is invisible, lineage survives a reword, the grid counts answered questions; 3 of 7 tests kept
-- `test_questionnaire_v2_fieldwork_scenarios.py`: KEEP 5: shared sessions, late offline takes and guests are recorded once and placed right; KEEP 1: answers are locked to their author and refused consent is never sent; 7 of 15 tests kept
+- `test_questionnaire_v2_fieldwork_scenarios.py`: KEEP 5: shared sessions, late offline takes and guests are recorded once and placed right; KEEP 1: answers are locked to their author and refused consent is never sent; KEEP 2: the admin section override keeps three states; KEEP 2: an unbound workshop gets its type's default form; 9 of 15 tests kept
 - `test_questionnaire_v2_fix_round.py`: KEEP 6: paused dictation sends nothing and the checksum backfill is safe; 3 of 5 tests kept
 - `test_questionnaire_v2_merge.py`: KEEP 2: session and artisan merges move everything with the clash rule; 2 of 2 tests kept
 - `test_questionnaire_v2_recordings.py`: KEEP 2: recording decisions are logged, same-session copies merge, the corpus round-trips; 3 of 3 tests kept
@@ -2399,7 +2395,7 @@ performance lane, and `test_trace_engine_parity.py` belongs to the trace engine 
 
 ## Artisans, cards, duplicates, merges and crafts
 
-13 files and 156 tests before; 10 files and 70 tests after.
+13 files and 156 tests before; 10 files and 71 tests after.
 
 ### Deleted files
 
@@ -2473,7 +2469,6 @@ performance lane, and `test_trace_engine_parity.py` belongs to the trace engine 
 - `test_two_different_fingerprints_warn`: warnings only
 - `test_undo_gives_the_fingerprint_back`: same undo restore as test 8
 - `test_the_kept_records_own_newer_decision_stands_and_a_shared_link_folds`: same consent rule as test 29
-- `test_a_printed_card_follows_the_person_and_goes_back_on_undo`: card move covered in DR
 
 `test_craft_catalogue_api.py`
 
@@ -2509,7 +2504,7 @@ performance lane, and `test_trace_engine_parity.py` belongs to the trace engine 
 - `test_artisan_duplicates_api.py`: KEEP 1: the check is rate limited per user; KEEP 3: the check body refuses unknown keys and takes the Aadhaar in the body only; KEEP 1: no identifier returned; the Aadhaar named only when typed; KEEP 1: the check reads through the record read rule; KEEP 3: a create without the field is never held; KEEP 5: an acknowledged candidate saves; KEEP 2: an idempotent replay returns the stored answer; 8 of 16 tests kept
 - `test_artisan_duplicates_scoring.py`: KEEP 3: scoring against the shared vector file; KEEP 1: labels and payloads never reveal the Aadhaar; KEEP 5: the scan finds pairs only inside blocks; 6 of 9 tests kept
 - `test_artisan_form_contract.py`: KEEP 3: the refusal sentence matches every shared vector; KEEP 3: the old client shape is never refused; KEEP 3: both schemas bound the key; a review edit cannot carry it; KEEP 3: a create under the contract is refused without the dates or the answer, and lands with them; KEEP 2: an edit keeps a stored date and refuses clearing it; KEEP 3: the sibling portal carries the same contract; 9 of 19 tests kept
-- `test_artisan_merge.py`: KEEP 1: only admins reach the tool; KEEP 2: self-merges, interview collisions and unfinished merges are refused; KEEP 2: merge moves every child; undo restores within the window and keeps later edits; KEEP 1: snapshots past the window drop the raw number; KEEP 2: queued offline writes naming the merged artisan land on the survivor; KEEP 1: no allowance through the old id; KEEP 1: the preview masks and the merge never records the Aadhaar; KEEP 1: consent and withdrawals follow the merge and undo; 16 of 31 tests kept
+- `test_artisan_merge.py`: KEEP 1: only admins reach the tool; KEEP 2: self-merges, interview collisions and unfinished merges are refused; KEEP 2: merge moves every child; undo restores within the window and keeps later edits; KEEP 1: snapshots past the window drop the raw number; KEEP 2: queued offline writes naming the merged artisan land on the survivor; KEEP 1: no allowance through the old id; KEEP 1: the preview masks and the merge never records the Aadhaar; KEEP 1: consent and withdrawals follow the merge and undo; KEEP 2: a printed card follows the merge and goes back on undo; 17 of 31 tests kept
 - `test_artisan_merge_candidates_paging.py`: KEEP 5: every candidate pair is reachable and the first page keeps its keys; 2 of 2 tests kept
 - `test_craft_catalogue_api.py`: KEEP 2: the matcher never creates a craft; KEEP 3: the catalogue response and its etag; KEEP 1: only a content admin sees inactive crafts and deletes, never one in use; KEEP 2: a new craft is written and bumps the version; KEEP 2: merge moves every reference; 6 of 13 tests kept
 - `test_craft_master.py`: KEEP 2: the seeded list and every curated decision name real crafts; KEEP 3: off-list states are refused with the agreed error body; KEEP 3: the shared craft file is pinned and identical in both portals; 6 of 16 tests kept

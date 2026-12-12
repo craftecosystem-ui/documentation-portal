@@ -20,6 +20,7 @@ from app.core.deps import (
 from app.core.security import CREDENTIAL_CLAIM, create_access_token, hash_password, verify_password
 from app.api.routes import auth as auth_routes
 from app.scale.rate_limit import (
+    FORGOT_PASSWORD_REQUESTS,
     reset_forgot_password_budget,
 )
 from app.services import credential_links, mailer, password_reset
@@ -531,3 +532,12 @@ def test_an_account_that_has_signed_in_gets_a_two_hour_reset(monkeypatch) -> Non
         monkeypatch, firstLoginAt=datetime(2026, 9, 2, tzinfo=UTC), createdAt=datetime(2026, 9, 1, tzinfo=UTC)
     )
     assert purpose == "RESET" and 1 < hours <= 2
+
+
+def test_forgot_password_limits_each_connection(monkeypatch) -> None:
+    _fake(monkeypatch, [], [])
+    for _ in range(FORGOT_PASSWORD_REQUESTS):
+        assert _call("POST", "/api/auth/forgot-password", {"email": "x@example.org"}).status_code == 200
+    refused = _call("POST", "/api/auth/forgot-password", {"email": "y@example.org"})
+    assert refused.status_code == 429 and int(refused.headers["retry-after"]) > 0
+    assert refused.json()["detail"] == password_reset.TOO_MANY_REQUESTS_DETAIL

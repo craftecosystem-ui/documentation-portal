@@ -172,3 +172,15 @@ def test_creating_a_user_refuses_a_password_bcrypt_cannot_store() -> None:
         UserCreate(**_user("पासवर्ड" * 5))
     with pytest.raises(ValidationError, match="NUL"):
         UserCreate(**_user("password\x00password"))
+
+
+_JOSE_EXPIRED = (
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
+    "eyJzdWIiOiJjbTF1c2VyMDAwMDAwMDAwMDAwMDAwMDAwMyIsImlhdCI6MTc5MTU0NzIwMCwiZXhwIjoxNzkxNTQ2OTAwfQ."
+    "S4uANCD5MEY7DvnHJc4KXoglky-0od5gvNy5T5TAbbg"
+)
+
+
+def test_an_expired_python_jose_token_is_still_refused(signing) -> None:
+    with pytest.raises(ValueError, match="Invalid or expired token"):
+        security.decode_access_token(_JOSE_EXPIRED)
