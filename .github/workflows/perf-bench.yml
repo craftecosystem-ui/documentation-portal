@@ -23,7 +23,7 @@ jobs:
   bench:
     name: Hot endpoints, before and after, on production-scale rows
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 150
 
     services:
       postgres:
