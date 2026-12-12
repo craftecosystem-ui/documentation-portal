@@ -8,7 +8,6 @@ import com.fieldrepository.app.questionnaire.portal.sessionLocationCard
 import com.fieldrepository.app.questionnaire.ui.LocalSessionLocationCard
 import com.fieldrepository.app.transcript.data.SpokenLanguageChoices
 import com.fieldrepository.app.transcript.data.TranscribeChoices
-import com.fieldrepository.app.ui.FieldRadioButton
 import com.fieldrepository.app.transcript.data.UploadTranscribe
 import com.fieldrepository.app.transcript.ui.SpokenLanguageField
 import com.fieldrepository.app.transcript.ui.TranscribeChoiceItem
@@ -18,20 +17,16 @@ import com.fieldrepository.app.data.workshopDisplayTitle
 import com.fieldrepository.app.data.toolArtisanNames
 import com.fieldrepository.app.data.toolRowLabel
 import com.fieldrepository.app.data.toolArtisanLabel
-import com.fieldrepository.app.data.toolArtisanIds
 import com.fieldrepository.app.data.AnswerDrafts
 import com.fieldrepository.app.ui.AnswerDraftsCard
 import com.fieldrepository.app.ui.ArtisanCardPickerScan
-import com.fieldrepository.app.ui.ArtisanCardScanDialog
 import com.fieldrepository.app.ui.PasswordField
 import com.fieldrepository.app.ui.RecordingConsentRow
 import com.fieldrepository.app.ui.SharingConsentRow
 import android.Manifest
 import android.app.DownloadManager
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.content.pm.PackageManager
@@ -113,8 +108,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedButton
 import com.fieldrepository.app.ui.FieldCheckbox
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Timeline
 import com.fieldrepository.app.ui.rememberSyncedTextFieldState
 import com.fieldrepository.app.ui.trace.TracePanel
 import com.fieldrepository.app.ui.ActionRow
@@ -290,7 +283,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -334,8 +326,6 @@ import com.fieldrepository.app.data.CarryNode
 import com.fieldrepository.app.data.CompletionCellDto
 import com.fieldrepository.app.data.CompletionMatrixDto
 import com.fieldrepository.app.data.CraftCreateRequest
-import com.fieldrepository.app.data.DataAccessGrantDto
-import com.fieldrepository.app.data.DataAccessScopeItemDto
 import com.fieldrepository.app.data.DataAccessTierInfo
 import com.fieldrepository.app.data.EntryCommentDto
 import com.fieldrepository.app.data.EntryCommentBody
@@ -373,7 +363,6 @@ import com.fieldrepository.app.data.QuestionnaireInterviewCreateRequest
 import com.fieldrepository.app.data.QuestionnaireInterviewDetailDto
 import com.fieldrepository.app.data.QuestionnaireInterviewUpdateRequest
 import com.fieldrepository.app.data.QuestionnaireQuestionCreateRequest
-import com.fieldrepository.app.data.QuestionnaireQuestionDto
 import com.fieldrepository.app.data.QuestionnaireQuestionUpdateRequest
 import com.fieldrepository.app.data.QuestionnaireResponseRequest
 import com.fieldrepository.app.data.QuestionnaireSectionCreateRequest
@@ -539,7 +528,6 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GridView
@@ -565,17 +553,13 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import com.fieldrepository.app.data.ArtisanCardCode
-import com.fieldrepository.app.data.ArtisanCardResolution
 import com.fieldrepository.app.data.ArtisanDto
 import com.fieldrepository.app.data.ArtisanAnswerDto
 import com.fieldrepository.app.data.ArtisanDetailDto
 import com.fieldrepository.app.data.ArtisanQuestionnaireDto
 import com.fieldrepository.app.data.CraftDto
-import com.fieldrepository.app.data.CreatedRecordDto
 import com.fieldrepository.app.data.AppScope
-import com.fieldrepository.app.data.AddressReferenceDto
 import com.fieldrepository.app.data.LocationDto
 import com.fieldrepository.app.data.AppReleaseDto
 import com.fieldrepository.app.data.FeedbackDto
@@ -597,7 +581,6 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -606,7 +589,6 @@ import kotlinx.coroutines.withContext
 import com.fieldrepository.app.data.ProductDetailDto
 import com.fieldrepository.app.data.ProcessCreateRequest
 import com.fieldrepository.app.data.ProcessDetailDto
-import com.fieldrepository.app.data.ProcessStepDto
 import com.fieldrepository.app.data.ProcessStepRequest
 import com.fieldrepository.app.data.ToolDetailDto
 import com.fieldrepository.app.data.WorkshopDetailDto
@@ -622,7 +604,6 @@ import com.fieldrepository.app.ui.MediaViewerDialog
 import com.fieldrepository.app.ui.ProvenanceSection
 import com.fieldrepository.app.ui.RecordingIndicator
 import java.io.File
-import java.io.FileOutputStream
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -3867,28 +3848,6 @@ private suspend fun queueSmallWrite(
     val queue = if (failure == null) !repository.isOnline(context) else idempotent && failure is java.io.IOException
     if (!queue) return false
     return runCatching { repository.queueAction(context, type, payloadJson, label, targetId) }.isSuccess
-}
-
-private suspend fun uploadMeasurement(
-    repository: FieldRepository,
-    context: Context,
-    media: MediaCaptureState,
-    recordType: String,
-    recordId: String,
-    titleHint: String?
-) {
-    val uri = media.measurementUri ?: return
-    repository.uploadMedia(
-        context = context,
-        uri = uri,
-        linkedRecordType = recordType,
-        linkedRecordId = recordId,
-        caption = "Measurement grid image for ${titleHint.orEmpty()}".trim(),
-        location = media.location,
-        titleHint = "${titleHint.orEmpty()} measurement grid".trim(),
-        batchIndex = 1,
-        processingRequests = listOf("MEASUREMENT")
-    )
 }
 
 @Composable
@@ -12974,40 +12933,6 @@ private fun QuestionnaireForm(
             idleLabel = if (isEdit || createdId != null) "Update interview" else "Save questionnaire"
         ) { submit() }
         Text("Media uploads as you go.", color = Muted, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-@Composable
-private fun QuestionnaireV2Builder(repository: FieldRepository, user: UserDto?, onBack: () -> Unit, onError: (String) -> Unit) {
-    var instruments by remember { mutableStateOf<List<QuestionnaireDto>>(emptyList()) }
-    var questionnaireId by remember { mutableStateOf<String?>(null) }
-    var sections by remember { mutableStateOf<List<QuestionnaireSectionDto>>(emptyList()) }
-    LaunchedEffect(Unit) {
-        runCatching { repository.questionnaires() }.onSuccess { list ->
-            instruments = list
-            if (questionnaireId == null) questionnaireId = (list.firstOrNull { it.isDefault } ?: list.firstOrNull())?.id
-        }.onFailure { onError(it.apiErrorMessage("Couldn't load the questionnaires.")) }
-    }
-    LaunchedEffect(questionnaireId) {
-        val id = questionnaireId ?: return@LaunchedEffect
-        runCatching { repository.questionnaireSections(id) }.onSuccess { sections = it }
-            .onFailure { onError(it.apiErrorMessage("Couldn't load the questionnaire sections.")) }
-    }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TextButton(onClick = onBack) { Text("‹ Sessions") }
-        com.fieldrepository.app.ui.SearchableSelectField(
-            label = "Questionnaire",
-            options = instruments.map { com.fieldrepository.app.ui.SelectOption(it.id, it.title) },
-            selectedValue = questionnaireId.orEmpty(),
-            includeNone = false
-        ) { questionnaireId = it }
-        val chosen = questionnaireId
-        if (chosen != null) QuestionnaireBuilder(
-            repository, sections,
-            { runCatching { repository.questionnaireSections(chosen) }.onSuccess { sections = it } },
-            onError, chosen,
-            canEdit = com.fieldrepository.app.ui.mayEditQuestionnaire(user, instruments.firstOrNull { it.id == chosen }?.createdById)
-        )
     }
 }
 
