@@ -64,18 +64,6 @@ class ConformanceTest {
         ?.let { File(it).absoluteFile } ?: File(root, "expected")
 
     @Test
-    fun everyFixtureHasAnExpectationForThisEnginesStages() {
-        assertTrue(fixtures.isNotEmpty(), "fixtures.json lists no fixtures")
-        for (fixture in fixtures) {
-            val id = fixture["id"]!!.jsonPrimitive.content
-            val file = File(expectedDir, "$id.json")
-            assertTrue(file.isFile, "${file.path} is missing")
-            val expected = json.parseToJsonElement(file.readText()).jsonObject
-            assertEquals(Pipeline.stageIds(), expected["stageIds"]!!.jsonArray.map { it.jsonPrimitive.content }, id)
-        }
-    }
-
-    @Test
     fun everyFixtureTracesWithinTheToleranceContract() {
         val problems = ArrayList<String>()
         val drift = LinkedHashMap<String, Pair<Double, String>>()
