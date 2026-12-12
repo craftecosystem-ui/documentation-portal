@@ -75,7 +75,7 @@ Severity:
 
 ### High
 
-**H1. Open: the backend is not linted.**
+**H1. Partly fixed on `fix/backend-findings`: the backend is not linted.**
 
 - **No gate:** no workflow runs ruff on this backend. Designer-portal's `checks.yml` does.
 - **No real configuration:** `backend/pyproject.toml` sets only `line-length` and `target-version` under `[tool.ruff]`, with no `[tool.ruff.lint]` selection. Under ruff 0.17.7's defaults that reports 920 findings.
@@ -99,7 +99,9 @@ Severity:
   - `tests/test_record_update_precondition.py:52-53` (B015) compares `assert_expected_updated_at(...) is None` without `assert`. The test still proves the call does not raise, but it checks nothing else.
   - `api/routes/data_browser.py:112` (F401) imports `XLSX_MIME` and never uses it. It is left alone because the performance lane owns that file.
   - `services/workshop_auto_map.py:34` and `services/artisan_merge.py:894` (S112) `continue` past a broad exception.
-- **Recommendation:** adopt designer-portal's `[tool.ruff.lint]` block and its CI step. Apply the 301 safe autofixes in a dedicated change with a full test run, since they reorder imports in about 150 files.
+- **Fixed (d4aacf61):** `backend/pyproject.toml` now carries designer-portal's `[tool.ruff.lint]` block. ruff's safe fixes (no `--unsafe-fixes`) are applied to 74 files in `app/` and `scripts/`. Those fixes are 158 findings, mostly sorted imports (50), unused `noqa` markers (38), unquoted annotations (18) and `typing` imports moved to `collections.abc` (14). Every changed module imports cleanly, except `app.main`, which fails the same way before and after because the local environment lacks XlsxWriter.
+- **Left alone:** manifest-pinned files (none had findings), `api/routes/data_browser.py`, which the performance lane owns, and `tests/`, which the test-pruning lane owns.
+- **Still open:** 291 findings: 239 in `tests/`, 48 in `app/` and 4 in `scripts/`. None in `app/` or `scripts/` has a safe automatic fix outside `data_browser.py`. There is no CI step yet; one that holds the count at this baseline has been proposed for the coordinator.
 
 **H2. Open: no type checker runs anywhere.**
 
@@ -216,7 +218,7 @@ These names have no reference in either portal, but they sit in manifest-pinned 
 
 Silent handlers on write paths:
 
-- `services/artisan_merge.py:1025`: `undo_merge` swallows a failed interview set-key update. It reports the failure through its `kept` list but logs nothing.
+- `services/artisan_merge.py:1025`: `undo_merge` swallowed a failed interview set-key update. It reported the failure through its `kept` list but logged nothing. Fixed in 5843e0d2: it now also logs a warning naming the interview, as the module's other failure paths do. The success path is unchanged.
 - `services/datareport/bundles.py:51`, a pinned file.
 
 Silent handlers on read paths that change what users see:
@@ -386,7 +388,7 @@ These are the test files that import each module.
   - `data_browser.py` and the data explorer, owned by the performance lane
   - the trace engine
   - workflows
-- **Tied to adopting a lint gate:** the 300 ruff autofixes (H1). They belong with the CI step, not in a quality pass that cannot run the suite.
+- **Tied to adopting a lint gate:** the CI step for H1, which the coordinator adds. The safe autofixes landed afterwards on `fix/backend-findings`.
 - **Behaviour changes:** M1, L7 and L16.
 - **Refactors too large for a quality pass:** M2 and M3.
 - **REPO_FACTS.md:** it is stale after this branch adds `docs/quality/backend.md`, `app/core/env_file.py` and a test file. The coordinator regenerates it.
