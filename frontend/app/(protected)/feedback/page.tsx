@@ -10,7 +10,9 @@ import { apiFetch } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { handleFormEnter } from "@/lib/formNav";
 import { isMasterAdmin } from "@/lib/permissions";
+import { ActionGroup } from "@/components/ui/ActionGroup";
 import { ButtonRow } from "@/components/ui/ButtonRow";
+import { feedbackHasMore, fetchFeedbackPage } from "@/lib/feedback";
 
 type Feedback = {
   id?: string;
@@ -154,6 +156,9 @@ export default function FeedbackPage() {
   const [error, setError] = useState<string | null>(null);
   const [allFeedback, setAllFeedback] = useState<Feedback[] | null>(null);
   const [allError, setAllError] = useState<string | null>(null);
+  const [allTotal, setAllTotal] = useState<number | null>(null);
+  const [nextPage, setNextPage] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
     apiFetch<Feedback>("/feedback/me")
@@ -184,10 +189,39 @@ export default function FeedbackPage() {
 
   useEffect(() => {
     if (!isMasterAdmin(user)) return;
-    apiFetch<Feedback[]>("/feedback")
-      .then(setAllFeedback)
-      .catch((err) => setAllError(err instanceof Error ? err.message : "Unable to load all feedback"));
+    let live = true;
+    fetchFeedbackPage<Feedback>(1)
+      .then((answer) => {
+        if (!live) return;
+        setAllFeedback(answer.items);
+        setAllTotal(answer.total);
+        setNextPage(feedbackHasMore(answer.items.length, answer.items.length, answer.total) ? 2 : null);
+      })
+      .catch((err) => {
+        if (live) setAllError(err instanceof Error ? err.message : "Unable to load all feedback");
+      });
+    return () => {
+      live = false;
+    };
   }, [user]);
+
+  async function showMoreFeedback() {
+    if (nextPage === null || loadingMore) return;
+    setLoadingMore(true);
+    setAllError(null);
+    try {
+      const answer = await fetchFeedbackPage<Feedback>(nextPage);
+      const seen = new Set((allFeedback ?? []).map((item) => item.id));
+      const merged = [...(allFeedback ?? []), ...answer.items.filter((item) => !seen.has(item.id))];
+      setAllFeedback(merged);
+      setAllTotal(answer.total);
+      setNextPage(answer.items.length && feedbackHasMore(merged.length, answer.items.length, answer.total) ? nextPage + 1 : null);
+    } catch (err) {
+      setAllError(err instanceof Error ? err.message : "Unable to load more feedback");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   function setRating(key: RatingKey, value: number | null) {
     setRatings((current) => ({ ...current, [key]: value }));
@@ -339,6 +373,18 @@ export default function FeedbackPage() {
               ))}
             </div>
           )}
+          {allFeedback && allFeedback.length && nextPage !== null ? (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <p className="text-xs leading-5 text-ink-500">
+                {allTotal !== null ? `Showing ${allFeedback.length} of ${allTotal}.` : `Showing ${allFeedback.length}.`}
+              </p>
+              <ActionGroup>
+                <button type="button" className="field-button-secondary min-h-11" data-testid="feedback-more" disabled={loadingMore} onClick={() => void showMoreFeedback()}>
+                  {loadingMore ? "Loading…" : "Show more"}
+                </button>
+              </ActionGroup>
+            </div>
+          ) : null}
         </section>
       ) : null}
     </>
