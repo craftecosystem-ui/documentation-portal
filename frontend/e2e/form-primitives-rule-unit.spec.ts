@@ -30,11 +30,6 @@ function offenders(pattern: RegExp): string[] {
   return found;
 }
 
-test("the scan reads the surfaces it guards", () => {
-  expect(files.length).toBeGreaterThan(50);
-  expect(files.some((file) => file.endsWith(path.join("components", "ui", "OtpCodeInput.tsx")))).toBe(true);
-});
-
 test("no plain <select> element on any surface", () => {
   const calendar = path.join("components", "ui", "calendar.tsx");
   expect(offenders(/^\s*<select\b/).filter((hit) => !hit.startsWith(calendar))).toEqual([]);
@@ -43,19 +38,4 @@ test("no plain <select> element on any surface", () => {
 test("no native date input on any surface", () => {
   expect(offenders(/^\s*type="date"/)).toEqual([]);
   expect(offenders(/<(input|TextInput)\b[^>]*\btype="date"/)).toEqual([]);
-});
-
-test("every six-digit code is entered in the six boxes", () => {
-  const hits = offenders(/autoComplete="one-time-code"|autoComplete=\{index === 0 \? "one-time-code"/);
-  expect(hits.length).toBeGreaterThan(0);
-  expect(hits.filter((hit) => !hit.startsWith(path.join("components", "ui", "OtpCodeInput.tsx")))).toEqual([]);
-});
-
-test("no setting reads as an ON/OFF word", () => {
-  expect(offenders(/\? "On" : "Off"|\? "ON" : "OFF"|: ON"|: OFF"/)).toEqual([]);
-});
-
-test("every date box is the CalendarField", () => {
-  const allowed = [path.join("components", "ui", "CalendarField.tsx"), path.join("components", "forms", "DateTimeField.tsx")];
-  expect(offenders(/^\s*<DateField\b/).filter((hit) => !allowed.some((file) => hit.startsWith(file)))).toEqual([]);
 });

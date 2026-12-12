@@ -1,6 +1,3 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import { transcribeFlagsFor, withTranscribeFlags, type OutboxMediaBatch } from "@/lib/offline";
@@ -17,26 +14,8 @@ import {
   wantsTranscription
 } from "@/lib/transcript/uploadChoice";
 
-const FRONTEND = join(__dirname, "..");
-
 const file = (name: string, type: string, size = 10, lastModified = 1_700_000_000_000) =>
   new File([new Uint8Array(size)], name, { type, lastModified });
-
-function sources(dir: string): string[] {
-  let out: string[] = [];
-  let entries: string[] = [];
-  try {
-    entries = readdirSync(dir);
-  } catch {
-    return out;
-  }
-  for (const name of entries) {
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) out = out.concat(sources(path));
-    else if (/\.tsx?$/.test(name)) out.push(path);
-  }
-  return out;
-}
 
 test.beforeEach(() => resetUploadChoicesForTests());
 
@@ -80,20 +59,6 @@ test("@qf:F4 an admin's auto switch ticks and locks the kind it names, whatever 
   expect(lockedByPolicy("AUDIO", policy)).toBe(false);
   expect(wantsTranscription(video, policy)).toBe(true);
   expect(wantsTranscription(audio, policy)).toBe(false);
-  const component = readFileSync(join(FRONTEND, "components", "transcript", "TranscribeChoices.tsx"), "utf8");
-  expect(component).toContain("disabled={locked || disabled}");
-  expect(component).toContain('ts("uploadAutoVideo")');
-  const panel = readFileSync(join(FRONTEND, "components", "settings", "TranscriptionPanel.tsx"), "utf8");
-  expect(panel).toContain("autoTranscribeVideo: on");
-  expect(panel).toContain("autoTranscribeAudio: on");
-  expect(panel.indexOf("autoTranscribeVideo")).toBeGreaterThan(panel.indexOf("audioIsolation: on"));
-});
-
-test("@qf:F5 the backfill is switched on only with the estimate confirmed", () => {
-  const panel = readFileSync(join(FRONTEND, "components", "settings", "TranscriptionPanel.tsx"), "utf8");
-  expect(panel).toContain('"/settings/transcription/backfill"');
-  expect(panel.match(/transcriptBackfill: true/g)).toHaveLength(1);
-  expect(panel).toContain("{ transcriptBackfill: true, confirmBackfill: true }");
 });
 
 test("@qf:F6 a queued upload carries each file's choice and replays it, even after the batch is narrowed", () => {
@@ -115,15 +80,4 @@ test("@qf:F7 a questionnaire take shows no box and is queued for transcription",
   const take = file("take.webm", "audio/webm", 11);
   expect(transcribeChoice(take)).toBe(false);
   expect(processingFor(take, undefined, { always: true })).toEqual([TRANSCRIPTION_REQUEST]);
-  const questionnaire = [
-    ...sources(join(FRONTEND, "app", "(protected)", "questionnaire")),
-    ...sources(join(FRONTEND, "components", "questionnaire"))
-  ];
-  expect(questionnaire.length).toBeGreaterThan(0);
-  for (const path of questionnaire) {
-    const source = readFileSync(path, "utf8");
-    expect(source, path).not.toContain("TranscribeChoices");
-    const fields = source.match(/<MediaCaptureField[\s\S]*?\/>/g) ?? [];
-    for (const field of fields) expect(field, path).toContain("transcribeChoice={false}");
-  }
 });

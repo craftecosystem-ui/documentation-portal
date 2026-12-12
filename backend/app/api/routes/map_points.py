@@ -743,9 +743,9 @@ async def _stated_narrowing(
                     }
                 },
             ]
-            spellings = spellings_by_bucket.get(bucket)
-            if spellings:
-                branches.append({"place": {"in": spellings}})
+            bucket_spellings = spellings_by_bucket.get(bucket)
+            if bucket_spellings:
+                branches.append({"place": {"in": bucket_spellings}})
             placeable[bucket] = {"AND": [wheres[bucket], {"OR": branches}]}
         return placeable
 
@@ -765,18 +765,18 @@ async def _stated_narrowing(
     for bucket in RECORD_TYPES:
         if bucket not in selected:
             continue
-        branches: list[dict[str, Any]] = [stated_branch]
-        spellings = spellings_by_bucket.get(bucket)
-        if spellings:
-            branches.append(
+        stated_or_unplaced: list[dict[str, Any]] = [stated_branch]
+        bucket_spellings = spellings_by_bucket.get(bucket)
+        if bucket_spellings:
+            stated_or_unplaced.append(
                 {
                     "AND": [
-                        {"place": {"in": spellings}},
+                        {"place": {"in": bucket_spellings}},
                         {"OR": [{"locationId": None}, {"location": {"is": {"state": None}}}]},
                     ]
                 }
             )
-        narrowed[bucket] = {"AND": [wheres[bucket], {"OR": branches}]}
+        narrowed[bucket] = {"AND": [wheres[bucket], {"OR": stated_or_unplaced}]}
     return narrowed
 
 

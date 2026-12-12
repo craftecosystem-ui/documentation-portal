@@ -45,7 +45,7 @@ class Filters:
         return not any(getattr(self, f.name) for f in fields(self))
 
     def without(self, *names: str) -> Filters:
-        return Filters(**{f.name: (() if f.name in MULTI else None) if f.name in names else getattr(self, f.name) for f in fields(self)})
+        return Filters(**{f.name: getattr(self, f.name) for f in fields(self) if f.name not in names})
 
     def session_level(self) -> bool:
         return not self.without("q", "questionnaireId", "kind").empty()

@@ -18,7 +18,7 @@ def _admit(
     ready: Callable[[Any], bool],
 ) -> Any:
     settings = get_settings()
-    if not ready(settings):
+    if not ready(settings) or settings.cross_portal_token is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
     if not cross_portal.bearer_matches(settings.cross_portal_token, authorization):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authorised.")

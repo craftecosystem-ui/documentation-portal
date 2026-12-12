@@ -173,6 +173,8 @@ TEXT = {
 
 
 class SharedStringSheet(Worksheet):
+    constant_memory: bool
+
     def write_runs(self, row: int, col: int, xml: str, raw: str, cell_format: Any) -> int:
         if self._check_dimensions(row, col):
             return -1

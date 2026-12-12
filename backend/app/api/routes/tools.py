@@ -474,9 +474,9 @@ async def update_tool(
     merge_field_provenance(data, current_user, previous=tool)
     resubmit_status(tool, current_user, data)
     updated = await db.tooldocumentation.update(where={"id": tool_id}, data=data, include=INCLUDE)
-    if links.crafts.changed:
+    if links.crafts.changed and craft_ids is not None:
         await _replace_craft_links(tool_id, craft_ids)
-    if links.artisans.changed:
+    if links.artisans.changed and artisan_ids is not None:
         await _replace_artisan_links(tool_id, artisan_ids)
     if links.crafts.changed or links.artisans.changed:
         await hydrate_relations([updated], _LINK_RELATIONS)

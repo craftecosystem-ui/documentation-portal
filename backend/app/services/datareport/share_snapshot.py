@@ -322,7 +322,7 @@ def _context(
         "path": norm,
         "folder_name": title,
         "material": {"records": records},
-        "options": contract.ReportOptions(locale=locale_of(locale)),
+        "options": contract.ReportOptions(locale="hi" if locale_of(locale) == "hi" else "en"),
         "links": None,
         "t": i18n.translator(locale_of(locale)),
         "data_version": version,

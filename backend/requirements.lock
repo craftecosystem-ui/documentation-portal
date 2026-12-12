@@ -20,6 +20,8 @@ anyio==4.16.0
     #   httpx2
     #   starlette
     #   watchfiles
+ast-serialize==0.13.1
+    # via mypy
 audioop-lts==0.2.2 ; python_version >= "3.13"
     # via field-repository-backend (pyproject.toml)
 bcrypt==5.1.0
@@ -95,10 +97,18 @@ jmespath==1.1.0
     # via
     #   boto3
     #   botocore
+librt==0.17.0
+    # via mypy
 lxml==6.2.1
     # via field-repository-backend (pyproject.toml)
 markupsafe==3.0.4
     # via jinja2
+mypy==2.4.1
+    # via field-repository-backend (pyproject.toml)
+mypy-extensions==1.2.0
+    # via
+    #   librt
+    #   mypy
 nodeenv==1.12.0
     # via prisma
 openpyxl==3.1.5
@@ -109,6 +119,8 @@ opentelemetry-api==1.46.1
     #   fastapi
 packaging==26.4
     # via pytest
+pathspec==1.1.1
+    # via mypy
 pillow==13.0.0
     # via reportlab
 pluggy==1.7.0
@@ -179,6 +191,7 @@ typing-extensions==4.16.0
     # via
     #   anthropic
     #   fastapi
+    #   mypy
     #   opentelemetry-api
     #   prisma
     #   pydantic
