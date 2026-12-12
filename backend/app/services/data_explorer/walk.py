@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import dataclasses
 import hashlib
+import os
+import pickle
 import re
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -10,13 +13,23 @@ from typing import Any
 from fastapi import HTTPException
 
 from app.services import transcript_export, transcript_pipeline
-from app.services.data_explorer import filters, slim, stats, tree
+from app.services.data_explorer import filters, report_cache, slim, stats, tree
 from app.services.media_naming import unique_name
 
 MAX_MANIFEST_FILES = 20000
 MAX_WALK_DEPTH = 16
 WALK_PARALLEL = 5
 FILL_CHUNK = 100
+CACHE_SWITCH = "DATA_EXPLORER_WALK_CACHE"
+WALK_TABLES = (
+    *report_cache.REPORT_TABLES,
+    "User",
+    "MediaProcessingJob",
+    "MediaWaveform",
+    "QuestionnaireQuestion",
+    "CrossPortalArtisanLink",
+)
+WALK_CACHE = report_cache.ReportCache(max_bytes=64 * 1024 * 1024, max_entries=64)
 
 TYPE_TOKEN = {
     "IMAGE": "images",
@@ -36,26 +49,8 @@ _memo: contextvars.ContextVar[dict[Any, Any] | None] = contextvars.ContextVar(
 )
 
 
-WIDE = "__wide__"
-WIDE_SEGMENTS = 2
-
-
-def begin(*, wide: bool = False) -> contextvars.Token[dict[Any, Any] | None]:
-    store = _memo.get()
-    if store is None:
-        store = {}
-    if wide:
-        store[WIDE] = True
-    return _memo.set(store)
-
-
-def wide() -> bool:
-    store = _memo.get()
-    return bool(store and store.get(WIDE))
-
-
-def is_wide(paths: list[tuple[str, str]]) -> bool:
-    return any(len([s for s in norm.split("/") if s]) <= WIDE_SEGMENTS for norm, _rel in paths)
+def begin() -> contextvars.Token[dict[Any, Any] | None]:
+    return _memo.set({})
 
 
 def end(token: contextvars.Token[dict[Any, Any] | None]) -> None:
@@ -300,7 +295,72 @@ async def manifest_files(
     media_entries: list[dict[str, Any]] | None = None,
     fill: bool = True,
 ) -> tuple[list[dict[str, Any]], bool]:
-    token = begin(wide=is_wide(paths))
+    key = None if media_entries else await _cache_key(list_level, scope, paths, include, fill)
+    if key is not None:
+        hit = WALK_CACHE.get(key)
+        if hit is not None:
+            return hit
+    files, truncated = await _walked(list_level, scope, paths, include, media_entries, fill)
+    if key is not None:
+        _keep(key, files, truncated)
+    return files, truncated
+
+
+def cache_on() -> bool:
+    return os.environ.get(CACHE_SWITCH, "1").strip().lower() not in {"0", "false", "off", "no"}
+
+
+def _level_name(list_level: ListLevel) -> str | None:
+    module = getattr(list_level, "__module__", None)
+    name = getattr(list_level, "__qualname__", None)
+    if not module or not name or "<" in name:
+        return None
+    return f"{module}.{name}"
+
+
+async def _cache_key(
+    list_level: ListLevel, scope: Any, paths: list[tuple[str, str]], include: set[str] | None, fill: bool
+) -> str | None:
+    name = _level_name(list_level)
+    if not cache_on() or name is None or not dataclasses.is_dataclass(scope) or isinstance(scope, type):
+        return None
+    try:
+        scoped = dataclasses.asdict(scope)
+    except (TypeError, RecursionError):
+        return None
+    from app.core.db import db
+
+    version = await report_cache.data_version(db, WALK_TABLES)
+    if version.startswith("t"):
+        return None
+    return WALK_CACHE.key(
+        "walk",
+        name,
+        scoped,
+        [list(pair) for pair in paths],
+        sorted(include) if include is not None else None,
+        fill,
+        transcript_pipeline.enabled(),
+        version,
+    )
+
+
+def _keep(key: str, files: list[dict[str, Any]], truncated: bool) -> None:
+    try:
+        WALK_CACHE.put(key, (files, truncated))
+    except (pickle.PicklingError, TypeError, AttributeError, RecursionError):
+        return
+
+
+async def _walked(
+    list_level: ListLevel,
+    scope: Any,
+    paths: list[tuple[str, str]],
+    include: set[str] | None,
+    media_entries: list[dict[str, Any]] | None,
+    fill: bool,
+) -> tuple[list[dict[str, Any]], bool]:
+    token = begin()
     try:
         walker = Walk(list_level, scope, include)
         if media_entries:
