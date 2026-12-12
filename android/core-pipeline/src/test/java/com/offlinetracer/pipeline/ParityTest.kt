@@ -48,6 +48,17 @@ import kotlinx.serialization.json.long
 class ParityTest {
 
     @Test
+    fun everyDocumentedFixtureIsPresentAndWellFormed() {
+        val dir = fixtureDir()
+        for (id in FIXTURE_IDS) {
+            val fixture = load(dir, id)
+            assertTrue(fixture.notes.isNotEmpty(), "$id: notes must describe what the image is for")
+            assertTrue(fixture.tolerance > 0f, "$id: floatTolerance must be positive")
+            assertTrue(fixture.stages.isNotEmpty(), "$id: a fixture with no stages compares nothing")
+        }
+    }
+
+    @Test
     fun gradientBlobReproducesEveryStage() = runFixture("gradient-blob") { pipelineStages(it) }
 
     @Test
@@ -436,5 +447,7 @@ class ParityTest {
         const val FALLBACK_TOLERANCE = 1e-4f
 
         const val MAX_WALK_UP = 6
+
+        val FIXTURE_IDS = listOf("single-pixel", "step-edge", "gradient-blob")
     }
 }
