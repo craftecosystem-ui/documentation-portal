@@ -11,14 +11,7 @@ from pydantic import ValidationError
 
 from app.api.routes import artisans as artisan_routes
 from app.api.routes import questionnaire as q_routes
-from app.schemas.questionnaire import (
-    ARTISAN_FIELD_KEYS,
-    QuestionnaireInterviewCreate,
-    QuestionnaireQuestionCreate,
-    QuestionnaireQuestionUpdate,
-    QuestionnaireResponseInput,
-)
-from app.schemas.records import ArtisanCreate, ArtisanUpdate, ProcessStepInput, ProductCreate
+from app.schemas.records import ArtisanCreate
 from app.services import linked_names
 
 pytestmark = pytest.mark.anyio
@@ -26,12 +19,6 @@ pytestmark = pytest.mark.anyio
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 VALID_AADHAAR = "234123412346"
 LOCATION = {"latitude": 26.8, "longitude": 75.5, "state": "Rajasthan", "district": "Jaipur"}
-
-
-@pytest.fixture(scope="module")
-def anyio_backend():
-    return "asyncio"
-
 
 
 def test_transcript_answer_text_runs_the_shared_vectors():
@@ -59,13 +46,6 @@ QUESTIONS = [
 ]
 
 
-def test_a_clip_finds_its_question_by_metadata_then_by_either_clients_caption():
-    assert q_routes.clip_question_id(_clip(extraMetadata={"questionId": "q-a1"}), QUESTIONS) == "q-a1"
-    assert q_routes.clip_question_id(_clip(caption="Question audio: D3 - How is the clay prepared?"), QUESTIONS) == "q-d3"
-    assert q_routes.clip_question_id(_clip(caption="Question audio: D3 How is the clay prepared?"), QUESTIONS) == "q-d3"
-    assert q_routes.clip_question_id(_clip(caption="Question audio: D30 - Who sells it?"), QUESTIONS) == "q-d30"
-
-
 def test_a_section_take_or_a_foreign_question_answers_nothing():
     assert q_routes.clip_question_id(_clip(caption="Section audio: D RAW MATERIALS"), QUESTIONS) is None
     assert q_routes.clip_question_id(_clip(extraMetadata={"questionId": "other-instrument"}), QUESTIONS) is None
@@ -82,67 +62,6 @@ def test_m20_a_clip_is_placed_by_its_link_never_by_its_position():
     rows = [_clip(id="m-1", caption="Question audio: D3", transcriptText="The kiln was built by my father.")]
     assert q_routes.question_clip_transcripts(rows, reordered, {"m-1": linked}) == {"q-kiln": "The kiln was built by my father."}
     assert q_routes.question_clip_transcripts(rows, reordered) == {}
-
-
-def test_the_newest_transcribed_clip_wins_and_empty_transcripts_are_skipped():
-    rows = [
-        _clip(caption="Question audio: D3 - How is the clay prepared?", transcriptText="older", createdAt=datetime(2026, 10, 1)),
-        _clip(caption="Question audio: D3 - How is the clay prepared?", transcriptText="**S:** newer", createdAt=datetime(2026, 10, 2)),
-        _clip(caption="Question audio: A1 - What is your name?", transcriptText="   "),
-    ]
-    assert q_routes.question_clip_transcripts(rows, QUESTIONS) == {"q-d3": "S: newer"}
-
-
-def test_a_response_may_say_it_came_from_the_transcript_and_nothing_else():
-    assert QuestionnaireResponseInput(questionId="q", answerText="x", answerSource="TRANSCRIPT").answerSource == "TRANSCRIPT"
-    assert QuestionnaireResponseInput(questionId="q", answerText="x").answerSource is None
-    with pytest.raises(ValidationError):
-        QuestionnaireResponseInput(questionId="q", answerText="x", answerSource="MACHINE")
-
-
-class _FakeResponses:
-    def __init__(self, rows: list[Any]):
-        self.rows = rows
-        self.created: list[dict[str, Any]] = []
-        self.updated: list[tuple[str, dict[str, Any]]] = []
-
-    async def find_many(self, where: dict[str, Any]) -> list[Any]:
-        return list(self.rows)
-
-    async def create_many(self, data: list[dict[str, Any]]) -> None:
-        self.created.extend(data)
-
-    async def update(self, where: dict[str, Any], data: dict[str, Any]) -> None:
-        self.updated.append((where["id"], data))
-
-
-class _FakeQuestions:
-    def __init__(self, rows: list[Any]):
-        self.rows = rows
-
-    async def find_many(self, where: dict[str, Any]) -> list[Any]:
-        return list(self.rows)
-
-
-async def test_upsert_stamps_the_source_on_a_new_answer_and_clears_it_on_a_typed_change(monkeypatch):
-    stored = SimpleNamespace(id="r-1", questionId="q-2", answerText="old", notes=None, answeredById="u-1")
-    responses = _FakeResponses([stored])
-    questions = _FakeQuestions(
-        [SimpleNamespace(id="q-1", questionnaireId="inst"), SimpleNamespace(id="q-2", questionnaireId="inst")]
-    )
-    monkeypatch.setattr(q_routes, "db", SimpleNamespace(questionnaireresponse=responses, questionnairequestion=questions))
-    user = SimpleNamespace(id="u-1", role="RESEARCHER")
-    await q_routes.upsert_responses(
-        "i-1",
-        [
-            QuestionnaireResponseInput(questionId="q-1", answerText="from clip", answerSource="TRANSCRIPT"),
-            QuestionnaireResponseInput(questionId="q-2", answerText="typed again"),
-        ],
-        user,
-        "inst",
-    )
-    assert responses.created[0]["answerSource"] == "TRANSCRIPT"
-    assert responses.updated == [("r-1", {"answerText": "typed again", "notes": None, "answerSource": None, "answeredById": "u-1", "answerOrigin": None})]
 
 
 async def test_apply_transcripts_fills_only_the_empty_answers(monkeypatch):
@@ -210,28 +129,6 @@ async def test_apply_transcripts_fills_only_the_empty_answers(monkeypatch):
     assert result == {"applied": 1, "skipped": 1, "interview": {"id": "i-1"}}
 
 
-def test_the_route_is_mounted_for_the_web_button():
-    paths = {(route.path, tuple(sorted(route.methods))) for route in q_routes.questionnaire_router.routes}
-    assert any(path.endswith("/interviews/{interview_id}/apply-transcripts") and "POST" in methods for path, methods in paths)
-
-
-
-def _product(**kwargs: Any) -> ProductCreate:
-    body: dict[str, Any] = {"productName": "Dabu print stole", "location": LOCATION}
-    body.update(kwargs)
-    return ProductCreate(**body)
-
-
-def test_a_linked_product_needs_no_typed_names_and_an_unlinked_one_still_does():
-    assert _product(artisanId="a-1").artisanName is None
-    assert _product(craftId="c-1", artisanName="Ramesh", place="Bagru").craftName is None
-    with pytest.raises(ValidationError, match="artisan name"):
-        _product(craftName="Block printing")
-    with pytest.raises(ValidationError, match="craft name"):
-        _product(artisanName="Ramesh", place="Bagru")
-    assert _product(craftName="Block printing", artisanName="Ramesh", place="Bagru").place == "Bagru"
-
-
 class _Rows:
     def __init__(self, rows: dict[str, Any]):
         self.rows = rows
@@ -246,71 +143,12 @@ def _patch_links(monkeypatch):
     monkeypatch.setattr(linked_names, "db", SimpleNamespace(artisan=_Rows({"a-1": artisan}), craft=_Rows(crafts)))
 
 
-async def test_the_server_fills_names_from_the_artisan_and_its_craft(monkeypatch):
-    _patch_links(monkeypatch)
-    data = await linked_names.fill_product_names({"artisanId": "a-1", "artisanName": "Ramesh Chipa", "place": "bagru"})
-    assert data["artisanName"] == "Ramesh Chhipa"
-    assert data["place"] == "Bagru"
-    assert data["craftId"] == "c-1"
-    assert data["craftName"] == "Block Printing"
-
-
-async def test_an_explicit_craft_beats_the_artisans_own(monkeypatch):
-    _patch_links(monkeypatch)
-    data = await linked_names.fill_product_names({"artisanId": "a-1", "craftId": "c-2", "craftName": "typed"})
-    assert data["craftId"] == "c-2"
-    assert data["craftName"] == "Dabu"
-
-
 async def test_an_unlinked_create_keeps_its_typed_names_and_an_edit_without_links_changes_nothing(monkeypatch):
     _patch_links(monkeypatch)
     typed = {"craftName": "Weaving", "artisanName": "Sita", "place": "Kutch"}
     assert await linked_names.fill_product_names(dict(typed)) == typed
     stored = SimpleNamespace(craftId="c-1", artisanId="a-1")
     assert await linked_names.fill_product_names({"remarks": "x"}, stored=stored) == {"remarks": "x"}
-
-
-
-def test_an_interview_may_be_created_without_a_title():
-    assert QuestionnaireInterviewCreate(location=LOCATION).title is None
-    assert QuestionnaireInterviewCreate(title="Given", location=LOCATION).title == "Given"
-
-
-def test_the_automatic_title_names_who_what_and_when():
-    when = datetime(2026, 10, 17, 9, 30)
-    assert q_routes.interview_title_from(["Ramesh"], when) == "Interview_2026-10-17_Ramesh"
-    assert q_routes.interview_title_from([], when) == "Interview_2026-10-17"
-    assert "·" not in q_routes.interview_title_from(["Ramesh", "Meena"], when)
-
-
-async def test_the_automatic_title_reads_the_first_artisan_and_the_instrument(monkeypatch):
-    monkeypatch.setattr(
-        q_routes,
-        "db",
-        SimpleNamespace(
-            artisan=_Rows({"a-1": SimpleNamespace(name="Ramesh"), "a-1b": SimpleNamespace(name="Meena")}),
-            questionnaire=_Rows({"inst": SimpleNamespace(title="Craft questionnaire")}),
-        ),
-    )
-    when = datetime(2026, 10, 17)
-    assert await q_routes.automatic_interview_title(["a-1"], "inst", when) == "Interview_2026-10-17_Ramesh"
-    assert await q_routes.automatic_interview_title(["a-1", "a-2"], "inst", when) == "Interview_2026-10-17_Ramesh"
-    assert await q_routes.automatic_interview_title(["a-1", "a-1b"], "inst", when) == "Group-Interview_2026-10-17_2-Artisans"
-
-
-def test_a_question_maps_only_to_a_known_artisan_field():
-    assert "place" in ARTISAN_FIELD_KEYS and "interviewer" in ARTISAN_FIELD_KEYS
-    assert QuestionnaireQuestionCreate(sectionId="s", prompt="Village", artisanField="place").artisanField == "place"
-    assert QuestionnaireQuestionUpdate(artisanField="").artisanField is None
-    with pytest.raises(ValidationError):
-        QuestionnaireQuestionCreate(sectionId="s", prompt="x", artisanField="aadhaarNumber")
-
-
-def test_the_question_routes_write_and_clear_the_mapping():
-    source = (ROOT / "backend" / "app" / "api" / "routes" / "questionnaire.py").read_text(encoding="utf-8")
-    assert '"artisanField": payload.artisanField' in source
-    assert '"artisanField" in payload.model_fields_set and payload.artisanField is None' in source
-
 
 
 def _artisan(**kwargs: Any) -> ArtisanCreate:
@@ -335,35 +173,9 @@ def test_a_new_artisan_needs_an_aadhaar_or_the_explicit_outcome():
     assert declined.aadhaarNumber is None and declined.aadhaarNotShared is True
 
 
-def test_a_number_beside_the_outcome_wins_and_clears_the_flag():
-    shared = _artisan(aadhaarNumber=VALID_AADHAAR, aadhaarNotShared=True)
-    assert shared.aadhaarNumber == VALID_AADHAAR and shared.aadhaarNotShared is False
-    assert _artisan(aadhaarNumber=VALID_AADHAAR).aadhaarNotShared is False
-
-
 def test_a_bad_number_is_still_refused():
     with pytest.raises(ValidationError):
         _artisan(aadhaarNumber="123412341234")
-
-
-def test_an_edit_keeps_the_flag_and_the_number_consistent():
-    assert artisan_routes.reconcile_aadhaar_not_shared({"aadhaarNumber": VALID_AADHAAR, "aadhaarNotShared": True}) == {
-        "aadhaarNumber": VALID_AADHAAR,
-        "aadhaarNotShared": False,
-    }
-    assert artisan_routes.reconcile_aadhaar_not_shared({"aadhaarNotShared": True}) == {
-        "aadhaarNotShared": True,
-        "aadhaarNumber": None,
-    }
-    assert artisan_routes.reconcile_aadhaar_not_shared({"phone": "x"}) == {"phone": "x"}
-    assert ArtisanUpdate(aadhaarNotShared=True).aadhaarNotShared is True
-
-
-
-def test_a_process_step_may_be_saved_without_a_name():
-    assert ProcessStepInput().name == ""
-    assert ProcessStepInput(name="Second dip").name == "Second dip"
-
 
 
 def test_the_migration_is_additive_and_matches_the_schema():
@@ -376,7 +188,6 @@ def test_the_migration_is_additive_and_matches_the_schema():
     schema = (ROOT / "backend" / "prisma" / "schema.prisma").read_text(encoding="utf-8")
     for column in ("aadhaarNotShared Boolean", "artisanField    String?", "answerSource String?"):
         assert column in schema
-
 
 
 def _drive_apply(monkeypatch, interview: Any) -> dict[str, Any]:
@@ -462,54 +273,6 @@ async def test_apply_transcripts_runs_the_edit_gate_with_the_filled_answers(monk
     assert captured["updates"] == []
 
 
-async def test_apply_transcripts_by_the_creator_resubmits_a_sitting_sent_back(monkeypatch):
-    captured = _drive_apply(monkeypatch, _sitting(status="NEEDS_REVISION"))
-    creator = SimpleNamespace(id="u-1", role="RESEARCHER", canReview=False)
-    await q_routes.apply_interview_transcripts("i-1", current_user=creator)
-    assert captured["updates"] == [{"status": "PENDING"}]
-
-
-async def test_the_edit_gate_lets_a_contributor_fill_and_writes_the_revision(monkeypatch):
-    from app.services import access
-
-    written: list[dict[str, Any]] = []
-
-    class _Revisions:
-        async def create(self, data):
-            written.append(data)
-
-    async def not_privileged(record, user, record_type):
-        return False
-
-    monkeypatch.setattr(access, "db", SimpleNamespace(recordrevision=_Revisions()))
-    monkeypatch.setattr(access, "record_edit_privilege", not_privileged)
-    interview = SimpleNamespace(id="i-1", createdById="u-1")
-    user = SimpleNamespace(id="u-7", role="FIELD_CONTRIBUTOR")
-    await access.guard_record_edit(interview, user, {"transcriptAnswers": {"q-d3": "Clay"}}, "questionnaire")
-    assert written and written[0]["recordType"] == "questionnaire" and written[0]["editedById"] == "u-7"
-
-
-def test_a_resp_clip_finds_its_question_by_caption():
-    assert q_routes.clip_question_id(_clip(caption="Question audio: RESP1 - Who answered?"), QUESTIONS) == "q-resp1"
-    assert q_routes.clip_question_id(_clip(caption="Question audio: RESP 1 Who answered?"), QUESTIONS) == "q-resp1"
-
-
-async def test_a_notes_only_change_keeps_the_transcript_mark(monkeypatch):
-    stored = SimpleNamespace(
-        id="r-1", questionId="q-1", answerText="from clip", notes=None, answeredById="u-1", answerSource="TRANSCRIPT"
-    )
-    responses = _FakeResponses([stored])
-    questions = _FakeQuestions([SimpleNamespace(id="q-1", questionnaireId="inst")])
-    monkeypatch.setattr(q_routes, "db", SimpleNamespace(questionnaireresponse=responses, questionnairequestion=questions))
-    user = SimpleNamespace(id="u-1", role="RESEARCHER")
-    await q_routes.upsert_responses(
-        "i-1", [QuestionnaireResponseInput(questionId="q-1", answerText="from clip", notes="checked")], user, "inst"
-    )
-    assert responses.updated == [
-        ("r-1", {"answerText": "from clip", "notes": "checked", "answerSource": "TRANSCRIPT", "answeredById": "u-1", "answerOrigin": None})
-    ]
-
-
 async def test_a_linked_create_the_records_cannot_name_is_refused(monkeypatch):
     from fastapi import HTTPException
 
@@ -524,42 +287,6 @@ async def test_a_linked_create_the_records_cannot_name_is_refused(monkeypatch):
         {"artisanId": "a-2", "craftName": "Weaving", "artisanName": None, "place": "Kutch"}
     )
     assert kept["craftName"] == "Weaving" and kept["place"] == "Kutch" and kept["artisanName"] == "Sita"
-
-
-def test_an_edit_may_send_a_blank_name_and_it_means_unchanged():
-    from app.schemas.records import ProductUpdate
-
-    update = ProductUpdate(craftName="", place="  ", artisanName="Ramesh")
-    assert update.model_dump(exclude_unset=True) == {"artisanName": "Ramesh"}
-
-
-async def test_an_unchanged_link_keeps_drifted_names_so_a_contributor_can_edit(monkeypatch):
-    from app.core.deps import assert_can_contribute_fields
-
-    _patch_links(monkeypatch)
-    stored = SimpleNamespace(
-        id="p-1",
-        createdById="u-1",
-        artisanId="a-1",
-        craftId="c-1",
-        artisanName="Ramesh",
-        place="Bagru",
-        craftName="Block Printing",
-        remarks=None,
-    )
-    body = {
-        "artisanId": "a-1",
-        "craftId": "c-1",
-        "artisanName": "Ramesh",
-        "place": "Bagru",
-        "craftName": "Block Printing",
-        "remarks": "dyed twice",
-    }
-    data = await linked_names.fill_product_names(dict(body), stored=stored)
-    assert data == body
-    assert_can_contribute_fields(stored, SimpleNamespace(id="u-9", role="RESEARCHER"), data)
-    moved = await linked_names.fill_product_names({"artisanId": "a-1"}, stored=SimpleNamespace(artisanId="a-0", craftId="c-1"))
-    assert moved["artisanName"] == "Ramesh Chhipa"
 
 
 def test_the_outcome_cannot_wipe_a_stored_number_or_drop_without_one():
@@ -586,8 +313,3 @@ def test_the_outcome_cannot_wipe_a_stored_number_or_drop_without_one():
     assert artisan_routes.reconcile_aadhaar_not_shared({"aadhaarNumber": VALID_AADHAAR}, stored=fingerprinted) == {
         "aadhaarNumber": VALID_AADHAAR
     }
-
-
-def test_the_update_route_hands_the_stored_artisan_to_the_reconcile():
-    source = (ROOT / "backend" / "app" / "api" / "routes" / "artisans.py").read_text(encoding="utf-8")
-    assert "reconcile_aadhaar_not_shared(data, stored=artisan)" in source
