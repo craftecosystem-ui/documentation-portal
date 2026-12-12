@@ -49,7 +49,7 @@ def _view(subject_type: str, subject_id: str, row: dict[str, Any] | None) -> dic
         "state": state,
         "basis": (row or {}).get("basis"),
         "note": (row or {}).get("note"),
-        "recordedAt": recorded.isoformat() if hasattr(recorded, "isoformat") else recorded,
+        "recordedAt": recorded.isoformat() if recorded is not None and hasattr(recorded, "isoformat") else recorded,
     }
 
 

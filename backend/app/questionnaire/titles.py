@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.questionnaire.common import as_date
-from app.questionnaire.ports import naming
+from app.questionnaire.ports import Person, TitleInput, naming
 
 
 async def workshop_fields(client: Any, workshop_id: str | None) -> dict[str, Any] | None:
@@ -36,7 +36,7 @@ async def design_workshop_fields(client: Any, design_workshop_ids: list[str]) ->
     return {str(r["id"]): _workshop_shape(r) for r in await client.query_raw(_DESIGN_WORKSHOP_SQL, ids)}
 
 
-async def participant_people(client: Any, session_id: str) -> list[naming.Person]:
+async def participant_people(client: Any, session_id: str) -> list[Person]:
     rows = await client.query_raw(
         'SELECT a."name", a."localName", c."name" AS craft FROM "QuestionnaireInterviewArtisan" qa '
         'JOIN "Artisan" a ON a."id" = qa."artisanId" LEFT JOIN "Craft" c ON c."id" = a."craftId" '
@@ -46,7 +46,7 @@ async def participant_people(client: Any, session_id: str) -> list[naming.Person
     return [naming.Person(name=r.get("name"), localName=r.get("localName"), craft=r.get("craft")) for r in rows]
 
 
-async def title_input(client: Any, session_id: str) -> naming.TitleInput:
+async def title_input(client: Any, session_id: str) -> TitleInput:
     rows = await client.query_raw(
         'SELECT "sessionDate", "place", "workshopId", "designWorkshopId" FROM "QuestionnaireInterview" WHERE "id" = $1', session_id
     )
@@ -73,7 +73,7 @@ def _workshop_shape(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def title_inputs(client: Any, session_ids: list[str]) -> dict[str, naming.TitleInput]:
+async def title_inputs(client: Any, session_ids: list[str]) -> dict[str, TitleInput]:
     sids = list(dict.fromkeys(str(s) for s in session_ids if s))
     if not sids:
         return {}
@@ -93,7 +93,7 @@ async def title_inputs(client: Any, session_ids: list[str]) -> dict[str, naming.
         ):
             workshops[str(w["id"])] = _workshop_shape(w)
     design = await design_workshop_fields(client, [str(r["designWorkshopId"]) for r in rows if r.get("designWorkshopId") and not r.get("workshopId")])
-    people: dict[str, list[naming.Person]] = {sid: [] for sid in sids}
+    people: dict[str, list[Person]] = {sid: [] for sid in sids}
     for r in await client.query_raw(
         'SELECT qa."interviewId" AS sid, a."name", a."localName", c."name" AS craft FROM "QuestionnaireInterviewArtisan" qa '
         'JOIN "Artisan" a ON a."id" = qa."artisanId" LEFT JOIN "Craft" c ON c."id" = a."craftId" '
@@ -101,7 +101,7 @@ async def title_inputs(client: Any, session_ids: list[str]) -> dict[str, naming.
         sids,
     ):
         people[str(r["sid"])].append(naming.Person(name=r.get("name"), localName=r.get("localName"), craft=r.get("craft")))
-    out: dict[str, naming.TitleInput] = {}
+    out: dict[str, TitleInput] = {}
     for sid in sids:
         row = by_session.get(sid, {})
         wid = row.get("workshopId")
@@ -124,7 +124,7 @@ async def regenerate_title(client: Any, session_id: str) -> str:
 async def preview_title(
     client: Any, *, session_date: Any, place: str | None, workshop_id: str | None, artisan_ids: list[str]
 ) -> str:
-    people: list[naming.Person] = []
+    people: list[Person] = []
     if artisan_ids:
         rows = await client.query_raw(
             'SELECT a."id", a."name", a."localName", c."name" AS craft FROM "Artisan" a '

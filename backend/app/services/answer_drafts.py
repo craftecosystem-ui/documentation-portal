@@ -74,8 +74,11 @@ def parse_answers(text: str | None, asked: int) -> dict[int, str]:
     for item in payload.get("answers", []) if isinstance(payload, dict) else []:
         if not isinstance(item, dict):
             continue
+        raw_n = item.get("n")
+        if raw_n is None:
+            continue
         try:
-            n = int(item.get("n"))
+            n = int(raw_n)
         except (TypeError, ValueError):
             continue
         answer = item.get("answer")

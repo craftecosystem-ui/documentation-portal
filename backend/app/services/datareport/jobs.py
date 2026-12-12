@@ -177,7 +177,7 @@ def _running_dead(record: dict[str, Any], now: float) -> bool:
 def options_params(options: Any) -> dict[str, Any]:
     if options is None:
         return {}
-    raw = dataclasses.asdict(options) if dataclasses.is_dataclass(options) else dict(vars(options))
+    raw = dataclasses.asdict(options) if dataclasses.is_dataclass(options) and not isinstance(options, type) else dict(vars(options))
     return {key: list(value) if isinstance(value, tuple) else value for key, value in raw.items()}
 
 
@@ -346,7 +346,7 @@ def _picked(raw: dict[str, Any]) -> Any:
     from app.services.data_explorer import report_options
 
     fields = {f.name for f in dataclasses.fields(report_options.ReportOptions)}
-    values = {k: tuple(v) if isinstance(v, list) else v for k, v in (raw or {}).items() if k in fields}
+    values: dict[str, Any] = {k: tuple(v) if isinstance(v, list) else v for k, v in (raw or {}).items() if k in fields}
     return report_options.ReportOptions(**values)
 
 

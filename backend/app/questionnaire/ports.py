@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import importlib
+from collections.abc import Mapping, Sequence
+from datetime import date
 from types import ModuleType
-from typing import Any
+from typing import Any, Protocol
 
 PORTS_MODULE = "app.services.questionnaire_ports"
 
@@ -26,6 +28,51 @@ REQUIRED = (
 
 class PortUnavailable(RuntimeError):
     pass
+
+
+class Person(Protocol):
+    @property
+    def name(self) -> str | None: ...
+
+    @property
+    def localName(self) -> str | None: ...
+
+    @property
+    def craft(self) -> str | None: ...
+
+
+class TitleInput(Protocol):
+    @property
+    def sessionDate(self) -> date | None: ...
+
+    @property
+    def place(self) -> str | None: ...
+
+    @property
+    def workshop(self) -> Mapping[str, Any] | None: ...
+
+    @property
+    def participants(self) -> Sequence[Person]: ...
+
+    @property
+    def entity(self) -> str | None: ...
+
+    @property
+    def subject(self) -> str | None: ...
+
+    @property
+    def participantCount(self) -> int | None: ...
+
+
+class TargetRef(Protocol):
+    @property
+    def sectionCode(self) -> str: ...
+
+    @property
+    def displayCode(self) -> str | None: ...
+
+    @property
+    def questionNumber(self) -> int | None: ...
 
 
 def impl() -> ModuleType:

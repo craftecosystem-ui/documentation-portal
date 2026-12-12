@@ -56,8 +56,8 @@ def problems(portal: str) -> list[str]:
     found = collect(portal)
     out: list[str] = []
     for source in found.exported:
-        model, _, name = source.partition(".")
-        if model not in models or models[model].field(name) is None:
+        model_name, _, name = source.partition(".")
+        if model_name not in models or models[model_name].field(name) is None:
             out.append(f"{source} is exported but is not in the {portal} schema")
     for model in models.values():
         model_reason = exclusions.excluded(model.name)

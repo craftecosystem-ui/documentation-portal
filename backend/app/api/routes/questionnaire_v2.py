@@ -51,8 +51,9 @@ async def parse(request: Request, model: type[BaseModel], *, forbid_title: bool 
     try:
         return model.model_validate(body)
     except ValidationError as exc:
-        errors = [{"loc": [str(p) for p in e.get("loc", ())], "msg": e.get("msg")} for e in exc.errors()]
-        fail("VALIDATION_FAILED", errors[0]["msg"] if errors else None, errors=errors)
+        details = exc.errors()
+        errors = [{"loc": [str(p) for p in e.get("loc", ())], "msg": e.get("msg")} for e in details]
+        fail("VALIDATION_FAILED", details[0].get("msg") if details else None, errors=errors)
 
 
 @router.get("/config")
@@ -565,7 +566,7 @@ async def artisan_record_csv(artisan_id: str, questionnaireId: str | None = None
     artisan = await db.artisan.find_unique(where={"id": artisan_id})
     if not artisan:
         fail("NOT_FOUND", "No such artisan.")
-    scope = await owner_download_scope(user, getattr(artisan, "createdById", None))
+    scope = await owner_download_scope(user, artisan.createdById)
     if scope is not None and artisan_id not in scope.get("artisans", set()):
         fail("FORBIDDEN", "Your download access to this researcher's data does not cover this artisan.")
     filename, text = await record.artisan_record_csv(artisan_id, user, questionnaire_id=questionnaireId)

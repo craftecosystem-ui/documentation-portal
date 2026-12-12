@@ -1,5 +1,5 @@
 from collections.abc import Collection
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -148,6 +148,7 @@ def within_processing_window(row: Any | None, now: datetime | None = None) -> bo
     if row is None or not getattr(row, "batchWindowEnabled", False):
         return True
     tz_name = getattr(row, "batchTimezone", None) or DEFAULT_TIMEZONE
+    tz: tzinfo
     try:
         tz = ZoneInfo(tz_name)
     except Exception:  # noqa: BLE001
