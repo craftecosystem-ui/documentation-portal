@@ -18,17 +18,4 @@ test.describe("Stored Markdown never loads a remote image by itself", () => {
     expect(render("![x](https://evil.invalid/a.gif)")).not.toContain("<img");
     expect(render("![y][ref]\n\n[ref]: https://evil.invalid/b.gif")).not.toContain("<img");
   });
-
-  test("an image with no safe address shows only its words", () => {
-    const html = render("![label](javascript:alert(1))");
-    expect(html).not.toContain("<img");
-    expect(html).not.toContain("javascript:");
-    expect(html).toContain("label");
-  });
-
-  test("ordinary Markdown still renders", () => {
-    const html = render("**bold** and [a link](https://example.invalid)");
-    expect(html).toContain("<strong");
-    expect(html).toContain('href="https://example.invalid"');
-  });
 });

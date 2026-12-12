@@ -244,22 +244,24 @@ def merge(
         local_by_id = {r[3]["id"]: r[3] for r in ranked}
         merged = 0
         for pos, item in enumerate(remote.get("items") or [], start=1):
-            entry = _remote_item(item, kind) if isinstance(item, dict) else None
-            if entry is None:
+            remote_entry = _remote_item(item, kind) if isinstance(item, dict) else None
+            if remote_entry is None:
                 continue
-            twin = local_by_id.get(linked.get(entry["id"], "")) if kind == "artisans" else None
+            twin = (
+                local_by_id.get(linked.get(remote_entry["id"], "")) if kind == "artisans" else None
+            )
             if twin is not None:
                 twin["alsoIn"] = {
-                    "portal": entry["portal"],
-                    "id": entry["id"],
-                    "href": entry["href"],
-                    "openUrl": entry.get("openUrl"),
-                    "subtitle": entry.get("subtitle"),
+                    "portal": remote_entry["portal"],
+                    "id": remote_entry["id"],
+                    "href": remote_entry["href"],
+                    "openUrl": remote_entry.get("openUrl"),
+                    "subtitle": remote_entry.get("subtitle"),
                 }
                 merged += 1
                 continue
-            entry["score"] = round(1.0 / (RRF_K + pos), 6)
-            ranked.append((-entry["score"], 1, pos, entry))
+            remote_entry["score"] = round(1.0 / (RRF_K + pos), 6)
+            ranked.append((-remote_entry["score"], 1, pos, remote_entry))
         local_total = int(local_totals.get(kind, 0))
         remote_total = max(0, int(remote.get("total") or 0) - merged)
         if not ranked and not local_total + remote_total:

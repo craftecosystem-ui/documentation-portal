@@ -16,9 +16,13 @@ from app.services import csv_safe, naming, transcript_export, transcript_portal
 router = APIRouter(prefix="/data/transcripts", tags=["data"])
 
 KINDS = {
-    "recordings": ("Transcripts", None),
-    "turns": ("Transcript-Turns", transcript_export.TURN_COLUMNS),
-    "glossary": ("Transcript-Glossary", transcript_export.GLOSSARY_COLUMNS),
+    "recordings": "Transcripts",
+    "turns": "Transcript-Turns",
+    "glossary": "Transcript-Glossary",
+}
+FIXED_COLUMNS = {
+    "turns": transcript_export.TURN_COLUMNS,
+    "glossary": transcript_export.GLOSSARY_COLUMNS,
 }
 PAGE_MAX = transcript_export.BATCH
 FILL_ROUNDS = 10
@@ -91,7 +95,7 @@ async def transcripts_page(
 
 
 def _filename(kind: str, ext: str) -> str:
-    return naming.file_name(entity="Dataset", what=KINDS[kind][0], ext=ext, date=datetime.now(UTC), time=True)
+    return naming.file_name(entity="Dataset", what=KINDS[kind], ext=ext, date=datetime.now(UTC), time=True)
 
 
 @router.get("/{kind}.{fmt}")
@@ -106,7 +110,7 @@ async def transcripts_download(
     f = await _filters(request)
     visible = await _visible_fn(current_user)
     sees_spend = transcript_portal.may_see_spend(current_user)
-    columns = transcript_export.recording_columns(sees_spend) if kind == "recordings" else KINDS[kind][1]
+    columns = transcript_export.recording_columns(sees_spend) if kind == "recordings" else FIXED_COLUMNS[kind]
 
     def rows_of(rec: dict[str, Any]) -> list[dict[str, Any]]:
         if kind == "recordings":

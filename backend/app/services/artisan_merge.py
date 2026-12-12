@@ -424,7 +424,9 @@ def _split_links(merged_rows: list[Any], survivor_rows: list[Any], key: str) -> 
     return moved, folded
 
 
-async def plan_moves(merged: Any, survivor: Any, final_name: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+async def plan_moves(
+    merged: Any, survivor: Any, final_name: str | None
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     merged_id, survivor_id = merged.id, survivor.id
     children = await _read_children(merged_id, survivor_id)
     moves: dict[str, Any] = {}
@@ -568,8 +570,8 @@ def move_counts(moves: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 async def _names_for(rows: list[dict[str, Any]]) -> dict[str, str]:
-    craft_ids = sorted({row.get("craftId") for row in rows if row.get("craftId")})
-    workshop_ids = sorted({row.get("workshopId") for row in rows if row.get("workshopId")})
+    craft_ids = sorted({craft_id for row in rows if (craft_id := row.get("craftId"))})
+    workshop_ids = sorted({workshop_id for row in rows if (workshop_id := row.get("workshopId"))})
     crafts, workshops = await gather_reads(
         db.craft.find_many(where={"id": {"in": craft_ids}}) if craft_ids else _empty(),
         db.workshop.find_many(where={"id": {"in": workshop_ids}}) if workshop_ids else _empty(),
@@ -609,7 +611,7 @@ def _side(row: dict[str, Any], names: dict[str, str], owner: Any) -> dict[str, A
         "id": row["id"],
         "name": row.get("name"),
         "place": row.get("place"),
-        "craft": names.get(row.get("craftId")) if row.get("craftId") else None,
+        "craft": names.get(craft_id) if (craft_id := row.get("craftId")) else None,
         "status": str(getattr(row.get("status"), "value", row.get("status")) or ""),
         "createdAt": jsonable_encoder(row.get("createdAt")),
         "createdByName": getattr(owner, "name", None),
@@ -1103,10 +1105,71 @@ def find_candidates(rows: list[Any], limit: int = 50) -> tuple[list[dict[str, An
     return pairs[:limit], len(pairs) > limit
 
 
+_CASEFOLDS_TO_ASCII = (
+    ("\u00df", "ss"),
+    ("\u017f", "s"),
+    ("\u1e9e", "ss"),
+    ("\u212a", "k"),
+    ("\ufb00", "ff"),
+    ("\ufb01", "fi"),
+    ("\ufb02", "fl"),
+    ("\ufb03", "ffi"),
+    ("\ufb04", "ffl"),
+    ("\ufb05", "st"),
+    ("\ufb06", "st"),
+)
+
+_PHONE_SQL = "COALESCE(\"phone\", '')"
+_NAME_SQL = "COALESCE(\"name\", '')"
+_PLACE_SQL = "COALESCE(\"place\", '')"
+
+
+def _folded_sql(text: str) -> str:
+    for wide, narrow in _CASEFOLDS_TO_ASCII:
+        text = f"replace({text}, '{wide}', '{narrow}')"
+    text = f"translate({text}, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')"
+    return f"btrim(regexp_replace({text}, '[^a-z0-9_]+', ' ', 'g'))"
+
+
+def _wide_sql(text: str) -> str:
+    return f"octet_length({text}) <> char_length({text})"
+
+
+CANDIDATE_IDS_SQL = (
+    "WITH parts AS ("
+    f'SELECT "id", ({_wide_sql(_PHONE_SQL)} OR {_wide_sql(f"{_NAME_SQL} || {_PLACE_SQL}")}) AS wide, '
+    f"regexp_replace({_PHONE_SQL}, '[^0-9]', '', 'g') AS phone_digits, "
+    f"{_folded_sql(_NAME_SQL)} AS name_part, "
+    f"{_folded_sql(_PLACE_SQL)} AS place_part "
+    'FROM "Artisan"'
+    "), keyed AS ("
+    'SELECT "id", wide, '
+    "CASE WHEN length(phone_digits) >= 10 THEN right(phone_digits, 10) END AS phone_key, "
+    "CASE WHEN name_part <> '' THEN name_part || '|' || place_part END AS name_key "
+    "FROM parts"
+    "), phones AS ("
+    "SELECT phone_key FROM keyed WHERE phone_key IS NOT NULL GROUP BY phone_key HAVING count(*) > 1"
+    "), names AS ("
+    "SELECT name_key FROM keyed WHERE name_key IS NOT NULL GROUP BY name_key HAVING count(*) > 1"
+    ") "
+    'SELECT "id" FROM keyed WHERE wide '
+    "OR phone_key IN (SELECT phone_key FROM phones) "
+    "OR name_key IN (SELECT name_key FROM names)"
+)
+
+
+async def candidate_rows() -> list[Any]:
+    ids = [str(row["id"]) for row in await db.query_raw(CANDIDATE_IDS_SQL)]
+    if not ids:
+        return []
+    return list(
+        await db.artisan.find_many(where={"id": {"in": ids}}, order=[{"createdAt": "asc"}, {"id": "asc"}])
+    )
+
+
 async def merge_candidates(limit: int = 50, offset: int = 0) -> dict[str, Any]:
     offset = max(0, int(offset or 0))
-    rows = await db.artisan.find_many(order={"createdAt": "asc"})
-    pairs, truncated = find_candidates(list(rows), offset + limit)
+    pairs, truncated = find_candidates(await candidate_rows(), offset + limit)
     page = pairs[offset:]
     return {
         "items": page,
@@ -1162,11 +1225,12 @@ async def redirect_merged_artisans(payload: Any) -> Any:
         payload.artisanId = redirects[single]
     many = getattr(payload, "artisanIds", None)
     if isinstance(many, list) and any(aid in redirects for aid in many):
+        artisan_ids: list[str] = many
         out: list[str] = []
-        for aid in many:
-            aid = redirects.get(aid, aid)
-            if aid not in out:
-                out.append(aid)
+        for aid in artisan_ids:
+            target = redirects.get(aid, aid)
+            if target not in out:
+                out.append(target)
         payload.artisanIds = out
     tagged = getattr(payload, "linkedRecordId", None)
     kind = str(getattr(payload, "linkedRecordType", "") or "").strip().lower()

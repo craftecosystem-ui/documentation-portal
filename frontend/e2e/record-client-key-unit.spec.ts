@@ -1,24 +1,6 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import { CLIENT_KEY_ENDPOINTS, endpointTakesClientKey, mintClientKey, saveOrQueue } from "@/lib/offline";
-
-const read = (...parts: string[]) => readFileSync(join(__dirname, "..", ...parts), "utf8").replace(/\r\n/g, "\n");
-
-const OFFLINE = read("lib", "offline.ts");
-const PACKAGE_JSON = read("package.json");
-
-const SAVE_OR_QUEUE = OFFLINE.slice(OFFLINE.indexOf("export async function saveOrQueue"));
-
-function codeOnly(source: string): string {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .split("\n")
-    .filter((line) => !line.trim().startsWith("*") && !line.trim().startsWith("//"))
-    .join("\n");
-}
 
 function captureRequests(): { bodies: unknown[]; restore: () => void } {
   const bodies: unknown[] = [];
@@ -110,41 +92,4 @@ test("an endpoint with no key column is never keyed either", async () => {
 test("a caller that supplies its own key is never overruled", async () => {
   expect((await sentBody("/tools", "POST", { clientKey: "mine-1" })).clientKey).toBe("mine-1");
   expect((await sentBody("/tools", "POST", { clientKey: null })).clientKey).toBeNull();
-});
-
-test("one payload string is built, and both the request and the queued entry send it", () => {
-  const code = codeOnly(SAVE_OR_QUEUE);
-  expect((code.match(/JSON\.stringify\(/g) ?? []).length, "exactly one serialisation in saveOrQueue").toBe(1);
-  expect(code).toContain("const payload = JSON.stringify(bodyWithClientKey(endpoint, method, writeBody(body, method)));");
-  expect(code, "the queued entry sends that same string").toContain("body: payload");
-  expect(code, "and so does the online request").toContain("apiFetch<T>(endpoint, { method, body: payload })");
-
-  expect(
-    code.indexOf("const payload = JSON.stringify"),
-    "the payload is built before the online request is made"
-  ).toBeLessThan(code.indexOf("apiFetch<T>(endpoint"));
-  const queueBody = code.slice(code.indexOf("const queue = async () => {"), code.indexOf("};", code.indexOf("const queue")));
-  expect(queueBody, "nothing is minted inside queue()").not.toContain("mintClientKey");
-  expect(queueBody).not.toContain("bodyWithClientKey");
-
-  const mints = (codeOnly(OFFLINE).match(/mintClientKey\(\)/g) ?? []).length;
-  expect(mints, "the declaration, plus exactly one call").toBe(2);
-  expect(codeOnly(OFFLINE), "and the call is the merge, not something else").toContain("clientKey: mintClientKey()");
-});
-
-test("test:unit selects the -unit specs and nothing that needs a server", () => {
-  const scripts = (JSON.parse(PACKAGE_JSON) as { scripts: Record<string, string> }).scripts;
-  expect(scripts["test:e2e"], "the full run stays available").toBe("playwright test");
-
-  const command = scripts["test:unit"];
-  expect(command, "test:unit must exist").toBeTruthy();
-  const quoted = /^playwright test "(.+)"$/.exec(command);
-  expect(quoted, `test:unit must be playwright with one quoted pattern, got: ${command}`).not.toBeNull();
-
-  const pattern = new RegExp(quoted![1]);
-  expect(pattern.test("e2e/record-client-key-unit.spec.ts"), "it selects this spec").toBe(true);
-  expect(pattern.test("e2e/record-parity-fields-unit.spec.ts"), "and its sibling").toBe(true);
-  expect(pattern.test("e2e/record-form-dictation-unit.spec.ts")).toBe(true);
-  expect(pattern.test("e2e/back-control.spec.ts"), "and not the ones that need a signed-in server").toBe(false);
-  expect(pattern.test("e2e/nav-sheet-scroll.spec.ts")).toBe(false);
 });

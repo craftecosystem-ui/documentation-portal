@@ -140,21 +140,21 @@ def _hint(value: str | None) -> str | None:
 def describe(provider: AiProvider, row: Any | None) -> dict[str, Any]:
     spec = ai_providers.PROVIDERS[provider]
     stored = row is not None
-    readable = stored and managed_secrets.decrypt(row.valueEnc) is not None
-    model = (row.model if stored else None) or spec.default_model
+    readable = row is not None and managed_secrets.decrypt(row.valueEnc) is not None
+    model = (row.model if row is not None else None) or spec.default_model
     chosen = spec.model(model)
     return {
         "provider": provider.value,
         "label": spec.label,
         "configured": readable,
         "unreadable": stored and not readable,
-        "hint": row.hint if stored else None,
+        "hint": row.hint if row is not None else None,
         "model": model,
         "modelKnown": chosen is not None,
-        "lastStatus": row.lastStatus if stored else _STATUS_UNKNOWN,
-        "lastCheckedAt": row.lastCheckedAt if stored else None,
-        "lastError": row.lastError if stored else None,
-        "updatedAt": row.updatedAt if stored else None,
+        "lastStatus": row.lastStatus if row is not None else _STATUS_UNKNOWN,
+        "lastCheckedAt": row.lastCheckedAt if row is not None else None,
+        "lastError": row.lastError if row is not None else None,
+        "updatedAt": row.updatedAt if row is not None else None,
     }
 
 

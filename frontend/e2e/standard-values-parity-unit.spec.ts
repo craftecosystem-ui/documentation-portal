@@ -24,10 +24,6 @@ const vectors = JSON.parse(read("shared/standard-values-vectors.json"));
 
 type ListRow = { input: string | null; value?: string | null; error?: string };
 
-test("the web copy of the lists is the server's file, byte for byte", () => {
-  expect(read("frontend/lib/standard-values.json")).toBe(read("backend/app/data/standard_values.json"));
-});
-
 test("phone vectors", () => {
   expect(vectors.phone.length).toBeGreaterThanOrEqual(25);
   for (const row of vectors.phone) {

@@ -10,7 +10,7 @@ Audit of `backend/` and `scripts/` on 2026-12-12. It was measured against the en
 | Check | Tool | Notes |
 |---|---|---|
 | Lint | ruff 0.17.7 | Run twice: with this repository's own `backend/pyproject.toml`, and with designer-portal's lint selection for comparison. |
-| Types | mypy 2.4.1 | Neither portal configures a type checker, so this was an ad hoc lenient run: `ignore_missing_imports`, prisma not followed, Windows platform. |
+| Types | mypy 2.4.1 | At the time of this audit neither portal configured a type checker, so this was an ad hoc lenient run: `ignore_missing_imports`, prisma not followed, Windows platform. `backend/pyproject.toml` now carries the configuration (see H2). |
 | Dead code | vulture 2.16, then a whole-word `git grep` of each name | The grep covered `backend`, `scripts`, `frontend`, `android`, `shared`, `infra`, `docker` and `.github`, in both portals' worktrees. |
 | Structure | an AST pass over `backend/app` | Measured file and function sizes, positional parameters, nesting, broad `except` handlers, awaited database calls inside loops, `find_many` without `take`, and the route decorators with their dependencies. |
 | Raw SQL | ruff S608 | |
@@ -103,31 +103,21 @@ Severity:
 - **Left alone:** manifest-pinned files (none had findings), `api/routes/data_browser.py`, which the performance lane owns, and `tests/`, which the test-pruning lane owns.
 - **Still open:** 291 findings: 239 in `tests/`, 48 in `app/` and 4 in `scripts/`. None in `app/` or `scripts/` has a safe automatic fix outside `data_browser.py`. There is no CI step yet; one that holds the count at this baseline has been proposed for the coordinator.
 
-**H2. Open: no type checker runs anywhere.**
+**H2. Fixed: mypy checks `backend/app` with no errors.**
 
-- **Measured:** the lenient mypy run reports 292 errors in 104 files.
-
-| mypy code | Errors |
-|---|---|
-| `arg-type` | 102 |
-| `union-attr` | 65 |
-| `attr-defined` | 23 |
-| `assignment` | 20 |
-| `return-value` | 17 |
-
-- **Tool artifacts, not defects:**
-  - `fcntl`: `main.py:47`.
-  - `Settings()` missing named arguments: `config.py:308`.
-  - `naming.Person` and `naming.TargetRef`, reached through the ports module: `questionnaire/titles.py`, `recordings.py`.
-- **No live bug found:** this run found no defect like designer-portal's H1. That fix was a removed helper called from `artisan_duplicates`.
-- **Recommendation:** add a mypy configuration with this count as a baseline that may only fall.
+- **Configuration:** `[tool.mypy]` in `backend/pyproject.toml`, the same in both portals. mypy 2.4.1 targets Python 3.15 on Linux and checks `app`. It starts from the lenient audit settings (`ignore_missing_imports`, `follow_imports = "silent"`) and adds `warn_unused_ignores`, `warn_redundant_casts` and the pydantic plugin. Prisma is skipped (`follow_imports = "skip"`), so the result does not depend on whether the client has been generated. mypy is in the `dev` extra and in `requirements.lock`.
+- **Measured:** The audit's ad hoc run (Windows, Python 3.14) reported 292 errors in 104 files. The same run for Linux and Python 3.15 reports 292. With the configuration and before any fix: 247 errors in 90 files, and 241 with the pydantic plugin, which removes only the `Settings()` environment fields. After: 0 errors in 387 source files.
+- **Left out, typed after their owners land** (`ignore_errors`): `app.api.routes.data_browser`, `app.api.routes.data_explorer`, `app.services.data_explorer` and its modules, `app.services.craft_master`, `app.services.field_voices.gone` and `app.services.transcript_pipeline`. These are the files the data-tree rewrite and the data explorer work own.
+- **How the errors were fixed:** with annotations, narrowing and precise return types, not with `Any` or casts. `gather_reads` has overloads in the same way as `asyncio.gather`, so each of up to eleven reads keeps its own type. The shared questionnaire, transcription, data report and field voices packages were fixed once and synced, and their manifests were regenerated.
+- **`# type: ignore` left:** FastAPI's injected `request: Request = None` parameters keep `[assignment]`, because FastAPI refuses `Request | None` at route registration. `prisma_lazy_types.py` keeps `[arg-type]` and `[assignment]` on its loader, because typeshed's loader protocol still requires `load_module`, which the Python 3.15 loader stubs no longer have. Every other suppressed error was fixed where it arises.
+- **Bugs found by the type check:** the scale self-check crashed instead of reporting a failed keyset check when a cursor did not round-trip. `app.core.deps` now re-exports `as_instant`, which `record_changes` imports from it once the shared backend files are synced.
 
 ### Medium
 
 **M1. Open: unbounded queries on request paths.**
 
-- `services/artisan_merge.py:1102` (`merge_candidates`) loads every artisan on each page request, then pairs them in memory. Its cost grows with the register.
-- `api/routes/feedback.py:76` (`list_feedback`, master admin) returns every feedback row with its user, unpaged.
+- Fixed on `fix/backend-rules`: `services/artisan_merge.py` (`merge_candidates`) loaded every artisan on each page request, then paired them in memory. `CANDIDATE_IDS_SQL` now keeps, in one set-based query, only the artisans that share a phone key or a name-and-place key with another, plus any whose name, place or phone holds non-ASCII text (whose keys SQL cannot fold as Python does), and the unchanged `find_candidates` pairs those. Every member of a pair passes the filter, so the pairs and their pages are the full scan's; `tests/test_artisan_merge_candidates_db.py` holds the query to the full scan on Postgres.
+- Fixed on `fix/backend-rules`: `api/routes/feedback.py` (`list_feedback`) returned every feedback row unpaged. It now pages as designer-portal's does: 200 rows by default, `page` and `pageSize`, a bare array for released Android builds, and `X-Total-Count` (exposed to the browser) and `X-Truncated`. The web and Android lists say "Showing N of M." and offer Show more until the last row.
 - Also unbounded:
   - `routes/artisans.py:571` and `routes/tasks.py:1071`: all questionnaires.
   - `routes/map_coverage.py:166`: all geo aliases.
@@ -371,11 +361,10 @@ These are the test files that import each module.
   - ASYNC230, a blocking `open` in an async function: `scripts/ci/seed_qv2_stack.py:63` and `scripts/ci/seed_tool_stack.py:53`.
 - **Ownership:** the `trace_engine_*` tools belong to the trace lane.
 
-**L16. Open: comment reads have no documented rule.**
+**L16. Fixed on `fix/backend-rules`: comment reads had no documented rule.**
 
-- **Where:** `routes/data_access.py:318` (`GET /api/data-access/comments`). It depends only on `get_current_user` and returns every comment on a `recordType`/`recordId`.
-- **The asymmetry:** writing a comment (`add_comment`, :333) requires the COMMENT tier, or reviewing the owner. `docs/PERMISSIONS.md:266` states rules for adding, editing and deleting comments, but none for reading them.
-- **Status: needs validation.** Under the security-audit bar this is not a confirmed finding. The intended read rule is unwritten, and record ids are opaque, so a reader must already know the id. The owner should state the rule; enforcing visibility would be a behaviour change.
+- **The rule now:** `GET /api/data-access/comments` takes exactly the record's own read rule, recorded in `docs/PERMISSIONS.md` beside the delete table. Every signed-in account reads the eight record types comments attach to, so their comments stay open to every signed-in account.
+- **The one gap closed:** an interview's own read refuses a deleted or merged interview to everyone but content admins, while its comments still listed. `list_comments` now reads an interview through the same loader, `records.require_live_interview`, moved out of `routes/questionnaire.py` so both use one rule. `tests/test_comment_reads_follow_the_record.py` fails without it.
 
 ### Checked and clean
 

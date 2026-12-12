@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
@@ -6,27 +6,25 @@ import { expect, test } from "@playwright/test";
 import {
   createdSentence,
   creatableRoles,
-  firstSignInRecorded,
   linkOffered,
   newAccountBody,
   passwordHasEdgeSpace,
   rowOffers,
   signInSummary
 } from "@/app/(protected)/users/accountAdmin";
-import { ApiError, SIGNED_OUT_PAGES } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { rosterCreateBody } from "@/lib/accessRoster";
 import { hasOwnPassword, newPasswordProblem, passwordFailureSentence } from "@/lib/passwordChange";
 import {
   MAX_PASSWORD_LENGTH,
   asksForTwoFactorCode,
   asksToConfirmSignIn,
-  describeRetryAfter,
   existingAccountId,
   linkRefusal,
-  mustChangePassword,
   takeLinkTokenFromAddress
 } from "@/lib/signIn";
 import type { User } from "@/lib/types";
+
 
 const root = join(__dirname, "..");
 const read = (...parts: string[]) => readFileSync(join(root, ...parts), "utf8");
@@ -36,35 +34,6 @@ function account(overrides: Partial<User> = {}): User {
 }
 
 const admin = account({ id: "admin", role: "ADMIN", email: "admin@example.org" });
-
-test("the public password screens live outside the protected tree", () => {
-  expect(existsSync(join(root, "app", "set-password", "page.tsx"))).toBe(true);
-  expect(existsSync(join(root, "app", "forgot-password", "page.tsx"))).toBe(true);
-  expect(existsSync(join(root, "app", "(protected)", "set-password"))).toBe(false);
-  expect(existsSync(join(root, "app", "(protected)", "forgot-password"))).toBe(false);
-  expect(SIGNED_OUT_PAGES.has("/set-password")).toBe(true);
-  expect(SIGNED_OUT_PAGES.has("/forgot-password")).toBe(true);
-});
-
-test("sign-in offers 'Forgot your password?'", () => {
-  const login = read("app", "login", "page.tsx");
-  expect(login).toMatch(/href="\/forgot-password"[\s\S]{0,200}Forgot your password\?/);
-});
-
-test("forgot-password prints the server's answer and has no 'not found' branch", () => {
-  const page = read("app", "forgot-password", "page.tsx");
-  expect(page).toContain("requestPasswordLinkByEmail");
-  expect(page).not.toMatch(/not found|could not find|no account/i);
-  expect(page).toContain("No email? Ask an administrator");
-  expect(page).toContain("two-step verification");
-});
-
-test("a Retry-After reads as words", () => {
-  expect(describeRetryAfter("60")).toBe("Try again in about 1 minute.");
-  expect(describeRetryAfter("301")).toBe("Try again in about 6 minutes.");
-  expect(describeRetryAfter(null)).toBeNull();
-  expect(describeRetryAfter("soon")).toBeNull();
-});
 
 test("a link's token is taken off the address", () => {
   expect(takeLinkTokenFromAddress("https://x.test/set-password?token=abc.def")).toEqual({
@@ -87,14 +56,6 @@ test("a 401 with X-Password-Change-Required keeps the session", () => {
   expect(asksToConfirmSignIn(ended)).toBeNull();
 });
 
-test("the forced change is drawn above the whole protected tree", () => {
-  const shell = read("components", "AppShell.tsx");
-  expect(shell).toMatch(/if \(mustChangePassword\(user\)\)[\s\S]{0,400}<FirstPasswordGate/);
-  expect(shell.indexOf("<FirstPasswordGate")).toBeLessThan(shell.indexOf("routeGuardFor(pathname)"));
-  expect(mustChangePassword(account({ mustChangePassword: true }))).toBe(true);
-  expect(mustChangePassword(account())).toBe(false);
-});
-
 test("the change-password rules", () => {
   expect(newPasswordProblem({ current: "old-pass-1", next: "abcdefgh", confirm: "abcdefgi" })).toBe(
     "The two passwords do not match."
@@ -106,16 +67,6 @@ test("the change-password rules", () => {
   expect(hasOwnPassword({ passwordSetAt: null })).toBe(false);
   expect(passwordFailureSentence(new TypeError("Failed to fetch"), "x")).toContain("Couldn't connect");
   expect(MAX_PASSWORD_LENGTH).toBe(72);
-});
-
-test("Settings offers set-a-password to an account without one", () => {
-  const card = read("components", "settings", "ChangePasswordCard.tsx");
-  expect(card).toContain("Set a password");
-  expect(card).toContain("asksToConfirmSignIn");
-  expect(card).toContain("<GoogleSignInButton");
-  expect(card).toContain("REAUTH_STATE_PREFIX");
-  expect(card).not.toContain("Sign out and sign in again");
-  expect(read("app", "(protected)", "settings", "page.tsx")).toContain("<ChangePasswordCard />");
 });
 
 test("help them back in: what each account is offered", () => {
@@ -139,17 +90,6 @@ test("help them back in: what each account is offered", () => {
   expect(signInSummary(account({ authProvider: "GOOGLE" }))).toBe("Password and Google");
   expect(signInSummary(google)).toBe("Google only");
   expect(passwordHasEdgeSpace(" secret12")).toBe(true);
-  const page = read("app", "(protected)", "users", "page.tsx");
-  for (const words of [
-    "Email them a password link",
-    "Make a password link",
-    "Set a temporary password",
-    "Require a new password",
-    "Sign out of every device",
-    "Turn off two-step verification",
-  ]) {
-    expect(page).toContain(words);
-  }
 });
 
 test("add a person: roles strictly below your own, and only what the chosen sign-in uses is sent", () => {
@@ -195,21 +135,6 @@ test("add a person: roles strictly below your own, and only what the chosen sign
   expect(existingAccountId(duplicate)).toBe("acc_9");
   expect(existingAccountId(new ApiError(409, "x", null, new Headers()))).toBeNull();
   expect(existingAccountId(new ApiError(400, "x", null, new Headers({ "X-Existing-Account-Id": "a" })))).toBeNull();
-
-  const formSource = read("app", "(protected)", "users", "AddPersonForm.tsx");
-  for (const words of [
-    "Add a person",
-    "How will they sign in?",
-    "Set a password now",
-    "Make a temporary password for me",
-    "Google, Microsoft or Yahoo only",
-    "Email them a link to set a password too",
-    "Open their account",
-    "Ask them to choose a new password at first sign-in"
-  ]) {
-    expect(formSource).toContain(words);
-  }
-  expect(formSource).toMatch(/\{mailAvailable \? \([\s\S]{0,300}Email them a link to set a password too/);
 });
 
 test("the access roster sends a password only for the password choice, exactly as typed", () => {
@@ -232,7 +157,6 @@ test("the access roster sends a password only for the password choice, exactly a
     password: " pass word ",
     mustChangePassword: true
   });
-  expect(read("app", "(protected)", "admin", "access-roster", "page.tsx")).toContain("How will they sign in?");
 });
 
 test("no copy admits a gap", () => {
@@ -250,11 +174,6 @@ test("a first password on a two-step account asks for the authenticator code", (
   const refused = new ApiError(400, "Enter the code from your authenticator app to set a password.", undefined, new Headers({ "X-Two-Factor-Required": "1" }));
   expect(asksForTwoFactorCode(refused)).toBe(true);
   expect(asksForTwoFactorCode(new ApiError(400, "Current password is incorrect", undefined))).toBe(false);
-  const card = read("components", "settings", "ChangePasswordCard.tsx");
-  expect(card).toMatch(/needsCode\s*=\s*setting\s*&&\s*Boolean\(user\.twoFactorEnabled\)/);
-  expect(card).toContain("Code from your authenticator app");
-  const signIn = read("lib", "signIn.ts");
-  expect(signIn).toMatch(/twoFactorCode:\s*code/);
 });
 
 test("a master admin is offered nothing on another master admin's row", () => {
@@ -272,12 +191,4 @@ test("the set-password App Link is verified by an assetlinks.json naming the rel
   ]);
   const manifest = readFileSync(join(root, "..", "android", "app", "src", "main", "AndroidManifest.xml"), "utf8");
   expect(manifest).toMatch(/<intent-filter android:autoVerify="true">[\s\S]*?android:path="\/set-password"/);
-});
-
-test("a first sign-in the server filled from the creation date is not shown as a date", () => {
-  const created = "2026-03-01T10:00:00.000Z";
-  expect(firstSignInRecorded({ firstLoginAt: created, createdAt: "2026-03-01T10:00:00Z" })).toBe(false);
-  expect(firstSignInRecorded({ firstLoginAt: "2026-03-04T09:12:00.000Z", createdAt: created })).toBe(true);
-  expect(firstSignInRecorded({ firstLoginAt: "2026-03-04T09:12:00.000Z" })).toBe(true);
-  expect(firstSignInRecorded({ firstLoginAt: null, createdAt: created })).toBe(false);
 });

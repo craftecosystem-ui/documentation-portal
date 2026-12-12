@@ -80,7 +80,7 @@ def _steps_touch_existing(existing: list[Any], steps: list[ProcessStepInput]) ->
     kept: set[str] = set()
     for index, step in enumerate(steps):
         current = by_id.get(step.id) if step.id else None
-        if current is None:
+        if not step.id or current is None:
             continue
         kept.add(step.id)
         order = step.sortOrder or index + 1
@@ -104,7 +104,7 @@ async def _sync_steps(process_id: str, steps: list[ProcessStepInput]) -> None:
         order = step.sortOrder or index + 1
         notes = (step.notes or "").strip() or None
         current = by_id.get(step.id) if step.id else None
-        if current is not None:
+        if step.id and current is not None:
             keep.add(step.id)
             unchanged = (
                 current.name == step.name

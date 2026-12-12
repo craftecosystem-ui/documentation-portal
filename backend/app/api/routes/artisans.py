@@ -126,7 +126,7 @@ def _seal_aadhaar(data: dict[str, Any], previous: Any = None) -> str | None:
 
 
 async def _identity_conflict(
-    field: str, value: str, exclude_id: str | None = None, existing: Any = None
+    field: str, value: str | None, exclude_id: str | None = None, existing: Any = None
 ) -> HTTPException:
     if existing is None and value:
         where = (
@@ -365,10 +365,11 @@ async def _attach_cards(encoded: list[dict[str, Any]], current_user: Any) -> Non
     for link in links:
         linked.setdefault(link.artisanId, []).append(link.remoteCardCode)
     for row in encoded:
-        card = cards.get(row.get("id"))
+        row_id = row.get("id")
+        card = cards.get(row_id) if isinstance(row_id, str) else None
         row["card"] = artisan_card_store.card_codes(settings, card) if card else None
         row.setdefault("aadhaarLast4", None)
-        row["linkedCardCodes"] = linked.get(row.get("id"), [])
+        row["linkedCardCodes"] = linked.get(row_id, []) if isinstance(row_id, str) else []
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

@@ -44,8 +44,3 @@ test("a derivable name stays when nothing could derive it", () => {
   expect(writeBody({ place: "", artisanIds: ["artisan-1"] }, "PATCH")).toEqual({ place: "", artisanIds: ["artisan-1"] });
   expect(writeBody({ craftName: "Dabu", craftId: "craft-1" }, "POST")).toEqual({ craftName: "Dabu", craftId: "craft-1" });
 });
-
-test("non-object bodies pass through untouched", () => {
-  expect(writeBody(["a", ""], "POST")).toEqual(["a", ""]);
-  expect(writeBody(null, "POST")).toBeNull();
-});

@@ -131,6 +131,7 @@ async def transcript_changes(ctx: ReportContext, since: datetime) -> list[dict[s
             rec = media.get(str(row["mediaFileId"]))
             created = when(row.get("createdAt"))
             translated = when(row.get("translatedAt"))
+            at: datetime | None
             if translated and translated > since:
                 change, at = "Translated", translated
             else:

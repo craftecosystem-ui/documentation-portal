@@ -315,6 +315,7 @@ def create_app() -> FastAPI:
             SIGN_IN_PROOF_HEADER,
             EXISTING_ACCOUNT_HEADER,
             "ETag",
+            "X-Total-Count",
         ],
     )
     hsts_value = (

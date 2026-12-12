@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypedDict
 
 PALETTE_SIZE = 8
 NEUTRAL = "neutral"
@@ -99,9 +99,10 @@ def turns_from_markdown(markdown: str) -> list[PreviewTurn]:
         started = True
         block = _BLOCK_LABEL.match(line)
         inline = None if block else _INLINE_LABEL.match(line)
-        if block or inline:
+        labelled = block or inline
+        if labelled:
             flush()
-            label = plain((block or inline).group(1)).rstrip(":").strip()
+            label = plain(labelled.group(1)).rstrip(":").strip()
             current_speaker = label or None
             if inline and inline.group(2).strip():
                 current.append(inline.group(2))
@@ -111,8 +112,15 @@ def turns_from_markdown(markdown: str) -> list[PreviewTurn]:
     return out
 
 
+class PreviewLine(TypedDict):
+    speaker: str | None
+    speakerKey: str | None
+    colorKey: str
+    text: str
+
+
 def preview(turns: list[PreviewTurn], *, max_lines: int = PREVIEW_LINES) -> dict[str, Any] | None:
-    lines = []
+    lines: list[PreviewLine] = []
     for turn in turns:
         text = plain(turn.text)
         if not text:

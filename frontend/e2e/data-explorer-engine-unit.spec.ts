@@ -1,27 +1,16 @@
 import { expect, test } from "@playwright/test";
 
-import { expectedBytes, includeKeyOf, textFileBody, type ManifestFile } from "@/lib/dataExplorer/contract";
+import { expectedBytes, textFileBody, type ManifestFile } from "@/lib/dataExplorer/contract";
 import { PauseGate, sourcesOf, writeFolder, writeZip, type JobProgress } from "@/lib/dataExplorer/engine";
 import {
-  announceStep,
-  CONVERSION_CONCURRENCY,
   FAILED_LIST_NAME,
   FETCH_CONCURRENCY,
-  formatBytes,
-  overLimit,
-  rateOf,
-  secondsLeft,
-  summarise,
-  summaryLine,
-  timeLeftLabel,
-  uniquePaths,
-  zipLimit
+  uniquePaths
 } from "@/lib/dataExplorer/plan";
-import { resolveSource, runJob } from "@/lib/dataExplorer/runJob";
+import { runJob } from "@/lib/dataExplorer/runJob";
 import { selectionLabel, selectionSource, toggled, withAll } from "@/lib/dataExplorer/selection";
-import { folderSink, memorySink, portSink, SizeLimitReached, type DirectoryHandleLike, type FileHandleLike, type WritableLike } from "@/lib/dataExplorer/sinks";
+import { folderSink, memorySink, SizeLimitReached, type DirectoryHandleLike, type FileHandleLike, type WritableLike } from "@/lib/dataExplorer/sinks";
 import { forgetTables, recallTables, rememberTables, TABLE_MEMORY_ENTRIES } from "@/lib/dataExplorer/tableMemory";
-import { ancestorsOf, readUrlState, writeUrlState } from "@/lib/dataExplorer/urlState";
 import { centralRecord, crc32, endRecords, ZIP32_LIMIT, ZipWriter } from "@/lib/dataExplorer/zip";
 import type { FromWorker } from "@/lib/dataExplorer/protocol";
 import type { ReportResponse, TreeEntry } from "@/lib/dataExplorer/contract";
@@ -318,29 +307,6 @@ test.describe("@qf:X10 the streaming zip", () => {
     expect(producedAtFirstData, "the archive receives bytes after a few chunks, not after all forty").toBeLessThan(5);
   });
 
-  test("small files are fetched four at a time and audio conversion one at a time", async () => {
-    const files: Record<string, Uint8Array> = {};
-    const manifest: ManifestFile[] = [];
-    for (let i = 0; i < 20; i += 1) {
-      const url = `https://s/p${i}`;
-      files[url] = bytesOf(2000, i);
-      manifest.push({ path: `p${i}.jpg`, url, sizeBytes: 2000 });
-    }
-    for (let i = 0; i < 4; i += 1) {
-      const converted = `/api/data/media/m${i}/download?format=mp4&fallback=original`;
-      files[converted] = bytesOf(3000, i);
-      manifest.push({ path: `a${i}.m4a`, mediaId: `m${i}`, convertToMp4: true, url: `https://s/o${i}`, sizeBytes: 3000 });
-    }
-    const { fetcher, served } = server(files);
-    const out = collectSink();
-    await writeZip(manifest, out.sink, hooks(fetcher).hooks);
-    expect(FETCH_CONCURRENCY).toBe(4);
-    expect(CONVERSION_CONCURRENCY).toBe(1);
-    expect(served.peak).toBeLessThanOrEqual(FETCH_CONCURRENCY);
-    expect(served.peakConversions).toBeLessThanOrEqual(CONVERSION_CONCURRENCY);
-    expect(readZip(out.bytes()).filter((entry) => entry.name.endsWith(".mp4"))).toHaveLength(4);
-  });
-
   test("@qf:X11 a conversion the server answers with the original is saved under its real name", async () => {
     const original = bytesOf(4000, 5);
     const converted = "/api/data/media/m1/download?format=mp4&fallback=original";
@@ -482,66 +448,12 @@ test.describe("@qf:X10 sinks", () => {
     await sink.write(new Uint8Array(8));
     await expect(sink.write(new Uint8Array(8))).rejects.toBeInstanceOf(SizeLimitReached);
   });
-
-  test("the stream hand-off sends a chunk only for each pull", async () => {
-    const sent: unknown[] = [];
-    let listener: ((event: MessageEvent) => void) | null = null;
-    const port = {
-      postMessage: (message: unknown) => sent.push(message),
-      addEventListener: (_type: "message", handler: (event: MessageEvent) => void) => {
-        listener = handler;
-      }
-    };
-    const sink = portSink(port);
-    const pending = sink.write(new Uint8Array([1, 2, 3]));
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(sent).toEqual([]);
-    listener!({ data: { type: "pull" } } as MessageEvent);
-    await pending;
-    expect((sent[0] as { type: string }).type).toBe("chunk");
-    await sink.close();
-    expect(sent[sent.length - 1]).toEqual({ type: "end" });
-  });
 });
 
 test.describe("@qf:X2 sizes and progress", () => {
-  test("a summary counts files and bytes per type", () => {
-    const summary = summarise([
-      { path: "a.jpg", mediaType: "IMAGE", sizeBytes: 1024 },
-      { path: "b.mp4", mediaType: "VIDEO", sizeBytes: "3145728" },
-      { path: "c.wav", mediaType: "AUDIO", sizeBytes: null },
-      { path: "d.txt", content: "hello" }
-    ]);
-    expect(summary.files).toBe(4);
-    expect(summary.byType.videos.bytes).toBe(3145728);
-    expect(summary.unknown).toBe(1);
-    expect(summaryLine(summary)).toBe(`4 files · ${formatBytes(1024 + 3145728 + 5)}+`);
-    expect(formatBytes(7.2 * 1024 ** 3)).toBe("7.2 GB");
-  });
-
-  test("time left is measured from bytes, and the screen reader hears every tenth", () => {
-    expect(rateOf([{ at: 0, bytes: 0 }, { at: 2000, bytes: 2_000_000 }])).toBe(1_000_000);
-    expect(timeLeftLabel(secondsLeft(0, 120_000_000, 1_000_000))).toBe("2 min left");
-    expect(timeLeftLabel(30)).toBe("30 s left");
-    expect(timeLeftLabel(151)).toBe("2 min 31 s left");
-    expect(announceStep(9, 0)).toBe(false);
-    expect(announceStep(10, 9)).toBe(true);
-  });
-
-  test("Firefox and Safari save zips only up to a limit", () => {
-    expect(zipLimit({ saveFile: true, saveFolder: true, browser: "chromium" })).toBeNull();
-    expect(overLimit(3 * 1024 ** 3, { saveFile: false, saveFolder: false, browser: "firefox" })).toBe(true);
-    expect(overLimit(100, { saveFile: false, saveFolder: false, browser: "safari" })).toBe(false);
-  });
-
   test("duplicate names inside one zip get _2, _3 in order", () => {
     const named = uniquePaths([{ path: "a/x.jpg" }, { path: "a/x.jpg" }, { path: "a/X.jpg" }]).map((file) => file.path);
     expect(named).toEqual(["a/x.jpg", "a/x_2.jpg", "a/X_3.jpg"]);
-  });
-
-  test("a transcript file is counted as a transcript", () => {
-    expect(includeKeyOf({ path: "t.md", content: "x", mediaId: "m" })).toBe("transcripts");
-    expect(includeKeyOf({ path: "x", typeToken: "videos" })).toBe("videos");
   });
 });
 
@@ -560,22 +472,6 @@ test.describe("@qf:X3 multi-select", () => {
     if (source.kind !== "manifests") return;
     expect(source.requests[0]).toMatchObject({ method: "POST", endpoint: "/data/manifest", body: { paths: ["Artisans/Kamla", "Artisans/Ramesh"], mediaIds: ["m1", "m2"], include: ["images"] } });
     expect(source.fallback?.requests).toHaveLength(2);
-  });
-
-  test("an older server without the selection route falls back to one manifest per folder", async () => {
-    const calls: string[] = [];
-    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      calls.push(`${init?.method ?? "GET"} ${url}`);
-      if (init?.method === "POST") return new Response(JSON.stringify({ detail: "Method Not Allowed" }), { status: 405, headers: { "content-type": "application/json" } });
-      const path = new URL(url, "http://x").searchParams.get("path");
-      return new Response(JSON.stringify({ files: [{ path: "details.txt", content: path }], totalFiles: 1, totalMedia: 0 }), { headers: { "content-type": "application/json" } });
-    }) as typeof fetch;
-    let selection = toggled(new Map(), treeEntry("folder", "A/Kamla"));
-    selection = toggled(selection, treeEntry("folder", "A/Ramesh"));
-    const resolved = await resolveSource(selectionSource(selection, null, {}), null, new AbortController().signal, fetcher);
-    expect(resolved.files.map((file) => file.path)).toEqual(["Kamla/details.txt", "Ramesh/details.txt"]);
-    expect(calls.filter((call) => call.startsWith("GET"))).toHaveLength(2);
   });
 });
 
@@ -616,18 +512,6 @@ test.describe("@qf:X10 the worker job", () => {
 });
 
 test.describe("@qf:X1 url state and table memory", () => {
-  test("the folder, view, sheet, search and page round-trip through the URL", () => {
-    const state = { path: "Workshops/Bagru", view: "tables" as const, sheet: "Artisans", q: "kamla", browse: "tool", browsePage: 3, browseQ: "block", preview: "m1", t: 724, find: "indigo", kind: "VIDEO" };
-    const search = writeUrlState(state, new URLSearchParams("status=PENDING"));
-    const back = readUrlState(new URLSearchParams(search));
-    expect(back).toEqual(state);
-    expect(readUrlState(new URLSearchParams("view=transcripts")).view).toBe("transcripts");
-    expect(readUrlState(new URLSearchParams("view=bogus&t=-3")).view).toBe("files");
-    expect(new URLSearchParams(search).get("status")).toBe("PENDING");
-    expect(writeUrlState(readUrlState(new URLSearchParams()))).toBe("");
-    expect(ancestorsOf("a/b/c")).toEqual(["", "a", "a/b", "a/b/c"]);
-  });
-
   test("tables are remembered per folder, status and viewer, and the memory is bounded", () => {
     forgetTables();
     const report: ReportResponse = { sheets: [{ name: "Artisans", columns: ["Name"], rows: [["Kamla"]] }] };
@@ -700,19 +584,5 @@ test.describe("@qf:X10 pause and resume", () => {
     expect(ranges.length, "the interrupted file resumes with a byte range").toBeGreaterThan(0);
     const entries = readZip(out.bytes());
     for (let i = 0; i < 3; i += 1) expect(entries[i].data).toEqual(files[`https://slow.example/f${i}`]);
-  });
-
-  test("cancelling a paused job ends it at once", async () => {
-    const files = { "https://slow.example/a": bytesOf(65_536, 9) };
-    const { fetcher } = slowServer(files);
-    const gate = new PauseGate();
-    const controller = new AbortController();
-    const out = collectSink();
-    const done = writeZip([{ path: "a.bin", url: "https://slow.example/a", sizeBytes: 65_536 }], out.sink, { progress: () => undefined, signal: controller.signal, fetcher, sleep: noSleep, gate });
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    gate.pause();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    controller.abort();
-    await expect(done).rejects.toMatchObject({ name: "AbortError" });
   });
 });

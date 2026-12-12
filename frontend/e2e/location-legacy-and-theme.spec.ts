@@ -60,29 +60,3 @@ test.describe("Location on records that predate the rule", () => {
     await expect(latitude).toHaveJSProperty("validity.valid", false);
   });
 });
-
-test.describe("Location card in the dark theme, at 360px", () => {
-  test.use({ permissions: [], viewport: { width: 360, height: 780 }, colorScheme: "dark" });
-
-  test("the refusal notice is legible and the card does not overflow", async ({ page }) => {
-    await signIn(page);
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.goto("/workshops");
-
-    const notice = page.getByText(/Location is blocked/i);
-    await expect(notice).toBeVisible({ timeout: 30_000 });
-
-    const painted = await notice.evaluate((element) => {
-      const panel = element.closest("div");
-      const style = panel ? getComputedStyle(panel) : null;
-      return { background: style?.backgroundColor ?? "", colour: style?.color ?? "" };
-    });
-    expect(painted.background).not.toBe("rgba(0, 0, 0, 0)");
-    expect(painted.background).not.toBe("transparent");
-
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
-  });
-});

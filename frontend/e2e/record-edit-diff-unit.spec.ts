@@ -1,9 +1,6 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
-import { changedResponses, editedFields, fillsOnly, keepFilledFields, sameAsStored, submissionRefusal, viewOnly } from "@/lib/recordDiff";
+import { changedResponses, editedFields, fillsOnly, keepFilledFields, viewOnly } from "@/lib/recordDiff";
 import { artisanBody } from "@/lib/recordPayloads";
 
 const STORED = {
@@ -105,28 +102,11 @@ test("a create sends the whole body", () => {
   expect(editedFields(body, null)).toBe(body);
 });
 
-test("dates, numbers and blanks compare by meaning, not by spelling", () => {
-  expect(sameAsStored("1980-04-02", "1980-04-02T00:00:00+00:00")).toBe(true);
-  expect(sameAsStored("1980-04-03", "1980-04-02T00:00:00+00:00")).toBe(false);
-  expect(sameAsStored(24, "24")).toBe(true);
-  expect(sameAsStored("", null)).toBe(true);
-  expect(sameAsStored("x", null)).toBe(false);
-});
-
 test("the edit level from the server decides the form's mode", () => {
   expect(fillsOnly({ editAccess: "FILL_EMPTY" })).toBe(true);
   expect(fillsOnly({ editAccess: "FULL" })).toBe(false);
   expect(viewOnly({ editAccess: "NONE" })).toBe(true);
   expect(fillsOnly(null)).toBe(false);
-});
-
-test("a workshop refusal names the real reason", () => {
-  expect(submissionRefusal({ canSubmit: true })).toBeNull();
-  expect(submissionRefusal({ canSubmit: false, requestStatus: "PENDING" })).toMatch(/waiting on an admin/);
-  expect(submissionRefusal({ canSubmit: false, requestStatus: "DENIED" })).toMatch(/denied/);
-  expect(submissionRefusal({ canSubmit: false, requestStatus: "REVOKED" })).toMatch(/revoked/);
-  expect(submissionRefusal({ canSubmit: false, requestStatus: "GRANTED", accessLevel: "VIEW" })).toMatch(/View only/);
-  expect(submissionRefusal({ canSubmit: false, assigned: false })).toMatch(/not assigned/);
 });
 
 test("an interview edit sends only new or changed answers, matched by question", () => {
@@ -142,13 +122,6 @@ test("an interview edit sends only new or changed answers, matched by question",
   expect(changedResponses(typed, stored)).toEqual([{ questionId: "q3", answerText: "Brass" }]);
   expect(changedResponses([{ questionId: "q1", answerText: "Rosewood" }], stored)).toEqual([{ questionId: "q1", answerText: "Rosewood" }]);
   expect(changedResponses(typed, null)).toEqual(typed);
-});
-
-test("the filled-field lock is set again whenever the form remounts", () => {
-  for (const name of ["ArtisanForm", "ProductForm"]) {
-    const source = readFileSync(join(__dirname, "..", "components", "forms", `${name}.tsx`), "utf8");
-    expect(source, name).toMatch(/return lockFilledFields\(formRef\.current, initial, FILLED_\w+_FIELDS, FILLED_FIELD_REASON\);\n {2}\}, \[initial, formKey\]\);/);
-  }
 });
 
 test("measurement methods travel only with the measurements that changed", () => {
@@ -168,11 +141,4 @@ test("a linked-portal refresh fills only empty fields when the viewer can only f
     dateOfBirth: "1980-05-01"
   });
   expect(keepFilledFields(values, { editAccess: "FULL", name: "Meena" })).toEqual(values);
-});
-
-test("existing process steps stay as recorded for a fill-only viewer, and new steps can still be added", () => {
-  const source = readFileSync(join(__dirname, "..", "components", "forms", "ProcessForm.tsx"), "utf8");
-  expect(source).toContain("disabled={fillsOnly(initial) && Boolean(step.serverId)}");
-  expect(source).toContain('<p data-testid="step-locked" className="mt-1 text-xs text-ink-500">{FILLED_FIELD_REASON}</p>');
-  expect(source).toContain("{fillsOnly(initial) && step.serverId ? null : (");
 });

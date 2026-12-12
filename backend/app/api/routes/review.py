@@ -359,7 +359,6 @@ async def list_pending_reviews(
     order: str = Query(default="oldest", pattern="^(oldest|newest)$"),
     artisan_id: str | None = Query(default=None, alias="artisanId"),
 ) -> dict[str, Any]:
-    paged = page is not None
     types: tuple[str, ...] | None = None
     if record_type:
         wanted = {part.strip().lower() for part in record_type.split(",") if part.strip()}
@@ -372,7 +371,7 @@ async def list_pending_reviews(
         types = tuple(sorted(wanted))
     roles = _reviewable_creator_roles(reviewer)
     if roles is not None and not roles:
-        if paged:
+        if page is not None:
             return {"items": [], "total": 0, "page": page, "pageSize": page_size}
         return {"items": [], "total": 0, "truncated": False}
     filters = PendingFilters(
@@ -386,7 +385,7 @@ async def list_pending_reviews(
     sources = filters.sources()
     order_by = {"submittedAt": "desc" if filters.newest_first else "asc"}
 
-    if not paged:
+    if page is None:
         loaded: list[tuple[str, Any, tuple[str, ...]]] = []
         truncated = False
         for source_type, delegate, label_fields in sources:
@@ -1115,11 +1114,11 @@ async def send_record_for_revision(
             detail="Pick a reason from the list.",
         )
     notes = (payload.notes or "").strip()
-    if not notes and (reason is None or reason.needs_note):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Comments are required when sending a record back for revision",
-        )
     if not notes:
+        if reason is None or reason.needs_note:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Comments are required when sending a record back for revision",
+            )
         payload = ReviewAction(notes=reason.label, reason=reason.code)
     return await set_review_status(record_type, record_id, "NEEDS_REVISION", payload, reviewer)

@@ -74,14 +74,14 @@ def install(package: str = "prisma") -> bool:
     else:
         return False
     loader = importlib.machinery.SourceFileLoader(name, path)
-    spec = importlib.util.spec_from_file_location(name, path, loader=loader)
+    spec = importlib.util.spec_from_file_location(name, path, loader=loader)  # type: ignore[arg-type]
     if spec is None:
         return False
     module = LazyPrismaTypes(name)
     module.__spec__ = spec
     module.__file__ = path
-    module.__loader__ = loader
+    module.__loader__ = loader  # type: ignore[assignment]
     module.__package__ = package
-    module.__cached__ = spec.cached
+    module.__dict__["__cached__"] = spec.cached
     sys.modules[name] = module
     return True

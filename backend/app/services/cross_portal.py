@@ -74,7 +74,7 @@ def consent_fields_phrase() -> str:
 
 
 def _secret_ok(value: str | None) -> bool:
-    return bool(value) and len(value.strip()) >= MIN_SECRET_LENGTH  # type: ignore[union-attr]
+    return value is not None and len(value.strip()) >= MIN_SECRET_LENGTH
 
 
 def active(settings: Any, *, needs_url: bool = False) -> bool:
@@ -143,7 +143,7 @@ def shared_fields(artisan: Any) -> dict[str, Any]:
         value = getattr(artisan, key, None)
         if key == "phone":
             value = compose_phone(getattr(artisan, "phoneCountryCode", None), value)
-        if hasattr(value, "isoformat"):
+        if value is not None and hasattr(value, "isoformat"):
             value = value.isoformat()
         out[key] = value
     return out

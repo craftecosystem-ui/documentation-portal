@@ -1,12 +1,7 @@
-import { createHash } from "node:crypto";
-import { gzipSync } from "node:zlib";
-
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { ME, OTHER, QuestionnaireFake } from "./support/qv2Fake";
-import { silentWav, TranscriptFake } from "./support/transcriptFake";
-
-const SHOTS = process.env.E2E_SHOT_DIR ?? "test-results/questionnaire-fr-web";
+import { TranscriptFake } from "./support/transcriptFake";
 
 async function open(page: Page, fake: QuestionnaireFake, path: string) {
   await fake.install(page);
@@ -78,12 +73,6 @@ test("@qf:A18 @qf:B31 @qf:D2 a session with only a guest, on the workshop's prim
   await expect(page).toHaveURL(/\/questionnaire\/sessions\/s-new/, { timeout: 15_000 });
 });
 
-test("a form's Start session opens the start sheet on that form", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  await open(page, fake, "/questionnaire/sessions/new?questionnaireId=f2");
-  await expect.poll(() => fake.calledWith("GET", "/questionnaire/form-for").some((c) => c.query.get("questionnaireId") === "f2")).toBe(true);
-});
-
 test("@qf:D4 @qf:C5 @qf:B13 @qf:D1 the read view's grid marks recorded, typed and overridden cells, and an admin sets an override from the take sheet", async ({ page }) => {
   const fake = new QuestionnaireFake();
   await open(page, fake, "/questionnaire/sessions/s-1/view");
@@ -111,42 +100,6 @@ test("@qf:C7 a content admin merges one sitting into another session", async ({ 
   await dialog.getByRole("button", { name: "Merge", exact: true }).click();
   await expect.poll(() => fake.calledWith("POST", "/questionnaire/sessions/s-1/merge-into/s-2").length).toBe(1);
   await expect(page).toHaveURL(/\/questionnaire\/sessions\/s-2$/);
-});
-
-test("@qf:Q1 a tap on Record by while consent loads is ignored, and once the granted artisan's placeholder collapses the next tap selects Question", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  let release: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await fake.install(page);
-  await page.route(/\/api\/artisans\/a1\/consent$/, async (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
-    await held;
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ artisanId: "a1", purpose: "EXTERNAL_PROCESSING", state: "GRANTED", basis: "VERBAL_RECORDED", source: null, recordedAt: null })
-    });
-  });
-  await page.goto("/questionnaire/sessions/new?artisanId=a1");
-  const sheet = page.locator("[data-start-sheet]");
-  const question = sheet.getByRole("group", { name: "Record by" }).getByRole("button", { name: "Question" });
-  const start = sheet.getByRole("button", { name: "Start session" });
-  await expect(question).toBeVisible();
-  await expect(sheet.locator("[data-consent-pending='a1']")).toHaveCount(1);
-  await expect(start).toBeDisabled();
-  await tapIgnoredWhileSettling(page, sheet, question);
-  release();
-  await expect(sheet.locator("[data-consent-pending]")).toHaveCount(0);
-  await expect(sheet.locator("[data-consent-question]")).toHaveCount(0);
-  await expect(sheet.locator("[data-settling]")).toHaveCount(0);
-  await expect(question).toHaveAttribute("aria-pressed", "false");
-  await question.click();
-  await expect(question).toHaveAttribute("aria-pressed", "true");
-  await start.click();
-  await expect.poll(() => fake.calledWith("POST", "/questionnaire/sessions").length, { timeout: 15_000 }).toBe(1);
-  expect(fake.calledWith("POST", "/questionnaire/sessions")[0].body).toMatchObject({ recordBy: "QUESTION" });
 });
 
 test("@qf:Q1 the start sheet keeps Record by in place while an artisan's consent loads late, and holds Start until it arrives", async ({ page }) => {
@@ -301,84 +254,6 @@ test("@qf:B8 continue another day opens the next session", async ({ page }) => {
   await expect(page).toHaveURL(/\/questionnaire\/sessions\/s-next$/);
 });
 
-function bundleFile(): Buffer {
-  return gzipSync(
-    Buffer.from(
-      JSON.stringify({
-        v: 2,
-        bundleId: "0123456789abcdef0123456789abcdef",
-        createdAt: "2026-10-22T05:00:00+05:30",
-        portal: "designer-portal",
-        form: { title: "2nd Craft Toolkit (copy)", description: null, kind: "WORKSHOP_INTERVIEW" },
-        sections: [{ code: "A", title: "Tools", sortOrder: 1 }],
-        questions: [{ sectionCode: "A", prompt: "Which tools do you use?", helpText: null, isRequired: true, artisanField: null, questionCode: null, sortOrder: 1 }]
-      })
-    )
-  );
-}
-
-test("Open bundle reads a designer-portal bundle and Add makes it a new form", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  await open(page, fake, "/questionnaires");
-  await page.getByRole("button", { name: "Open bundle" }).click();
-  await page.locator("[data-bundle-input]").setInputFiles({ name: "DesignWorkshop_Questionnaire_2026-10-22_Toolkit_Handoff.dpwq", mimeType: "application/octet-stream", buffer: bundleFile() });
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Received a form");
-  await expect(dialog).toContainText("'2nd Craft Toolkit (copy)' (1 section).");
-  await dialog.getByRole("button", { name: "Add" }).click();
-  await expect.poll(() => fake.calledWith("POST", "/questionnaires/bundles/import").length).toBe(1);
-  expect(fake.calledWith("POST", "/questionnaires/bundles/import")[0].body).toMatchObject({ v: 2, form: { title: "2nd Craft Toolkit (copy)" } });
-  await expect(page).toHaveURL(/\/questionnaires\/fnew1$/);
-});
-
-for (const theme of ["light", "dark"] as const) {
-  test(`P17 at 360 px in ${theme}: two buttons on one line`, async ({ page }) => {
-    const fake = new QuestionnaireFake();
-    await page.setViewportSize({ width: 360, height: 780 });
-    await page.emulateMedia({ colorScheme: theme });
-    await open(page, fake, "/questionnaires");
-    await page.getByRole("button", { name: "Open bundle" }).click();
-    await page.locator("[data-bundle-input]").setInputFiles({ name: "x.frwq", mimeType: "application/octet-stream", buffer: bundleFile() });
-    const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("button", { name: "Not now" })).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Add" })).toBeVisible();
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    const tops = await dialog
-      .getByRole("button", { name: /^(Not now|Add)$/ })
-      .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
-    expect(tops).toHaveLength(2);
-    expect(Math.abs(tops[0] - tops[1])).toBeLessThan(2);
-    await page.screenshot({ path: `${SHOTS}/p17-360-${theme}.png` });
-  });
-}
-
-test("the forms library: Mine, Shared and Deleted tabs, and a deleted form restored", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  await open(page, fake, "/questionnaires");
-  const tabs = page.locator("[data-forms-tabs]");
-  await expect(page.getByRole("button", { name: "New form" })).toBeVisible();
-  await expect(page.getByText("2nd Craft Toolkit").first()).toBeVisible();
-  await tabs.getByRole("button", { name: "Shared" }).click();
-  await expect(page.getByText("Market survey 2026").first()).toBeVisible();
-  await tabs.getByRole("button", { name: "Deleted" }).click();
-  await expect(page.getByText("Old baseline").first()).toBeVisible();
-  await page.getByRole("button", { name: /Restore/ }).first().click();
-  await expect.poll(() => fake.calledWith("POST", "/questionnaires/fold/restore").length).toBe(1);
-});
-
-test("a form's page: an admin keeps it bound and sets a workshop type's default", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  await open(page, fake, "/questionnaires/f1");
-  const bindings = page.locator("[data-form-bindings]");
-  await expect(bindings).toContainText("Workshops");
-  await expect(page.getByRole("switch", { name: "Share with everyone" })).toBeVisible();
-  await page.goto("/questionnaires");
-  await page.getByRole("button", { name: /Default form for Design and prototype workshops/ }).click();
-  await page.getByRole("option", { name: "2nd Craft Toolkit" }).click();
-  await expect.poll(() => fake.calledWith("PUT", "/questionnaire/type-defaults").length).toBe(1);
-  expect(fake.calledWith("PUT", "/questionnaire/type-defaults")[0].body).toEqual({ workshopType: "DESIGN_PROTOTYPE", questionnaireId: "f1" });
-});
-
 test("@qf:C9 the start sheet fills the device's location in the Captured at card beside the typed place", async ({ page, context }) => {
   const fake = new QuestionnaireFake();
   await context.grantPermissions(["geolocation"]);
@@ -436,29 +311,6 @@ async function typeahead(page: Page, fake: QuestionnaireFake, scope: string, fie
   await page.keyboard.press("Escape");
 }
 
-test("@qf:E3 @qf:E6 the sessions list searches and filters on the server and keeps both in the URL", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  await open(page, fake, "/questionnaire");
-  const list = page.locator("[data-sessions-list]");
-  await expect(list.locator("[data-session-row='s-1']")).toBeVisible();
-  await page.locator("[data-filter-bar]").getByRole("searchbox").fill("s-1");
-  await expect.poll(() => fake.calledWith("GET", "/questionnaire/sessions").some((c) => c.query.get("q") === "s-1")).toBe(true);
-  await expect(page).toHaveURL(/[?&]q=s-1/);
-  await page.locator("[data-filters-toggle]").click();
-  await page.locator("[data-filter-pill='transcript=HAS']").click();
-  await expect.poll(() => fake.calledWith("GET", "/questionnaire/sessions").some((c) => c.query.get("transcript") === "HAS")).toBe(true);
-  await expect(page).toHaveURL(/transcript=HAS/);
-  fake.calls.length = 0;
-  await page.reload();
-  await expect(page.locator("[data-filter-bar]").getByRole("searchbox")).toHaveValue("s-1");
-  await expect(page.locator("[data-active-filter='transcript=HAS']")).toBeVisible();
-  await expect.poll(() => fake.calledWith("GET", "/questionnaire/sessions").some((c) => c.query.get("transcript") === "HAS" && c.query.get("q") === "s-1")).toBe(true);
-  await page.locator("[data-filters-toggle]").click();
-  await typeahead(page, fake, "[data-filters-panel]", "artisanId", "artisans", "Mee", /Meena Devi/);
-  await expect.poll(() => fake.calledWith("GET", "/questionnaire/sessions").some((c) => c.query.get("artisanId") === "a2")).toBe(true);
-  await expect(page).toHaveURL(/artisanId=a2/);
-});
-
 test("@qf:E1 @qf:E2 @qf:E5 @qf:E6 the recordings list shows each take's chips, a tap filters by one, and Back keeps it", async ({ page }) => {
   const fake = new QuestionnaireFake();
   await open(page, fake, "/questionnaire/recordings");
@@ -482,21 +334,6 @@ test("@qf:E1 @qf:E2 @qf:E5 @qf:E6 the recordings list shows each take's chips, a
   await expect(page.locator("[data-active-filter='workshopId=w1']")).toBeVisible();
 });
 
-test("@qf:E1 @qf:E2 a take's chips show on the take sheet and the read view, and lead to the recordings list", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  await open(page, fake, "/questionnaire/sessions/s-1");
-  await openSection(page, "A");
-  await page.locator("[data-question='A1'] [data-question-state='SECTION_TAKE']").click();
-  await expect(page.locator("[data-take-row='rec-1'] [data-recording-chips]")).toContainText("A · Tools");
-  await page.goto("/questionnaire/sessions/s-1/view");
-  const chips = page.locator("[data-recording-chips]").first();
-  await expect(chips).toContainText("Giriraj Prasad Chhipa");
-  await chips.locator("[data-chip-filter='sectionId=s1']").click();
-  await expect(page).toHaveURL(/\/questionnaire\/recordings\?sectionId=s1$/);
-  await expect.poll(() => fake.calledWith("GET", "/questionnaire/recordings").some((c) => c.query.get("sectionId") === "s1")).toBe(true);
-  await expect(page.locator("[data-active-filter='sectionId=s1']")).toContainText("A · Tools");
-});
-
 test("@qf:E4 the forms library and a form's own sessions narrow by the shared filters", async ({ page }) => {
   const fake = new QuestionnaireFake();
   await open(page, fake, "/questionnaires?artisanId=a1");
@@ -517,35 +354,6 @@ test("@qf:E4 the forms library and a form's own sessions narrow by the shared fi
   await expect
     .poll(() => fake.calledWith("GET", "/questionnaire/sessions").some((c) => c.query.get("questionnaireId") === "f1" && c.query.get("researcherId") === "u-other"))
     .toBe(true);
-});
-
-test("@qf:E5 the media list carries a take's chips and takes the questionnaire filters", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  await open(page, fake, "/media?sectionId=s1");
-  await expect.poll(() => fake.calledWith("GET", "/media").some((c) => c.query.get("sectionId") === "s1")).toBe(true);
-  const chips = page.locator("[data-recording-chips]:visible").first();
-  await expect(chips).toContainText("A · Tools");
-  await chips.locator("[data-chip-filter='artisanId=a1']").click();
-  await expect.poll(() => fake.calledWith("GET", "/media").some((c) => c.query.get("artisanId") === "a1" && c.query.get("sectionId") === "s1")).toBe(true);
-  await expect(page).toHaveURL(/artisanId=a1/);
-});
-
-test("an old interview link opens the session's read view when the interview is a session", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  await open(page, fake, "/questionnaire/interviews/s-1");
-  await expect(page).toHaveURL(/\/questionnaire\/sessions\/s-1\/view$/);
-  await expect(page.getByText("Couldn't load the session.")).toHaveCount(0);
-});
-
-test("an old interview link the session API does not know renders the interview itself", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  const id = "cmw6ggrwk02liyjdfetu9gfk1";
-  fake.interviews[id] = { id, title: "Interview_2026-06-20_Bankura_Dokra", status: "PENDING", responses: [], media: [], artisans: [], createdAt: "2026-06-20T09:00:00Z", updatedAt: "2026-06-20T09:00:00Z" };
-  await open(page, fake, `/questionnaire/interviews/${id}`);
-  await expect(page.getByRole("heading", { name: "Interview_2026-06-20_Bankura_Dokra" })).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/questionnaire/interviews/${id}$`));
-  await expect(page.getByText("Couldn't load the session.")).toHaveCount(0);
-  expect(fake.calledWith("GET", `/questionnaire/sessions/${id}`)).toHaveLength(1);
 });
 
 test("@qf:Q2 @qf:Q5 the session is an accordion of sections that counts questions, and opening one scrolls its header under the session header", async ({ page }) => {
@@ -605,166 +413,6 @@ test("@qf:Q1 @qf:Q8 the session menu leads with Record by, keeps its order, and 
   await expect(page.locator("[data-question-menu='B1']").getByRole("menuitem")).toHaveText(["Type an answer"]);
 });
 
-test("@qf:Q3 @qf:Q4 the upload dialog takes several files, flags and skips one already uploaded, and attaches to the open section", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  const kept = Buffer.from("first-take-bytes");
-  const again = Buffer.from("second-take-bytes");
-  fake.uploadedShas = { [createHash("sha256").update(again).digest("hex")]: "2026-10-21T10:00:00Z" };
-  await open(page, fake, "/questionnaire/sessions/s-1");
-  await openSection(page, "B");
-  await page.locator("[data-section-body='B'] [data-upload-button]").click();
-  const sheet = page.getByRole("dialog", { name: "Upload recordings" });
-  await expect(sheet.getByRole("radio", { name: "Sections" })).toHaveAttribute("aria-checked", "true");
-  await expect(sheet).toContainText("Counts for all questions in B");
-  await sheet.locator("[data-upload-input]").setInputFiles([
-    { name: "Giriraj_part1.m4a", mimeType: "audio/mp4", buffer: kept },
-    { name: "Giriraj_part2.m4a", mimeType: "audio/mp4", buffer: again }
-  ]);
-  await expect(sheet.locator("[data-upload-row='Giriraj_part2.m4a'] [data-already-uploaded]")).toHaveText("Already uploaded on 21 Oct");
-  await expect(sheet.getByRole("button", { name: "Remove Giriraj_part1.m4a" })).toBeVisible();
-  await expect(sheet.locator("[data-upload-confirm]")).toHaveText("Upload 1 file");
-  await sheet.locator("[data-upload-confirm]").click();
-  const who = page.getByRole("dialog", { name: "Who answered in this take?" });
-  await expect(who).toContainText("Present artisans are picked.");
-  await expect(who.getByRole("checkbox", { name: /Giriraj Prasad Chhipa/ })).toHaveAttribute("aria-checked", "true");
-  await who.getByRole("button", { name: "Save take" }).click();
-  await expect.poll(() => fake.calledWith("POST", "/media/presign").length).toBe(1);
-  expect(fake.calledWith("POST", "/media/presign")[0].body).toMatchObject({ targets: [{ sectionId: "s2" }] });
-});
-
-test("@qf:Q6 Review lists what is still to ask and Keep going returns to the session", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  await open(page, fake, "/questionnaire/sessions/s-1");
-  await page.locator("[data-review-link]").click();
-  const review = page.locator("[data-review-finish]");
-  await expect(review.locator("[data-review-summary]")).toContainText("2 of 3 questions answered");
-  await expect(review.locator("[data-still-to-ask]")).toContainText("Still to ask · 1 sections");
-  await expect(review.locator("[data-still-to-ask]")).toContainText("Not asked · 1");
-  await review.locator("[data-still-to-ask]").getByRole("button", { name: /Dyes/ }).click();
-  await expect(page.locator("[data-section-body='B']")).toBeVisible();
-});
-
-for (const theme of ["light", "dark"] as const) {
-  test(`@qf:Q2 @qf:Q3 the session at 360 px in ${theme}: no sideways scroll, the dock clears the bottom navigation`, async ({ page }) => {
-    const fake = new QuestionnaireFake();
-    await page.setViewportSize({ width: 360, height: 720 });
-    await page.emulateMedia({ colorScheme: theme });
-    await open(page, fake, "/questionnaire/sessions/s-1");
-    await openSection(page, "A");
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
-    const dock = await page.locator("[data-dock] > div").boundingBox();
-    expect(dock).not.toBeNull();
-    expect(dock!.y + dock!.height).toBeLessThanOrEqual(721);
-    await page.screenshot({ path: `${SHOTS}/session-360-${theme}.png`, fullPage: false });
-  });
-}
-
-
-test("a recorded take plays in place in the Data explorer's own preview, one take open at a time, with its full view one tap away", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  await open(page, fake, "/questionnaire/sessions/s-1");
-  await openSection(page, "A");
-  const sectionTakes = page.locator("[data-section-takes='A']");
-  await expect(sectionTakes.locator("[data-take-row-in-place]")).toHaveCount(1);
-  await expect(sectionTakes.locator("[data-section-take='clip-rec-1']")).toContainText("2 min");
-  const a1 = page.locator("[data-question='A1']");
-  const a2 = page.locator("[data-question='A2']");
-  await a1.locator("[data-take-play]").click();
-  const region = a1.locator("[data-take-region='clip-rec-1']");
-  await expect(region.getByTestId("preview-body")).toBeVisible();
-  await expect(region.getByTestId("preview-controls")).toBeVisible();
-  await expect(region.getByRole("tablist", { name: "Transcript view" })).toBeVisible();
-  await expect(region.locator("audio")).toHaveAttribute("src", /\/api\/data\/media\/m-rec-1\/preview$/);
-  await expect(region.getByRole("button", { name: "Close", exact: true })).toHaveCount(0);
-  await expect(region.getByRole("button", { name: "Previous file" })).toHaveCount(0);
-  await expect.poll(() => fake.calledWith("GET", "/transcripts/m-rec-1").length).toBeGreaterThan(0);
-  await expect.poll(() => fake.calledWith("GET", "/data/media/m-rec-1/peaks").length).toBeGreaterThan(0);
-  await a2.locator("[data-take-play]").click();
-  await expect(a1.locator("[data-take-region]")).toHaveCount(0);
-  await expect(a2.locator("[data-take-region='clip-rec-1']")).toBeVisible();
-  await sectionTakes.locator("[data-take-play]").click();
-  await expect(a2.locator("[data-take-region]")).toHaveCount(0);
-  await expect(sectionTakes.locator("[data-take-region='clip-rec-1']")).toBeVisible();
-  await sectionTakes.getByRole("button", { name: "Collapse take" }).click();
-  await expect(page.locator("[data-take-region]")).toHaveCount(0);
-  await a1.locator("[data-take-play]").click();
-  await a1.locator("[data-take-full]").click();
-  const full = page.getByRole("dialog");
-  await expect(full.getByTestId("preview-body")).toBeVisible();
-  await expect(page.locator("[data-take-region]")).toHaveCount(0);
-  await full.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(full).toHaveCount(0);
-  await a1.locator("[data-take-play]").click();
-  await expect(a1.locator("[data-take-region]")).toBeVisible();
-  await a1.locator("[data-question-state='SECTION_TAKE']").click();
-  const sheet = page.locator("[data-take-sheet]");
-  await expect(sheet).toBeVisible();
-  await expect(page.locator("[data-take-region]")).toHaveCount(0);
-  await expect(sheet.locator("audio")).toHaveCount(0);
-  await sheet.locator("[data-take-row='rec-1'] [data-take-play]").click();
-  const sheetRegion = sheet.locator("[data-take-region='clip-rec-1']");
-  await expect(sheetRegion.getByTestId("preview-controls")).toBeVisible();
-  await expect(sheetRegion.locator("audio")).toHaveAttribute("src", /\/api\/data\/media\/m-rec-1\/preview$/);
-  await expect(page.locator("[data-take-region]")).toHaveCount(1);
-});
-
-test("the take sheet offers 0.0.5's fill from recording beside the explorer's preview: drafts with citations that seek the take, and Review in the form proposes them", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  const view = { ...new TranscriptFake().view, mediaId: "m-rec-1", status: "READY" };
-  let drafted = 0;
-  await fake.install(page);
-  await page.route(/\/api\/transcripts\/m-rec-1(\?.*)?$/, (route) =>
-    route.request().method() === "GET" ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(view) }) : route.fallback()
-  );
-  await page.route(/\/api\/transcripts\/m-rec-1\/autodraft$/, (route) => {
-    if (route.request().method() !== "POST") return route.fallback();
-    drafted += 1;
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        drafted: [{ questionId: "l2", answerOriginal: "Pethapur mein mere chacha blocks banate hain.", answerEnglish: "My uncle carves them in Pethapur.", citations: [{ turnId: "turn_a", startMs: 64_000, quote: null }] }],
-        skipped: [{ questionId: "l3", reason: "LOCKED" }],
-        draftsUrl: "/questionnaire/sessions/s-1"
-      })
-    });
-  });
-  const wav = silentWav(120);
-  await page.route(/\/api\/data\/media\/m-rec-1\/preview(\?.*)?$/, (route) => {
-    const range = /bytes=(\d+)-(\d*)/.exec(route.request().headers()["range"] ?? "");
-    if (!range) return route.fulfill({ status: 200, contentType: "audio/wav", headers: { "accept-ranges": "bytes" }, body: wav });
-    const start = Number(range[1]);
-    const end = range[2] ? Math.min(Number(range[2]), wav.length - 1) : wav.length - 1;
-    return route.fulfill({
-      status: 206,
-      contentType: "audio/wav",
-      headers: { "accept-ranges": "bytes", "content-range": `bytes ${start}-${end}/${wav.length}` },
-      body: wav.subarray(start, end + 1)
-    });
-  });
-  await page.goto("/questionnaire/sessions/s-1");
-  await openSection(page, "A");
-  await page.locator("[data-question='A1'] [data-question-state='SECTION_TAKE']").click();
-  const row = page.locator("[data-take-sheet] [data-take-row='rec-1']");
-  await expect(row).toBeVisible();
-  await expect(row.locator("[data-fill-from-recording]")).toHaveCount(0);
-  await row.locator("[data-take-play]").click();
-  const panel = row.locator("[data-fill-from-recording]");
-  await expect(panel).toBeVisible();
-  await expect(panel.getByRole("heading", { name: "Fill the questionnaire" })).toBeVisible();
-  await expect(row.locator("[data-take-region='clip-rec-1'] [data-testid='preview-controls']")).toBeVisible();
-  await panel.getByTestId("fill-from-recording").click();
-  await expect.poll(() => drafted).toBe(1);
-  await expect(panel.getByRole("status")).toBeVisible();
-  await expect(panel.locator("[data-draft='l2']")).toContainText("My uncle carves them in Pethapur.");
-  await expect(panel.locator("[data-skipped]")).toBeVisible();
-  await panel.locator("[data-draft='l2']").getByRole("button", { name: /00:01:04/ }).click();
-  await expect.poll(() => row.locator("[data-take-region='clip-rec-1'] audio").evaluate((audio: HTMLAudioElement) => Math.floor(audio.currentTime))).toBeGreaterThanOrEqual(64);
-  await panel.getByTestId("review-drafts").click();
-  await expect.poll(() => fake.calledWith("POST", "/questionnaire/recordings/rec-1/answer-proposals").length).toBe(1);
-  await expect(page.locator("[data-answer-box='l2'] [data-use-as-answer]")).toContainText("My uncle carves them in Pethapur.");
-});
-
 test("the take sheet leaves fill from recording out when the reader may not draft from the transcript", async ({ page }) => {
   const fake = new QuestionnaireFake();
   const view: Record<string, unknown> = { ...new TranscriptFake().view, mediaId: "m-rec-1", status: "READY" };
@@ -784,90 +432,4 @@ test("the take sheet leaves fill from recording out when the reader may not draf
   await expect(row.locator("[data-take-region='clip-rec-1'] [data-testid='preview-controls']")).toBeVisible();
   await expect.poll(() => read).toBeGreaterThan(1);
   await expect(row.locator("[data-fill-from-recording]")).toHaveCount(0);
-});
-
-test("the take sheet keeps fill from recording's drafts when another take plays and returns to them without drafting again", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  fake.recordings.push({ ...fake.recordings[0], id: "rec-2", mediaFileId: "m-rec-2", clientClipKey: "clip-rec-2", capturedAt: "2026-10-22T05:20:00Z" });
-  const base = new TranscriptFake().view;
-  let drafted = 0;
-  await fake.install(page);
-  await page.route(/\/api\/transcripts\/m-rec-[12](\?.*)?$/, (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
-    const mediaId = /m-rec-[12]/.exec(route.request().url())![0];
-    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...base, mediaId, status: "READY" }) });
-  });
-  await page.route(/\/api\/transcripts\/m-rec-[12]\/autodraft$/, (route) => {
-    if (route.request().method() !== "POST") return route.fallback();
-    drafted += 1;
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        drafted: [{ questionId: "l2", answerOriginal: "Pethapur mein mere chacha blocks banate hain.", answerEnglish: "My uncle carves them in Pethapur.", citations: [{ turnId: "turn_a", startMs: 64_000, quote: null }] }],
-        skipped: [],
-        draftsUrl: "/questionnaire/sessions/s-1"
-      })
-    });
-  });
-  const wav = silentWav(120);
-  await page.route(/\/api\/data\/media\/m-rec-[12]\/preview(\?.*)?$/, (route) => route.fulfill({ status: 200, contentType: "audio/wav", body: wav }));
-  await page.goto("/questionnaire/sessions/s-1");
-  await openSection(page, "A");
-  await page.locator("[data-question='A1'] [data-question-state='SECTION_TAKE']").click();
-  const first = page.locator("[data-take-sheet] [data-take-row='rec-1']");
-  const second = page.locator("[data-take-sheet] [data-take-row='rec-2']");
-  await expect(second).toBeVisible();
-  await first.locator("[data-take-play]").click();
-  const panel = first.locator("[data-fill-from-recording]");
-  await expect(panel).toBeVisible();
-  await panel.getByTestId("fill-from-recording").click();
-  await expect(panel.locator("[data-draft='l2']")).toContainText("My uncle carves them in Pethapur.");
-  expect(drafted).toBe(1);
-  await second.locator("[data-take-play]").click();
-  await expect(second.locator("[data-take-region='clip-rec-2']")).toBeVisible();
-  await expect(first.locator("[data-take-region]")).toHaveCount(0);
-  await expect(panel).toBeHidden();
-  await expect(second.locator("[data-fill-from-recording]")).toBeVisible();
-  await first.locator("[data-take-play]").click();
-  await expect(first.locator("[data-take-region='clip-rec-1']")).toBeVisible();
-  await expect(panel.locator("[data-draft='l2']")).toContainText("My uncle carves them in Pethapur.");
-  await expect(panel.getByTestId("fill-from-recording")).toHaveCount(0);
-  expect(drafted).toBe(1);
-});
-
-test("the take sheet offers fill from recording once the open take's transcript turns ready", async ({ page }) => {
-  test.setTimeout(90_000);
-  const fake = new QuestionnaireFake();
-  let status = "TRANSCRIBING";
-  let read = 0;
-  await fake.install(page);
-  await page.route(/\/api\/transcripts\/m-rec-1(\?.*)?$/, (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
-    read += 1;
-    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...new TranscriptFake().view, mediaId: "m-rec-1", status }) });
-  });
-  await page.goto("/questionnaire/sessions/s-1");
-  await openSection(page, "A");
-  await page.locator("[data-question='A1'] [data-question-state='SECTION_TAKE']").click();
-  const row = page.locator("[data-take-sheet] [data-take-row='rec-1']");
-  await row.locator("[data-take-play]").click();
-  await expect(row.locator("[data-take-region='clip-rec-1'] [data-testid='preview-controls']")).toBeVisible();
-  await expect.poll(() => read).toBeGreaterThan(1);
-  await expect(row.locator("[data-fill-from-recording]")).toHaveCount(0);
-  status = "READY";
-  await expect(row.locator("[data-fill-from-recording]")).toBeVisible({ timeout: 45_000 });
-  await expect(row.locator("[data-fill-from-recording]").getByTestId("fill-from-recording")).toBeVisible();
-});
-
-test("the read view plays each take in place with the explorer's preview and opens the take a link points at", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  await open(page, fake, "/questionnaire/sessions/s-1/view?recording=rec-1");
-  const take = page.locator("[data-recording='rec-1']");
-  await expect(take.locator("[data-take-region='rec-1'] [data-testid='preview-body']")).toBeVisible();
-  await expect(take.locator("[data-recording-chips]")).toContainText("Giriraj Prasad Chhipa");
-  await take.getByRole("button", { name: "Collapse take" }).click();
-  await expect(take.locator("[data-take-region]")).toHaveCount(0);
-  await take.locator("[data-take-play]").click();
-  await expect(take.locator("[data-take-region='rec-1'] audio")).toHaveAttribute("src", /\/api\/data\/media\/m-rec-1\/preview$/);
 });

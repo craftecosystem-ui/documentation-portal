@@ -4,7 +4,7 @@ import hashlib
 import hmac
 import secrets
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeGuard
 
 ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _INDEX = {ch: i for i, ch in enumerate(ALPHABET)}
@@ -148,7 +148,7 @@ def parse(text: Any) -> ParsedCard:
     return ParsedCard(issuer, body, None, None, True)
 
 
-def _key_ok(value: Any) -> bool:
+def _key_ok(value: object) -> TypeGuard[str]:
     return isinstance(value, str) and len(value.strip()) >= MIN_KEY_LENGTH
 
 
