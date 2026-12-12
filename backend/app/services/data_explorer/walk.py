@@ -295,15 +295,16 @@ async def manifest_files(
     media_entries: list[dict[str, Any]] | None = None,
     fill: bool = True,
 ) -> tuple[list[dict[str, Any]], bool]:
-    key = None if media_entries else await _cache_key(list_level, scope, paths, include, fill)
-    if key is not None:
-        hit = WALK_CACHE.get(key)
-        if hit is not None:
-            return hit
-    files, truncated = await _walked(list_level, scope, paths, include, media_entries, fill)
-    if key is not None:
-        _keep(key, files, truncated)
-    return files, truncated
+    name = _level_name(list_level)
+    if media_entries or name is None:
+        return await _walked(list_level, scope, paths, include, media_entries, fill)
+    parts = [name, [list(pair) for pair in paths], sorted(include) if include is not None else None, fill]
+    return await cached(
+        "walk",
+        scope,
+        [*parts, transcript_pipeline.enabled()],
+        lambda: _walked(list_level, scope, paths, include, media_entries, fill),
+    )
 
 
 def cache_on() -> bool:
@@ -318,11 +319,8 @@ def _level_name(list_level: ListLevel) -> str | None:
     return f"{module}.{name}"
 
 
-async def _cache_key(
-    list_level: ListLevel, scope: Any, paths: list[tuple[str, str]], include: set[str] | None, fill: bool
-) -> str | None:
-    name = _level_name(list_level)
-    if not cache_on() or name is None or not dataclasses.is_dataclass(scope) or isinstance(scope, type):
+async def cache_key(kind: str, scope: Any, parts: list[Any]) -> str | None:
+    if not cache_on() or not dataclasses.is_dataclass(scope) or isinstance(scope, type):
         return None
     try:
         scoped = dataclasses.asdict(scope)
@@ -333,23 +331,22 @@ async def _cache_key(
     version = await report_cache.data_version(db, WALK_TABLES)
     if version.startswith("t"):
         return None
-    return WALK_CACHE.key(
-        "walk",
-        name,
-        scoped,
-        [list(pair) for pair in paths],
-        sorted(include) if include is not None else None,
-        fill,
-        transcript_pipeline.enabled(),
-        version,
-    )
+    return WALK_CACHE.key(kind, scoped, parts, version)
 
 
-def _keep(key: str, files: list[dict[str, Any]], truncated: bool) -> None:
+async def cached(kind: str, scope: Any, parts: list[Any], build: Callable[[], Awaitable[Any]]) -> Any:
+    key = await cache_key(kind, scope, parts)
+    if key is None:
+        return await build()
+    hit = WALK_CACHE.get(key)
+    if hit is not None:
+        return hit
+    value = await build()
     try:
-        WALK_CACHE.put(key, (files, truncated))
+        WALK_CACHE.put(key, value)
     except (pickle.PicklingError, TypeError, AttributeError, RecursionError):
-        return
+        pass
+    return value
 
 
 async def _walked(
