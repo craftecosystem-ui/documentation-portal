@@ -1,6 +1,6 @@
 # Backend code quality audit: documentation-portal
 
-Audit of `backend/` and `scripts/` on 2026-12-12. It was measured against the engineering-practices and backend-practices rules, the naming convention, and the security review checklist.
+Audit of `backend/` and `scripts/` on 2026-12-12. It was measured against the engineering-practices and backend-practices rules, the naming convention, and the security-audit skill in its guidance mode. That covered route authorisation, secrets and configuration, raw SQL and error handling; it was not the skill's full audit workflow.
 
 - **Base.** Every `file:line` below is taken at `integration/release-fr` 4d62e888, before the fixes on `quality/backend`.
 - **Companion.** The same audit for designer-portal is in that repository at `docs/quality/backend.md`.
@@ -37,6 +37,7 @@ After every fix commit, the following were checked:
 | 3bcfe4af | Consistency | `ai_features/settings.py` reads the `.env` file and the environment through `app/core/env_file.py`, the helper designer-portal now uses for its two identical copies. The behaviour is the same. |
 | a889fbc0 | Unused import | `api/routes/questionnaire.py:34` imported `is_admin` and never called it. |
 | 8d7d927d | Test | `core/env_file` gets a test whose expected values are written by hand. |
+| 249ec0f8 | Type annotations | `worker.run_search_index_pass`, `run_scheduled_reports` and `run_reports_lane` (`settings: Any`, as the rest of the worker types it) and `schemas/records.validate_measurement_methods` are annotated. See L14. |
 
 The 33 deleted symbols:
 
@@ -121,13 +122,7 @@ Severity:
 
 ### Medium
 
-**M1. Open: comments on any record can be read by any signed-in user.**
-
-- **Where:** `app/api/routes/data_access.py:318` (`GET /api/data-access/comments`). It depends only on `get_current_user`.
-- **The asymmetry:** writing a comment (`add_comment`, :333) requires the COMMENT tier, or reviewing the owner.
-- **Decision needed:** whether reading follows the record's visibility. This is a behaviour change, so it is report-only here.
-
-**M2. Open: unbounded queries on request paths.**
+**M1. Open: unbounded queries on request paths.**
 
 - `services/artisan_merge.py:1102` (`merge_candidates`) loads every artisan on each page request, then pairs them in memory. Its cost grows with the register.
 - `api/routes/feedback.py:76` (`list_feedback`, master admin) returns every feedback row with its user, unpaged.
@@ -137,7 +132,7 @@ Severity:
   - `services/workshop_inference.py:201`: all workshops.
 - **Scale:** in total, 277 `find_many` calls have no `take`, and 19 have neither `where` nor `take`.
 
-**M3. Open: oversized units.**
+**M2. Open: oversized units.**
 
 | Measure | Budget | Over budget |
 |---|---|---|
@@ -169,7 +164,7 @@ Longest functions:
 | 238 | `questionnaire.apply_parsed_edit_in` (`routes/questionnaire.py:1940`) |
 | 232 | `questionnaire_xlsx._read_questions` (:526) |
 
-**M4. Open: about 7,500 lines are copied between the portals with nothing keeping them equal.**
+**M3. Open: about 7,500 lines are copied between the portals with nothing keeping them equal.**
 
 - **Identical copies:** 55 files exist byte-identically in both portals, outside every `shared/*.sha256` manifest (7,524 lines). Among them:
   - `services/craft_master.py`
@@ -311,7 +306,15 @@ Silent handlers on read paths that change what users see:
   - the dataset token mint
   - `public/census` and the APK download
 - **Mutating routes that depend only on `get_current_user`:** 124. 62 of them call no recognisable guard in the handler.
-- **Spot-checks:** `artisan_cards.reissue_card` and `cross_portal.set_consent` check `record_edit_privilege` inline.
+- **That count is inflated.** The scan reads only `Depends(...)` in the signature. The `questionnaire_v2` routes declare their gate as `dependencies=V2` and are counted as unguarded.
+- **Handlers read by hand, each with its guard:**
+
+| Handler | Guard |
+|---|---|
+| `artisan_cards.reissue_card` (:188) | `record_edit_privilege`, checked inline |
+| `cross_portal.set_consent` (:561) | `record_edit_privilege`, checked inline |
+| `questionnaire.restore_questionnaire` (:2692) | `questionnaire_library.restore` refuses unless `may_restore`, which allows the author or content admins. |
+| `data_access.update_comment` (:364) | Author only. |
 - **Recommendation:** add a route-to-guard table test.
 
 **L12. Open: thin tests on critical modules.**
@@ -343,6 +346,33 @@ These are the test files that import each module.
 - **Not dead:** `GET /api/cross-portal/peer/field-voices/images` has no caller here because KalaVigyan calls it.
 - **Why it is open:** removing a route changes the API, so it is report-only.
 
+**L14. Open: type annotations.**
+
+- **Public functions missing an annotation, before the fixes:**
+  - `main.lifespan` (:91): no return annotation.
+  - `schemas/records.validate_measurement_methods` (:270): fixed.
+  - `services/ai_providers.post_gemini` (:333): `post` is untyped.
+  - `worker.run_search_index_pass` (:41), `run_scheduled_reports` (:53) and `run_reports_lane` (:60): fixed.
+- **Locals mypy cannot type:**
+  - `completeness._NOTHING` (:190).
+  - `transcript_pipeline.py` (:567): pinned.
+- **Fixed** in 249ec0f8.
+
+**L15. Open: `scripts/` is not linted.**
+
+- **Scale:** the top-level `scripts/` is outside any lint step. Under this repository's ruff configuration it has 34 findings, including:
+  - PLW1510, `subprocess.run` without `check`: 7. Six of them are in `scripts/tools/trace_engine_pairing.py`.
+  - BLE001: 4.
+  - B023, a closure over a loop variable: 4, all in `scripts/tools/trace_engine_spec.py`.
+  - ASYNC230, a blocking `open` in an async function: `scripts/ci/seed_qv2_stack.py:63` and `scripts/ci/seed_tool_stack.py:53`.
+- **Ownership:** the `trace_engine_*` tools belong to the trace lane.
+
+**L16. Open: comment reads have no documented rule.**
+
+- **Where:** `routes/data_access.py:318` (`GET /api/data-access/comments`). It depends only on `get_current_user` and returns every comment on a `recordType`/`recordId`.
+- **The asymmetry:** writing a comment (`add_comment`, :333) requires the COMMENT tier, or reviewing the owner. `docs/PERMISSIONS.md:266` states rules for adding, editing and deleting comments, but none for reading them.
+- **Status: needs validation.** Under the security-audit bar this is not a confirmed finding. The intended read rule is unwritten, and record ids are opaque, so a reader must already know the id. The owner should state the rule; enforcing visibility would be a behaviour change.
+
 ### Checked and clean
 
 - **Unused modules:** none. Every module under `app/` that nothing imports is one of three things: a file of the shared questionnaire package that designer-portal imports (`questionnaire/shims_dr.py`), a `datareport/sheets` module that `sheets/__init__.load` imports through `pkgutil`, or a `python -m` entry point (`scale/selfcheck`, `scripts/refresh_field_voices`, `scripts/sync_craft_master`).
@@ -357,5 +387,6 @@ These are the test files that import each module.
   - the trace engine
   - workflows
 - **Tied to adopting a lint gate:** the 300 ruff autofixes (H1). They belong with the CI step, not in a quality pass that cannot run the suite.
-- **Behaviour changes:** M1, M2 and L7.
+- **Behaviour changes:** M1, L7 and L16.
+- **Refactors too large for a quality pass:** M2 and M3.
 - **REPO_FACTS.md:** it is stale after this branch adds `docs/quality/backend.md`, `app/core/env_file.py` and a test file. The coordinator regenerates it.
