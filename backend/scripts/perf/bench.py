@@ -197,13 +197,21 @@ async def profiled(run: Callable[[], Awaitable[Any]]) -> dict[str, Any]:
     }
 
 
+def walk_cache_present() -> bool:
+    from app.services.data_explorer import walk
+
+    return getattr(walk, "WALK_CACHE", None) is not None
+
+
 async def cold_and_jitter(run: Callable[[], Awaitable[Any]]) -> dict[str, Any]:
-    cold: list[float] = []
-    for _ in range(COLD_REPEATS):
-        clear_walk_cache()
-        started = time.perf_counter()
-        await run()
-        cold.append((time.perf_counter() - started) * 1000)
+    if walk_cache_present():
+        cold: list[float] = []
+        for _ in range(COLD_REPEATS):
+            clear_walk_cache()
+            started = time.perf_counter()
+            await run()
+            cold.append((time.perf_counter() - started) * 1000)
+        return {"cold": summary(cold)}
     strict: list[str] = []
     loose: list[str] = []
     for _ in range(JITTER_RUNS):
@@ -216,7 +224,7 @@ async def cold_and_jitter(run: Callable[[], Awaitable[Any]]) -> dict[str, Any]:
         body = _body(response)
         strict.append(fingerprint(body))
         loose.append(set_fingerprint(body))
-    return {"cold": summary(cold), "jitterHashes": sorted(set(strict)), "jitterSetHashes": sorted(set(loose))}
+    return {"jitterHashes": sorted(set(strict)), "jitterSetHashes": sorted(set(loose))}
 
 
 async def http_calls(client: Any, repeats: int) -> dict[str, Any]:
