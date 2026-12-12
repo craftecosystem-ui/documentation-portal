@@ -326,8 +326,26 @@ These are the test files that import each module.
 | `services/user_ai_keys` | 2 | 239 |
 | `services/cross_portal_peer` | 3 | 90 |
 
+**L13. Open: routes that no client calls.**
+
+- **Method:** each route's last literal path segment was searched for in the web client, the Android app, `scripts/`, the backend tests and the other portal. Each route below was then confirmed by a search for its full path. A URL built from a template can hide a caller, so this is a lower bound.
+- **Routes with no caller in either portal:**
+
+| Route | Where | Note |
+|---|---|---|
+| `GET` and `PUT /api/artisans/{artisan_id}/recording-consent` | `routes/recording_consent.py:38`, `:45` | The artisan form's consent switch (`RecordingConsentToggle.tsx`) uses the questionnaire consent routes instead. |
+| `GET` and `PUT /api/media/{media_id}/recording-consent` | `routes/recording_consent.py:63`, `:71` | Only a migration script's docstring names them. |
+| `GET /api/media/jobs` | `routes/media.py:790` | |
+| `POST /api/media/jobs/process` | `routes/media.py:813` | |
+| `GET /api/craft-codes/questions` | `routes/craft_codes.py:41` | |
+| `GET /api/reference/standard-values` | `routes/reference.py:24` | |
+
+- **Not dead:** `GET /api/cross-portal/peer/field-voices/images` has no caller here because KalaVigyan calls it.
+- **Why it is open:** removing a route changes the API, so it is report-only.
+
 ### Checked and clean
 
+- **Unused modules:** none. Every module under `app/` that nothing imports is one of three things: a file of the shared questionnaire package that designer-portal imports (`questionnaire/shims_dr.py`), a `datareport/sheets` module that `sheets/__init__.load` imports through `pkgutil`, or a `python -m` entry point (`scale/selfcheck`, `scripts/refresh_field_voices`, `scripts/sync_craft_master`).
 - **Secrets:** the required secrets in `Settings` (`config.py:308`) have no defaults.
 - **Naming:** generated file names go through `naming.py` and `media_naming.py`. The only file names built inline are internal resource paths, such as the `datareport` i18n, schema and snapshot files.
 
