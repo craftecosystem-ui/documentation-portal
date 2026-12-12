@@ -52,13 +52,15 @@ class RembgLocalProvider(BackgroundRemovalProvider, ForegroundSeparationProvider
             matte=normalised,
             notes=notes
             + overrun_note(
-                deadline, stage="local separation", capability=capability,
+                deadline,
+                stage="local separation",
+                capability=capability,
                 provider=self.provider_id,
             ),
         )
 
     def _run_rembg(self, image: ImagePayload, capability: Capability, *, only_mask: bool) -> bytes:
-        from rembg import remove  # noqa: PLC0415
+        from rembg import remove
 
         session = self._session(capability)
         try:
@@ -102,7 +104,7 @@ class RembgLocalProvider(BackgroundRemovalProvider, ForegroundSeparationProvider
                 os.environ.setdefault("U2NET_HOME", self.settings.local_model_dir)
 
             try:
-                from rembg import new_session  # noqa: PLC0415
+                from rembg import new_session
             except ImportError as exc:
                 raise DependencyMissing(
                     f"rembg is not installed: {exc}",
