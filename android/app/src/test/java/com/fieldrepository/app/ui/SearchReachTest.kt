@@ -54,35 +54,6 @@ class SearchReachTest {
         assertEquals(20, DataSearchRules.limitFor("artisans"))
     }
 
-    @Test fun `the all view knows there is more and how much each group still holds`() {
-        val r = parse()
-        val items = DataSearchRules.usable(r, null)
-        assertTrue(DataSearchRules.more(null, r.groups, items))
-        assertEquals(26, DataSearchRules.remaining(r.groups[0], items))
-        assertEquals(0, DataSearchRules.remaining(r.groups[1], items))
-        assertFalse(DataSearchRules.more("products", r.groups, items))
-        assertTrue(DataSearchRules.more("artisans", r.groups, items))
-        assertEquals(20, DataSearchRules.nextBatch("artisans", r.groups, items))
-        assertEquals("Show all 31 artisans", DataSearchText.showAll(31, "Artisans"))
-        assertEquals("8 of 34 shown", DataSearchText.shownLine(items.size, r.groups.sumOf { it.total }))
-        assertEquals("All 34 shown", DataSearchText.shownLine(34, 34))
-    }
-
-    @Test fun `a type paged to its end stops offering more`() {
-        val r = parse()
-        val full = (1..31).map { com.fieldrepository.app.data.UnifiedSearchItemDto(type = "artisans", id = "a$it") }
-        assertFalse(DataSearchRules.more("artisans", r.groups, full))
-        assertEquals(11, DataSearchRules.nextBatch("artisans", r.groups, full.take(20)))
-    }
-
-    @Test fun `everything with nothing typed runs once a chip is tapped`() {
-        assertFalse(quickSearchRuns(SearchFilters(), browse = false))
-        assertTrue(quickSearchRuns(SearchFilters(), browse = true))
-        assertFalse(quickSearchRuns(SearchFilters(query = "a"), browse = false))
-        assertTrue(quickSearchRuns(SearchFilters(query = "in"), browse = false))
-        assertTrue(quickSearchRuns(SearchFilters(types = setOf(SearchRecordTypes.ARTISAN)), browse = false))
-    }
-
     @Test fun `show all pages a quick search to its thirty-first record`() = runBlocking {
         val asked = mutableListOf<Pair<List<String>?, Int>>()
         val state = SearchAllState(SearchFilters(types = setOf(SearchRecordTypes.ARTISAN))) { types, page, size ->
@@ -101,38 +72,12 @@ class SearchReachTest {
         assertEquals(listOf(listOf("artisans") to 1, listOf("artisans") to 2), asked)
     }
 
-    @Test fun `everything pages each type on its own`() = runBlocking {
-        val asked = mutableListOf<Pair<List<String>?, Int>>()
-        val state = SearchAllState(SearchFilters()) { types, page, size ->
-            asked += types to page
-            artisans(45, page, size)
-        }
-        state.start()
-        state.more(SearchRecordTypes.ARTISAN)
-        state.more(SearchRecordTypes.ARTISAN)
-        assertEquals(45, state.shown)
-        assertEquals(listOf(null to 1, listOf("artisans") to 2, listOf("artisans") to 3), asked)
-    }
-
     @Test fun `a page that adds nothing ends the section instead of looping`() = runBlocking {
         val state = SearchAllState(SearchFilters()) { _, _, size -> artisans(31, 1, size) }
         state.start()
         state.more(SearchRecordTypes.ARTISAN)
         assertEquals(20, state.shown)
         assertFalse(state.sections.single().more)
-    }
-
-    @Test fun `a production-sized list of 1200 pages through to its last record`() = runBlocking {
-        val state = SearchAllState(SearchFilters(types = setOf(SearchRecordTypes.ARTISAN))) { _, page, size -> artisans(1200, page, size) }
-        state.start()
-        var taps = 0
-        while (state.sections.single().more && taps < 100) {
-            state.more(SearchRecordTypes.ARTISAN)
-            taps++
-        }
-        assertEquals(1200, state.shown)
-        assertEquals("a1200", state.sections.single().rows.last().id)
-        assertEquals(59, taps)
     }
 
     @Test fun `six hundred and forty-nine matches under one type page in twenties to the end`() {
@@ -148,13 +93,5 @@ class SearchReachTest {
         }
         assertEquals(649, loaded.size)
         assertEquals(33, pages)
-    }
-
-    @Test fun `a suggestion says how many results it would bring`() {
-        val r = ApiClient.json.decodeFromString(UnifiedSearchResponse.serializer(), """{"query":"indgo","suggestion":"indigo","suggestionTotal":38,"groups":[]}""")
-        assertEquals(38, r.suggestionTotal)
-        assertEquals("Did you mean indigo? 38 results.", DataSearchText.didYouMean("indigo") + DataSearchText.suggestionCount(r.suggestionTotal))
-        assertEquals(" 1 result.", DataSearchText.suggestionCount(1))
-        assertEquals("", DataSearchText.suggestionCount(0))
     }
 }

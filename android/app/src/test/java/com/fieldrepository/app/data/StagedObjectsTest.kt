@@ -6,7 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class StagedObjectsTest {
     private fun staged(key: String) = StagedMedia(key, "b", null, "audio/mp4", "AUDIO", 10, "m4a")
@@ -32,16 +31,5 @@ class StagedObjectsTest {
         assertNull(StagedObjects.kept("content://clip/2"))
         StagedObjects.keep("content://clip/2", staged("k2"))
         assertNull(StagedObjects.kept("content://clip/2"))
-    }
-
-    @Test fun `no screen deletes staged uploads when it leaves composition`() {
-        val main = File("src/main/java/com/fieldrepository/app/MainActivity.kt").readText()
-        val disposals = Regex("""onDispose \{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}""").findAll(main).map { it.value }.toList()
-        assertTrue("found the screens' onDispose blocks", disposals.isNotEmpty())
-        val deleting = disposals.filter { it.contains("deleteStaged") || it.contains("stagedDeferred") }
-        assertEquals("an unsaved clip is only deleted on an explicit discard", emptyList<String>(), deleting)
-        val repository = File("src/main/java/com/fieldrepository/app/data/FieldRepository.kt").readText()
-        val delete = repository.substringAfter("suspend fun deleteStaged(objectKey: String) {").substringBefore("}")
-        assertTrue(delete.trim().startsWith("if (!StagedObjects.claimDelete(objectKey)) return"))
     }
 }

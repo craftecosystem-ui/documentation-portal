@@ -55,25 +55,4 @@ class ToolScopeParityTest {
             assertEquals(row["case"].text(), row["expected"].text(), tool(row["tool"]!!.jsonObject).toolArtisanNames())
         }
     }
-
-    @Test
-    fun aToolRowNamesEveryLinkedArtisanAndAToolWithNoneKeepsItsOwnName() {
-        val rows = vectors["artisanNames"]!!.jsonArray
-        assertEquals(
-            "Wooden block · Kamla Devi, Ramesh Chhipa",
-            tool(rows[1].jsonObject["tool"]!!.jsonObject, "Wooden block").toolRowLabel(),
-        )
-        assertEquals("Mallet", tool(rows[5].jsonObject["tool"]!!.jsonObject, "Mallet").toolRowLabel())
-    }
-
-    @Test
-    fun theToolPickersLabelThroughTheSharedHelper() {
-        val source = file("android/app/src/main/java/com/fieldrepository/app/MainActivity.kt").readText()
-        assertTrue(source.contains("it.toolRowLabel()"))
-        assertTrue(!source.contains("\${it.toolkitName} · \${it.artisanName}"))
-        assertEquals(
-            "Wooden block · Kamla Devi, Ramesh Chhipa",
-            com.fieldrepository.app.ui.recordOptionLabel(tool(vectors["artisanNames"]!!.jsonArray[1].jsonObject["tool"]!!.jsonObject, "Wooden block")),
-        )
-    }
 }

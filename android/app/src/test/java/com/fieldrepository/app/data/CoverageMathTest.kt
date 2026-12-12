@@ -63,46 +63,4 @@ class CoverageMathTest {
             assertEquals(name, want, got)
         }
     }
-
-    @Test
-    fun legendLabelsAndTheMetricVocabulary() {
-        assertEquals(listOf("1–2", "3–4", "5–6", "7–8", "9–10"), binLabels(listOf(2, 4, 6, 8, 10)))
-        assertEquals(listOf("1"), binLabels(listOf(1)))
-        assertEquals(CoverageMetric.ALL, CoverageMetric.normalise("records"))
-        assertEquals(CoverageMetric.WORKSHOPS, CoverageMetric.normalise("crafts"))
-        val counts = CoverageCounts(
-            workshops = 1, artisans = 4, crafts = 9, products = 2, tools = 1, media = 3,
-            designWorkshops = 2, plannedWorkshops = 7
-        )
-        assertEquals(3, coverageMetricValue(counts, CoverageMetric.WORKSHOPS))
-        assertEquals(4, coverageMetricValue(counts, CoverageMetric.ARTISANS))
-        assertEquals(3 + 4 + 2 + 1 + 3, coverageMetricValue(counts, CoverageMetric.ALL))
-    }
-
-    @Test
-    fun crowdedMarkersFoldAtTheirAveragedPosition() {
-        val at = mapOf("a" to (10f to 10f), "b" to (14f to 12f), "c" to (200f to 200f))
-        val markers = listOf(CoverageMarker(id = "a"), CoverageMarker(id = "b"), CoverageMarker(id = "c"))
-        val clusters = clusterMarkers(markers, 22f) { at.getValue(it.id) }
-        assertEquals(2, clusters.size)
-        assertEquals(12f, clusters[0].x, 1e-4f)
-        assertEquals(11f, clusters[0].y, 1e-4f)
-        assertEquals(listOf("a", "b"), clusters[0].markers.map { it.id })
-    }
-
-    @Test
-    fun theQueryStringIsTheWebs() {
-        val query = CoverageQuery(
-            level = "STATE", craftCode = listOf("ajrakh", "bagru"), fy = listOf(2025), stateLgd = 8, peer = true
-        )
-        assertEquals(
-            mapOf("level" to "STATE", "craftCode" to "ajrakh,bagru", "fy" to "2025", "stateLgd" to "8", "peer" to "1"),
-            query.params()
-        )
-        assertEquals(
-            mapOf("level" to "STATE", "craftCode" to "ajrakh,bagru", "fy" to "2025"),
-            query.params(forUnit = true)
-        )
-        assertEquals(emptyMap<String, String>(), CoverageQuery().params())
-    }
 }

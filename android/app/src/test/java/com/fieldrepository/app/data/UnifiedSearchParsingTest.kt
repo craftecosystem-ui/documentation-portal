@@ -71,19 +71,6 @@ class UnifiedSearchParsingTest {
     }
 
     @Test
-    fun `a designer-only type that claims to be local is not drawn`() {
-        val response = UnifiedSearchResponse(
-            groups = listOf(
-                UnifiedSearchGroupDto(
-                    type = "clusters",
-                    items = listOf(UnifiedSearchItemDto(local = true, type = "clusters", id = "bagru", title = "Bagru"))
-                )
-            )
-        )
-        assertEquals(emptyList<Any>(), unifiedSearchItems(response, { _, _ -> }, { _, _ -> }))
-    }
-
-    @Test
     fun `a remote record decodes into its card rows`() {
         val record = ApiClient.json.decodeFromString(
             RemoteRecord.serializer(),

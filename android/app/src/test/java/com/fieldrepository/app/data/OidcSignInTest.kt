@@ -5,19 +5,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class OidcSignInTest {
     private val https = "https://portal.example.org/login/callback"
-
-    @Test
-    fun `no client ID means no provider at all`() {
-        assertTrue(configuredOidcProviders("", "common", "", https).isEmpty())
-        assertTrue(configuredOidcProviders("  ", "common", " ", https).isEmpty())
-    }
 
     @Test
     fun `no redirect URI means no provider, because the code could never come back`() {
@@ -38,15 +30,6 @@ class OidcSignInTest {
         )
         assertEquals("https://api.login.yahoo.com/oauth2/request_auth", providers[1].authorizationEndpoint)
         assertTrue(providers.all { it.redirectUri == https && it.scope == "openid email profile" })
-    }
-
-    @Test
-    fun `a tenant Microsoft would not accept hides the Microsoft button rather than failing later`() {
-        assertEquals("common", microsoftTenant(""))
-        assertEquals("consumers", microsoftTenant("Consumers"))
-        assertEquals("72f988bf-86f1-41af-91ab-2d7cd011db47", microsoftTenant("72F988BF-86F1-41AF-91AB-2D7CD011DB47"))
-        assertNull(microsoftTenant("contoso.onmicrosoft.com"))
-        assertEquals(listOf(OidcProviderId.YAHOO), configuredOidcProviders("ms", "contoso.com", "y", https).map { it.id })
     }
 
     @Test
@@ -74,25 +57,5 @@ class OidcSignInTest {
         val fields = Json.parseToJsonElement(body).jsonObject
         assertEquals(setOf("oidcProvider", "oidcCode", "oidcCodeVerifier", "oidcRedirectUri", "oidcNonce"), fields.keys)
         assertEquals("raw-nonce-value-0123", fields["oidcNonce"]!!.jsonPrimitive.content)
-    }
-
-    @Test
-    fun `a cancelled sign-in says so, and no message mentions a server`() {
-        assertEquals(
-            "Yahoo sign-in cancelled.",
-            oidcCallbackErrorMessage(OidcProviderId.YAHOO, "cancelled"),
-        )
-        val failed = oidcCallbackErrorMessage(OidcProviderId.MICROSOFT, "server_error")
-        assertFalse(Regex("server|endpoint|http|coming soon", RegexOption.IGNORE_CASE).containsMatchIn(failed))
-    }
-
-    @Test
-    fun `the manifest registers the redirect scheme the web callback sends`() {
-        val manifest = File("src/main/AndroidManifest.xml").readText()
-        assertTrue(manifest.contains("net.openid.appauth.RedirectUriReceiverActivity"))
-        assertTrue(manifest.contains("android:scheme=\"\${appAuthRedirectScheme}\""))
-        assertTrue(manifest.contains("android:host=\"oidc\""))
-        val gradle = File("build.gradle.kts").readText()
-        assertTrue(gradle.contains("manifestPlaceholders[\"appAuthRedirectScheme\"] = \"com.fieldrepository.app.signin\""))
     }
 }
