@@ -27,7 +27,7 @@ concurrency:
 jobs:
   readme:
     name: README check
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
       MERMAID_CLI_VERSION: "12.2.0"
