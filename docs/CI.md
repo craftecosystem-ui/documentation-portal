@@ -726,6 +726,25 @@ deleted; the owner decides.
 | G | Find why FR's `Backend tests` and `Report workbook budget` take 17 minutes each when DR's take 4 | they are the reason the fast tier misses 10 minutes for FR backend changes. Speed them up; do not delete them |
 | H | Delete `release-0.0.4-targeted.yml` | a one-off dispatch workflow for a release that has shipped |
 
+### 1.10 The cuts of 2026-12-12
+
+The owner's order was to remove everything CI does not need. These cuts were made in both portals
+unless a row says otherwise. Where they disagree with §1.8 or §1.9, this section is current.
+
+| Cut | Before | After |
+|---|---|---|
+| Browser jobs | five `… in a browser` jobs and a shared-build job, each with its own checkout, `npm ci` and Chromium | one `Browser specs` job: one build serves the map coverage, transcript, data explorer and back-to-the-list specs; a second build with the place-search key serves the questionnaire screens. Each group keeps its own step, so a failure names its group |
+| Database setup | `Failing-first proofs`, the questionnaire unify job and the real-stack job each started and migrated their own Postgres | they run inside the database shards: failing-first in shard 1, unify in shard 2, the real-stack client in the last shard, each on its own database in the shard's service. A folded group's steps stop at its first failure and never block the shard's own suite |
+| Take-interview on Android | Design fidelity's phone and tablet jobs and `Android instrumented tests`' interview jobs ran the same stack and device script | only Design fidelity's two jobs run it, one emulator session per form factor, which also checks every screen. `Android instrumented tests` has no interview part |
+| Shared code in two portals | both portals ran `Trace models conformance` and `Questionnaire parity (both portals)` | only the designer portal runs them. The field repository relies on `Shared-file manifests`, which proves its copies identical |
+| CodeQL | Kotlin was analysed on every pull request into `main` and every push to `main` | Kotlin is analysed only on the weekly schedule. JavaScript, Python and Actions are unchanged |
+| `release-0.0.4-targeted.yml` | a one-off dispatch workflow for a shipped release | deleted |
+| Android build | a workflow-level `paths:` filter, so an Android-only pull request had no check that always reports | `Changed areas` decides whether to build, and `Android gate` always reports: it passes when the build passed or nothing the build reads changed |
+| Field repository `Backend tests` and `Report workbook budget` | about 17 minutes each. In run 49000087573, one test, `test_every_sheet_in_the_dialog_round_trips_alone_and_unticked[designer]`, took 817 of the 968 seconds; the same file takes 12.8 seconds in the designer portal | the placeholder `DATABASE_URL` carries `connect_timeout=1&pool_timeout=1`. The designer portal's conftest refuses a remote connection at once; the field repository's waits for the pool. The tests are unchanged |
+
+**Required checks.** Branch protection should require `Checks gate`, `Design fidelity gate` and
+`Android gate`, and nothing else.
+
 ## 2. Required repository secrets
 
 **Settings → Secrets and variables → Actions → New repository secret.** Names are case-sensitive.
@@ -959,8 +978,8 @@ organisation's runners API with `GH_RUNNER_ADMIN_PAT`, and gives up to that many
 eligible jobs to them: emulator and Android screenshot jobs first, then backend database tests. In Design
 fidelity: Android screens at board size, then the interview phone, then the interview tablet. In Checks:
 database shard 2, Backend tests, shard 1, Failing-first proofs, Questionnaire unify backfill. In
-`android-emulator.yml`: `targeted`; `stack` for parts=stack; for parts=interview the phone, then the
-tablet; otherwise the `ui` smoke, the interview phone, `stack`, the `device` smoke, the interview tablet.
+`android-emulator.yml`: `targeted`; `stack` for parts=stack;
+otherwise the `ui` smoke, `stack`, the `device` smoke.
 Every other job, and every job of a run where the variable is unset, the secret is missing, the API
 fails, nothing is idle or the pull request comes from a fork, runs on its hosted image. Two pickers that
 count at the same moment can both see the same runner idle; the job that loses waits for the next free
