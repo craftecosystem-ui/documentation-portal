@@ -268,6 +268,7 @@ def fold_row(row: Any, bucket: str, aliases: lgd.AliasTable, spellings: dict[str
     place = getattr(row, "place", None)
     raw_state = (getattr(location, "state", None) or "").strip() or None
     raw_district = (getattr(location, "district", None) or "").strip() or None
+    raw_model: str | None
     if raw_state or raw_district:
         resolution = lgd.resolve(raw_state, raw_district, aliases, place=place)
         raw_model = "Location"
@@ -359,7 +360,8 @@ async def fold_for(wheres: dict[str, dict[str, Any]]) -> Fold:
     if hit is not None and now - hit.at < CACHE_TTL_SECONDS:
         return hit
     rows, aliases, spellings = await reader(lambda client: _load(client, wheres))
-    fold = Fold(at=now, active_crafts=list(rows.pop("__activeCrafts__", None) or []))
+    active_crafts = rows.pop("__activeCrafts__", None) or []
+    fold = Fold(at=now, active_crafts=list(active_crafts))
     for bucket in BUCKETS:
         bucket_rows = rows[bucket] or []
         if len(bucket_rows) > ROW_CAP:
@@ -719,9 +721,10 @@ def unmatched_items(rows: list[Folded]) -> list[dict[str, Any]]:
             "rows": count,
             "suggestion": _suggest(raw_state, raw_district),
         }
-        for (model, raw_state, raw_district), count in groups.items()
+        for (model, raw_state, raw_district), count in sorted(
+            groups.items(), key=lambda group: (-group[1], group[0][1], group[0][2])
+        )
     ]
-    items.sort(key=lambda item: (-item["rows"], item["rawState"] or "", item["rawDistrict"] or ""))
     return items
 
 
@@ -757,4 +760,6 @@ def peer_coverage_active(settings: Any) -> bool:
     if not getattr(settings, "cross_portal_coverage_enabled", False):
         return False
     token = getattr(settings, "cross_portal_token", None)
-    return bool(token) and len(token.strip()) >= 32
+    if not token:
+        return False
+    return len(token.strip()) >= 32

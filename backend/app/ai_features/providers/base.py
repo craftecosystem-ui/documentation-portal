@@ -59,9 +59,8 @@ def extract_alpha(cutout_png: bytes, *, capability: Capability, provider: str) -
     try:
         with Image.open(BytesIO(cutout_png)) as image:
             image.load()
-            if image.mode != "RGBA":
-                image = image.convert("RGBA")
-            return _encode_png(image.getchannel("A"))
+            rgba = image if image.mode == "RGBA" else image.convert("RGBA")
+            return _encode_png(rgba.getchannel("A"))
     except Exception as exc:
         raise ProviderFailed(
             f"could not read the alpha channel of the cutout: {exc}",

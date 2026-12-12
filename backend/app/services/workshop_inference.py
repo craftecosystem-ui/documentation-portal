@@ -159,7 +159,9 @@ def stamp_of(row: Any, *columns: str) -> datetime | None:
     return None
 
 
-def decide(row_id: str, title: str, rungs: list[tuple[str, list[str]]]) -> RowPlan:
+def decide(
+    row_id: str, title: str, rungs: Iterable[tuple[str, Iterable[str | None]]]
+) -> RowPlan:
     for rung, candidates in rungs:
         found = distinct(candidates)
         if not found:
@@ -286,9 +288,9 @@ async def run_ladder() -> LadderRun:
         if row.workshopId:
             artisan_workshops.setdefault(row.id, []).append(row.workshopId)
     for row in roster_rows or []:
-        bucket = artisan_workshops.setdefault(row.artisanId, [])
-        if row.workshopId not in bucket:
-            bucket.append(row.workshopId)
+        linked = artisan_workshops.setdefault(row.artisanId, [])
+        if row.workshopId not in linked:
+            linked.append(row.workshopId)
 
     parent_workshop: dict[str, str] = {}
     for row in (

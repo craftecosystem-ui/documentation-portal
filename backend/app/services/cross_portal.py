@@ -143,7 +143,7 @@ def shared_fields(artisan: Any) -> dict[str, Any]:
         value = getattr(artisan, key, None)
         if key == "phone":
             value = compose_phone(getattr(artisan, "phoneCountryCode", None), value)
-        if hasattr(value, "isoformat"):
+        if value is not None and hasattr(value, "isoformat"):
             value = value.isoformat()
         out[key] = value
     return out
