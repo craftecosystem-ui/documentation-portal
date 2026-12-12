@@ -16,10 +16,11 @@ concurrency:
 jobs:
   changes:
     name: Changed areas
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       beyond_android: ${{ steps.diff.outputs.beyond_android }}
+      routes: ${{ steps.pick.outputs.routes }}
     steps:
       - name: Checkout
         if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/') }}
@@ -54,9 +55,45 @@ jobs:
           fi
           echo "beyond_android=${verdict}" >> "$GITHUB_OUTPUT"
 
+      - name: Give the owner's idle runners to the heaviest jobs of this run
+        id: pick
+        env:
+          CANDIDATES: ${{ steps.diff.outputs.beyond_android != 'false' && 'backend-db:2 backend backend-db:1 failing-first questionnaire-unify-backfill' || 'backend' }}
+          LABEL: ${{ vars.EMULATOR_RUNNER }}
+          EVENT: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          RUNNERS_TOKEN: ${{ secrets.GH_RUNNER_ADMIN_PAT }}
+        run: |
+          set -uo pipefail
+          route() {
+            echo "routes=$1" >> "$GITHUB_OUTPUT"
+            echo "$2" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          read -r -a jobs <<< "$CANDIDATES"
+          [ "${#jobs[@]}" -gt 0 ] || route '{}' "No job of this run can use the owner's runners."
+          [ -n "$LABEL" ] || route '{}' "EMULATOR_RUNNER is unset, so every job runs on GitHub's runners."
+          if [ "$EVENT" = pull_request ] && [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            route '{}' "A pull request from a fork runs every job on GitHub's runners."
+          fi
+          [ -n "$RUNNERS_TOKEN" ] || route '{}' "GH_RUNNER_ADMIN_PAT is not available to this run, so every job runs on GitHub's runners."
+          runners="$(curl -fsS --retry 2 --max-time 20 -H "Authorization: Bearer $RUNNERS_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/orgs/$GITHUB_REPOSITORY_OWNER/actions/runners?per_page=100")" \
+            || route '{}' "The organisation's runners did not answer, so every job runs on GitHub's runners."
+          idle="$(jq -r --arg l "$LABEL" '[.runners[] | select(.status == "online" and (.busy | not) and any(.labels[]; .name == $l))] | length' <<< "$runners")" \
+            || route '{}' "The list of the organisation's runners could not be read, so every job runs on GitHub's runners."
+          if ! [[ "$idle" =~ ^[0-9]+$ ]] || [ "$idle" -eq 0 ]; then
+            route '{}' "No runner labelled $LABEL is online and idle, so every job runs on GitHub's runners."
+          fi
+          taken=("${jobs[@]:0:idle}")
+          routes="$(jq -cn --arg l "$LABEL" '[$ARGS.positional[] | {key: ., value: $l}] | from_entries' --args "${taken[@]}")" \
+            || route '{}' "The routes could not be written, so every job runs on GitHub's runners."
+          route "$routes" "$idle runner(s) labelled $LABEL online and idle. On $LABEL: ${taken[*]}. Every other job runs on GitHub's runners."
+
   backend:
     name: Backend tests
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    needs: changes
+    if: ${{ !cancelled() }}
+    runs-on: ${{ fromJSON(needs.changes.outputs.routes || '{}')['backend'] || 'ubuntu-26.04' }}
     defaults:
       run:
         working-directory: backend
@@ -182,7 +219,7 @@ jobs:
 
   web:
     name: Web typecheck, lint and unit specs
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -190,10 +227,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Prepare the self-hosted runner
-        if: ${{ runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -244,27 +277,17 @@ jobs:
       - name: Unit specs
         run: npm run test:unit
 
-      - name: Remove the containers and volumes this job created
-        if: ${{ always() && runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner-cleanup
-        with:
-          services: ${{ toJSON(job.services) }}
-
   map-coverage:
     name: Map coverage view in a browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Prepare the self-hosted runner
-        if: ${{ runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -321,28 +344,18 @@ jobs:
           path: frontend/test-results
           if-no-files-found: ignore
 
-      - name: Remove the containers and volumes this job created
-        if: ${{ always() && runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner-cleanup
-        with:
-          services: ${{ toJSON(job.services) }}
-
 
   questionnaire-web:
     name: Questionnaire screens in a browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Prepare the self-hosted runner
-        if: ${{ runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -391,27 +404,17 @@ jobs:
           path: frontend/test-results
           if-no-files-found: ignore
 
-      - name: Remove the containers and volumes this job created
-        if: ${{ always() && runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner-cleanup
-        with:
-          services: ${{ toJSON(job.services) }}
-
   transcript-web:
     name: Transcript viewer in a browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Prepare the self-hosted runner
-        if: ${{ runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -459,27 +462,17 @@ jobs:
           path: frontend/test-results
           if-no-files-found: ignore
 
-      - name: Remove the containers and volumes this job created
-        if: ${{ always() && runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner-cleanup
-        with:
-          services: ${{ toJSON(job.services) }}
-
   data-explorer:
     name: Data explorer in a browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Prepare the self-hosted runner
-        if: ${{ runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -527,17 +520,11 @@ jobs:
           path: frontend/test-results
           if-no-files-found: ignore
 
-      - name: Remove the containers and volumes this job created
-        if: ${{ always() && runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner-cleanup
-        with:
-          services: ${{ toJSON(job.services) }}
-
   list-back-nav:
     name: Back to the list in a browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
@@ -545,10 +532,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Prepare the self-hosted runner
-        if: ${{ runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -596,15 +579,9 @@ jobs:
           path: frontend/test-results
           if-no-files-found: ignore
 
-      - name: Remove the containers and volumes this job created
-        if: ${{ always() && runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner-cleanup
-        with:
-          services: ${{ toJSON(job.services) }}
-
   docs:
     name: Docs check
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout
@@ -689,7 +666,7 @@ jobs:
     name: Backend database tests (${{ matrix.shard }} of 2)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ${{ fromJSON(needs.changes.outputs.routes || '{}')[format('backend-db:{0}', matrix.shard)] || 'ubuntu-26.04' }}
     timeout-minutes: 55
     strategy:
       fail-fast: false
@@ -810,7 +787,7 @@ jobs:
     name: Failing-first proofs
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ${{ fromJSON(needs.changes.outputs.routes || '{}')['failing-first'] || 'ubuntu-26.04' }}
     timeout-minutes: 30
     defaults:
       run:
@@ -914,7 +891,7 @@ jobs:
     name: Web outbox against a real stack
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     defaults:
       run:
@@ -952,10 +929,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Prepare the self-hosted runner
-        if: ${{ runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -1037,18 +1010,11 @@ jobs:
           fi
           exit "$status"
 
-      - name: Remove the containers and volumes this job created
-        if: ${{ always() && runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner-cleanup
-        with:
-          services: ${{ toJSON(job.services) }}
-          containers: qv2-minio
-
   questionnaire-unify-backfill:
     name: Questionnaire unify backfill
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ${{ fromJSON(needs.changes.outputs.routes || '{}')['questionnaire-unify-backfill'] || 'ubuntu-26.04' }}
     timeout-minutes: 30
     defaults:
       run:
@@ -1128,7 +1094,7 @@ jobs:
 
   questionnaire-parity:
     name: Questionnaire parity (both portals)
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
@@ -1144,10 +1110,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Prepare the self-hosted runner
-        if: ${{ runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -1208,15 +1170,9 @@ jobs:
           fi
           exit "$status"
 
-      - name: Remove the containers and volumes this job created
-        if: ${{ always() && runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner-cleanup
-        with:
-          services: ${{ toJSON(job.services) }}
-
   deploy-scripts:
     name: Deploy scripts
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Checkout
@@ -1242,7 +1198,7 @@ jobs:
 
   report-budget:
     name: Report workbook budget
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: backend
@@ -1261,10 +1217,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-
-      - name: Prepare the self-hosted runner
-        if: ${{ runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -1348,15 +1300,9 @@ jobs:
             ${{ runner.temp }}/shots/
           retention-days: 14
 
-      - name: Remove the containers and volumes this job created
-        if: ${{ always() && runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner-cleanup
-        with:
-          services: ${{ toJSON(job.services) }}
-
   shared-manifests:
     name: Shared-file manifests
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Checkout
@@ -1371,15 +1317,11 @@ jobs:
 
   comment-stripper:
     name: Comment stripper
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Prepare the self-hosted runner
-        if: ${{ runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -1416,15 +1358,9 @@ jobs:
       - name: No comments remain
         run: python scripts/tools/strip_comments.py --check
 
-      - name: Remove the containers and volumes this job created
-        if: ${{ always() && runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner-cleanup
-        with:
-          services: ${{ toJSON(job.services) }}
-
   request-contract:
     name: Every client request body validates against its backend model
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 40
     env:
       PYTHONUTF8: "1"
@@ -1437,13 +1373,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Prepare the self-hosted runner
-        if: ${{ runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner
-        with:
-          android: "true"
-          aws: "true"
 
       - name: Set up JDK 25
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
@@ -1507,9 +1436,3 @@ jobs:
           path: android/app/build/request-contract/
           if-no-files-found: warn
           retention-days: 14
-
-      - name: Remove the containers and volumes this job created
-        if: ${{ always() && runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner-cleanup
-        with:
-          services: ${{ toJSON(job.services) }}
