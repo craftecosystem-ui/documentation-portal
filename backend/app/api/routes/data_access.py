@@ -21,12 +21,12 @@ from app.schemas.access import (
     DataAccessRequestIn,
     DataAccessUpdateIn,
 )
+from app.services import email_outbox, mailer
 from app.services.access import (
     TIER_DESCRIPTIONS,
     effective_tier_for_record,
     tier_at_least,
 )
-from app.services import email_outbox, mailer
 from app.services.artisan_merge import survivor_of
 from app.services.records import public_encode
 

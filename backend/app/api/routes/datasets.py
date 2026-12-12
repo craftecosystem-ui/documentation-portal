@@ -1,24 +1,25 @@
 import io
 import json
+from collections.abc import AsyncIterator
 from datetime import datetime
-from typing import Any, AsyncIterator
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 
+from app.api.routes.auth import assert_access_admitted, password_matches
 from app.core.config import get_settings
 from app.core.db import db
-from app.questionnaire.live import live_media_where
 from app.core.deps import (
     DATASET_READ_SCOPE,
     get_value,
     is_admin,
     is_master_admin,
+    password_credential,
     require_dataset_admin,
 )
-from app.core.deps import password_credential
 from app.core.security import create_access_token
-from app.api.routes.auth import assert_access_admitted, password_matches
+from app.questionnaire.live import live_media_where
 from app.schemas.auth import DatasetTokenRequest
 from app.services import csv_safe, naming, two_factor
 from app.services.access_roster import normalise_email

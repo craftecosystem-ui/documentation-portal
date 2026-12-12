@@ -24,14 +24,15 @@ from app.services.measurement_provenance import (
 )
 from app.services.transcription_store import PrismaTranscriptionStore
 from app.services.user_ai_keys import AiCredential
-from app.transcription import audio as transcription_audio
-from app.transcription import service as transcription_service
+from app.transcription import audio as transcription_audio, service as transcription_service
 from app.transcription.chain import ChainHooks, ChainState, run_chain
 from app.transcription.contract import DISABLED_BY_DEFAULT, ApiKey, AudioInput, SttOptions
 from app.transcription.format import diarized_markdown
-from app.transcription.providers import ADAPTERS
-from app.transcription.providers import deepgram as deepgram_adapter
-from app.transcription.providers import elevenlabs as elevenlabs_adapter
+from app.transcription.providers import (
+    ADAPTERS,
+    deepgram as deepgram_adapter,
+    elevenlabs as elevenlabs_adapter,
+)
 from app.transcription.store import StoreHooks
 
 logger = logging.getLogger(__name__)

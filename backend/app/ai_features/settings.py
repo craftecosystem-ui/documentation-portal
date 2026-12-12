@@ -1,7 +1,7 @@
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import Mapping
 
 from app.ai_features.types import Capability
 from app.core.env_file import merged_environment

@@ -19,16 +19,20 @@ from app.core.deps import (
     require_admin,
     require_content_admin,
 )
-from app.questionnaire import chips as questionnaire_chips
-from app.questionnaire import common as v2_common
-from app.questionnaire import filters as questionnaire_filters
-from app.questionnaire import recordings as v2_recordings
-from app.questionnaire import shims_fr as v2_shims
+from app.questionnaire import (
+    chips as questionnaire_chips,
+    common as v2_common,
+    filters as questionnaire_filters,
+    recordings as v2_recordings,
+    shims_fr as v2_shims,
+)
 from app.questionnaire.live import live_media_where, live_session_where
-from app.questionnaire.schemas import CompleteRequest as V2CompleteRequest
-from app.questionnaire.schemas import MultipartCreateRequest as V2MultipartCreateRequest
-from app.questionnaire.schemas import PresignRequest as V2PresignRequest
-from app.questionnaire.schemas import ShaLookupRequest as V2ShaLookupRequest
+from app.questionnaire.schemas import (
+    CompleteRequest as V2CompleteRequest,
+    MultipartCreateRequest as V2MultipartCreateRequest,
+    PresignRequest as V2PresignRequest,
+    ShaLookupRequest as V2ShaLookupRequest,
+)
 from app.schemas.media import (
     MediaCompleteRequest,
     MediaRelinkRequest,
@@ -49,12 +53,12 @@ from app.services import (
     media_mime,
     paid_ai_allowance,
     recording_consent,
+    s3 as s3_service,
     transcribe_choice,
     transcript_insights,
+    transcription_enqueue as transcription,
     transcription_jobs,
 )
-from app.services import s3 as s3_service
-from app.services import transcription_enqueue as transcription
 from app.services.ai import (
     analyze_measurement_image_bytes,
     refine_transcript_text,

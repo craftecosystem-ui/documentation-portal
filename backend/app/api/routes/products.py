@@ -4,22 +4,15 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, status
 
 from app.core.db import db
-from app.services.artisan_merge import redirect_merged_artisans
-from app.core.deps import require_record_creator, assert_can_delete, get_current_user
+from app.core.deps import assert_can_delete, get_current_user, require_record_creator
 from app.schemas.records import ProductCreate, ProductUpdate
+from app.services import completeness as completeness_module, craft_master
 from app.services.access import guard_record_edit, with_edit_access
-from app.services import craft_master
+from app.services.artisan_merge import redirect_merged_artisans
 from app.services.linked_names import fill_product_names
-from app.services.workshop_access import (
-    enforce_workshop_submission,
-    pin_pending_if_late,
-    stamp_workshop_submission,
-)
-from app.services import completeness as completeness_module
 from app.services.pagination import normalize_pagination, page_payload
 from app.services.records import (
     Relation,
-    public_encode,
     add_date_range,
     apply_status_policy_create,
     apply_status_policy_update,
@@ -34,10 +27,16 @@ from app.services.records import (
     hydrate_relations,
     include_of,
     merge_field_provenance,
+    public_encode,
     require_record,
     resubmit_status,
     take_expected_updated_at,
     viewable_where,
+)
+from app.services.workshop_access import (
+    enforce_workshop_submission,
+    pin_pending_if_late,
+    stamp_workshop_submission,
 )
 
 router = APIRouter(prefix="/products", tags=["products"])
@@ -166,7 +165,7 @@ async def create_product(
     pin_pending_if_late(data, current_user, check=check)
     try:
         created = await db.productdocumentation.create(data=data, include=INCLUDE)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raced = await client_key_replay_after_violation(
             db.productdocumentation,
             payload.clientKey,

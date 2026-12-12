@@ -2,8 +2,8 @@ import asyncio
 import sys
 from collections import defaultdict
 
-from app.core.db import connect_db, db, disconnect_db
 from app.api.routes.questionnaire import artisan_set_key
+from app.core.db import connect_db, db, disconnect_db
 
 Slot = tuple[str, str]
 

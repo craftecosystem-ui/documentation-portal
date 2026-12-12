@@ -1,5 +1,6 @@
 import asyncio
-from typing import Any, Awaitable, Callable, TypeVar
+from collections.abc import Awaitable, Callable
+from typing import Any, TypeVar
 
 from app.scale.flags import log_once, read_replica_url
 
@@ -36,9 +37,8 @@ async def reader() -> Any:
 async def _build(url: str) -> Any | None:
     global _client, _demoted
     try:
-        from prisma import Prisma
-
         from app.core.db import build_runtime_database_url
+        from prisma import Prisma
 
         client = Prisma(datasource={"url": build_runtime_database_url(url)})
         await client.connect()
