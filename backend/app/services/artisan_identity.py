@@ -130,11 +130,3 @@ def validate_pehchan(value: str | None) -> str | None:
     if error:
         raise ValueError(error)
     return normalized
-
-
-def resolve_pehchan_fields(
-    available: bool | None, number: str | None
-) -> tuple[bool | None, str | None]:
-    if available is False:
-        return False, None
-    return available, number
