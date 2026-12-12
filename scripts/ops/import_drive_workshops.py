@@ -315,16 +315,16 @@ def drive_urls(drive_id: str) -> list[str]:
     key = os.environ.get("DRIVE_API_KEY", "")
     urls = [DRIVE_URL.format(id=drive_id)]
     if key:
-        urls.insert(0, DRIVE_API_URL.format(id=drive_id, key=key))
+        urls.append(DRIVE_API_URL.format(id=drive_id, key=key))
     return urls
 
 
 def download(drive_id: str, dest: Path, expected: int | None, log: Log) -> tuple[int, str]:
     urls = drive_urls(drive_id)
-    for attempt in range(8):
+    for attempt in range(10):
         digest = hashlib.sha256()
         size = 0
-        url = urls[attempt % len(urls)] if attempt >= 4 else urls[0]
+        url = urls[attempt % len(urls)]
         try:
             with requests.get(url, stream=True, timeout=(30, 600)) as response:
                 if response.status_code != 200 or "text/html" in response.headers.get("content-type", ""):
@@ -339,7 +339,8 @@ def download(drive_id: str, dest: Path, expected: int | None, log: Log) -> tuple
             return size, digest.hexdigest()
         except (requests.RequestException, IOError) as exc:
             log("download-retry", drive=drive_id, attempt=attempt, via="api" if "googleapis" in url else "link", error=str(exc)[:120])
-            time.sleep(min(15 * (attempt + 1), 90))
+            if attempt % len(urls) == len(urls) - 1:
+                time.sleep(min(30 * 2 ** (attempt // len(urls)), 300))
     raise Refused(f"could not download {drive_id}")
 
 
