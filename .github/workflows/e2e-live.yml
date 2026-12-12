@@ -30,7 +30,7 @@ jobs:
   e2e:
     name: Browser specs against a live stack
     if: ${{ inputs.suite != 'interview' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
 
     services:
@@ -161,7 +161,7 @@ jobs:
   interview:
     name: Take-interview flow against a seeded stack
     if: ${{ inputs.suite == 'interview' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
       postgres:
