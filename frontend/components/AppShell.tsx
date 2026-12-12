@@ -18,6 +18,7 @@ import { DeadEndFrame, ErrorState } from "@/components/DeadEnd";
 import { DynamicIslandNav } from "@/components/DynamicIslandNav";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FirstPasswordGate } from "@/components/FirstPasswordGate";
+import { useAppReducedMotion } from "@/components/guide/useAppReducedMotion";
 import { PageSelvedge } from "@/components/PageSelvedge";
 import { isAdmin, routeGuardFor } from "@/lib/permissions";
 import { browserOffline } from "@/lib/errorKind";
@@ -30,6 +31,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { adminMode, adminViewResolved, setAdminView } = useAdminView();
   const router = useRouter();
   const pathname = usePathname();
+  const reduce = useAppReducedMotion();
 
   useEffect(() => {
     if (!loading && !user && reach === "ok") router.replace(signInHref(`${window.location.pathname}${window.location.search}`));
@@ -80,9 +82,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         id="main-content"
         tabIndex={-1}
         key={pathname}
-        initial={{ opacity: 0, y: 6 }}
+        initial={reduce ? { opacity: 1, y: 0 } : { opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.22, ease: "easeOut" }}
+        transition={reduce ? { duration: 0 } : { duration: 0.22, ease: "easeOut" }}
         className="relative z-10 mx-auto max-w-7xl px-4 pb-[calc(var(--bottom-nav-h,env(safe-area-inset-bottom,0px))+1.5rem)] pt-[calc(60px+1.25rem)] lg:pb-12 lg:pt-24"
       >
         {reach === "retrying" ? (

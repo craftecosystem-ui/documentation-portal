@@ -122,7 +122,7 @@ function LegacyArtisanQuestionnairePanel({ artisanId }: { artisanId: string }) {
                   {(interview.media ?? []).map((media) => {
                     const isAudio = media.mediaType === "AUDIO" || media.mimeType?.startsWith("audio/");
                     return (
-                      <div key={media.id} className="rounded border border-field-200 bg-paper p-2">
+                      <div key={media.id} className="rounded border border-field-200 bg-card p-2">
                         <div className="flex items-center justify-between gap-2">
                           {isAudio && media.url ? (
                             <span className="truncate text-xs font-medium text-ink">{media.originalFilename}</span>
