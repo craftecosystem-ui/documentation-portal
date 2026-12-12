@@ -2176,6 +2176,14 @@ async def _prefetch_uploader_media(items: list[tuple[str, ...]], scope: Scope) -
 
     async def prime(slug: str, pairs: list[tuple[str, str]]) -> None:
         extra = {"NOT": {"transcriptText": None}} if slug == "transcripts" else _MEDIA_TYPE_WHERE[slug]
+        if explorer_walk.primed(_media_key(extra, scope, True)):
+            every = await _media(extra, scope, named=True)
+            for wid, uid in pairs:
+                explorer_walk.prime(
+                    _media_key({"AND": [{"uploadedById": uid}, {"workshopId": wid}, extra]}, scope, True),
+                    [m for m in every if owned(m, wid, uid)],
+                )
+            return
         await _prime_media(
             scope,
             [
