@@ -40,9 +40,9 @@ SHARED_DIGESTS: dict[str, str] = {
     "backend/app/scripts/sync_craft_master.py": "99ba9966aac3a4379c7040478714943660e0d8e07cab809e160d151fd1b20f0f",
     "backend/scripts/gen_craft_master_sql.py": "1150ec3efb56ad745047fa8e047a83c99099b72f52ec952fc04ace9593245acb",
     "backend/prisma/migrations/20261104090000_craft_master_list/migration.sql": "940f7b5190d0cb669748e4f80c09001034f01c05d52901c5f248007da37158a4",
-    "backend/tests/test_craft_master_migration.py": "629224229f77e5db6ea1cb86033e0091eb39598acb719ea5fba305add4f90808",
-    "backend/tests/test_map_crafts.py": "21c64991c71a098a31c1a0d95016f0115e35fee644809222087e19546f0472dc",
-    "backend/tests/test_craft_catalogue_api.py": "6fba31d7536ccc85951fe7687f74770a019f6cb00a2e9b011be3340ee52e00dd",
+    "backend/tests/test_craft_master_migration.py": "65660b9f6973684c176af8e49046172c80177035cede2fd36a90467485fa4524",
+    "backend/tests/test_map_crafts.py": "cc53896d647d5d0aaf1dd4c2226e67561b66f8399d0521fb55bff0a3b54c9023",
+    "backend/tests/test_craft_catalogue_api.py": "bb69b5c69d9bb049f0031a5a276988b8a503c8f9918adc5d8132fa29a321d6b0",
     "docs/CRAFTS.md": "4bf42f4e7d72082e040d2bd29aee5671ef02f78e186643190845be27ae56d98d",
 }
 
