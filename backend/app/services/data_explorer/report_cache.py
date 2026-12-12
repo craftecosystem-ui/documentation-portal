@@ -228,11 +228,11 @@ class ReportCache:
                 del self._building[key]
 
 
-async def data_version(database: Any) -> str:
+async def data_version(database: Any, tables: tuple[str, ...] = REPORT_TABLES) -> str:
     writes = 0
     seq = 0
     try:
-        rows = await database.query_raw(_VERSION_SQL, list(REPORT_TABLES))
+        rows = await database.query_raw(_VERSION_SQL, list(tables))
         writes = int((rows[0] if rows else {}).get("writes") or 0)
     except Exception:  # noqa: BLE001
         return f"t{int(time.time() // 60)}"
