@@ -510,7 +510,7 @@ read Kotlin sources under `android/` (contract and parity tests). Pushes to `mai
 cannot be computed, everything runs.
 
 There is no branch protection on `main` (read 2026-11-08:
-`gh api repos/cxacraftecosystem-ui/documentation-portal/branches/main/protection` answers 404, and the
+`gh api repos/craftecosystem-ui/documentation-portal/branches/main/protection` answers 404, and the
 repository has no rulesets), so a skipped job cannot leave a required check pending. If protection is
 added, require only the three gating jobs, which never skip.
 
@@ -772,6 +772,24 @@ Trace models conformance, APK size, docs, the comment stripper, manifests, quest
 report budget, CodeQL, the emulator workflow, and the deploy, publish and probe workflows. `ubuntu-26.04`
 is not one of GitHub's standard labels: on 2026-12-12 its jobs queued for hours while the organisation
 used 20 of its 60 hosted slots, and `ubuntu-24.04` jobs started within seconds.
+
+**The owner's machine takes the heaviest jobs while it is idle.** Three organisation runners,
+`iit-fast-1` to `iit-fast-3`, labelled `iit-fast`, each a container with its own Docker daemon, network
+and KVM, serve both portals. A picker step on `ubuntu-24.04` (the last step of `Changed areas` in Checks
+and in Design fidelity, and the `Pick the runners for the emulator jobs` job in `android-emulator.yml`)
+counts the online, idle runners that carry the label in `vars.EMULATOR_RUNNER`, through the
+organisation's runners API with `GH_RUNNER_ADMIN_PAT`, and gives up to that many of the run's heaviest
+eligible jobs to them: emulator and Android screenshot jobs first, then backend database tests. In Design
+fidelity: Android screens at board size, then the interview phone, then the interview tablet. In Checks:
+database shard 2, Backend tests, shard 1, Failing-first proofs, Questionnaire unify backfill. In
+`android-emulator.yml`: `targeted`; `stack` for parts=stack; for parts=interview the phone, then the
+tablet; otherwise the `ui` smoke, the interview phone, `stack`, the `device` smoke, the interview tablet.
+Every other job, and every job of a run where the variable is unset, the secret is missing, the API
+fails, nothing is idle or the pull request comes from a fork, runs on its hosted image. Two pickers that
+count at the same moment can both see the same runner idle; the job that loses waits for the next free
+runner. `EMULATOR_RUNNER` is the master switch: delete it and every job runs hosted. Only the jobs a
+picker may route carry `.github/actions/bare-runner` and `bare-runner-cleanup`. No deploy, publish,
+production or secret-holding job is ever a candidate.
 - **The Playwright end-to-end suite is still not a gate.** `checks.yml` runs only the eight
   `*-unit.spec.ts` files, which touch no server. The rest of `frontend/e2e/` signs in against a real
   API and drives real records, and `frontend/scripts/pw-smoke.mjs` is a login-and-visit smoke run.
@@ -1052,7 +1070,7 @@ parts that are not are exactly the parts that were wrong before.
 | The web app's two TypeScripts (§1) | From `frontend/`: `npx tsc --version` must print 7.x, `npx tsc6 --version` 6.x, and `node -p "require('typescript').version"` 6.x. The day typescript-eslint's peer range admits 7 (`npm view typescript-eslint peerDependencies`), the subsection's last paragraph is the removal recipe. |
 | ESLint 10 and its three out-of-range plugins (§1) | `frontend/e2e/eslint-rules-run-unit.spec.ts`, in the Unit specs step, fails if any plugin stops reporting. `npm view eslint-plugin-react peerDependencies` (and the same for eslint-plugin-import and eslint-plugin-jsx-a11y) says when the `ERESOLVE` warnings should stop. |
 | npm 12 and the install-script policy (§1) | The web job's "Install npm 12" step prints `npm --version` (12.x), and its Install step prints no `install scripts blocked` lines. From `frontend/`, with npm 12, `npm install-scripts ls` must print "No packages with unreviewed install scripts". The day the Node in `engines.node` bundles npm 12 (its release notes say so), delete the "Install npm 12" step from `checks.yml` and from `deploy-frontend.yml`. |
-| The runner images | `grep -n "runs-on" .github/workflows/*.yml`: no job names `ubuntu-latest`. Backend and database tests, request-body validation, `targeted-tests.yml`, Deploy scripts, every Design fidelity job except `Changed areas` and backup-db's `pg_dump to S3` name `ubuntu-26.04`; every other job names `ubuntu-24.04` (since 2026-12-12), so an image move is a reviewed diff rather than a GitHub announcement. |
+| The runner images | `grep -n "runs-on" .github/workflows/*.yml`: no job names `ubuntu-latest`. Backend and database tests, request-body validation, `targeted-tests.yml`, Deploy scripts, every Design fidelity job except `Changed areas` and backup-db's `pg_dump to S3` name `ubuntu-26.04`; every other job names `ubuntu-24.04` (since 2026-12-12). The jobs a picker routes read `fromJSON(needs.<picker>.outputs.routes)`, which names `iit-fast` only for the jobs given one of the owner's idle runners; everything else falls back to the job's hosted image. Delete `EMULATOR_RUNNER` and every job runs hosted. |
 | The interpreter CI tests and the box runs (§1, §3) | `backend/tests/test_interpreter_pin.py`, in the Backend tests job: `python-version` in `checks.yml` must be the CPython version `deploy-backend.yml` and `infra/terraform/user_data.sh` pin, and those two must pin the same python-build-standalone asset and SHA-256, verified before it is unpacked, with its standard library byte-compiled before the build takes its name. Where each pin came from, and how to move it: [backend/DEPLOY_AWS.md](../backend/DEPLOY_AWS.md) §9. |
 | Branch protection: whether the checks are required | **UNVERIFIED from here** — console state, and the single most load-bearing unverifiable claim on this page. Nothing in `.github/` can assert it. **Settings → Branches**, or `gh api repos/:owner/:repo/branches/main/protection`. |
 | Everything about cutting a release | [RELEASING.md](RELEASING.md), which owns it. This document states only where `publish-android.yml` sits in the pipeline and which secrets it reads; if the two disagree about anything else, RELEASING.md wins. |

@@ -67,7 +67,7 @@ jobs:
       - name: The other portal, for the shared-file parity tests
         working-directory: .
         env:
-          PEER: cxacraftecosystem-ui/designer-portal
+          PEER: ${{ github.repository_owner }}/designer-portal
           BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           set -euo pipefail
