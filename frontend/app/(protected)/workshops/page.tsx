@@ -6,6 +6,7 @@ import { MapPinned } from "lucide-react";
 
 import { CollabDialog } from "@/components/CollabDialog";
 import { deleteConfirm, useConfirm } from "@/components/dialogs/ConfirmDialog";
+import { FieldDialog } from "@/components/dialogs/FieldDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { FieldProvenance } from "@/components/FieldProvenance";
 import { Field, MultiNoteField, Select } from "@/components/FormControls";
@@ -655,39 +656,45 @@ function WorkshopsPageBody() {
         {data ? <Pagination page={data.page} pages={data.pages} total={data.total} onPage={setPage} /> : null}
       </section>
 
-      {assigning ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setAssigning(null)}>
-          <div className="panel w-full max-w-lg p-4" onClick={(e) => e.stopPropagation()}>
-            <h2 className="font-display font-bold text-lg text-ink">Assign researchers</h2>
-            <p className="mt-1 text-sm text-ink-muted">
-              Only these researchers can add to <span className="font-medium">{assigning.title}</span>. Leave empty for everyone.
-            </p>
-            <div className="mt-3">
-              {researchers.length === 0 ? (
-                <p className="px-2 py-1 text-sm text-ink-muted">No users to assign.</p>
-              ) : (
-                <SearchableMultiSelect
-                  values={Array.from(assignIds)}
-                  onChange={(next) => setAssignIds(new Set(next))}
-                  options={researchers.map((r) => ({ value: r.id, label: `${r.name} · ${r.email} · ${r.role}` }))}
-                  placeholder="Open to everyone"
-                  ariaLabel="Researchers to assign"
-                  confirmOnSelect={false}
-                  searchable
-                />
-              )}
-            </div>
-            <ButtonRow align="end" className="mt-4">
-              <button className="field-button-secondary" onClick={() => setAssigning(null)}>
-                Cancel
-              </button>
-              <button className="field-button" disabled={assignBusy} onClick={saveAssignments}>
-                {assignBusy ? "Saving…" : `Save (${assignIds.size})`}
-              </button>
-            </ButtonRow>
-          </div>
+      <FieldDialog
+        open={assigning !== null}
+        onClose={() => setAssigning(null)}
+        title="Assign researchers"
+        description={
+          <>
+            Only these researchers can add to <span className="font-medium">{assigning?.title}</span>. Leave empty for everyone.
+          </>
+        }
+        className="max-w-lg"
+        dismissOnBackdrop={false}
+        busy={assignBusy}
+        footer={
+          <>
+            <button className="field-button-secondary" onClick={() => setAssigning(null)}>
+              Cancel
+            </button>
+            <button className="field-button" disabled={assignBusy} onClick={saveAssignments}>
+              {assignBusy ? "Saving…" : `Save (${assignIds.size})`}
+            </button>
+          </>
+        }
+      >
+        <div className="mt-3">
+          {researchers.length === 0 ? (
+            <p className="px-2 py-1 text-sm text-ink-muted">No users to assign.</p>
+          ) : (
+            <SearchableMultiSelect
+              values={Array.from(assignIds)}
+              onChange={(next) => setAssignIds(new Set(next))}
+              options={researchers.map((r) => ({ value: r.id, label: `${r.name} · ${r.email} · ${r.role}` }))}
+              placeholder="Open to everyone"
+              ariaLabel="Researchers to assign"
+              confirmOnSelect={false}
+              searchable
+            />
+          )}
         </div>
-      ) : null}
+      </FieldDialog>
       <CollabDialog recordType="workshop" recordId={collabId} onClose={() => setCollabId(null)} />
       <UnsavedChangesDialog
         open={confirmAction !== null}
