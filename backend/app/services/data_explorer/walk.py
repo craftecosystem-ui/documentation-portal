@@ -4,6 +4,7 @@ import asyncio
 import contextvars
 import dataclasses
 import hashlib
+import logging
 import os
 import pickle
 import re
@@ -43,6 +44,9 @@ TYPE_TOKEN = {
 _COMPOUND_EXTENSIONS = (".transcript.md",)
 
 ListLevel = Callable[[str, Any], Awaitable[tuple[list[dict[str, Any]], dict[str, Any] | None]]]
+Prefetch = Callable[[list[str], Any], Awaitable[None]]
+
+logger = logging.getLogger(__name__)
 
 _memo: contextvars.ContextVar[dict[Any, Any] | None] = contextvars.ContextVar(
     "data_explorer_walk_memo", default=None
@@ -73,6 +77,24 @@ async def memo(key: Any, factory: Callable[[], Awaitable[Any]]) -> Any:
         raise
 
 
+def memoizing() -> bool:
+    return _memo.get() is not None
+
+
+def primed(key: Any) -> bool:
+    store = _memo.get()
+    return store is not None and key in store
+
+
+def prime(key: Any, value: Any) -> None:
+    store = _memo.get()
+    if store is None or key in store:
+        return
+    done = asyncio.get_running_loop().create_future()
+    done.set_result(value)
+    store[key] = done
+
+
 def join(parent: str, name: str) -> str:
     return f"{parent}/{name}" if parent else name
 
@@ -88,6 +110,7 @@ def split_leaf(name: str) -> tuple[str, str]:
 class Walk:
     def __init__(self, list_level: ListLevel, scope: Any, include: set[str] | None) -> None:
         self.list_level = list_level
+        self.prefetch: Prefetch | None = getattr(list_level, "prefetch", None)
         self.scope = scope
         self.include = include
         self.files: list[dict[str, Any]] = []
@@ -182,28 +205,46 @@ class Walk:
                     file_entry["_tx"] = (mid, "pipeline", needs)
                     self._emit(file_entry, rel, used, *split_leaf(leaf))
 
-    async def run(self, path: str, rel: str = "", depth: int = 0) -> None:
-        if depth > MAX_WALK_DEPTH or len(self.files) >= MAX_MANIFEST_FILES:
-            self.truncated = True
-            return
+    async def _listed(self, path: str) -> list[dict[str, Any]] | None:
         try:
             async with self._sem:
                 entries, _ = await self.list_level(path, self.scope)
         except HTTPException:
+            return None
+        return entries
+
+    async def _prefetched(self, paths: list[str]) -> None:
+        if self.prefetch is None:
             return
-        if len(entries) >= 500:
-            self.truncated = True
-        entries = filters.prune(entries, getattr(self.scope, "explorer_filter", None))
-        used: set[str] = set()
-        self.emit_entries(entries, rel, used)
-        children = [
-            self.run(e["path"], join(rel, e["name"]), depth + 1)
-            for e in entries
-            if e.get("kind") == "folder"
-        ]
-        del entries
-        if children:
-            await asyncio.gather(*children)
+        try:
+            await self.prefetch(paths, self.scope)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("folder prefetch failed (%s); listing folder by folder", type(exc).__name__)
+
+    async def run(self, path: str, rel: str = "", depth: int = 0) -> None:
+        frontier = [(path, rel)]
+        while frontier:
+            if depth > MAX_WALK_DEPTH:
+                self.truncated = True
+                return
+            await self._prefetched([node for node, _ in frontier])
+            listed = await asyncio.gather(*(self._listed(node) for node, _ in frontier))
+            following: list[tuple[str, str]] = []
+            for (_node, at), entries in zip(frontier, listed, strict=True):
+                if entries is None:
+                    continue
+                if len(self.files) >= MAX_MANIFEST_FILES:
+                    self.truncated = True
+                    continue
+                if len(entries) >= 500:
+                    self.truncated = True
+                shown = filters.prune(entries, getattr(self.scope, "explorer_filter", None))
+                self.emit_entries(shown, at, set())
+                following.extend(
+                    (e["path"], join(at, e["name"])) for e in shown if e.get("kind") == "folder"
+                )
+            frontier = following
+            depth += 1
 
 
 async def fill_texts(files: list[dict[str, Any] | None]) -> None:
