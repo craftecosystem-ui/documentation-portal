@@ -65,31 +65,6 @@ class _Db:
             tables[name] = _Table({}, [], type(self).UNIQUE_KEYS.get(name, ()))
         return tables[name]
 
-    async def query_raw(self, query: str, *_: Any) -> list[dict[str, Any]]:
-        assert query == artisan_merge.CANDIDATE_IDS_SQL
-        rows = self.artisan.rows
-
-        def keys(row: Any) -> list[tuple[str, str]]:
-            found = []
-            phone = artisan_merge.phone_key(row.phone)
-            if phone:
-                found.append(("phone", phone))
-            name = artisan_merge.fold_name(row.name)
-            if name:
-                found.append(("name", f"{name}|{artisan_merge.fold_name(row.place)}"))
-            return found
-
-        counts: dict[tuple[str, str], int] = {}
-        for row in rows:
-            for key in keys(row):
-                counts[key] = counts.get(key, 0) + 1
-        wide = [any(ord(ch) > 127 for ch in f"{row.phone or ''}{row.name or ''}{row.place or ''}") for row in rows]
-        return [
-            {"id": row.id}
-            for row, is_wide in zip(rows, wide, strict=True)
-            if is_wide or any(counts[key] > 1 for key in keys(row))
-        ]
-
 
 def _user(user_id: str, role: str) -> SimpleNamespace:
     return SimpleNamespace(
