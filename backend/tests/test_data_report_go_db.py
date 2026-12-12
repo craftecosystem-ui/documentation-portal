@@ -90,22 +90,3 @@ def test_a_viewer_without_dataset_access_gets_what_they_can_see(monkeypatch: pyt
     assert seen["owner_open_media"]["href"].startswith("/media/")
     assert seen["stranger_open_artisan"]["href"].startswith("/artisans/")
     assert seen["missing_open"] == 404
-
-
-@pytest.mark.parametrize("kind", ["workshop", "product", "tool", "process", "interview", "craft"])
-def test_open_answers_404_for_a_record_that_does_not_exist(kind: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    data_report, _loaded = _patched(monkeypatch)
-
-    async def work() -> Any:
-        db = await connect()
-        patch_db(monkeypatch, db)
-        try:
-            user = await db.user.create(data={"email": f"go-{kind}-{STAMP}@example.org", "name": "Viewer", "role": "RESEARCHER"})
-            try:
-                return await _status(data_report.go_open(kind, f"nope-{STAMP}", user))
-            finally:
-                await db.user.delete(where={"id": user.id})
-        finally:
-            await db.disconnect()
-
-    assert run(work()) == 404

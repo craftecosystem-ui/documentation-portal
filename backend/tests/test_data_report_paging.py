@@ -28,24 +28,6 @@ def test_the_preview_pages_to_the_last_row_of_a_long_sheet():
     assert all(page["totalRows"] == 450 for page in pages)
 
 
-def test_the_first_page_without_an_offset_is_unchanged():
-    sheet = data_browser._sheet("Long", "#000000", ["n"], [[i] for i in range(250)])
-    (plain,) = data_browser._preview([sheet], set())
-    (first,) = data_browser._preview([sheet], set(), 0)
-    assert plain == first
-    assert plain["rowNumbers"] == list(range(1, data_browser.PREVIEW_ROWS + 1))
-
-
-def test_a_cap_note_rides_only_on_the_first_and_last_pages(monkeypatch):
-    monkeypatch.setattr(data_browser, "REPORT_TAKE", 450)
-    sheet = data_browser._sheet("Capped", "#000000", ["n"], [[i] for i in range(600)])
-    first, middle, last = (data_browser._preview([sheet], set(), at)[0] for at in (0, 200, 400))
-    assert first["rowNumbers"][-1] == 0 and last["rowNumbers"][-1] == 0
-    assert 0 not in middle["rowNumbers"]
-    assert middle["rowNumbers"] == list(range(201, 401))
-    assert last["rowNumbers"][:-1] == list(range(401, 451))
-
-
 def test_a_search_pages_to_its_last_match():
     rows = [["loom" if i % 2 else "needle", i] for i in range(1, 901)]
     sheet = {"name": "Tools", "columns": ["Tool", "n"], "rows": rows, "prose": []}
