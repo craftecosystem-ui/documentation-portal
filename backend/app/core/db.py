@@ -1,26 +1,39 @@
 import asyncio
 import logging
 from contextlib import suppress
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import SplitResult, parse_qsl, urlencode, urlsplit, urlunsplit
 
 from prisma import Prisma
 
-from app.core.config import get_settings
+from app.core.config import _is_local_db_host, get_settings
 
 logger = logging.getLogger(__name__)
 
 _POOLER_HOST_SUFFIX = ".pooler.supabase.com"
 
 
+def _bounded(parts: SplitResult) -> str:
+    settings = get_settings()
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    present = {key.lower() for key in query}
+    if "connection_limit" not in present:
+        query["connection_limit"] = str(settings.database_connection_limit)
+    if settings.database_pool_timeout is not None and "pool_timeout" not in present:
+        query["pool_timeout"] = str(settings.database_pool_timeout)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+
+
 def build_runtime_database_url(base_url: str) -> str:
     settings = get_settings()
-    if not settings.database_use_transaction_pooler:
-        return base_url
     try:
         parts = urlsplit(base_url)
     except ValueError:
         return base_url
     host = parts.hostname or ""
+    if not settings.database_use_transaction_pooler:
+        if not parts.scheme.startswith("postgres") or _is_local_db_host(host):
+            return base_url
+        return _bounded(parts)
     if not host.endswith(_POOLER_HOST_SUFFIX):
         return base_url
 
