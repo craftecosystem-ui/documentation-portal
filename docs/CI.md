@@ -763,14 +763,15 @@ because a `.env` that is quietly pointed at a real database is a much worse way 
 so an image move is a reviewed diff. `ubuntu-26.04`, the Ubuntu the servers run, keeps the jobs that need
 production parity or stable screenshot fonts: Backend tests, the two backend database shards,
 Failing-first proofs, Questionnaire unify backfill, Web outbox against a real stack, Every client request
-body validates against its backend model, `targeted-tests.yml`, every Design fidelity job except `Changed
-areas`, and backup-db's `pg_dump to S3`, which installs `postgresql-client-17` from the image's
-`resolute-pgdg` source. Every other job runs on `ubuntu-24.04`: the path filters, the web typecheck, lint
-and unit specs, the browser jobs, Android build, README check, Trace models conformance, APK size, docs,
-the comment stripper, manifests, questionnaire parity, the report budget, CodeQL, the emulator workflow,
-and the deploy, publish and probe workflows. `ubuntu-26.04` is not one of GitHub's standard labels: on
-2026-12-12 its jobs queued for hours while the organisation used 20 of its 60 hosted slots, and
-`ubuntu-24.04` jobs started within seconds.
+body validates against its backend model, `targeted-tests.yml`, Deploy scripts (24.04's shellcheck 0.9.0
+reports SC2015 at `backend/deploy/blue_green.sh` line 312, which 26.04's newer shellcheck accepts), every
+Design fidelity job except `Changed areas`, and backup-db's `pg_dump to S3`, which installs
+`postgresql-client-17` from the image's `resolute-pgdg` source. Every other job runs on `ubuntu-24.04`:
+the path filters, the web typecheck, lint and unit specs, the browser jobs, Android build, README check,
+Trace models conformance, APK size, docs, the comment stripper, manifests, questionnaire parity, the
+report budget, CodeQL, the emulator workflow, and the deploy, publish and probe workflows. `ubuntu-26.04`
+is not one of GitHub's standard labels: on 2026-12-12 its jobs queued for hours while the organisation
+used 20 of its 60 hosted slots, and `ubuntu-24.04` jobs started within seconds.
 
 **The owner's machine takes the heaviest jobs while it is idle.** Three organisation runners,
 `iit-fast-1` to `iit-fast-3`, labelled `iit-fast`, each a container with its own Docker daemon, network
@@ -1069,7 +1070,7 @@ parts that are not are exactly the parts that were wrong before.
 | The web app's two TypeScripts (§1) | From `frontend/`: `npx tsc --version` must print 7.x, `npx tsc6 --version` 6.x, and `node -p "require('typescript').version"` 6.x. The day typescript-eslint's peer range admits 7 (`npm view typescript-eslint peerDependencies`), the subsection's last paragraph is the removal recipe. |
 | ESLint 10 and its three out-of-range plugins (§1) | `frontend/e2e/eslint-rules-run-unit.spec.ts`, in the Unit specs step, fails if any plugin stops reporting. `npm view eslint-plugin-react peerDependencies` (and the same for eslint-plugin-import and eslint-plugin-jsx-a11y) says when the `ERESOLVE` warnings should stop. |
 | npm 12 and the install-script policy (§1) | The web job's "Install npm 12" step prints `npm --version` (12.x), and its Install step prints no `install scripts blocked` lines. From `frontend/`, with npm 12, `npm install-scripts ls` must print "No packages with unreviewed install scripts". The day the Node in `engines.node` bundles npm 12 (its release notes say so), delete the "Install npm 12" step from `checks.yml` and from `deploy-frontend.yml`. |
-| The runner images | `grep -n "runs-on" .github/workflows/*.yml`: no job names `ubuntu-latest`. Backend and database tests, request-body validation, `targeted-tests.yml`, every Design fidelity job except `Changed areas` and backup-db's `pg_dump to S3` name `ubuntu-26.04`; every other job names `ubuntu-24.04` (since 2026-12-12). The jobs a picker routes read `fromJSON(needs.<picker>.outputs.routes)`, which names `iit-fast` only for the jobs given one of the owner's idle runners; everything else falls back to the job's hosted image. Delete `EMULATOR_RUNNER` and every job runs hosted. |
+| The runner images | `grep -n "runs-on" .github/workflows/*.yml`: no job names `ubuntu-latest`. Backend and database tests, request-body validation, `targeted-tests.yml`, Deploy scripts, every Design fidelity job except `Changed areas` and backup-db's `pg_dump to S3` name `ubuntu-26.04`; every other job names `ubuntu-24.04` (since 2026-12-12). The jobs a picker routes read `fromJSON(needs.<picker>.outputs.routes)`, which names `iit-fast` only for the jobs given one of the owner's idle runners; everything else falls back to the job's hosted image. Delete `EMULATOR_RUNNER` and every job runs hosted. |
 | The interpreter CI tests and the box runs (§1, §3) | `backend/tests/test_interpreter_pin.py`, in the Backend tests job: `python-version` in `checks.yml` must be the CPython version `deploy-backend.yml` and `infra/terraform/user_data.sh` pin, and those two must pin the same python-build-standalone asset and SHA-256, verified before it is unpacked, with its standard library byte-compiled before the build takes its name. Where each pin came from, and how to move it: [backend/DEPLOY_AWS.md](../backend/DEPLOY_AWS.md) §9. |
 | Branch protection: whether the checks are required | **UNVERIFIED from here** — console state, and the single most load-bearing unverifiable claim on this page. Nothing in `.github/` can assert it. **Settings → Branches**, or `gh api repos/:owner/:repo/branches/main/protection`. |
 | Everything about cutting a release | [RELEASING.md](RELEASING.md), which owns it. This document states only where `publish-android.yml` sits in the pipeline and which secrets it reads; if the two disagree about anything else, RELEASING.md wins. |
