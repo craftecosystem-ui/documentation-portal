@@ -2,6 +2,8 @@ import { deflateSync } from "node:zlib";
 
 import type { BrowserContext, Route } from "@playwright/test";
 
+import { presentSessionCookies } from "./fakeSessionCookie";
+
 type Json = Record<string, unknown>;
 
 export type Call = { method: string; path: string; query: URLSearchParams; body: Json | null; at: number; headers: Record<string, string> };
@@ -922,6 +924,7 @@ export class DataExplorerFake {
   }
 
   async install(context: BrowserContext, theme: "light" | "dark" = "light"): Promise<void> {
+    await presentSessionCookies(context, "e2e-data-explorer");
     await context.addInitScript((chosen) => {
       window.localStorage.setItem("field_repo_token", "e2e-data-explorer");
       window.localStorage.setItem("field_repo_preferences", JSON.stringify({ theme: chosen, reducedMotion: true, largerText: false, highContrast: false }));

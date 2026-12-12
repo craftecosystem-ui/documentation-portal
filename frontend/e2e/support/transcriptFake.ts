@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import type { Page, Route } from "@playwright/test";
 
+import { presentSessionCookies } from "./fakeSessionCookie";
+
 export type Call = { method: string; path: string; query: URLSearchParams; body: unknown };
 type Json = Record<string, unknown>;
 
@@ -275,6 +277,7 @@ export class TranscriptFake {
   }
 
   async install(page: Page): Promise<void> {
+    await presentSessionCookies(page.context(), "e2e-transcript-fixture");
     await page.addInitScript(() => {
       window.localStorage.setItem("field_repo_token", "e2e-transcript-fixture");
       window.localStorage.setItem("field_repo_preferences", JSON.stringify({ theme: "light", reducedMotion: true, largerText: false, highContrast: false }));
