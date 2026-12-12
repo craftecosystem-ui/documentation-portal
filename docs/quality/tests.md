@@ -36,10 +36,10 @@ a journey, and duplicates.
 | --- | --- | --- |
 | Spec files in `frontend/e2e` | 217 | 162 |
 | `*-unit.spec.ts` files | 163 | 133 |
-| `test(` call sites | 2136 | 622 |
-| Lines of spec code | 40,818 | 17,634 |
-| Tests listed by `npx playwright test --list` | 2803 | 1062 |
-| Tests in the `npm run test:unit` selection | 1934 | 635 |
+| `test(` call sites | 2136 | 623 |
+| Lines of spec code | 40,818 | 17,639 |
+| Tests listed by `npx playwright test --list` | 2803 | 1063 |
+| Tests in the `npm run test:unit` selection | 1934 | 636 |
 | Spec files that read files from disk | 136 | 54 |
 | `waitForTimeout` calls in `frontend/e2e` | 77 | 20 |
 
@@ -51,7 +51,7 @@ were trimmed and 37 were kept whole.
 
 ### What the deleted tests were
 
-- **Source text.** 339 tests read a component, page or library file as a string and
+- **Source text.** 338 tests read a component, page or library file as a string and
   checked it for a substring or a pattern. They broke on a harmless refactor and passed when the
   behaviour was broken, so they all went, except the static guards listed below.
 - **Copy, layout and display.** Wording, class names, colours, spacing, sort order on screen,
@@ -164,14 +164,30 @@ bench holds up.
 - **Slowest unit test.** In `data-explorer-engine-unit.spec.ts`, "a large file that drops resumes
   with a Range request and lands whole" takes about 21 s of the file's 23 s, comparing a 20 MB
   `Uint8Array` with `toEqual` element by element. A byte comparison as strict (`Buffer.compare`)
-  would take under a second. It also failed once locally with `write UNKNOWN` and passed on the
-  next run.
+  would take under a second. Locally it failed twice in three runs with `write UNKNOWN` and passed
+  on the third; the base version also passed locally, so this is the test's memory load, not this pass.
 - **One worker.** `playwright.config.ts` runs one worker unless `E2E_WORKERS` is set, and the
   `Unit specs` step does not set it. The unit specs share no state, so four workers would cut the
   non-trace part of the step to about a quarter.
 - **Most loaded browser specs.** `fidelity-build-web` (18 `page.goto`), `fidelity-build-errors`
   (14), then the questionnaire journey specs. Failing-first proofs are a backend job and are not
   in this pass.
+
+## Coverage given up that rules 1 to 3 might still want
+
+These went because nothing ran them, or because the server enforces the same rule, but they touch
+security, privacy or data integrity. The owner decides whether each needs a new test:
+
+- **A new record needs a coordinate.** `location-mandatory` asserted a validation message the form
+  no longer gives and went; the rule needs a unit test of the form's save gate.
+- **The upload quality gate's refusals.** Only its "never refuses a good photo" tests remain.
+- **Trace option names.** The panel's option table was checked against the engine's sanitiser; a
+  misspelt option would now pass silently.
+- **Record kinds against the handset.** `record-switcher-unit` compared the switcher's kinds with
+  Android; it went as wording.
+- **Record body fields.** `record-parity-fields-unit` kept two body checks (`craftStartDate` cleared
+  to null, `experienceMonths` keeping 0 apart from null); the rest of its source checks went, and
+  `web-request-fixtures-unit` drives the bodies against the shared fixtures.
 
 ## For the release owner
 
@@ -182,6 +198,15 @@ bench holds up.
   names should go.
 - Docs that cited a deleted spec by path now name it as removed on 2026-12-13. Prose that describes
   what a deleted spec checked, and the archive docs, still read as before.
+- Land both portals' `quality/tests` together: documentation-portal no longer carries the
+  `@qf` markers that designer-portal's specs carry, and the shared data explorer, transcript and
+  field voices specs are byte-identical across the two.
+- The `shared/*.sha256` manifests are generated. If one conflicts on merge, re-run the sync script
+  that owns it (`scripts/sync_data_explorer.py`, `sync_transcript_web.py`, `sync_field_voices.py`)
+  with `--to` the other portal rather than editing the file.
+- Every unit spec that is left, except the trace engine's, passed locally after the last merge.
+  The trimmed browser specs were checked by `tsc`, eslint and `playwright test --list` only; their
+  first run is CI.
 - `docs/REPO_FACTS.md` needs regenerating after the merge.
 
 ## Plan, in order
@@ -266,7 +291,7 @@ removed only source-text tests say how many went; the second pass's reason follo
 | `landing-institutions-unit.spec.ts` | deleted | 9 → 0 | - | every test read source as text |
 | `learned-model-offer-unit.spec.ts` | trimmed | 8 → 1 | 2 | 1 source-text tests removed; the saved trace provenance must not claim a learned model that did not run; offer gating and labels go, and the pinned digest/size check is trace-models-delivery-unit's |
 | `list-all-pages-unit.spec.ts` | trimmed | 3 → 2 | 6 | byte-identical to DR before and after (edited DR, copied over) |
-| `list-back-nav.spec.ts` | trimmed | 3 → 3 | 5,6 | byte-identical to DR before and after (edited DR, copied over); call sites unchanged, 33 generated runs become 8 |
+| `list-back-nav.spec.ts` | kept | 3 → 3 | 5,6 | byte-identical to DR before and after (edited DR, copied over); call sites unchanged, 33 generated runs become 8 |
 | `list-memory-url-unit.spec.ts` | deleted | 5 → 0 | - | byte-identical to the DR copy; the behaviour is driven end to end by the CI spec list-back-nav |
 | `local-media-download-unit.spec.ts` | trimmed | 4 → 1 | 7 | kept the conventional dated name for an unnamed file; the name and mime tables and stamp padding went |
 | `location-legacy-and-theme.spec.ts` | trimmed | 3 → 2 | 2 | no shared mutable state in FR; kept the two legacy-record integrity tests, FR copy matches the source |
@@ -278,7 +303,7 @@ removed only source-text tests say how many went; the second pass's reason follo
 | `markdown-remote-image-unit.spec.ts` | trimmed | 4 → 2 | 1 | kept that stored text never fetches a remote image (inline or reference style); rendering details went |
 | `me-probe-unit.spec.ts` | trimmed | 5 → 2 | 1 | 1 source-text tests removed; byte-identical to DR, same edit copied |
 | `media-cdn-host-unit.spec.ts` | trimmed | 5 → 1 | 2 | 2 source-text tests removed; kept reading a CloudFront signature's expiry; a variant and a source-text CSP check went |
-| `media-transcribe-choice-unit.spec.ts` | trimmed | 6 → 6 | 2 | the transcription request each upload and queued upload carries (KEEP 2); F4 and F7 lost their component source checks; only carrier of @qf:F2, F3, F4, F6 and F7 in both portals |
+| `media-transcribe-choice-unit.spec.ts` | kept | 6 → 6 | 2 | the transcription request each upload and queued upload carries (KEEP 2); F4 and F7 lost their component source checks; only carrier of @qf:F2, F3, F4, F6 and F7 in both portals |
 | `media-url-refresh-unit.spec.ts` | trimmed | 34 → 7 | 2 | 5 source-text tests removed; kept expiry detection, the 403 refresh, the loop guard and terminator, the single re-read, the budget stop and the end-to-end expired-url path; the 22 edge variants went |
 | `naming-unit.spec.ts` | trimmed | 13 → 8 | 3 | byte-identical copy of the DR edit (cp); kept the shared session-title contract table, every naming-golden table check, and the estimated-time rule (SESSION_DATE/UPLOAD_TIME sources and the timeKnown overload are their own branches, not all in the table); dropped fixture sanity checks, the naming phone display formatter and leaf cases the golden rows cover |
 | `nav-responsive-unit.spec.ts` | deleted | 15 → 0 | - | source-text checks of nav layout classes, sheet titles and header markup |
@@ -288,7 +313,7 @@ removed only source-text tests say how many went; the second pass's reason follo
 | `offline-possible-duplicate-unit.spec.ts` | trimmed | 6 → 3 | 2 | 2 source-text tests removed; kept the outbox rewrites: Same person attaches media to the existing artisan, Different person re-sends with every candidate acknowledged, and an old queued body gains the field |
 | `oidc-sign-in-unit.spec.ts` | trimmed | 15 → 8 | 1,3 | 1 source-text tests removed; same verdicts as DR (FR has no pw-state test) |
 | `outbox-account-bound-unit.spec.ts` | kept | 3 → 2 | 1 | 1 source-text tests removed; byte-identical to DR: the outbox is sent only by the queuing account and the next account sees only its own entries (privacy) |
-| `page-width.spec.ts` | trimmed | 1 → 1 | 6 | byte-identical to DR before and after (edited DR, copied over); 60 generated runs become 30 |
+| `page-width.spec.ts` | kept | 1 → 1 | 6 | byte-identical to DR before and after (edited DR, copied over); 60 generated runs become 30 |
 | `pagination-unit.spec.ts` | deleted | 3 → 0 | - | byte-identical to the DR copy; pager copy only |
 | `pending-access-count-unit.spec.ts` | deleted | 2 → 0 | - | source text of where the pending-access badge hook reads and is mounted |
 | `photo-measure-unit.spec.ts` | trimmed | 39 → 10 | 2,3 | one case each for scale and rectified lengths, the refusals that would otherwise give a wrong number, rounding, unit conversion and the method marker; solver internals and variants go |
@@ -307,7 +332,7 @@ removed only source-text tests say how many went; the second pass's reason follo
 | `questionnaire-default-workshop-unit.spec.ts` | trimmed | 7 → 2 | 1 | kept the default pick (@qf:B30 carrier) and the rule that a workshop the user may not record in is never the default; date edge variants went |
 | `questionnaire-dictation-unit.spec.ts` | deleted | 12 → 0 | - | 9 source-text tests removed; every test read page and component source as text (exact import lines, call sites); it broke when an unused import was removed, which is what a change detector does |
 | `questionnaire-edit-unit.spec.ts` | trimmed | 14 → 2 | 2,3 | 8 source-text tests removed; kept the edit body never restamping the capture time and never sending a null location; the four tests that read the page as text went |
-| `questionnaire-fix-tray-unit.spec.ts` | trimmed | 1 → 1 | 2 | the fix tray acting on this device's queue (@qf:B39 carrier); its source-text lines went |
+| `questionnaire-fix-tray-unit.spec.ts` | kept | 1 → 1 | 2 | the fix tray acting on this device's queue (@qf:B39 carrier); its source-text lines went |
 | `questionnaire-fr-web.spec.ts` | trimmed | 39 → 20 | 1,2,5 | kept one browser test per feature marker the registry needs, the answer lock, consent before Start and the fill-from-recording permission; duplicates, layout at 360 px, redirects and preview/drafting UI went |
 | `questionnaire-identical-file-unit.spec.ts` | trimmed | 3 → 1 | 2 | kept the streaming SHA-256 of a picked file, which now carries @qf:B14; the copy test and the source-text test that carried the marker went |
 | `questionnaire-inbox-unit.spec.ts` | trimmed | 13 → 4 | 2,3 | 1 source-text tests removed; kept inbox rows from the backend (@qf:B25 carrier), Approve and Return posting to the review route, P8 asking only for answers a take would change, and File it sending the contract's targets; copy, request sharing and source text went |
@@ -316,7 +341,7 @@ removed only source-text tests say how many went; the second pass's reason follo
 | `questionnaire-library-unit.spec.ts` | trimmed | 20 → 4 | 1,2 | 5 source-text tests removed; kept per-account offline form copies, offline form writes sent in order with remapped ids, and the only carriers of @qf:B32 and @qf:A2 (source-text, see LINT); tabs, kinds, bundles and copy went, most also covered by questionnaire-library-stack against a real stack |
 | `questionnaire-live-fixes-unit.spec.ts` | trimmed | 6 → 2 | 2 | 3 source-text tests removed; kept that only the files that failed are kept for retry; the message copy went |
 | `questionnaire-media-unit.spec.ts` | deleted | 3 → 0 | - | every test read source as text |
-| `questionnaire-outbox-report-unit.spec.ts` | trimmed | 3 → 1 | 3 | kept the install id and request-header contract; the admin diagnostics display went |
+| `questionnaire-outbox-report-unit.spec.ts` | trimmed | 3 → 1 | 3 | kept the install id that the outbox headers carry; the header wiring was checked as source text and went, as did the admin diagnostics display |
 | `questionnaire-prompts-unit.spec.ts` | trimmed | 3 → 1 | 2 | 1 source-text tests removed; kept the prompt dismissals that keep a take (no data lost on Finish); the exact-copy test went |
 | `questionnaire-prompts-visual.spec.ts` | deleted | 1 → 0 | - | screenshots of every prompt at 360 px in two themes, run by no workflow: visual only |
 | `questionnaire-queue-owner-unit.spec.ts` | kept | 5 → 4 | 1,2 | 1 source-text tests removed; queued sessions stay with the account that queued them |
@@ -350,7 +375,7 @@ removed only source-text tests say how many went; the second pass's reason follo
 | `record-edit-refusal.spec.ts` | kept | 1 → 1 | 2,5 | CI (checks.yml): the edit-a-record failure path; byte-identical with DR |
 | `record-form-dictation-unit.spec.ts` | trimmed | 27 → 6 | 2,3 | 11 source-text tests removed; kept how rich text is stored (prose byte for byte, formatted as JSON round trip, encoded block kinds, prose decoding, the multi-note join and the EXIF append) |
 | `record-parity-fields-unit.spec.ts` | trimmed | 16 → 2 | 2,7 | kept only the two payload-builder guards no behavioural test covers (craftStartDate cleared with an explicit null; experienceMonths keeps 0 apart from null), reduced to their recordPayloads.ts/ArtisanForm statements; web-request-fixtures-unit feeds only "5" and "" and a filled craftStartDate |
-| `record-photo-measure-scale.spec.ts` | trimmed | 2 → 2 | 6 | CI (checks.yml): regression for the shipped crash on placing the second scale mark (f7e71091), by tap and by arrow key; the tap loop's 1280px viewport variant removed (same non-responsive check), call sites unchanged |
+| `record-photo-measure-scale.spec.ts` | kept | 2 → 2 | 6 | CI (checks.yml): regression for the shipped crash on placing the second scale mark (f7e71091), by tap and by arrow key; the tap loop's 1280px viewport variant removed (same non-responsive check), call sites unchanged |
 | `record-photo-measure-unit.spec.ts` | trimmed | 32 → 9 | 2,3 | 1 source-text tests removed; kept the measured value written to the column (metric sheet, end-to-end 12 in, mm reference into inches, rounding to Decimal(10,2)) and the measurementMethods body (travels, dropped on type-over or clear, unknown column never sent, absent when nothing accepted) |
 | `record-pickers-unit.spec.ts` | trimmed | 29 → 7 | 2 | kept which artisan links a craft change drops (core single and multi cases, an off-page or unfiled artisan keeps its link, ticking drops nobody) and that a narrower answer never drops the edited record's option |
 | `record-switcher-unit.spec.ts` | deleted | 33 → 0 | - | 3 source-text tests removed; the record switcher's labels, routes, notices, debounce, handset copy parity and source text (navigation UI; ids are server cuids so the encoding test guards nothing real) |
@@ -389,7 +414,7 @@ removed only source-text tests say how many went; the second pass's reason follo
 | `trace-frame-sharpen-unit.spec.ts` | trimmed | 15 → 11 | 4 | tests of frontend/lib/trace/imageEdit.ts, a file in shared/trace-engine.sha256 that no engine-pass spec exercises; left for the trace engine owners, only the FramePanel source read, the edit-sentence copy and the bound constants go |
 | `trace-options-unit.spec.ts` | trimmed | 47 → 4 | 1,2 | 1 source-text tests removed; the attached/downloaded SVG's path data, document, provenance escaping and the no-identifying-data rule stay; the parameter table, preset notices, readout and file-name variants go |
 | `trace-stages-unit.spec.ts` | deleted | 16 → 0 | - | progress bar weights and sentence; UI not in KEEP 1-8 (the stage list is pinned by trace-conformance-unit) |
-| `transcript-contract-unit.spec.ts` | trimmed | 15 → 8 | 1,3 | transcript view shape, copy/export vectors, status enum with permission-gated actions, link sanitiser, golden file names and the English contract (KEEP 1, 3); wording, formatters and karaoke went |
+| `transcript-contract-unit.spec.ts` | trimmed | 15 → 9 | 1,3 | transcript view shape, copy/export vectors, status enum with permission-gated actions, link sanitiser, golden file names and the English contract (KEEP 1, 3); wording, formatters and karaoke went |
 | `transcript-insights-unit.spec.ts` | deleted | 13 → 0 | - | 4 source-text tests removed; batching, polling and dialog details; @qf:H1 stays on the DR copy, so one web carrier remains |
 | `transcript-preview-unit.spec.ts` | trimmed | 7 → 1 | 3 | the shared transcript contract's preview vectors, parsed from the server's Markdown (KEEP 3); speaker colours, palette, hash and snippet formatting went |
 | `transcript-refine-unit.spec.ts` | trimmed | 3 → 1 | 1 | kept who may refine a stored transcript (uploader and content admins only), which carries @qf:R1 |

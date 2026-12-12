@@ -8,7 +8,6 @@ one went whole. "Asserted on source text" means the test read code as a string a
   - 8 tests: status labels, unknown status, chip colours, invitation and request labels: copy and CSS classes
   - 4 tests: rejected, suspended, network/500 and foreign-code refusals: variants of the same code reader
 - `account-password-unit.spec.ts`
-  - "no copy admits a gap" : asserted on source text
   - 5 tests: public screens outside the protected tree, Forgot link, forgot page has no not-found branch, forced change drawn above the tree, Settings offers set-a-password: source text and file layout (signed-out list is pinned by signed-out-routes-unit)
   - 2 tests: Retry-After words / first sign-in date display: formatters
 - `api-error-text-unit.spec.ts`
@@ -67,7 +66,6 @@ one went whole. "Asserted on source text" means the test read code as a string a
   - "an empty search is the whole list in catalogue order, grouped by sub-category" : fixture census, a second search variant, grouping/order display, or source text
   - "the catalogue revalidates with the server's ETag and survives offline from the stored copy" : fixture census, a second search variant, grouping/order display, or source text
 - `craft-no-free-text-unit.spec.ts`
-  - "no form has a free-text craft input" : asserted on source text
   - "every craft picker is CraftSelect" : asserted on source text
   - "no picker reads the paged craft list any more" : asserted on source text
   - "CraftSelect submits ids only, and its search box is not a form value" : asserted on source text
@@ -993,7 +991,6 @@ one went whole. "Asserted on source text" means the test read code as a string a
   - "an absurdly long name is cut before it reaches a filesystem" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
   - "the suffix goes through the same deny-list as the stem" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
 - `transcript-contract-unit.spec.ts`
-  - "the web's strings are the shared file, byte for byte" : byte equality of the web and shared transcript strings: copy across clients (rule 4)
   - "the copy rules hold beyond the fixtures" : extra cases beyond the contract vectors
   - "timestamps and lengths follow the fixtures" : clock/length formatters; timestamps are inside the kept copy vectors
   - "no speech reads as its own finished state and offers no retry" : label, tone and note wording
