@@ -617,8 +617,7 @@ export default function SharingPage() {
         );
       }
       const blob = await zip.generateAsync({ type: "blob" });
-      const { exportFilename, whenNamingReady } = await import("@/lib/naming");
-      await whenNamingReady();
+      const { exportFilename } = await import("@/lib/naming");
       saveBlobToDevice(blob, exportFilename("Shared-Data", "Export", "zip", { subject: ownerLabel }));
     }, "Download ready.");
     if (capped) {

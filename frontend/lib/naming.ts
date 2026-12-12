@@ -1,4 +1,5 @@
-import { asciiFold, loadAsciiFold } from "@/lib/asciiFold";
+import anyAscii from "any-ascii";
+
 import { PORTAL } from "@/lib/namingPortal";
 
 export { PORTAL };
@@ -58,14 +59,10 @@ export function indicInherentVowels(value: string): string {
 
 export function toAscii(value: string | null | undefined): string {
   if (!value) return "";
-  return asciiFold(indicInherentVowels(String(value).normalize("NFC")));
+  return anyAscii(indicInherentVowels(String(value).normalize("NFC")));
 }
 
 export const transliterate = toAscii;
-
-export function whenNamingReady(): Promise<void> {
-  return loadAsciiFold().catch(() => undefined);
-}
 
 const text = (value: unknown): string => (value === null || value === undefined ? "" : String(value));
 

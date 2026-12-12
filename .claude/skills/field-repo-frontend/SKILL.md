@@ -2001,14 +2001,11 @@ Each of these looks wrong and is deliberate. Most were a shipped bug.
   workshop they belong to. The Android twin (`data/ToolArtisans.kt`) is held to the same
   `shared/tool-scope-vectors.json`. Narrowing tools by workshop is the server's job
   (`GET /tools?workshopId=`), never a client-side `workshopId` test.
-- **A name with a non-ASCII character waits for the transliteration table (2026-12-13).** In the browser,
-  `@/lib/asciiFold` resolves to `lib/asciiFoldBrowser.ts` (`turbopack.resolveAlias`, `browser` condition): an
-  ASCII-only name folds at once, and any other needs the `any-ascii` table, a chunk of its own that starts
-  loading when `lib/naming.ts` is first evaluated (once per session; a failed load retries after 10 s or on
-  `online`). Before it arrives, a name built during render suspends (it throws a thenable) and one
-  built in an event handler throws, so a handler that names something from user text awaits `whenNamingReady()`
-  first. The server and the specs resolve `lib/asciiFold.ts`, which imports the table statically. Never import
-  `any-ascii` anywhere else: one static import puts the whole table back into every route that names a file.
+- **`lib/naming` is synchronous and bundles the any-ascii table; keep it that way (2026-12-13).** Every name
+  built during capture, an offline save, the outbox or a workshop-title render calls it directly, so no name can
+  wait on a download or fail for want of one. Only a download that needs the network anyway may name through
+  `lib/namingDeferred` (`deferredExportFilename`), which imports naming on first use; use it where it takes the
+  table out of a route's first-load JS, not as a habit. The data explorer's imports of `lib/naming` stay as they are.
 
 **Effects guarded by a ref (the deadlock shape)**
 - **An effect that claims a ref guard on START and gates its completion on a `cancelled` flag MUST
