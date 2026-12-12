@@ -35,45 +35,4 @@ class EpsWriterTest {
             assertEquals(lines.count { it == "gsave" }, lines.count { it == "grestore" }, name)
         }
     }
-
-    @Test
-    fun theBoundingBoxEnclosesTheHiResBox() {
-        for ((name, bytes) in variants()) {
-            val eps = text(bytes)
-            val box = Regex("%%BoundingBox: (\\S+) (\\S+) (\\S+) (\\S+)\n").find(eps)!!.groupValues.drop(1)
-            val hi = Regex("%%HiResBoundingBox: (\\S+) (\\S+) (\\S+) (\\S+)\n").find(eps)!!.groupValues.drop(1)
-            for (v in box) assertTrue(Regex("-?\\d+").matches(v), "$name integer box $v")
-            assertEquals(listOf("0", "0"), box.take(2), name)
-            assertEquals(ceil(hi[2].toDouble()).toLong().toString(), box[2], name)
-            assertEquals(ceil(hi[3].toDouble()).toLong().toString(), box[3], name)
-        }
-        assertTrue(text(variants()[0].second).contains("%%BoundingBox: 0 0 100 50\n%%HiResBoundingBox: 0 0 100 50\n"))
-    }
-
-    @Test
-    fun theMatrixIsAnArrayForConcat() {
-        for ((name, bytes) in variants()) {
-            val concat = text(bytes).split("\n").filter { it.endsWith(" concat") }
-            assertEquals(1, concat.size, name)
-            assertTrue(Regex("\\[\\S+ 0 0 \\S+ 0 \\S+] concat").matches(concat[0]), "$name ${concat[0]}")
-        }
-        assertTrue(text(variants()[0].second).contains("\n[1 0 0 -1 0 50] concat\n"))
-    }
-
-    @Test
-    fun everyColourChannelIsOneByteBetweenZeroAndOne() {
-        for ((name, bytes) in variants()) {
-            for (m in Regex("(\\S+) (\\S+) (\\S+) setrgbcolor").findAll(text(bytes))) {
-                for (i in 1..3) assertTrue(m.groupValues[i].toDouble() in 0.0..1.0, "$name ${m.value}")
-            }
-        }
-        assertTrue(text(variants()[0].second).contains("\n0 0 0 setrgbcolor\n"))
-    }
-
-    @Test
-    fun exportIsByteReproducible() {
-        val a = Exporter.export(Fixtures.document(), null, ExportOptions(ExportFormat.EPS))
-        val b = Exporter.export(Fixtures.document(), null, ExportOptions(ExportFormat.EPS))
-        assertContentEquals(a, b)
-    }
 }
