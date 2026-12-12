@@ -20,6 +20,10 @@ on:
         description: "runs-on for the jobs, as a JSON string or list, e.g. \"ubuntu-26.04\" or [\"self-hosted\",\"linux\"]"
         type: string
         default: '"ubuntu-26.04"'
+      shutdown_runner:
+        description: "After approving, shut down the self-hosted upload machine (it terminates on shutdown)"
+        type: boolean
+        default: false
       only_shards:
         description: "Comma-separated shard numbers to run (blank runs every shard)"
         type: string
@@ -234,3 +238,7 @@ jobs:
           set -euo pipefail
           python -c "import requests" 2>/dev/null || python -m pip install -q requests
           python scripts/ops/import_drive_workshops.py --plan "$PLAN" --phase approve --log "$RUNNER_TEMP/approve.jsonl" "$MODE" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Shut the upload machine down
+        if: ${{ always() && inputs.shutdown_runner && runner.environment == 'self-hosted' }}
+        run: sudo shutdown -h +1 "Drive import finished"
