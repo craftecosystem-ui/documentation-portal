@@ -9,7 +9,6 @@ from starlette.requests import HTTPConnection
 
 from app.core.config import get_settings
 from app.core.db import db
-from app.core.security import CREDENTIAL_CLAIM, decode_access_token
 from app.core.roles import (  # noqa: F401
     CONTENT_ADMIN_ROLES,
     CONTENT_DELETE_REFUSAL,
@@ -35,6 +34,7 @@ from app.core.roles import (  # noqa: F401
     role_value,
     values_match,
 )
+from app.core.security import CREDENTIAL_CLAIM, decode_access_token
 from app.services import credential_links
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -49,8 +49,8 @@ async def may_edit_lower_ranked_record(user: Any, creator_id: str | None, *, cli
 
 _USER_CACHE_INFLIGHT_WAIT_SECONDS = 5.0
 
-_user_cache: "OrderedDict[str, tuple[float, Any]]" = OrderedDict()
-_user_cache_inflight: dict[str, tuple[Any, "asyncio.Future[Any]"]] = {}
+_user_cache: OrderedDict[str, tuple[float, Any]] = OrderedDict()
+_user_cache_inflight: dict[str, tuple[Any, asyncio.Future[Any]]] = {}
 _user_cache_epoch = 0
 
 
@@ -100,7 +100,7 @@ async def _load_user(user_id: str, ttl: float) -> Any:
         except (_LeaderGone, TimeoutError):
             pass
 
-    future: "asyncio.Future[Any]" = loop.create_future()
+    future: asyncio.Future[Any] = loop.create_future()
     future.add_done_callback(lambda done: done.cancelled() or done.exception())
     _user_cache_inflight[user_id] = (loop, future)
     epoch_at_start = _user_cache_epoch
@@ -412,20 +412,6 @@ def assert_can_contribute_relation(record: Any, user: Any, populated: bool, fiel
 def removes_links(stored: Any, wanted: Any) -> bool:
     kept = {str(value) for value in (wanted or []) if value}
     return any(str(value) not in kept for value in (stored or []) if value)
-
-
-def assert_owner_or_admin(record: Any, user: Any, owner_field: str = "createdById") -> None:
-    if is_content_admin(user):
-        return
-    if get_value(record, owner_field) != get_value(user, "id"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You can only access records you created",
-        )
-
-
-def assert_admin_or_owner(record: Any, user: Any, owner_field: str = "createdById") -> None:
-    assert_owner_or_admin(record, user, owner_field)
 
 
 def assert_can_delete(user: Any) -> None:

@@ -7,10 +7,10 @@ from pydantic import BaseModel
 from app.core.db import db
 from app.core.deps import (
     assert_can_contribute_relation,
-    removes_links,
     assert_can_delete,
     get_current_user,
     get_value,
+    removes_links,
     require_admin,
     require_content_admin,
     require_workshop_manager,
@@ -25,15 +25,15 @@ from app.schemas.access import (
 )
 from app.schemas.questionnaire import WorkshopQuestionnaireUpdate
 from app.schemas.records import WORKSHOP_TYPES, WorkshopCreate, WorkshopUpdate
-from app.services.questionnaire_instruments import require_questionnaire
-from app.services import email_outbox
+from app.services import completeness as completeness_module, email_outbox
 from app.services.access import guard_record_edit, record_revision
-from app.services import completeness as completeness_module
+from app.services.app_settings import load_app_settings
+from app.services.artisan_merge import redirect_merged_artisans
 from app.services.concurrency import gather_reads
 from app.services.pagination import normalize_pagination, page_payload
+from app.services.questionnaire_instruments import require_questionnaire
 from app.services.records import (
     Relation,
-    public_encode,
     add_date_range,
     apply_status_policy_create,
     apply_status_policy_update,
@@ -46,6 +46,7 @@ from app.services.records import (
     count_and_page,
     hydrate_relations,
     merge_field_provenance,
+    public_encode,
     require_record,
     resubmit_status,
     take_expected_updated_at,
@@ -64,8 +65,6 @@ from app.services.workshop_access import (
     valid_level,
     workshop_is_curated,
 )
-from app.services.app_settings import load_app_settings
-from app.services.artisan_merge import redirect_merged_artisans
 from app.services.workshop_auto_map import auto_map_status, set_auto_map_enabled
 from app.services.workshop_inference import (
     apply_workshop_mapping,
@@ -251,7 +250,7 @@ async def create_workshop(
     apply_status_policy_create(current_user, data)
     try:
         created = await db.workshop.create(data=data)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raced = await client_key_replay_after_violation(
             db.workshop, payload.clientKey, exc, user_id=current_user.id
         )

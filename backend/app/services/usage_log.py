@@ -66,7 +66,7 @@ async def flush() -> int:
         return 0
     try:
         await db.usageevent.create_many(data=rows)
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.warning("usage log: %d timings were not kept", len(rows), exc_info=True)
         return 0
     return len(rows)
@@ -99,7 +99,7 @@ async def run_flush_worker() -> None:
             await purge()
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.warning("usage log pass failed", exc_info=True)
 
 

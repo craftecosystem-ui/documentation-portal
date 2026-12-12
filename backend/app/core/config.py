@@ -245,7 +245,7 @@ class Settings(BaseSettings):
         return algorithm
 
     @model_validator(mode="after")
-    def _check_two_factor_keys(self) -> "Settings":
+    def _check_two_factor_keys(self) -> Settings:
         try:
             parse_keyring(self.two_factor_encryption_key, self.two_factor_encryption_previous_keys)
         except KeyFormatError as exc:
@@ -253,7 +253,7 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def _harden_database_url(self) -> "Settings":
+    def _harden_database_url(self) -> Settings:
         self.database_url = _with_explicit_sslmode(self.database_url, self.database_require_ssl)
         if self.database_read_replica_url:
             self.database_read_replica_url = _with_explicit_sslmode(

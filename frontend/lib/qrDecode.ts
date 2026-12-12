@@ -1,6 +1,6 @@
 import { type GreyPlane } from "@/lib/imageQuality";
 import { applyHomography, solveHomography, type Homography, type Point } from "@/lib/photoMeasure";
-import { bilinearSample, sauvolaThreshold } from "@/lib/sketchRectify";
+import { bilinearSample } from "@/lib/sketchRectify";
 import {
   ALIGNMENT_CENTRES,
   ALPHANUMERIC,

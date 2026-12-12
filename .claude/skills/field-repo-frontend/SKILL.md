@@ -2083,5 +2083,6 @@ Each of these looks wrong and is deliberate. Most were a shipped bug.
 - [ ] platform differences are written in the feature registry or its doc, not paraphrased, and not
       in a code comment
 - [ ] no comments anywhere in the change (`python scripts/tools/strip_comments.py --check`)
-- [ ] `npm run typecheck && npm run lint` (frontend) · `ruff check app && pytest -q` (backend) ·
-      `./gradlew.bat :app:compileDebugKotlin` (Android)
+- [ ] static checks only on your machine: `npm run typecheck && npm run lint` (frontend) ·
+      `ruff check .` (backend). Suites, the Android build and the emulator run on GitHub Actions
+- [ ] no new test unless `testing-practices` allows one
