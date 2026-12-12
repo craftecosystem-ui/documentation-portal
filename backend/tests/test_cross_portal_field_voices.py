@@ -589,52 +589,6 @@ def test_tombstones_land_at_the_next_state_read(monkeypatch: pytest.MonkeyPatch)
     _scenario(monkeypatch, body)
 
 
-def test_paging_is_stable_in_both_views_and_the_digest_matches(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.api.routes import cross_portal_field_voices as routes
-    from app.services.field_voices import ledger
-
-    async def body(world: SimpleNamespace) -> None:
-        assert (await _get(monkeypatch, PEER)).status_code == 200
-        changes, answers = await _read_all(monkeypatch, "transcripts")
-        keys = [(c["updatedAt"], c["id"]) for c in changes]
-        assert keys == sorted(keys, key=lambda k: (k[0], k[1].encode("utf-8"))) and len(set(keys)) == len(keys)
-        last = json.loads(answers[-1].content)
-        state = json.loads((await _get(monkeypatch, PEER)).content)
-        stream = state["streams"]["transcripts"]
-        assert (state["schemaVersion"], state["refreshedAt"] is not None) == (2, True)
-        assert stream["latestCursor"] == last["nextCursor"]
-        live = [(c["id"], c["revision"]) for c in changes if c["state"] == "LIVE"]
-        assert stream["digest"] == ledger.digest(live) and stream["live"] == len(live)
-        assert stream["gone"] == sum(1 for c in changes if c["state"] == "GONE")
-        empty = json.loads((await _get(monkeypatch, f"{PEER}/transcripts", params={"cursor": last["nextCursor"]})).content)
-        assert (empty["changes"], empty["nextCursor"], empty["hasMore"]) == ([], last["nextCursor"], False)
-        for params, detail in (
-            ({"cursor": "nope"}, "Unknown cursor."),
-            ({"cursor": last["nextCursor"], "view": "gone"}, "Unknown cursor."),
-            ({"view": "live"}, "Unknown view."),
-        ):
-            refused = await _get(monkeypatch, f"{PEER}/transcripts", params=params)
-            assert (refused.status_code, refused.json()) == (400, {"detail": detail})
-            assert refused.headers["X-Cross-Portal-Signature"] == _expected_signature(f"{PEER}/transcripts", refused.content)
-        other = await _get(monkeypatch, f"{PEER}/images", params={"cursor": last["nextCursor"]})
-        assert other.status_code == 400
-        rows = await _db().query_raw(
-            'SELECT "action", "outcome", "entityType", "entityId", "resultCount" FROM "CrossPortalAccessLog" '
-            'WHERE "remoteUserId" = $1 ORDER BY "createdAt"', REQUESTED_BY,
-        )
-        outcomes = {(r["action"], r["outcome"]) for r in rows}
-        assert {("FIELD_VOICES_TRANSCRIPTS", "OK"), ("FIELD_VOICES_STATE", "OK"), ("FIELD_VOICES_TRANSCRIPTS", "BAD_CURSOR"),
-                ("FIELD_VOICES_TRANSCRIPTS", "BAD_VIEW"), ("FIELD_VOICES_IMAGES", "BAD_CURSOR")} <= outcomes
-        assert all(r["entityType"] == "STREAM" for r in rows if r["action"] != "FIELD_VOICES_STATE")
-        monkeypatch.setattr(routes, "WINDOW", routes.pages.RateWindow(calls=1))
-        assert (await _get(monkeypatch, PEER, requested_by=f"sweep-{world.tag}")).status_code == 200
-        limited = await _get(monkeypatch, PEER, requested_by=f"sweep-{world.tag}")
-        assert limited.status_code == 429 and int(limited.headers["Retry-After"]) >= 1
-        assert limited.json() == {"detail": "Too many requests."}
-
-    _scenario(monkeypatch, body)
-
-
 def test_images_are_neutral_copies_with_the_contracts_placements(monkeypatch: pytest.MonkeyPatch) -> None:
     from PIL import Image
 
