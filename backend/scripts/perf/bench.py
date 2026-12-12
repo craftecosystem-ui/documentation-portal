@@ -19,7 +19,10 @@ FIELD_VOICES_TOKEN = "perf-bench-cross-portal-token-0123456789"
 COLD_REPEATS = 3
 JITTER_RUNS = 3
 JITTER_MS = 4.0
+LOCKSTEP_RUNS = 2
 TOP_SITES = 6
+BODY_KEEP_BYTES = 4 * 1024 * 1024
+BODY_KEYS = frozenset({"body", "lockstepBody"})
 
 
 @dataclass(frozen=True)
@@ -143,6 +146,55 @@ def install_probe(client_type: Any) -> bool:
     return True
 
 
+class Lockstep:
+    def __init__(self) -> None:
+        self.active = False
+
+    def wrap(self, list_level: Any) -> Any:
+        if not self.active:
+            return list_level
+        turn = {"next": 0, "done": 0}
+        ready: asyncio.Condition | None = None
+
+        async def in_start_order(path: str, scope: Any) -> Any:
+            nonlocal ready
+            if ready is None:
+                ready = asyncio.Condition()
+            cond = ready
+            ticket = turn["next"]
+            turn["next"] += 1
+            try:
+                return await list_level(path, scope)
+            finally:
+                async with cond:
+                    await cond.wait_for(lambda: turn["done"] == ticket)
+                    turn["done"] += 1
+                    cond.notify_all()
+
+        return in_start_order
+
+
+LOCKSTEP = Lockstep()
+
+
+def install_lockstep() -> bool:
+    from app.services.data_explorer import walk
+
+    walker = getattr(walk, "Walk", None)
+    if walker is None:
+        return False
+    if getattr(walker.__init__, "lockstep", False):
+        return True
+    original = walker.__init__
+
+    def init(self: Any, list_level: Any, *args: Any, **kwargs: Any) -> None:
+        original(self, LOCKSTEP.wrap(list_level), *args, **kwargs)
+
+    init.lockstep = True  # type: ignore[attr-defined]
+    walker.__init__ = init
+    return True
+
+
 def clear_walk_cache() -> None:
     from app.services.data_explorer import walk
 
@@ -203,15 +255,13 @@ def walk_cache_present() -> bool:
     return getattr(walk, "WALK_CACHE", None) is not None
 
 
-async def cold_and_jitter(run: Callable[[], Awaitable[Any]]) -> dict[str, Any]:
-    if walk_cache_present():
-        cold: list[float] = []
-        for _ in range(COLD_REPEATS):
-            clear_walk_cache()
-            started = time.perf_counter()
-            await run()
-            cold.append((time.perf_counter() - started) * 1000)
-        return {"cold": summary(cold)}
+async def replays(run: Callable[[], Awaitable[Any]], main_hash: str) -> dict[str, Any]:
+    cold: list[float] = []
+    for _ in range(COLD_REPEATS):
+        clear_walk_cache()
+        started = time.perf_counter()
+        await run()
+        cold.append((time.perf_counter() - started) * 1000)
     strict: list[str] = []
     loose: list[str] = []
     for _ in range(JITTER_RUNS):
@@ -224,7 +274,26 @@ async def cold_and_jitter(run: Callable[[], Awaitable[Any]]) -> dict[str, Any]:
         body = _body(response)
         strict.append(fingerprint(body))
         loose.append(set_fingerprint(body))
-    return {"jitterHashes": sorted(set(strict)), "jitterSetHashes": sorted(set(loose))}
+    out: dict[str, Any] = {
+        "cold": summary(cold),
+        "jitterHashes": sorted(set(strict)),
+        "jitterSetHashes": sorted(set(loose)),
+    }
+    if install_lockstep():
+        locked: list[str] = []
+        for _ in range(LOCKSTEP_RUNS):
+            clear_walk_cache()
+            LOCKSTEP.active = True
+            try:
+                response = await run()
+            finally:
+                LOCKSTEP.active = False
+            body = _body(response)
+            locked.append(fingerprint(body))
+        out["lockstepHashes"] = sorted(set(locked))
+        if locked[-1] != main_hash:
+            out["lockstepBody"] = stable(body)
+    return out
 
 
 async def http_calls(client: Any, repeats: int) -> dict[str, Any]:
@@ -247,12 +316,14 @@ async def http_calls(client: Any, repeats: int) -> dict[str, Any]:
             entry["hash"] = fingerprint(body)
             entry["setHash"] = set_fingerprint(body)
             entry["callHashes"] = sorted({fingerprint(_body(r)) for r in seen})
+            if call.path.startswith("/api/") and len(response.content) <= BODY_KEEP_BYTES:
+                entry["body"] = stable(body)
             if call.path.startswith("/api/data/"):
-                entry.update(await cold_and_jitter(run))
+                entry.update(await replays(run, entry["hash"]))
             clear_walk_cache()
             entry["profile"] = await profiled(run)
         out[call.name] = entry
-        print(call.name, json.dumps(entry), flush=True)
+        print(call.name, json.dumps({k: v for k, v in entry.items() if k not in BODY_KEYS}), flush=True)
     return out
 
 
@@ -325,12 +396,48 @@ def order_volatile(entry: dict[str, Any]) -> bool:
     return len(strict) > 1 and len(loose) == 1
 
 
+def timing_dependent(entry: dict[str, Any]) -> bool:
+    seen = {entry.get("hash"), *entry.get("callHashes", []), *entry.get("jitterHashes", [])}
+    return len(seen | set(entry.get("lockstepHashes", []))) > 1
+
+
 def verdict(before: dict[str, Any], after: dict[str, Any]) -> str:
     if before.get("hash") == after.get("hash"):
         return "yes"
     if before.get("setHash") == after.get("setHash") and order_volatile(before):
         return "yes, same items; the before side's order changes with database timing alone"
+    locked = before.get("lockstepHashes", [])
+    if len(locked) == 1 and after.get("hash") == locked[0] and timing_dependent(before):
+        return (
+            "yes, byte-identical to the before side's own output when each folder listing finishes in the "
+            "order it started; its other outputs change with database timing alone"
+        )
     return "NO"
+
+
+def deterministic(entry: dict[str, Any]) -> str:
+    if "lockstepHashes" not in entry and "jitterHashes" not in entry:
+        return "—"
+    return "yes" if not timing_dependent(entry) else "NO"
+
+
+def first_difference(before: dict[str, Any], after: dict[str, Any]) -> str | None:
+    left, right = before.get("body"), after.get("body")
+    if not isinstance(left, dict) or not isinstance(right, dict):
+        return None
+    for key in ("files", "items", "entries", "artisans"):
+        a, b = left.get(key), right.get(key)
+        if not isinstance(a, list) or not isinstance(b, list):
+            continue
+        for index, (x, y) in enumerate(zip(a, b, strict=False)):
+            if x != y:
+                return f"{key}[{index}]: before {json.dumps(x, default=str)[:300]} after {json.dumps(y, default=str)[:300]}"
+        if len(a) != len(b):
+            return f"{key}: before {len(a)} items, after {len(b)}"
+    for key in sorted(set(left) | set(right)):
+        if left.get(key) != right.get(key):
+            return f"{key}: before {json.dumps(left.get(key), default=str)[:300]} after {json.dumps(right.get(key), default=str)[:300]}"
+    return None
 
 
 def _cold(entry: dict[str, Any]) -> str:
@@ -354,11 +461,12 @@ def compare(base: dict[str, Any], head: dict[str, Any]) -> tuple[str, list[str]]
         "",
         "Warm = 7 timed calls after one untimed call. Cold = 3 calls with the walk cache emptied before each.",
         "",
-        "| Endpoint | Before p50 / p95 ms | After warm p50 / p95 ms | × warm (p50) | After cold p50 / p95 ms "
-        "| × cold (p50) | Same output |",
-        "|---|---|---|---|---|---|---|",
+        "| Endpoint | Before p50 / p95 ms | Before cold p50 / p95 ms | After warm p50 / p95 ms | × warm (p50) "
+        "| After cold p50 / p95 ms | × cold (p50) | DB calls before → after | After deterministic | Same output |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     differ: list[str] = []
+    notes: list[str] = []
     profile = [
         "",
         "Where the time goes (one extra profiled call per side, walk cache emptied first):",
@@ -369,26 +477,41 @@ def compare(base: dict[str, Any], head: dict[str, Any]) -> tuple[str, list[str]]
     for name, after in head["calls"].items():
         before = base["calls"].get(name, {})
         if after.get("status") != 200 or before.get("status") != 200:
-            lines.append(f"| {name} | status {before.get('status')} | status {after.get('status')} | — | — | — | — |")
+            lines.append(
+                f"| {name} | status {before.get('status')} | — | status {after.get('status')} | — | — | — | — | — | — |"
+            )
             continue
         same = verdict(before, after)
         if same == "NO":
             differ.append(name)
+            found = first_difference(before, after)
+            if found:
+                notes.append(f"- {name}: first difference at {found}")
         ratio = before["p50"] / after["p50"] if after["p50"] else float("inf")
         cold = after.get("cold")
-        cold_ratio = f"{before['p50'] / cold['p50']:.1f}×" if cold and cold["p50"] else "—"
+        base_cold = before.get("cold") or before
+        cold_ratio = f"{base_cold['p50'] / cold['p50']:.1f}×" if cold and cold["p50"] else "—"
+        calls = f"{(before.get('profile') or {}).get('dbCalls', '—')} → {(after.get('profile') or {}).get('dbCalls', '—')}"
         lines.append(
-            f"| {name} | {before['p50']} / {before['p95']} | {after['p50']} / {after['p95']} | "
-            f"{ratio:.1f}× | {_cold(after)} | {cold_ratio} | {same} |"
+            f"| {name} | {before['p50']} / {before['p95']} | {_cold(before)} | {after['p50']} / {after['p95']} | "
+            f"{ratio:.1f}× | {_cold(after)} | {cold_ratio} | {calls} | {deterministic(after)} | {same} |"
         )
         profile += _profile_line("before", name, before) + _profile_line("after", name, after)
     volatile = [n for n, e in base["calls"].items() if e.get("status") == 200 and order_volatile(e)]
+    moving = [n for n, e in base["calls"].items() if e.get("status") == 200 and timing_dependent(e)]
     lines += [
         "",
         "Before side order checks: "
         + (", ".join(volatile) if volatile else "none")
         + " returned the same items in a different order when only the database timing changed.",
+        "",
+        "Before side timing checks: "
+        + (", ".join(moving) if moving else "none")
+        + " returned a different body when only the database timing changed (repeat calls, random delays "
+        "before each query, or every folder listing finishing in the order it started).",
     ]
+    if notes:
+        lines += ["", "Differences:", "", *notes]
     return "\n".join(lines + profile), differ
 
 
