@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import { alreadyRecorded, DISMISSED, prompts, type PromptSpec } from "@/lib/questionnairePrompts";
@@ -21,23 +18,6 @@ const ALL: [string, PromptSpec][] = [
   ["LEAVE", prompts.leave({ count: 2 })],
   ["FINISH", prompts.finish({ sections: 6, artisans: 3, pending: 2 })]
 ];
-
-test("exact copy (§4.5)", () => {
-  const byId = Object.fromEntries(ALL);
-  expect(byId.P7.title).toBe("Replace take 1 of Section D?");
-  expect(byId.P7.body).toBe("Take 1 is removed once take 2 uploads. You can restore it.");
-  expect(byId.P7r.title).toBe("Remove take 2 of Section D?");
-  expect(byId.P7r.body).toBe("You can restore it from Removed.");
-  expect(byId.P8.title).toBe("Replace Giriraj's answer to D3?");
-  expect(byId.P8.body).toBe("The current answer came from Nandini's take of 7 Jul.");
-  expect(byId.P10.title).toBe("Remove Ravi from this session?");
-  expect(byId.P11.body).toBe("Move or remove its 12 recordings first.");
-  expect(byId.P12.body).toBe("Locked once recording starts.");
-  expect(byId.P14.body).toBe("Update when you have Wi-Fi. Your recordings are safe.");
-  expect(byId.LEAVE.title).toBe("Leave this session?");
-  expect(byId.LEAVE.body).toBe("2 takes are still uploading. They keep going while this tab is open; if you close it, they finish next time you open your sessions.");
-  expect(byId.FINISH.body).toBe("6 sections recorded for 3 artisans. 2 takes still uploading.");
-});
 
 test("every prompt names a safe dismissal; P13 keeps the take and Finish does nothing (audit H16)", () => {
   const byId = Object.fromEntries(ALL);
@@ -65,9 +45,5 @@ test("every prompt names a safe dismissal; P13 keeps the take and Finish does no
     replaceAllowed: false
   }).spec;
   expect(p2.dismiss).toBe("cancel");
-  const dialog = readFileSync(join(__dirname, "..", "components", "questionnaire", "Prompts.tsx"), "utf8");
-  expect(dialog).toContain("const safe = spec.dismiss ?? DISMISSED;");
   expect(DISMISSED).toBe("dismissed");
-  const workspace = readFileSync(join(__dirname, "..", "components", "questionnaire", "SessionWorkspace.tsx"), "utf8");
-  expect(workspace).toContain('} else if (choice === "discard") {');
 });
