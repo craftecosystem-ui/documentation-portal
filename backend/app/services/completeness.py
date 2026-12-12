@@ -187,7 +187,7 @@ def _missing_clause(kind: str, rule: dict[str, Any]) -> dict[str, Any]:
     raise ValueError(f"unknown completeness check {check!r}")
 
 
-_NOTHING = {"id": {"in": []}}
+_NOTHING: dict[str, dict[str, list[str]]] = {"id": {"in": []}}
 
 
 def missing_where(kind: str, mode: str) -> dict[str, Any]:
