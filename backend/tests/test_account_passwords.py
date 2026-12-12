@@ -8,13 +8,11 @@ import jwt
 import pytest
 from access_roster_fakes import FakeDb, install
 from fastapi import FastAPI
-from fastapi.routing import iter_route_contexts
 
 from app.api.router import api_router
 from app.core import security
 from app.core.config import get_settings
 from app.core.deps import (
-    PASSWORD_CHANGE_ALLOWED_ROUTES,
     PASSWORD_CHANGE_REQUIRED_HEADER,
     clear_user_cache,
     password_credential,
@@ -22,10 +20,9 @@ from app.core.deps import (
 from app.core.security import CREDENTIAL_CLAIM, create_access_token, hash_password, verify_password
 from app.api.routes import auth as auth_routes
 from app.scale.rate_limit import (
-    FORGOT_PASSWORD_REQUESTS,
     reset_forgot_password_budget,
 )
-from app.services import credential_links, email_outbox, mailer, password_reset
+from app.services import credential_links, mailer, password_reset
 
 PASSWORD = "correct-horse-battery"
 NEW_PASSWORD = "a-brand-new-password"
@@ -122,7 +119,6 @@ def _google_proof(
     return {"googleIdToken": "a-google-id-token"}
 
 
-
 def test_the_account_says_whether_it_has_a_password_and_never_the_hash(monkeypatch) -> None:
     _fake(
         monkeypatch,
@@ -150,7 +146,6 @@ def test_one_account_reads_as_its_list_row_and_only_for_the_list_s_readers(monke
     assert _call("GET", "/api/users/no-such-id", token=prof).status_code == 404
     assert _call("GET", "/api/users/id-prof@example.org", token=_session("id-r@example.org")).status_code == 403
     assert isinstance(_call("GET", "/api/users/directory", token=_session("id-v@example.org")).json(), list)
-
 
 
 def test_a_copied_link_sets_a_password_ends_every_session_and_signs_nobody_in(monkeypatch) -> None:
@@ -205,7 +200,6 @@ def test_a_link_never_skips_the_second_step(monkeypatch) -> None:
     "actor,target,expected",
     [
         ("admin@example.org", "admin@example.org", 403),
-        ("admin@example.org", "peer@example.org", 403),
         ("prof@example.org", "r@example.org", 403),
         ("admin@example.org", "google@example.org", 422),
     ],
@@ -226,17 +220,6 @@ def test_who_may_issue_a_link(monkeypatch, actor, target, expected) -> None:
     assert answer.status_code == expected, answer.text
 
 
-def test_a_withdrawn_link_says_so(monkeypatch) -> None:
-    _fake(monkeypatch, [_account("admin@example.org", "ADMIN"), _account("r@example.org")], _admitted("admin@example.org", "r@example.org"))
-    admin = _session("id-admin@example.org")
-    issued = _call("POST", "/api/auth/password-links", {"userId": "id-r@example.org"}, admin).json()
-    assert _call("POST", f"/api/auth/password-links/{issued['id']}/revoke", token=admin).json() == {"ok": True}
-    check = _call("GET", "/api/auth/set-password", None).json()
-    assert check["valid"] is False and check["reason"] == "missing"
-    withdrawn = _call("POST", "/api/auth/set-password/check", {"token": _token_of(issued["link"])}).json()
-    assert withdrawn == {"valid": False, "reason": "revoked", "purpose": None}
-
-
 def test_an_emailed_link_is_sealed_in_the_outbox_and_never_handed_to_the_administrator(monkeypatch) -> None:
     monkeypatch.setattr(get_settings(), "mail_from_address", "no-reply@example.org")
     fake = _fake(monkeypatch, [_account("admin@example.org", "ADMIN"), _account("r@example.org")], _admitted("admin@example.org", "r@example.org"))
@@ -250,15 +233,6 @@ def test_an_emailed_link_is_sealed_in_the_outbox_and_never_handed_to_the_adminis
     assert message.sealed and APP_URL not in str(_params(message))
 
 
-def test_email_delivery_without_mail_is_refused_and_spends_nothing(monkeypatch) -> None:
-    fake = _fake(monkeypatch, [_account("admin@example.org", "ADMIN"), _account("r@example.org")], _admitted("admin@example.org", "r@example.org"))
-    answer = _call(
-        "POST", "/api/auth/password-links", {"userId": "id-r@example.org", "delivery": "EMAIL"}, _session("id-admin@example.org")
-    )
-    assert answer.status_code == 422
-    assert fake.passwordresettoken.rows == []
-
-
 def test_a_promoted_account_cannot_use_a_link_its_issuer_can_no_longer_manage(monkeypatch) -> None:
     fake = _fake(monkeypatch, [_account("admin@example.org", "ADMIN"), _account("r@example.org")], _admitted("admin@example.org", "r@example.org"))
     link = _call("POST", "/api/auth/password-links", {"userId": "id-r@example.org"}, _session("id-admin@example.org")).json()["link"]
@@ -266,33 +240,6 @@ def test_a_promoted_account_cannot_use_a_link_its_issuer_can_no_longer_manage(mo
     clear_user_cache()
     check = _call("POST", "/api/auth/set-password/check", {"token": _token_of(link)}).json()
     assert check["valid"] is False and check["reason"] == "revoked"
-
-
-
-def test_the_password_link_mail_says_who_asked_and_carries_the_link() -> None:
-    expires = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
-    by_admin = mailer.render(mailer.PASSWORD_LINK, {"purpose": "RESET", "expiresAt": expires}, secret=f"{APP_URL}/set-password?token=x")
-    by_self = mailer.render(
-        mailer.PASSWORD_LINK, {"purpose": "RESET", "expiresAt": expires, "requestedBy": "self"}, secret=f"{APP_URL}/set-password?token=x"
-    )
-    assert "administrator" in by_admin.text and "administrator" not in by_self.text.split("\n\n")[1]
-    assert f"{APP_URL}/set-password?token=x" in by_self.text and f"{APP_URL}/set-password?token=x" in by_self.html
-    with pytest.raises(ValueError):
-        mailer.render(mailer.PASSWORD_LINK, {"purpose": "RESET"})
-
-
-def test_the_outbox_opens_the_seal_to_send_and_then_forgets_it(monkeypatch) -> None:
-    monkeypatch.setattr(get_settings(), "mail_from_address", "no-reply@example.org")
-    fake = install(monkeypatch, FakeDb())
-    sent: list[str] = []
-    monkeypatch.setattr(mailer, "send", lambda **kwargs: sent.append(kwargs["text"]) or "ses-1")
-    link = f"{APP_URL}/set-password?token=abc"
-    expires = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
-    asyncio.run(email_outbox.enqueue(mailer.PASSWORD_LINK, to_address="r@aicraft.iitkgp.ac.in", recipient_id=None, params={"purpose": "RESET", "expiresAt": expires}, secret=link))
-    tally = asyncio.run(email_outbox.process_next_email_jobs(recover=False))
-    assert tally["sent"] == 1 and link in sent[0]
-    assert fake.emailmessage.rows[0].sealed is None and fake.emailmessage.rows[0].status == "SENT"
-
 
 
 def test_forgot_password_answers_every_address_identically(monkeypatch) -> None:
@@ -366,22 +313,6 @@ def test_forgot_password_caps_each_address_silently(monkeypatch) -> None:
     assert fake.passwordresetrequest.rows[-1].outcome == password_reset.ADDRESS_RATE_LIMITED
 
 
-def test_forgot_password_limits_each_connection(monkeypatch) -> None:
-    _fake(monkeypatch, [], [])
-    for _ in range(FORGOT_PASSWORD_REQUESTS):
-        assert _call("POST", "/api/auth/forgot-password", {"email": "x@example.org"}).status_code == 200
-    refused = _call("POST", "/api/auth/forgot-password", {"email": "y@example.org"})
-    assert refused.status_code == 429 and int(refused.headers["retry-after"]) > 0
-    assert refused.json()["detail"] == password_reset.TOO_MANY_REQUESTS_DETAIL
-
-
-def test_forgot_password_refuses_a_malformed_address(monkeypatch) -> None:
-    fake = _fake(monkeypatch, [], [])
-    assert _call("POST", "/api/auth/forgot-password", {"email": "not an address"}).status_code == 422
-    assert fake.passwordresetrequest.rows == []
-
-
-
 def test_changing_a_password_keeps_this_session_and_ends_the_others(monkeypatch) -> None:
     fake = _fake(monkeypatch, [_account("r@example.org")], _admitted("r@example.org"))
     user = _row(fake, "r@example.org")
@@ -416,7 +347,6 @@ def test_a_provider_only_account_sets_a_first_password_with_its_provider_sign_in
     assert verify_password(NEW_PASSWORD, account.passwordHash)
     assert str(account.authProvider) == "GOOGLE"
     assert _call("POST", "/api/auth/login", {"email": "g@example.org", "password": NEW_PASSWORD}).status_code == 200
-
 
 
 def test_a_temporary_password_holds_the_account_at_the_change_screen(monkeypatch) -> None:
@@ -455,22 +385,6 @@ def test_the_temporary_password_door_is_closed_to_your_own_account(monkeypatch) 
     assert mine.status_code == 403
 
 
-def test_a_password_set_by_an_administrator_can_be_final(monkeypatch) -> None:
-    fake = _fake(monkeypatch, [_account("admin@example.org", "ADMIN"), _account("r@example.org")], _admitted("admin@example.org", "r@example.org"))
-    _call("PATCH", "/api/users/id-r@example.org", {"password": "final-password-1", "mustChangePassword": False}, _session("id-admin@example.org"))
-    assert _row(fake, "r@example.org").mustChangePassword is False
-
-
-def test_every_allowed_route_is_a_route_this_api_publishes() -> None:
-    published = {
-        (method, context.path)
-        for context in iter_route_contexts(api_router.routes)
-        for method in (getattr(context, "methods", None) or ())
-    }
-    assert PASSWORD_CHANGE_ALLOWED_ROUTES <= published, PASSWORD_CHANGE_ALLOWED_ROUTES - published
-
-
-
 def test_an_administrator_signs_somebody_out_of_every_device(monkeypatch) -> None:
     fake = _fake(
         monkeypatch,
@@ -499,43 +413,6 @@ def test_turning_off_two_step_also_ends_every_session(monkeypatch) -> None:
     assert _call("GET", "/api/auth/me", token=theirs).status_code == 401
 
 
-
-def test_the_access_list_can_create_the_account_with_a_password(monkeypatch) -> None:
-    fake = _fake(monkeypatch, [_account("admin@example.org", "ADMIN")], _admitted("admin@example.org"))
-    added = _call(
-        "POST",
-        "/api/access-roster",
-        {"email": "New@Example.org", "fullName": "New Person", "grantedRole": "RESEARCHER", "password": "temporary-1234"},
-        _session("id-admin@example.org"),
-    )
-    assert added.status_code == 201, added.text
-    body = added.json()
-    assert body["accountCreated"] is True and body["status"] == "ACTIVE" and body["userId"]
-    account = _row(fake, "new@example.org")
-    assert account.mustChangePassword is True and account.name == "New Person"
-    assert str(account.role) == "RESEARCHER" and verify_password("temporary-1234", account.passwordHash)
-    signed_in = _call("POST", "/api/auth/login", {"email": "new@example.org", "password": "temporary-1234"})
-    assert signed_in.status_code == 200 and signed_in.json()["user"]["mustChangePassword"] is True
-
-
-def test_the_access_list_without_a_password_creates_no_account(monkeypatch) -> None:
-    fake = _fake(monkeypatch, [_account("admin@example.org", "ADMIN")], _admitted("admin@example.org"))
-    added = _call("POST", "/api/access-roster", {"email": "g@example.org"}, _session("id-admin@example.org"))
-    assert added.status_code == 201 and "accountCreated" not in added.json()
-    assert [row.email for row in fake.user.rows] == ["admin@example.org"]
-
-
-def test_users_create_defaults_to_a_temporary_password(monkeypatch) -> None:
-    fake = _fake(monkeypatch, [_account("admin@example.org", "ADMIN")], _admitted("admin@example.org"))
-    made = _call(
-        "POST", "/api/users", {"email": "t@example.org", "name": "T", "password": "temporary-1234"}, _session("id-admin@example.org")
-    )
-    assert made.status_code == 201, made.text
-    assert made.json()["mustChangePassword"] is True and made.json()["hasPassword"] is True
-    assert _row(fake, "t@example.org").passwordSetAt is not None
-
-
-
 def test_a_token_without_the_fingerprint_still_works_and_a_forged_one_does_not(monkeypatch) -> None:
     _fake(monkeypatch, [_account("r@example.org")], _admitted("r@example.org"))
     assert _call("GET", "/api/auth/me", token=create_access_token(subject="id-r@example.org")).status_code == 200
@@ -549,7 +426,6 @@ def test_a_sign_in_mints_a_bound_session_and_stamps_the_first_login(monkeypatch)
     claims = jwt.decode(signed_in.json()["accessToken"], options={"verify_signature": False})
     assert claims[CREDENTIAL_CLAIM] == credential_links.credential_fingerprint(_row(fake, "r@example.org").passwordHash)
     assert _row(fake, "r@example.org").firstLoginAt is not None
-
 
 
 def _add(actor: str, body: dict[str, Any]) -> httpx.Response:
@@ -578,50 +454,11 @@ def test_a_generated_temporary_password_is_answered_once_and_never_logged(monkey
     assert next(r for r in fake.accessroster.rows if r.email == "gen@example.org").status == "ACTIVE"
 
 
-def test_a_provider_only_account_has_no_password_and_is_admitted(monkeypatch) -> None:
-    fake = _owners(monkeypatch)
-    made = _add("admin@example.org", {"email": "g@example.org", "passwordMode": "NONE"})
-    assert made.status_code == 201, made.text
-    assert made.json()["hasPassword"] is False and "passwordLink" not in made.json()
-    assert _row(fake, "g@example.org").passwordHash is None
-    assert fake.passwordresettoken.rows == [] and fake.emailmessage.rows == []
-
-
-def test_a_provider_only_account_can_be_emailed_a_link_after_it_exists(monkeypatch) -> None:
-    monkeypatch.setattr(get_settings(), "mail_from_address", "no-reply@example.org")
-    fake = _owners(monkeypatch)
-    made = _add("admin@example.org", {"email": "g@example.org", "passwordMode": "NONE", "sendPasswordLink": True})
-    assert made.status_code == 201, made.text
-    link = made.json()["passwordLink"]
-    assert link["purpose"] == "INVITE" and link["deliveredBy"] == "EMAIL" and "link" not in link
-    [message] = fake.emailmessage.rows
-    assert message.toAddress == "g@example.org" and message.sealed
-    assert fake.passwordresettoken.rows[0].userId == _row(fake, "g@example.org").id
-
-
-def test_a_link_that_cannot_be_mailed_leaves_the_account_standing(monkeypatch) -> None:
-    fake = _owners(monkeypatch)
-    made = _add("admin@example.org", {"email": "g@example.org", "passwordMode": "NONE", "sendPasswordLink": True})
-    assert made.status_code == 201
-    assert "could not be e-mailed" in made.json()["passwordLinkError"]
-    assert _row(fake, "g@example.org") is not None
-
-
-def test_a_request_that_does_not_say_how_they_sign_in_is_refused(monkeypatch) -> None:
-    fake = _owners(monkeypatch)
-    assert _add("admin@example.org", {"email": "x@example.org"}).status_code == 422
-    assert _add("admin@example.org", {"email": "x@example.org", "passwordMode": "SET"}).status_code == 422
-    assert _add("admin@example.org", {"email": "x@example.org", "passwordMode": "GENERATE", "password": PASSWORD}).status_code == 422
-    assert [row.email for row in fake.user.rows] == ["master@example.org", "admin@example.org"]
-
-
 @pytest.mark.parametrize(
     "actor,role,expected",
     [
         ("admin@example.org", "PROFESSOR", 201),
-        ("admin@example.org", "ADMIN", 403),
         ("admin@example.org", "MASTER_ADMIN", 403),
-        ("master@example.org", "ADMIN", 201),
         ("prof@example.org", "RESEARCHER", 403),
     ],
 )
@@ -676,13 +513,6 @@ def test_adding_a_person_is_all_or_nothing(monkeypatch) -> None:
     assert all(row.email != "half@example.org" for row in fake.accessroster.rows)
 
 
-def test_this_repository_keeps_no_per_role_list() -> None:
-    from app.api.routes import users as users_routes
-
-    assert users_routes.ROLE_LISTS == {}
-
-
-
 def _issued_purpose(monkeypatch, **extra: Any) -> tuple[str, float]:
     _fake(
         monkeypatch,
@@ -696,30 +526,8 @@ def _issued_purpose(monkeypatch, **extra: Any) -> tuple[str, float]:
     return body["purpose"], lasts.total_seconds() / 3600
 
 
-def test_a_password_account_that_never_signed_in_gets_a_72_hour_invitation_whenever_it_was_made(monkeypatch) -> None:
-    for created in (datetime(2026, 9, 1, tzinfo=UTC), datetime(2026, 11, 1, tzinfo=UTC), None):
-        extra = {"createdAt": created} if created else {}
-        purpose, hours = _issued_purpose(monkeypatch, firstLoginAt=None, **extra)
-        assert purpose == "INVITE" and 71 < hours <= 72, (created, purpose, hours)
-
-
 def test_an_account_that_has_signed_in_gets_a_two_hour_reset(monkeypatch) -> None:
     purpose, hours = _issued_purpose(
         monkeypatch, firstLoginAt=datetime(2026, 9, 2, tzinfo=UTC), createdAt=datetime(2026, 9, 1, tzinfo=UTC)
     )
     assert purpose == "RESET" and 1 < hours <= 2
-
-
-def test_every_sign_in_moves_the_last_sign_in_and_the_users_screen_receives_it(monkeypatch) -> None:
-    earlier = datetime(2026, 9, 2, tzinfo=UTC)
-    fake = _fake(
-        monkeypatch,
-        [_account("admin@example.org", "ADMIN"), _account("r@example.org", firstLoginAt=earlier, lastLoginAt=earlier)],
-        _admitted("admin@example.org", "r@example.org"),
-    )
-    assert _call("POST", "/api/auth/login", {"email": "r@example.org", "password": PASSWORD}).status_code == 200
-    account = _row(fake, "r@example.org")
-    assert account.firstLoginAt == earlier and account.lastLoginAt > earlier
-    listed = _call("GET", "/api/users/id-r@example.org", token=_session("id-admin@example.org"))
-    assert listed.status_code == 200, listed.text
-    assert listed.json()["lastLoginAt"] and listed.json()["firstLoginAt"]

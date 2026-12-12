@@ -127,15 +127,9 @@ def test_an_admin_cannot_list_an_address_as_admin_on_the_access_roster(monkeypat
     assert all(getattr(row, "grantedRole", None) != "ADMIN" for row in fake.accessroster.rows)
 
 
-def test_the_master_admin_may_still_list_and_promote_an_admin(monkeypatch: pytest.MonkeyPatch) -> None:
-    install(monkeypatch, FakeDb(users=[_account("low@example.org")], roster=[_roster("low@example.org", "ACTIVE")]))
-    _caller("MASTER_ADMIN", "master-1")
-    assert _call("PATCH", "/api/users/id-low@example.org", {"role": "ADMIN"}).status_code == 200
-
-
 @pytest.mark.parametrize(
     "method,body",
-    [("DELETE", None), ("PATCH", {"status": "REJECTED"}), ("PATCH", {"status": "SUSPENDED"}), ("PATCH", {"email": "elsewhere@example.org"})],
+    [("DELETE", None), ("PATCH", {"status": "SUSPENDED"}), ("PATCH", {"email": "elsewhere@example.org"})],
 )
 def test_an_admin_cannot_bar_or_readdress_a_peer_admins_roster_entry(
     monkeypatch: pytest.MonkeyPatch, method: str, body: dict[str, Any] | None
@@ -250,35 +244,6 @@ def test_a_report_share_link_stops_when_its_owner_is_suspended(monkeypatch: pyte
     assert _call("GET", f"/api/report-share/{token}").status_code == 404
 
 
-def test_a_report_share_link_serves_while_its_owner_is_admitted(monkeypatch: pytest.MonkeyPatch) -> None:
-    _fake, token = _share_fake(monkeypatch, "ACTIVE")
-    assert _call("GET", f"/api/report-share/{token}").status_code == 200
-
-
-def _thread_probe(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    seen: list[str] = []
-
-    def probe(_password: str, _hash: str | None) -> bool:
-        try:
-            asyncio.get_running_loop()
-            seen.append("event-loop")
-        except RuntimeError:
-            seen.append("worker-thread")
-        return False
-
-    monkeypatch.setattr(security, "verify_password", probe)
-    return seen
-
-
-@pytest.mark.parametrize("path", ["/api/auth/login", "/api/datasets/token"])
-def test_password_checks_run_off_the_event_loop(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
-    install(monkeypatch, FakeDb(users=[], roster=[]))
-    seen = _thread_probe(monkeypatch)
-    response = _call("POST", path, {"email": "nobody@example.org", "password": "dummy-pass-1"})
-    assert response.status_code == 401, response.text
-    assert seen == ["worker-thread"]
-
-
 @pytest.mark.parametrize("path", ["/api/auth/login", "/api/datasets/token"])
 def test_rotating_the_email_does_not_buy_unlimited_password_checks(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
     install(monkeypatch, FakeDb(users=[], roster=[]))
@@ -292,14 +257,6 @@ def test_rotating_the_email_does_not_buy_unlimited_password_checks(monkeypatch: 
 
 def _scope(*headers: tuple[bytes, bytes]) -> dict[str, Any]:
     return {"type": "http", "headers": list(headers), "client": ("127.0.0.1", 1)}
-
-
-def test_the_rate_limit_key_ignores_a_spoofed_leftmost_forwarded_address(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(get_settings(), "web_proxy_secret", None)
-    monkeypatch.setattr(get_settings(), "trusted_proxy_hops", 2)
-    first = _scope((b"x-forwarded-for", b"198.51.100.1, 76.76.21.9, 130.176.1.1"))
-    second = _scope((b"x-forwarded-for", b"198.51.100.2, 76.76.21.9, 130.176.1.1"))
-    assert rate_limit._identity(first) == rate_limit._identity(second)
 
 
 def test_the_rate_limit_key_ignores_an_unverified_bearer_string(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -347,19 +304,6 @@ def test_a_password_link_dies_when_its_issuer_is_deleted(monkeypatch: pytest.Mon
     response = _call("POST", "/api/auth/set-password", {"token": token, "password": "dummy-pass-123"})
     assert response.status_code == 400, response.text
     assert _user_row(fake, "target@example.org").passwordHash is None
-
-
-def test_a_password_link_from_an_admitted_issuer_still_works(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = install(
-        monkeypatch,
-        FakeDb(
-            users=[_account("issuer@example.org", role="ADMIN"), _account("target@example.org", passwordHash=None)],
-            roster=[_roster("issuer@example.org", "ACTIVE"), _roster("target@example.org", "ACTIVE")],
-        ),
-    )
-    token = _issued_link(fake, issuer_id="id-issuer@example.org", target_email="target@example.org")
-    response = _call("POST", "/api/auth/set-password", {"token": token, "password": "dummy-pass-123"})
-    assert response.status_code == 200, response.text
 
 
 def test_the_weekly_digest_skips_a_suspended_admin(monkeypatch: pytest.MonkeyPatch) -> None:

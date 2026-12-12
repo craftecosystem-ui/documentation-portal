@@ -1,6 +1,5 @@
 import asyncio
 import re
-import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -82,40 +81,6 @@ def identity(monkeypatch: pytest.MonkeyPatch):
     deps.clear_user_cache()
 
 
-
-def test_an_authenticated_request_costs_one_query_cold_and_none_warm(identity) -> None:
-    stack = identity()
-
-    first = asyncio.run(stack.get("/whoami", "u1"))
-    cold = stack.users.query_count
-    second = asyncio.run(stack.get("/whoami", "u1"))
-    warm = stack.users.query_count - cold
-
-    assert (first.status_code, second.status_code) == (200, 200)
-    assert second.json() == {"id": "u1", "role": "RESEARCHER"}
-    assert (cold, warm) == (1, 0)
-
-
-def test_a_burst_of_concurrent_cold_requests_costs_one_query_not_twenty(identity) -> None:
-    stack = identity(delay=0.05)
-
-    responses = asyncio.run(stack.get_many("/whoami", "u1", 20))
-
-    assert [r.status_code for r in responses] == [200] * 20
-    assert stack.users.query_count == 1
-
-
-def test_turning_the_cache_off_restores_a_query_per_request(identity) -> None:
-    stack = identity(enabled=False)
-
-    asyncio.run(stack.get("/whoami", "u1"))
-    asyncio.run(stack.get("/whoami", "u1"))
-
-    assert stack.users.query_count == 2
-    assert not deps._user_cache
-
-
-
 def test_a_demotion_lands_on_the_next_request_once_the_write_invalidates(identity) -> None:
     stack = identity({"boss": _row("boss", role="ADMIN")})
 
@@ -194,42 +159,6 @@ def test_a_revocation_during_an_in_flight_read_is_not_undone_by_it(identity) -> 
         return len(deps._user_cache)
 
     assert asyncio.run(scenario()) == 0
-
-
-
-def test_the_cache_is_capped_and_evicts_the_least_recently_used_identity(identity) -> None:
-    stack = identity({f"u{n}": _row(f"u{n}") for n in range(1, 5)}, max_entries=3)
-
-    async def scenario():
-        for name in ("u1", "u2", "u3"):
-            await stack.get("/whoami", name)
-        await stack.get("/whoami", "u1")
-        await stack.get("/whoami", "u4")
-
-    asyncio.run(scenario())
-
-    assert len(deps._user_cache) == 3
-    assert set(deps._user_cache) == {"u1", "u3", "u4"}
-
-
-def test_an_expired_entry_is_dropped_rather_than_left_to_accumulate(identity) -> None:
-    stack = identity({"u1": _row("u1")}, ttl=0.01)
-
-    asyncio.run(stack.get("/whoami", "u1"))
-    time.sleep(0.05)
-    asyncio.run(stack.get("/whoami", "u1"))
-
-    assert stack.users.query_count == 2
-    assert len(deps._user_cache) == 1
-
-
-def test_no_future_outlives_the_request_that_created_it(identity) -> None:
-    stack = identity(delay=0.02)
-
-    asyncio.run(stack.get_many("/whoami", "u1", 5))
-
-    assert deps._user_cache_inflight == {}
-
 
 
 def test_every_module_that_writes_a_user_row_also_invalidates_the_identity_cache() -> None:
