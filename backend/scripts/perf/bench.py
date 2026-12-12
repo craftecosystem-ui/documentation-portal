@@ -334,6 +334,10 @@ async def field_voice_calls(db: Any, repeats: int) -> dict[str, Any]:
     async def sweep() -> Any:
         return await gone.gone_pass(db, field_voices_portal)
 
+    async def sweep_after_write() -> Any:
+        await db.execute_raw('UPDATE "Artisan" SET "id" = "id" WHERE false')
+        return await gone.gone_pass(db, field_voices_portal)
+
     async def state() -> Any:
         await gone.gone_pass(db, field_voices_portal)
         return await pages.state(db, portal="bench", token=FIELD_VOICES_TOKEN, images_enabled=True)
@@ -344,6 +348,7 @@ async def field_voice_calls(db: Any, repeats: int) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for name, run in (
         ("field voices: gone pass", sweep),
+        ("field voices: gone pass after a write", sweep_after_write),
         ("GET /api/cross-portal/peer/field-voices (state)", state),
         ("GET /api/cross-portal/peer/field-voices/transcripts (page)", first_page),
     ):
