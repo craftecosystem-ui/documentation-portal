@@ -109,7 +109,10 @@ def _keyset_checks() -> None:
             "a cursor for another ordering is refused",
             keyset.decode_cursor(token, sort_field="name") is None,
         )
-        _check("the filter is a tuple comparison", "OR" in keyset.after_where(decoded))
+        _check(
+            "the filter is a tuple comparison",
+            decoded is not None and "OR" in keyset.after_where(decoded),
+        )
     else:
         _check("cursors are ignored, routes page by offset", decoded is None)
 
