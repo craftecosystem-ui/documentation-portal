@@ -109,11 +109,13 @@ class LearnedModelsTest {
         val slow = DenoiseProbe(40, 900.0, 36_000.0, budget)
         assertEquals(30_000L, LearnedCleanPhoto.BUDGET_MS)
         assertEquals(LearnedStep.READY, learnedDenoiseStep(offered = true, installed = true, downloading = false, probe = quick, beneficial = true))
-        assertNull(learnedDenoiseStep(offered = true, installed = true, downloading = false, probe = quick))
+        assertEquals(LearnedStep.READY, learnedDenoiseStep(offered = true, installed = true, downloading = false, probe = quick))
+        assertNull(learnedDenoiseStep(offered = true, installed = true, downloading = false, probe = quick, beneficial = false))
         assertNull(learnedDenoiseStep(offered = true, installed = true, downloading = false, probe = slow, beneficial = true))
         assertNull(learnedDenoiseStep(offered = true, installed = true, downloading = false, probe = null, beneficial = true))
         assertEquals(LearnedStep.DOWNLOAD, learnedDenoiseStep(offered = true, installed = false, downloading = false, probe = null, beneficial = true))
-        assertNull(learnedDenoiseStep(offered = true, installed = false, downloading = false, probe = null))
+        assertEquals(LearnedStep.DOWNLOAD, learnedDenoiseStep(offered = true, installed = false, downloading = false, probe = null))
+        assertNull(learnedDenoiseStep(offered = true, installed = false, downloading = false, probe = null, beneficial = false))
         assertEquals("About 10 s for this photo", learnedDenoiseEstimate(quick))
     }
 
