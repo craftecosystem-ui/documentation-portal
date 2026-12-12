@@ -25,7 +25,7 @@ def test_a_content_admin_changes_any_form_and_restores(role: str) -> None:
     assert authoring.may_admin_act(user("a", role))
 
 
-@pytest.mark.parametrize("role", ["RESEARCHER", "DESIGNER", "REGIONAL_DIRECTOR"])
+@pytest.mark.parametrize("role", ["RESEARCHER", "PROFESSOR", "DESIGNER", "VOLUNTEER", "REGIONAL_DIRECTOR"])
 def test_the_author_and_only_the_author_changes_their_form(role: str) -> None:
     mine = {"ownerId": "me"}
     fr_form = {"createdById": "me"}

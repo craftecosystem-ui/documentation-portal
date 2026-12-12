@@ -61,7 +61,7 @@ def test_a_text_verb_moves_to_the_fallback_gemini_model_on_404() -> None:
     assert "gemini-3.8-flash" in seen[0] and "gemini-3.7-flash" in seen[1]
 
 
-@pytest.mark.parametrize(("role", "sees"), [("ADMIN", True), ("MINISTRY_ADMIN", True), ("RESEARCHER", False)])
+@pytest.mark.parametrize(("role", "sees"), [("ADMIN", True), ("MASTER_ADMIN", True), ("MINISTRY_ADMIN", True), ("RESEARCHER", False)])
 def test_version_cost_and_badges_follow_one_admin_rule(monkeypatch, role, sees) -> None:
     from app.api.routes import transcripts
     from app.services import transcript_store

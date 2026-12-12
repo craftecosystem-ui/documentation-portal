@@ -139,7 +139,7 @@ def test_a_work_account_address_needs_xms_edov(idp):
     assert _email(MICROSOFT, idp.microsoft_claims("ceo@contoso.com", tenant=WORK_TENANT, xms_edov=True)) == "ceo@contoso.com"
 
 
-@pytest.mark.parametrize("flag", [False, "false", 0])
+@pytest.mark.parametrize("flag", [False, None, "false", 0])
 def test_a_yahoo_address_needs_email_verified(idp, flag):
     with pytest.raises(EmailNotVerified):
         _email(YAHOO, idp.yahoo_claims("r@yahoo.com", email_verified=flag))

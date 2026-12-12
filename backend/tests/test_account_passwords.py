@@ -201,6 +201,7 @@ def test_a_link_never_skips_the_second_step(monkeypatch) -> None:
     "actor,target,expected",
     [
         ("admin@example.org", "admin@example.org", 403),
+        ("admin@example.org", "peer@example.org", 403),
         ("prof@example.org", "r@example.org", 403),
         ("admin@example.org", "google@example.org", 422),
     ],
@@ -459,7 +460,9 @@ def test_a_generated_temporary_password_is_answered_once_and_never_logged(monkey
     "actor,role,expected",
     [
         ("admin@example.org", "PROFESSOR", 201),
+        ("admin@example.org", "ADMIN", 403),
         ("admin@example.org", "MASTER_ADMIN", 403),
+        ("master@example.org", "ADMIN", 201),
         ("prof@example.org", "RESEARCHER", 403),
     ],
 )

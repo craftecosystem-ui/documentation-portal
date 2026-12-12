@@ -128,6 +128,7 @@ def test_the_measurement_column_the_queue_writes_holds_no_credential(transport) 
     "raw",
     [
         "GET https://x.test/v1?key=abc123&model=z failed",
+        "https://x.test/v1?api_key=abc123",
         "https://x.test/v1?access_token=abc123",
         "https://x.test/v1?X-Amz-Signature=abc123",
     ],

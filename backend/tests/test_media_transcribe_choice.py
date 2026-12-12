@@ -112,7 +112,10 @@ def test_a_video_with_no_readable_sound_is_never_sent(
     ("media_type", "requested", "expected"),
     [
         ("VIDEO", ["TRANSCRIPTION"], {"TRANSCRIPTION"}),
+        ("AUDIO", ["TRANSCRIPTION"], {"TRANSCRIPTION"}),
+        ("AUDIO", None, set()),
         ("VIDEO", None, set()),
+        ("IMAGE", ["TRANSCRIPTION"], set()),
         ("PDF", ["TRANSCRIPTION"], set()),
     ],
 )

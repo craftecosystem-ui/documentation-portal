@@ -75,7 +75,7 @@ def test_detected_odia_is_stored_in_odia_script(captured: dict[str, Any]) -> Non
 
 @pytest.mark.parametrize(
     ("language", "metadata"),
-    [("hi", None), ("hi", {"languageHint": "hi"}), ("ne", {"languageHint": "en"})],
+    [("hi", None), (None, None), ("hi", {"languageHint": "hi"}), ("mr", {"spokenLanguage": "auto"}), ("ne", {"languageHint": "en"})],
 )
 def test_other_languages_are_never_touched(captured: dict[str, Any], language: Any, metadata: Any) -> None:
     result = _result(language)

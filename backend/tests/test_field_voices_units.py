@@ -55,8 +55,21 @@ def test_the_legal_floor_image_pattern_holds_the_vectors(case: dict[str, Any]) -
     ("caption", "filename", "identity"),
     [
         ("Aadhar card front", None, True),
+        (None, "IMG_voter_id.jpg", True),
+        ("Signature of the artisan", None, True),
+        ("Consent form", None, True),
+        ("Pehchan card", None, True),
+        ("Bank passbook first page", None, True),
+        ("Bank account details", None, True),
+        ("Cancelled cheque", None, True),
         ("UPI QR for payment", None, True),
+        ("Thumb impression on the register", None, True),
+        ("Fingerprint scan", None, True),
         ("Indigo dabu table runner", "IMG_0001.jpg", False),
+        ("Portrait of Ismail at his workshop", None, False),
+        ("Dyeing cloth at the riverbank", None, False),
+        ("Rupinder carving a block", None, False),
+        ("Opening ceremony with the officials", None, False),
     ],
 )
 def test_identity_documents_signatures_and_bank_details_are_the_images_withheld(
@@ -68,9 +81,10 @@ def test_identity_documents_signatures_and_bank_details_are_the_images_withheld(
 @pytest.mark.parametrize(
     "key",
     [
-        "phone",
-        "city",
-        "accuracy",
+        "phone", "phoneCountryCode", "Email", "e_mail", "lat", "lng", "village", "placeName", "place",
+        "pincode", "aadhaarLast4", "pehchanCardNumber", "dateOfBirth", "gender", "age", "city", "venue",
+        "clusterName", "ifsc", "upi", "otp", "bankAccount", "passwordHash", "signatureMediaId",
+        "empanelmentNo", "addressLine", "subjectLatitude", "whatsapp", "mobile", "gps", "accuracy",
     ],
 )
 def test_every_never_sent_key_is_refused_wherever_it_sits(key: str) -> None:
@@ -148,7 +162,9 @@ def test_the_contract_shapes_carry_no_never_sent_key() -> None:
     "mutate",
     [
         lambda c: c[:-1] + ("0" if c[-1] != "0" else "1"),
+        lambda c: "x" + c,
         lambda c: c.split(".")[0],
+        lambda c: "",
         lambda c: c + "a" * 600,
     ],
 )
