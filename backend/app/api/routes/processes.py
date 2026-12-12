@@ -11,12 +11,11 @@ from app.core.deps import (
     get_current_user,
     require_record_creator,
 )
-from app.services.access import guard_record_edit, record_edit_privilege, with_edit_access
 from app.schemas.records import ProcessCreate, ProcessStepInput, ProcessUpdate
+from app.services.access import guard_record_edit, record_edit_privilege, with_edit_access
 from app.services.pagination import normalize_pagination, page_payload
 from app.services.records import (
     Relation,
-    public_encode,
     add_date_range,
     apply_status_policy_create,
     apply_status_policy_update,
@@ -28,6 +27,7 @@ from app.services.records import (
     count_and_page,
     hydrate_relations,
     merge_field_provenance,
+    public_encode,
     require_record,
     resubmit_status,
     take_expected_updated_at,
@@ -83,7 +83,7 @@ def _steps_touch_existing(existing: list[Any], steps: list[ProcessStepInput]) ->
         if current is None:
             continue
         kept.add(step.id)
-        order = step.sortOrder if step.sortOrder else index + 1
+        order = step.sortOrder or index + 1
         if (
             current.name != step.name
             or str(enum_or_raw(current.stepType)) != str(step.stepType)
@@ -101,7 +101,7 @@ async def _sync_steps(process_id: str, steps: list[ProcessStepInput]) -> None:
     to_create: list[dict[str, Any]] = []
     to_update: list[tuple[str, dict[str, Any]]] = []
     for index, step in enumerate(steps):
-        order = step.sortOrder if step.sortOrder else index + 1
+        order = step.sortOrder or index + 1
         notes = (step.notes or "").strip() or None
         current = by_id.get(step.id) if step.id else None
         if current is not None:
@@ -219,7 +219,7 @@ async def create_process(
     pin_pending_if_late(data, current_user, check=check)
     try:
         created = await db.process.create(data=data)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raced = await client_key_replay_after_violation(
             db.process, payload.clientKey, exc, user_id=current_user.id
         )

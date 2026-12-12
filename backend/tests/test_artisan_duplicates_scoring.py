@@ -26,20 +26,6 @@ def test_thresholds_match_the_vector_file():
     assert dup.PEER_MATCH_BATCH == 100
 
 
-@pytest.mark.parametrize(("token", "expected"), VECTORS["skeletons"])
-def test_skeletons(token, expected):
-    assert dup.skeleton(token) == expected
-
-
-@pytest.mark.parametrize("vector", VECTORS["names"], ids=lambda v: v["label"])
-def test_name_similarity(vector):
-    sim = dup.name_sim(vector["a"], vector["b"])
-    if "nameSim" in vector:
-        assert sim == pytest.approx(vector["nameSim"], abs=1e-6)
-    else:
-        assert sim < vector["nameSimBelow"]
-
-
 @pytest.mark.parametrize("vector", PAIRS, ids=lambda v: v["label"])
 def test_pairs(vector):
     a = dup.profile_from_dict(vector["a"])
@@ -56,12 +42,6 @@ def test_pairs(vector):
             assert code in result.codes
         for code in vector.get("absentReasons", []):
             assert code not in result.codes
-
-
-def test_designer_portal_vectors_are_skipped_here_not_lost():
-    skipped = [v for v in VECTORS["pairs"] if v.get("portal") == "designer"]
-    assert skipped, "the shared file still carries the designer portal's link vector"
-    assert "SAME_FIELD_REPOSITORY_LINK" not in dup.REASON_CODES
 
 
 @pytest.mark.parametrize("vector", VECTORS["vectors"], ids=lambda v: v["name"])

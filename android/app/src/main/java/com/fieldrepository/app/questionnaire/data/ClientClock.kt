@@ -1,6 +1,7 @@
 package com.fieldrepository.app.questionnaire.data
 
 import com.fieldrepository.app.BuildConfig
+import com.fieldrepository.app.data.attempt
 import okhttp3.Interceptor
 import java.time.Duration
 import java.time.Instant
@@ -23,7 +24,7 @@ object ClientClock {
 
     fun observe(clientTime: Instant, serverDateHeader: String?, now: Instant = Instant.now()) {
         val server = serverDateHeader?.let {
-            runCatching { ZonedDateTime.parse(it, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant() }.getOrNull()
+            attempt { ZonedDateTime.parse(it, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant() }.getOrNull()
         } ?: return
         val raw = server.toEpochMilli() - clientTime.toEpochMilli()
         latest = Offset(if (kotlin.math.abs(raw) < 1_000) 0 else raw, now)
@@ -49,7 +50,7 @@ object ClientClock {
             .header(APP_VERSION_HEADER, appVersion)
             .header(APP_VERSION_CODE_HEADER, versionCode.toString())
             .header(APP_PLATFORM_HEADER, PLATFORM)
-        runCatching { outbox() }.getOrNull().orEmpty().forEach { (name, value) -> builder.header(name, value) }
+        attempt { outbox() }.getOrNull().orEmpty().forEach { (name, value) -> builder.header(name, value) }
         val request = builder.build()
         val response = chain.proceed(request)
         if (!request.cacheControl.onlyIfCached) observe(sentAt, response.header("Date"))

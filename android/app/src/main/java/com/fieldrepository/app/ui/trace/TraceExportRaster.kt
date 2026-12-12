@@ -1,6 +1,7 @@
 package com.fieldrepository.app.ui.trace
 
 import android.graphics.Bitmap
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -23,7 +24,7 @@ suspend fun traceRenderPngBytes(
 
     try {
         val out = ByteArrayOutputStream(size.width * size.height)
-        val encoded = runCatching {
+        val encoded = attempt {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         }.getOrDefault(false)
         if (encoded) out.toByteArray() else null

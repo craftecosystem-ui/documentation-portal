@@ -16,11 +16,7 @@ from app.services.media_queue import process_next_media_jobs, queue_work_due, ru
 from app.services.report_schedules import run_report_schedules
 from app.services.search_indexer import (
     compact_queue as compact_search_queue,
-)
-from app.services.search_indexer import (
     drain as drain_search_index,
-)
-from app.services.search_indexer import (
     embed_pending as embed_search_documents,
 )
 from app.services.weekly_digest import run_weekly_digests
@@ -38,7 +34,7 @@ SEARCH_COMPACT_INTERVAL_SECONDS = 600.0
 _last_search_compaction = {"at": float("-inf")}
 
 
-async def run_search_index_pass(settings) -> None:
+async def run_search_index_pass(settings: Any) -> None:
     if not settings.unified_search_enabled:
         now = time.monotonic()
         if now - _last_search_compaction["at"] >= SEARCH_COMPACT_INTERVAL_SECONDS:
@@ -50,14 +46,14 @@ async def run_search_index_pass(settings) -> None:
     await embed_search_documents(batch=SEARCH_EMBED_BATCH, settings=settings)
 
 
-async def run_scheduled_reports(settings) -> None:
+async def run_scheduled_reports(settings: Any) -> None:
     try:
         await run_report_schedules(settings=settings)
     except Exception:
         logger.exception("Scheduled report pass failed")
 
 
-async def run_reports_lane(stop: asyncio.Event, settings) -> None:
+async def run_reports_lane(stop: asyncio.Event, settings: Any) -> None:
     from app.services.datareport import jobs as report_jobs
 
     await report_jobs.run_lane(stop, between=lambda: run_scheduled_reports(settings))

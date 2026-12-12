@@ -530,14 +530,6 @@ def recording_filename(
     )
 
 
-def session_filename(session: Any, *, what: str, ext: str) -> str:
-    inp = _as_input(session)
-    return file_name(
-        entity=_entity(inp), what=what, ext=ext, day=inp.sessionDate, place=_place_source(inp),
-        craft=_craft_source(inp), subject=_subject_source(inp, ascii_only=True),
-    )
-
-
 def export_filename(
     entity: Any,
     what: Any,

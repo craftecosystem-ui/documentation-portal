@@ -243,7 +243,7 @@ async def _sign_in_verified_address(
 ) -> Any:
     settings = get_settings()
     role = role_for_email(email)
-    name = settings.master_admin_name if role == "MASTER_ADMIN" else display_name or email.split("@")[0]
+    name = settings.master_admin_name if role == "MASTER_ADMIN" else display_name or email.split("@", maxsplit=1)[0]
 
     existing = await db.user.find_unique(where={"email": email})
 

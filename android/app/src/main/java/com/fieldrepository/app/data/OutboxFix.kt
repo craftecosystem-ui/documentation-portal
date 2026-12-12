@@ -92,7 +92,7 @@ private fun textOf(value: JsonElement?): String =
     if (value == null || value is JsonNull) "" else (value as? JsonPrimitive)?.contentOrNull.orEmpty()
 
 fun editablePayloadFields(payload: String, highlighted: List<String>): List<PayloadField> {
-    val root = runCatching { payloadJson.parseToJsonElement(payload) }.getOrNull() as? JsonObject ?: return emptyList()
+    val root = attempt { payloadJson.parseToJsonElement(payload) }.getOrNull() as? JsonObject ?: return emptyList()
     val named = highlighted.filter { it.split('.').last() !in NOT_EDITABLE }.mapNotNull { path ->
         val value = root.at(path.split('.'))
         val kind = kindOf(value) ?: return@mapNotNull null

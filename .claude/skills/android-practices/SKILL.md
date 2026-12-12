@@ -76,9 +76,11 @@ does not yet meet a rule, are in `references/project-android.md`. Read both.
 - The function that blocks chooses the dispatcher: disk and network in `Dispatchers.IO`, CPU
   work (decoding, image maths, parsing large payloads) in `Dispatchers.Default`. A suspend
   function is safe to call from the main thread; callers do not wrap it.
-- Always rethrow `CancellationException`. A broad `catch` or `runCatching` around suspend code
-  catches it first or lets it through explicitly.
-- A deliberately ignored result is written `val _ = runCatching { }`, and only where failure
+- Always rethrow `CancellationException`. Capture a failure with `attempt { }`, which lets
+  cancellation through; a broad `catch` around suspend code catches `CancellationException` first
+  and rethrows it. `runCatching` is kept only where the block awaits another job or a future,
+  whose own cancellation is a failure here, not ours.
+- A deliberately ignored result is written `val _ = attempt { }`, and only where failure
   truly changes nothing. A failure a person must act on reaches the screen.
 - Shared mutable state is guarded by a `Mutex` or held in a `StateFlow`; file-backed stores take
   their lock for the whole read-modify-write.

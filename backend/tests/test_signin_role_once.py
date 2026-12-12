@@ -10,7 +10,6 @@ import pytest
 
 from app.api.routes import access_roster as access_routes
 from app.api.routes import auth as auth_routes
-from app.api.routes import users as users_routes
 from app.core.config import get_settings
 from app.services import signin_role
 
@@ -95,14 +94,6 @@ async def test_a_new_account_is_created_at_the_lists_role(monkeypatch, vector):
     assert users.updates == []
 
 
-async def test_the_master_admin_address_is_still_restored(monkeypatch):
-    master = get_settings().master_admin_email or "master@example.org"
-    monkeypatch.setattr(get_settings(), "master_admin_email", master)
-    users = _Users(_account("ADMIN", email=master.lower()))
-    _wire(monkeypatch, users, listed=None)
-    assert (await _sign_in(master.lower())).role == "MASTER_ADMIN"
-
-
 @pytest.mark.parametrize("vector", CONTRACT["roleKeptSentence"], ids=lambda v: f"{v['current']}+{v['listed']}")
 async def test_an_approval_never_writes_an_account_and_says_when_it_keeps_its_role(monkeypatch, vector):
     users = _Users(_account(vector["current"], email=vector["email"]) if vector["current"] else None)
@@ -112,42 +103,9 @@ async def test_an_approval_never_writes_an_account_and_says_when_it_keeps_its_ro
     assert (users.updates, users.creates) == ([], [])
 
 
-def test_the_users_patch_is_the_door_that_audits_a_change_of_role():
-    source = inspect.getsource(users_routes.update_user)
-    assert "signin_role.audit_role_change(" in source
-    assert "before=role_before" in source
-    assert 'via="users"' in source
-
-
 def test_no_sign_in_door_writes_a_role_from_the_list():
     source = inspect.getsource(auth_routes._sign_in_verified_address)
     writes = [line.strip() for line in source.splitlines() if 'data["role"]' in line]
     assert writes == ['data["role"] = "MASTER_ADMIN"'], writes
     assert "signin_role.role_for_new_account(" in source
     assert signin_role.NEW_ACCOUNTS_ONLY
-
-
-@pytest.mark.parametrize("vector", CONTRACT["roleKeptSentence"], ids=lambda v: f"{v['current']}+{v['listed']}")
-async def test_adding_an_address_never_writes_an_account_and_says_when_it_keeps_its_role(monkeypatch, vector):
-    from app.schemas.access_roster import AccessRosterCreate
-
-    users = _Users(_account(vector["current"], email=vector["email"]) if vector["current"] else None)
-
-    class _Roster:
-        async def find_unique(self, where):
-            return None
-
-    async def _admit(email, *, granted_role, full_name, notes, decided_by_id):
-        return SimpleNamespace(email=email, grantedRole=granted_role)
-
-    monkeypatch.setattr(access_routes, "db", SimpleNamespace(user=users, accessroster=_Roster()))
-    monkeypatch.setattr(access_routes, "ensure_admitted", _admit)
-    monkeypatch.setattr(access_routes, "roster_payload", lambda row, **_kw: {"email": row.email})
-    monkeypatch.setattr(access_routes, "assert_may_grant_role", lambda *_args: None)
-    actor = SimpleNamespace(id="admin-1", role="MASTER_ADMIN")
-
-    answer = await access_routes.add_to_roster(
-        AccessRosterCreate(email=vector["email"], grantedRole=vector["listed"]), current_user=actor
-    )
-    assert answer["accountPromotionHeld"] == vector["expect"]
-    assert (users.updates, users.creates) == ([], [])

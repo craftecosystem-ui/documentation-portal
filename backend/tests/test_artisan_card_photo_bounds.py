@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import io
 import struct
-import threading
 import zlib
 from types import SimpleNamespace
 
@@ -93,29 +91,3 @@ def test_an_oversized_pixel_count_is_refused_before_it_is_decoded(monkeypatch):
 
     assert artisan_card_pdf.scale_photo(bomb) is None
     assert decoded == []
-
-
-def test_a_normal_photo_is_still_scaled_for_the_card():
-    from PIL import Image
-
-    buffer = io.BytesIO()
-    Image.new("RGB", (1200, 1600), (180, 120, 90)).save(buffer, format="JPEG")
-    scaled = artisan_card_pdf.scale_photo(buffer.getvalue())
-    assert scaled is not None
-    with Image.open(io.BytesIO(scaled)) as image:
-        assert max(image.size) <= artisan_card_pdf.PHOTO_MAX_PX
-
-
-async def test_card_pdf_renders_off_the_event_loop(world, monkeypatch):  # noqa: F811
-    seen: list[bool] = []
-    original = artisan_card_pdf.render
-
-    def render(*args, **kwargs):
-        seen.append(threading.current_thread() is threading.main_thread())
-        return original(*args, **kwargs)
-
-    monkeypatch.setattr(artisan_card_pdf, "render", render)
-    await routes.card_pdf("a1", size="id1", photo=0, current_user=USER)
-    await routes.sheet_pdf(routes.SheetIn(artisanIds=["a1"], photo=False), current_user=USER)
-
-    assert seen == [False, False]

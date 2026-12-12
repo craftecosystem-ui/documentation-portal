@@ -2,7 +2,6 @@ package com.fieldrepository.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
@@ -23,6 +22,7 @@ import com.fieldrepository.app.data.PageResponse
 import com.fieldrepository.app.data.ProcessDetailDto
 import com.fieldrepository.app.data.ProductDetailDto
 import com.fieldrepository.app.data.ToolDetailDto
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.toolArtisanNames
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -191,7 +191,7 @@ class RecordSwitcherState internal constructor(
         options = emptyList()
         loadedForWorkshop = null
         total = 0
-        runCatching { loadRecordSwitchPage(repository, kind, workshopId) }
+        attempt { loadRecordSwitchPage(repository, kind, workshopId) }
             .onSuccess { page ->
                 options = page.options
                 total = page.total
@@ -205,7 +205,7 @@ class RecordSwitcherState internal constructor(
     }
 
     internal suspend fun searchServer(workshopId: String, term: String) {
-        runCatching { loadRecordSwitchPage(repository, kind, workshopId, term) }
+        attempt { loadRecordSwitchPage(repository, kind, workshopId, term) }
             .onSuccess { page ->
                 if (loadedForWorkshop == workshopId) options = mergeRecordOptions(options, page.options)
             }

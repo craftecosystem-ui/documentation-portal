@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.transcript.data.AskAnswer
 import com.fieldrepository.app.transcript.data.AutoDraft
 import com.fieldrepository.app.transcript.data.AutoDraftResult
@@ -117,7 +118,7 @@ internal fun SpeakersSheet(
     val roles = remember { mutableStateMapOf<String, String?>().apply { view.speakers.forEach { put(it.speakerKey, it.role) } } }
     val people = remember { mutableStateMapOf<String, String?>().apply { view.speakers.forEach { put(it.speakerKey, it.personId) } } }
     var suggestions by remember { mutableStateOf<List<SpeakerSuggestion>>(emptyList()) }
-    LaunchedEffect(view.mediaId) { suggestions = runCatching { host.suggestions() }.onFailure { it.rethrowCancel() }.getOrDefault(emptyList()) }
+    LaunchedEffect(view.mediaId) { suggestions = attempt { host.suggestions() }.onFailure { it.rethrowCancel() }.getOrDefault(emptyList()) }
     TranscriptSheet(TranscriptStrings.speakers, onDismiss) {
         Text(TranscriptStrings.applyToAll, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted)
         view.speakers.forEachIndexed { i, speaker ->
@@ -203,7 +204,7 @@ internal fun EditTurnDialog(turn: TranscriptTurn, onSave: (String?, String?) -> 
 @Composable
 internal fun HistoryDialog(turn: TranscriptTurn, host: TranscriptHost, onDismiss: () -> Unit) {
     var items by remember { mutableStateOf<List<TurnHistoryEntry>?>(null) }
-    LaunchedEffect(turn.id) { items = runCatching { host.history(turn) }.onFailure { it.rethrowCancel() }.getOrDefault(emptyList()) }
+    LaunchedEffect(turn.id) { items = attempt { host.history(turn) }.onFailure { it.rethrowCancel() }.getOrDefault(emptyList()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(TranscriptStrings.history) },
@@ -252,7 +253,7 @@ internal fun AskSheet(view: Transcript, host: TranscriptHost, onSeek: (Long) -> 
                     val q = question.trim()
                     busy = true; error = null
                     scope.launch {
-                        runCatching { host.ask(q) }
+                        attempt { host.ask(q) }
                             .onSuccess { answers.add(0, q to it); question = "" }
                             .onFailure { it.rethrowCancel(); error = TranscriptUiText.couldNotLoad }
                         busy = false
@@ -299,7 +300,7 @@ internal fun FillSheet(view: Transcript, host: TranscriptHost, onSeek: (Long) ->
                 Button(enabled = !busy, onClick = {
                     busy = true; error = null
                     scope.launch {
-                        runCatching { host.autodraft() }.onSuccess { result = it }.onFailure { it.rethrowCancel(); error = TranscriptUiText.couldNotLoad }
+                        attempt { host.autodraft() }.onSuccess { result = it }.onFailure { it.rethrowCancel(); error = TranscriptUiText.couldNotLoad }
                         busy = false
                     }
                 }, modifier = Modifier.testTag("fill.run")) { Text(TranscriptStrings.autodraftAction) }
@@ -360,7 +361,7 @@ internal fun FillSheet(view: Transcript, host: TranscriptHost, onSeek: (Long) ->
 @Composable
 internal fun GlossarySheet(view: Transcript, host: TranscriptHost, onSeek: (Long) -> Unit, onDismiss: () -> Unit) {
     var terms by remember { mutableStateOf<List<GlossaryTerm>?>(null) }
-    LaunchedEffect(view.mediaId) { terms = runCatching { host.glossary() }.onFailure { it.rethrowCancel() }.getOrDefault(emptyList()) }
+    LaunchedEffect(view.mediaId) { terms = attempt { host.glossary() }.onFailure { it.rethrowCancel() }.getOrDefault(emptyList()) }
     TranscriptSheet(TranscriptStrings.glossaryTitle, onDismiss) {
         val list = terms
         when {
@@ -390,7 +391,7 @@ internal fun QuoteCardDialog(turnIds: List<String>, host: TranscriptHost, onDism
     var card by remember { mutableStateOf<QuoteCard?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(turnIds) {
-        runCatching { host.quoteCard(turnIds) }
+        attempt { host.quoteCard(turnIds) }
             .onSuccess { card = it }
             .onFailure { it.rethrowCancel(); error = (it as? QuoteCardRefused)?.sentence ?: TranscriptUiText.couldNotLoad }
     }

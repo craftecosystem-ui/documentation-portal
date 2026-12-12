@@ -6,21 +6,27 @@ from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
 from app.core.db import db
-from app.questionnaire.live import live_session_where
 from app.core.deps import (
-    require_record_creator,
     assert_can_delete,
     get_current_user,
     get_value,
+    require_record_creator,
 )
+from app.questionnaire.live import live_session_where
 from app.schemas.records import ArtisanCreate, ArtisanUpdate, drop_masked_identity_numbers
-from app.services import craft_master
+from app.services import (
+    aadhaar_fingerprint,
+    artisan_card,
+    artisan_card_store,
+    artisan_duplicates,
+    completeness as completeness_module,
+    craft_master,
+    identity_probe,
+)
 from app.services.access import guard_record_edit, with_edit_access
-from app.services.artisan_merge import created_merged_record, survivor_of
 from app.services.artisan_form_contract import assert_form_contract, take_form_contract
-from app.services import aadhaar_fingerprint, artisan_card, artisan_card_store, artisan_duplicates, identity_probe
 from app.services.artisan_identity import aadhaar_error, mask_aadhaar, normalize_aadhaar
-from app.services import completeness as completeness_module
+from app.services.artisan_merge import created_merged_record, survivor_of
 from app.services.concurrency import gather_reads
 from app.services.pagination import normalize_pagination, page_payload
 from app.services.record_filters import (
@@ -30,7 +36,6 @@ from app.services.record_filters import (
 )
 from app.services.records import (
     Relation,
-    public_encode,
     apply_status_policy_create,
     apply_status_policy_update,
     assert_expected_updated_at,
@@ -41,6 +46,7 @@ from app.services.records import (
     hydrate_relations,
     include_of,
     merge_field_provenance,
+    public_encode,
     require_record,
     resubmit_status,
     take_expected_updated_at,
@@ -391,7 +397,7 @@ async def create_artisan(
         found = await artisan_duplicates.candidates_for_profile(
             _duplicate_profile(data, location_input), viewer=current_user
         )
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("duplicate scoring at create failed")
     if acknowledged is not None and get_settings().artisan_duplicate_hold:
         held = [
@@ -403,7 +409,7 @@ async def create_artisan(
             raise _possible_duplicate(held, typed_aadhaar=bool(aadhaar))
     try:
         created = await db.artisan.create(data=data, include=INCLUDE)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         field = _violated_identity_field(exc)
         if field is None:
             raise
@@ -415,7 +421,7 @@ async def create_artisan(
             await artisan_duplicates.store_candidates(
                 created.id, found, source="CREATE", acknowledged=acknowledged_ids
             )
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception("storing duplicate pairs at create failed")
     settings = get_settings()
     if artisan_card.active(settings):
@@ -488,7 +494,7 @@ async def update_artisan(
     await _guard_identity_conflicts(data, exclude_id=artisan_id, aadhaar=aadhaar)
     try:
         updated = await db.artisan.update(where={"id": artisan_id}, data=data, include=INCLUDE)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         field = _violated_identity_field(exc)
         if field is None:
             raise

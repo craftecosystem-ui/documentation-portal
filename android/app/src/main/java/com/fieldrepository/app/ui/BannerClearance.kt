@@ -1,5 +1,6 @@
 package com.fieldrepository.app.ui
 
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
@@ -13,6 +14,8 @@ fun bannerClearance(stackHeight: Dp, shown: Boolean): Dp =
 fun pageBottomReserve(islandReserve: Dp, bannerClearance: Dp): Dp = islandReserve + bannerClearance
 
 val LocalBannerClearance = staticCompositionLocalOf<State<Dp>?> { null }
+
+val LocalIslandClearance = staticCompositionLocalOf<MutableState<Dp>?> { null }
 
 fun bannerDrawn(clearance: Dp): Boolean = clearance > 0.dp
 

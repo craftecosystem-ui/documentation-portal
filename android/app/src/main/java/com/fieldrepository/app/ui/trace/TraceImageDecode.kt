@@ -1,5 +1,6 @@
 package com.fieldrepository.app.ui.trace
 
+import com.fieldrepository.app.data.attempt
 import com.offlinetracer.pipeline.Resources
 import android.content.Context
 import android.graphics.Bitmap
@@ -23,7 +24,7 @@ internal suspend fun traceDecodeForTrace(context: Context, uri: Uri): TracePhoto
         }
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        val opened = runCatching {
+        val opened = attempt {
             resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         }
         if (opened.isFailure) {
@@ -49,7 +50,7 @@ internal suspend fun traceDecodeForTrace(context: Context, uri: Uri): TracePhoto
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val decoded = runCatching {
+        val decoded = attempt {
             resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
         }.getOrNull()
             ?: throw TraceHostFailure(TraceFailureKind.IMAGE_UNREADABLE, "the decoder refused it")
@@ -57,7 +58,7 @@ internal suspend fun traceDecodeForTrace(context: Context, uri: Uri): TracePhoto
         if (decoded.width == targetWidth && decoded.height == targetHeight) {
             return@withContext TracePhotoBitmap(decoded, storedWidth, storedHeight)
         }
-        val scaled = runCatching {
+        val scaled = attempt {
             Bitmap.createScaledBitmap(decoded, targetWidth, targetHeight, true)
         }.getOrNull()
         if (scaled == null || scaled === decoded) {
@@ -68,7 +69,7 @@ internal suspend fun traceDecodeForTrace(context: Context, uri: Uri): TracePhoto
     }
 
 private fun traceRotationTagged(context: Context, uri: Uri): Boolean {
-    val orientation = runCatching {
+    val orientation = attempt {
         context.contentResolver.openInputStream(uri)?.use { stream ->
             ExifInterface(stream).getAttributeInt(
                 ExifInterface.TAG_ORIENTATION,
@@ -94,7 +95,7 @@ internal suspend fun traceDecodeForDisplay(
     val resolver = context.contentResolver
 
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    val _ = runCatching {
+    val _ = attempt {
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     }
     val storedWidth = bounds.outWidth
@@ -110,7 +111,7 @@ internal suspend fun traceDecodeForDisplay(
         inSampleSize = sample
         inPreferredConfig = Bitmap.Config.RGB_565
     }
-    val decoded = runCatching {
+    val decoded = attempt {
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
     }.getOrNull() ?: return@withContext null
 
@@ -122,7 +123,7 @@ internal suspend fun traceDecodeForDisplay(
 }
 
 internal fun traceDisplayName(context: Context, uri: Uri): String {
-    val fromProvider = runCatching {
+    val fromProvider = attempt {
         context.contentResolver.query(
             uri,
             arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),

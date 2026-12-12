@@ -38,13 +38,13 @@ object AadhaarAtRest {
 
     private fun sealer(): Sealer = sealerForTests ?: keystore
 
-    fun sealValue(value: String): String? = runCatching {
+    fun sealValue(value: String): String? = attempt {
         PREFIX + Base64.getEncoder().encodeToString(sealer().seal(value.toByteArray(Charsets.UTF_8)))
     }.getOrNull()
 
     fun openValue(stored: String): String? {
         if (!stored.startsWith(PREFIX)) return null
-        return runCatching {
+        return attempt {
             String(sealer().open(Base64.getDecoder().decode(stored.removePrefix(PREFIX))), Charsets.UTF_8)
         }.getOrNull()
     }
@@ -138,7 +138,7 @@ object AadhaarAtRest {
     }
 
     private fun parseObject(text: String): JsonObject? =
-        runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+        attempt { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
 }
 
 private class KeystoreSealer : AadhaarAtRest.Sealer {

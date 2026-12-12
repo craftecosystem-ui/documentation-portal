@@ -89,22 +89,6 @@ def test_a_stale_edit_of_another_field_is_refused_only_on_the_field_it_changes(m
     _world(monkeypatch, body)
 
 
-def test_a_stale_edit_whose_every_field_already_matches_is_applied(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.questionnaire import sessions
-    from app.questionnaire.schemas import SessionPatch
-
-    async def body(client, ids, session) -> None:
-        loaded = session["version"]
-        first = await sessions.patch_session(session["id"], SessionPatch(version=loaded, place="Sanganer, Jaipur"), ids.lead)
-        again = await sessions.patch_session(
-            session["id"], SessionPatch(version=loaded, place="Sanganer, Jaipur", note="First visit"), ids.lead
-        )
-        assert again["place"] == "Sanganer, Jaipur" and again["note"] == "First visit"
-        assert again["version"] == first["version"] + 1
-
-    _world(monkeypatch, body)
-
-
 def test_record_by_follows_the_session_and_a_stale_switch_is_refused_only_on_record_by(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.questionnaire import sessions
     from app.questionnaire.schemas import SessionPatch

@@ -105,17 +105,6 @@ def freeze_unrankable(order: list[str], rankable: Collection[str]) -> list[str]:
     return proven + frozen
 
 
-def order_violations(order: list[str], rankable: Collection[str]) -> int:
-    seen_frozen = 0
-    total = 0
-    for provider in order:
-        if provider in rankable:
-            total += seen_frozen
-        else:
-            seen_frozen += 1
-    return total
-
-
 _recalled_verdicts: dict[str, dict[str, Any]] = {}
 
 

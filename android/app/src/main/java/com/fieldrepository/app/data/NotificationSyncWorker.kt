@@ -18,7 +18,7 @@ class NotificationSyncWorker(appContext: Context, params: WorkerParameters) : Co
         if (tokenStore.getToken().isNullOrBlank()) return Result.success()
         if (com.fieldrepository.app.ui.mustChangePasswordBlocks(tokenStore.getUser())) return Result.success()
         val repository = FieldRepository(ApiClient.create(tokenStore), tokenStore)
-        val _ = runCatching { repository.syncNotifications(context) }
+        val _ = attempt { repository.syncNotifications(context) }
         return Result.success()
     }
 
@@ -26,7 +26,7 @@ class NotificationSyncWorker(appContext: Context, params: WorkerParameters) : Co
         private const val UNIQUE_NAME = "notification-sync"
 
         fun schedule(context: Context) {
-            val _ = runCatching {
+            val _ = attempt {
                 val request = PeriodicWorkRequestBuilder<NotificationSyncWorker>(15, TimeUnit.MINUTES)
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .build()

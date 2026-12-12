@@ -74,12 +74,11 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts import qv2_guard  # noqa: E402
-
-from app import shared_vocab  # noqa: E402
-from app.services import naming  # noqa: E402
-from app.questionnaire import legacy_resolver  # noqa: E402
-from app.questionnaire.common import IST, aware  # noqa: E402
+from app import shared_vocab
+from app.questionnaire import legacy_resolver
+from app.questionnaire.common import IST, aware
+from app.services import naming
+from scripts import qv2_guard
 
 PART2_WINDOW = timedelta(minutes=10)
 _STAMP = re.compile(r"_(\d{2})(\d{2})(\d{4})(\d{2})(\d{2})(\d{2})?(?=\.[^.]*$|$)")
@@ -414,8 +413,7 @@ def report_md(plan: Plan, csv_text: str) -> str:
 
 
 async def _apply_session(tx: Any, s: SessionPlan, clips: list[ClipPlan], run_id: str) -> int:
-    from app.questionnaire import sessions as v2_sessions
-    from app.questionnaire import titles
+    from app.questionnaire import sessions as v2_sessions, titles
 
     changes = 0
     if s.group:
@@ -697,8 +695,7 @@ async def apply_catch_up(client: Any, clips: list[CatchUpClip], run_id: str) -> 
     """One transaction per clip, idempotent (a clip that has a recording by now is skipped)."""
     from types import SimpleNamespace
 
-    from app.questionnaire import sessions as v2_sessions
-    from app.questionnaire import shims_fr as shims
+    from app.questionnaire import sessions as v2_sessions, shims_fr as shims
 
     done = 0
     for c in clips:

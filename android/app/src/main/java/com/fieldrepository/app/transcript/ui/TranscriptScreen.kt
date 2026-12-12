@@ -44,6 +44,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import com.fieldrepository.app.data.AppScope
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.transcript.data.AskAnswer
 import com.fieldrepository.app.transcript.data.AutoDraft
 import com.fieldrepository.app.transcript.data.AutoDraftResult
@@ -200,7 +201,7 @@ private class RepositoryHost(
         scope.launch {
             onChanged(repo.queue(view, edit))
             TranscriptPortal.requestSync(context)
-            if (runCatching { repo.drain() }.getOrDefault(1) == 0) onReload()
+            if (attempt { repo.drain() }.getOrDefault(1) == 0) onReload()
         }
     }
 
@@ -217,7 +218,7 @@ private class RepositoryHost(
 
     override fun statusAction() {
         scope.launch {
-            val updated = runCatching {
+            val updated = attempt {
                 if (view.status == PipelineStatus.QUEUED && view.permissions.transcribeNow) server.transcribeNow(view.mediaId) else server.retry(view.mediaId)
             }.getOrNull()
             if (updated != null) repo.accept(updated)
@@ -268,7 +269,7 @@ private class RepositoryHost(
             val dir = shareDir(context)
             val image = File(dir, TranscriptNames.forView(view, "png")).also { it.writeBytes(QuoteCardImage.png(card)) }
             val clip = card.clip.url?.let { url ->
-                runCatching { File(dir, TranscriptNames.forView(view, "m4a")).also { f -> URL(url).openStream().use { input -> f.outputStream().use { input.copyTo(it) } } } }.getOrNull()
+                attempt { File(dir, TranscriptNames.forView(view, "m4a")).also { f -> URL(url).openStream().use { input -> f.outputStream().use { input.copyTo(it) } } } }.getOrNull()
             }
             withContext(Dispatchers.Main) { shareFiles(context, listOfNotNull(image, clip), card.markdown) }
         }
@@ -278,7 +279,7 @@ private class RepositoryHost(
 
     override fun download(format: String, track: CopyTrack, timestamps: Boolean) {
         AppScope.io.launch {
-            val file = runCatching {
+            val file = attempt {
                 if (offline) throw IOException("offline")
                 val got = server.download(view.mediaId, format, track, timestamps)
                 File(shareDir(context), got.name ?: TranscriptNames.forView(view, format)).also { it.writeBytes(got.bytes) }
