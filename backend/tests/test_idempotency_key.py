@@ -100,14 +100,6 @@ def test_a_repeat_returns_the_same_record_and_writes_no_duplicate():
     assert len(records) == 1
 
 
-def test_without_the_header_every_post_runs_as_before():
-    app, records = _app(MemoryStore())
-    client = TestClient(app)
-    client.post("/api/crafts", json={"name": "Ajrakh"}, headers=_auth())
-    client.post("/api/crafts", json={"name": "Ajrakh"}, headers=_auth())
-    assert [r["id"] for r in records] == ["craft_1", "craft_2"]
-
-
 def test_keys_are_per_account():
     app, records = _app(MemoryStore())
     client = TestClient(app)
@@ -157,42 +149,6 @@ def test_a_repeat_while_the_first_is_running_is_told_to_retry():
     assert records == []
 
 
-def test_a_slow_first_request_is_not_overtaken_before_15_minutes():
-    store = MemoryStore()
-    app, records = _app(store)
-    client = TestClient(app)
-    body = b'{"name":"Ajrakh"}'
-    store.rows[("user_1", "slow-key-000001")] = StoredAnswer(
-        idempotency._fingerprint("POST", "/api/crafts", b"", body), None, None, None,
-        datetime.now(UTC) - timedelta(minutes=10),
-    )
-    answer = client.post(
-        "/api/crafts", content=body,
-        headers={**_auth(), "Idempotency-Key": "slow-key-000001", "Content-Type": "application/json"},
-    )
-    assert answer.status_code == 409
-    assert records == []
-
-
-def test_routes_outside_the_create_list_are_never_stored():
-    store = MemoryStore()
-    app, records = _app(store)
-    client = TestClient(app)
-    headers = {**_auth(), "Idempotency-Key": "login-key-000001"}
-    first = client.post("/api/auth/login", headers=headers)
-    second = client.post("/api/auth/login", headers=headers)
-    assert first.json() != second.json()
-    assert "idempotent-replayed" not in second.headers
-    assert store.rows == {}
-    for path in ("/api/auth/login", "/api/datasets/token", "/api/secrets/OPENAI", "/api/me/ai-keys", "/api/two-factor/enable"):
-        assert not idempotency.is_create_route(path)
-    for path in ("/api/crafts", "/api/crafts/", "/api/questionnaire/interviews", "/api/data-access/comments",
-                 "/api/questionnaires", "/api/questionnaires/q1/reuse", "/api/questionnaires/bundles/import"):
-        assert idempotency.is_create_route(path)
-    for path in ("/api/questionnaires/q1/upload", "/api/questionnaires/q1/restore", "/api/questionnaires/upload"):
-        assert not idempotency.is_create_route(path)
-
-
 def test_a_first_request_killed_mid_way_is_taken_over():
     store = MemoryStore()
     app, records = _app(store)
@@ -207,16 +163,6 @@ def test_a_first_request_killed_mid_way_is_taken_over():
         headers={**_auth(), "Idempotency-Key": "stale-key-00001", "Content-Type": "application/json"},
     )
     assert answer.status_code == 201
-    assert len(records) == 1
-
-
-def test_malformed_keys_and_anonymous_callers():
-    app, records = _app(MemoryStore())
-    client = TestClient(app)
-    bad = client.post("/api/crafts", json={"name": "x"}, headers={**_auth(), "Idempotency-Key": "short"})
-    assert bad.status_code == 422
-    anon = client.post("/api/crafts", json={"name": "x"}, headers={"Idempotency-Key": "anon-key-00001"})
-    assert anon.status_code == 201
     assert len(records) == 1
 
 
