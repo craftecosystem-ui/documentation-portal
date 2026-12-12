@@ -1,0 +1,86 @@
+name: Ops - proofread the record text
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Write to the Field Repository. Unticked checks every record and prints counts only."
+        type: boolean
+        default: false
+      plan:
+        description: "text (the proofread fields) or locations (artisans moved from the workshop's position to their stated address)"
+        type: choice
+        options: [text, locations]
+        default: text
+      undo:
+        description: "Put the old text back instead"
+        type: boolean
+        default: false
+      only:
+        description: "Comma-separated record types (artisan, product, tool, workshop, craft, process, questionnaire, media); blank runs all"
+        type: string
+        default: ""
+      limit:
+        description: "Edit at most this many records (0 edits all)"
+        type: string
+        default: "0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-refine-records
+  cancel-in-progress: false
+
+jobs:
+  refine:
+    name: Proofread
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+          check-latest: true
+
+      - name: Apply the proofread text
+        env:
+          REFINE_ADMIN_EMAIL: ${{ secrets.APP_PUBLISH_EMAIL }}
+          REFINE_ADMIN_PASSWORD: ${{ secrets.APP_PUBLISH_PASSWORD }}
+          REFINE_PLAN_KEY: ${{ secrets.REFINE_PLAN_KEY }}
+          MODE: ${{ inputs.apply && '--apply' || '--dry-run' }}
+          UNDO: ${{ inputs.undo && '--undo' || '' }}
+          ONLY: ${{ inputs.only }}
+          LIMIT: ${{ inputs.limit }}
+          PLAN_FILE: ${{ inputs.plan == 'locations' && 'scripts/ops/refine_records.locations.plan.json.enc' || 'scripts/ops/refine_records.plan.json.enc' }}
+        run: |
+          set -euo pipefail
+          python -m pip install -q requests
+          python scripts/ops/refine_records.py --plan "$PLAN_FILE" \
+            --log "$RUNNER_TEMP/refine.jsonl" --only "$ONLY" --limit "$LIMIT" $UNDO "$MODE" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Seal the log
+        if: ${{ always() }}
+        env:
+          REFINE_PLAN_KEY: ${{ secrets.REFINE_PLAN_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sealed"
+          if [ -f "$RUNNER_TEMP/refine.jsonl" ]; then
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:REFINE_PLAN_KEY \
+              -in "$RUNNER_TEMP/refine.jsonl" -out "$RUNNER_TEMP/sealed/refine.jsonl.enc"
+          fi
+
+      - name: Keep the sealed log
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: refine-records-log
+          path: ${{ runner.temp }}/sealed
+          retention-days: 30
+          if-no-files-found: warn
