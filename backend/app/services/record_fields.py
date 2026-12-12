@@ -475,20 +475,3 @@ def sheet_row(kind: str, record: Any, media: Iterable[Any] = ()) -> list[str]:
         *provenance_row(record),
         *media_row(media),
     ]
-
-
-def record_table(
-    kind: str,
-    records: Iterable[Any],
-    media_by_record: dict[str, list[Any]] | None = None,
-) -> dict[str, Any]:
-    spec = SPECS[kind]
-    lookup = media_by_record or {}
-    rows = [sheet_row(kind, record, lookup.get(record.id, [])) for record in records]
-    return {
-        "kind": kind,
-        "label": spec.plural,
-        "color": spec.color,
-        "columns": sheet_columns(kind),
-        "rows": rows,
-    }

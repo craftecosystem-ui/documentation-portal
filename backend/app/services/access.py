@@ -191,15 +191,6 @@ async def guard_record_edit(
     return privileged
 
 
-async def assert_can_comment(user: Any, owner_id: str | None, record_type: str, record_id: str) -> None:
-    tier = await effective_tier_for_record(user, owner_id, record_type, record_id)
-    if not tier_at_least(tier, "COMMENT"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You need comment access to this researcher's data. Request it from them.",
-        )
-
-
 async def owner_download_scope(user: Any, owner_id: str) -> dict[str, set[str]] | None:
     from app.core.roles import can_download_dataset, get_value, is_admin
 

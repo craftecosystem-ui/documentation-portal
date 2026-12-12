@@ -104,20 +104,3 @@ def title_case_fields(data: dict[str, Any], fields: frozenset[str] | set[str]) -
         if isinstance(value, str) and value.strip():
             data[key] = title_case(value)
     return data
-
-
-def title_case_rule() -> dict[str, Any]:
-    return {
-        "version": 1,
-        "smallWords": sorted(SMALL_WORDS),
-        "wordSeparators": [" ", "-", "/", ",", ".", "(", ")", "&", ":", ";"],
-        "wordCharacters": "0-9A-Za-zÀ-ɏ plus apostrophes (' and ’)",
-        "smallWordsCapitalisedWhen": ["first", "last"],
-        "preserveWordWhen": [
-            "contains a digit (identifier such as PMV001)",
-            "contains an uppercase letter after the first character (ABC, McDonald, O'Brien)",
-            "contains no Latin letters (Devanagari, Gujarati, and other scripts)",
-        ],
-        "trimsSurroundingWhitespace": True,
-        "idempotent": True,
-    }

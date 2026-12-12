@@ -152,14 +152,6 @@ async def verdict_detail(media_id: str, *, client: Any = None) -> dict[str, Any]
     return {"verdict": result, "source": SOURCE_RESEARCHER if answered else None}
 
 
-class DocumentationConsentGate:
-    def __init__(self, client: Any = None) -> None:
-        self._client = client
-
-    async def verdict(self, media_id: str) -> Verdict:
-        return await verdict(media_id, client=self._client)
-
-
 async def record_artisan_consent(
     artisan_id: str,
     *,
