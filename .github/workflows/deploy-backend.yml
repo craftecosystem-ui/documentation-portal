@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   changes:
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     outputs:
       backend: ${{ steps.detect.outputs.backend }}
       frontend: ${{ steps.detect.outputs.frontend }}
@@ -135,7 +135,7 @@ jobs:
     name: Wait for Checks on this commit
     needs: changes
     if: ${{ needs.changes.outputs.backend == 'true' && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read
@@ -263,7 +263,7 @@ jobs:
           && needs.wait-for-checks.result == 'success'
           && needs.wait-for-checks.outputs.superseded != 'true'
           && (needs.changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch') }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     environment: backend-production
     timeout-minutes: 60
     steps:
