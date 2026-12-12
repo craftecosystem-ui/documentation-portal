@@ -26,13 +26,13 @@ class OutboxSyncWorker(appContext: Context, params: WorkerParameters) : Coroutin
         if (tokenStore.getToken().isNullOrBlank()) return Result.success()
         val repository = FieldRepository(ApiClient.create(tokenStore), tokenStore)
         val userId = tokenStore.getUser()?.id
-        val _ = runCatching { com.fieldrepository.app.transcript.portal.TranscriptPortal.repository(context)?.drain() }
+        val _ = attempt { com.fieldrepository.app.transcript.portal.TranscriptPortal.repository(context)?.drain() }
         val outcome = try {
             QuestionnaireSync.run(
                 context,
                 legacyDrain = {
-                    val _ = runCatching { repository.syncOutbox(context) }
-                    val _ = runCatching { com.fieldrepository.app.forms.FormsV2.get(context).sync() }
+                    val _ = attempt { repository.syncOutbox(context) }
+                    val _ = attempt { com.fieldrepository.app.forms.FormsV2.get(context).sync() }
                 },
                 serverAnswering = { !ServerReachability.unreachable.value }
             )
@@ -56,7 +56,7 @@ class OutboxSyncWorker(appContext: Context, params: WorkerParameters) : Coroutin
         fun schedule(context: Context) {
             val app = context.applicationContext
             AppScope.io.launch {
-                val _ = runCatching {
+                val _ = attempt {
                     val workManager = WorkManager.getInstance(app)
                     val chain = workManager.getWorkInfosForUniqueWork(UNIQUE_NAME).get()
                     val running = chain.any { it.state == WorkInfo.State.RUNNING }

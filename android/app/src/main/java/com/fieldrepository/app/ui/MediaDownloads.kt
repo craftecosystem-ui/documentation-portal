@@ -64,6 +64,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.fieldrepository.app.data.AadhaarAtRest
 import com.fieldrepository.app.data.OfflineOutbox
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.userMessage
 import com.fieldrepository.app.data.PendingEntry
 import com.fieldrepository.app.data.PendingMedia
@@ -151,7 +152,7 @@ fun localMediaFileName(name: String?, mimeType: String?, now: LocalDateTime): St
 }
 
 private fun displayNameOf(context: Context, uri: Uri): String? {
-    val queried = runCatching {
+    val queried = attempt {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
             if (index >= 0 && cursor.moveToFirst() && !cursor.isNull(index)) cursor.getString(index) else null
@@ -162,7 +163,7 @@ private fun displayNameOf(context: Context, uri: Uri): String? {
 
 private fun mimeTypeOf(context: Context, uri: Uri, hint: String?): String =
     hint?.takeIf { it.isNotBlank() }
-        ?: runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        ?: attempt { context.contentResolver.getType(uri) }.getOrNull()
         ?: "application/octet-stream"
 
 @RequiresApi(Build.VERSION_CODES.Q)
@@ -183,7 +184,7 @@ suspend fun saveToDownloads(context: Context, source: Uri, fileName: String, mim
             resolver.update(target, values, null, null)
             target
         } catch (error: Throwable) {
-            val _ = runCatching { resolver.delete(target, null, null) }
+            val _ = attempt { resolver.delete(target, null, null) }
             throw error
         }
     }
@@ -201,7 +202,7 @@ private fun openSaved(context: Context, uri: Uri, mimeType: String) {
         setDataAndType(uri, mimeType)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    runCatching { context.startActivity(Intent.createChooser(intent, "Open").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    attempt { context.startActivity(Intent.createChooser(intent, "Open").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         .onFailure { Toast.makeText(context, "No app on this phone can open this file.", Toast.LENGTH_LONG).show() }
 }
 
@@ -298,7 +299,7 @@ fun MediaDownloadButton(
         pending = null
         if (target == null) return@rememberLauncherForActivityResult
         scope.launch {
-            runCatching { copyUri(context, source, target) }
+            attempt { copyUri(context, source, target) }
                 .onSuccess { saved = SavedCopy(target, fileName, mime, System.nanoTime()) }
                 .onFailure(::failed)
         }
@@ -314,12 +315,12 @@ fun MediaDownloadButton(
                     localMediaFileName(name ?: displayNameOf(context, source), mime, LocalDateTime.now()) to mime
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    runCatching { saveToDownloads(context, source, fileName, mime) }
+                    attempt { saveToDownloads(context, source, fileName, mime) }
                         .onSuccess { saved = SavedCopy(it, fileName, mime, System.nanoTime()) }
                         .onFailure(::failed)
                 } else {
                     pending = fileName to mime
-                    runCatching { createDocument.launch(fileName) }.onFailure { pending = null; failed(it) }
+                    attempt { createDocument.launch(fileName) }.onFailure { pending = null; failed(it) }
                 }
             }
         },
@@ -379,7 +380,7 @@ fun OutboxPendingBanner(
     var trayOpen by remember { mutableStateOf(false) }
     val revision by OfflineOutbox.revision.collectAsState()
     LaunchedEffect(pendingUploads, reload, revision) {
-        refused = runCatching { entries() }.getOrDefault(emptyList()).filter { it.failure != null }
+        refused = attempt { entries() }.getOrDefault(emptyList()).filter { it.failure != null }
     }
     if (trayOpen) {
         OfflineOutboxTray(
@@ -405,7 +406,7 @@ fun OutboxPendingBanner(
             onTyped = { number ->
                 retyping = null
                 scope.launch {
-                    runCatching { onRetypeAadhaar?.invoke(entry.id, number) }
+                    attempt { onRetypeAadhaar?.invoke(entry.id, number) }
                         .onFailure { error ->
                             Toast.makeText(context, error.userMessage("That didn't work. Try again."), Toast.LENGTH_LONG).show()
                         }
@@ -416,9 +417,9 @@ fun OutboxPendingBanner(
     }
     LaunchedEffect(expanded, pendingUploads, reload, revision) {
         if (!expanded) return@LaunchedEffect
-        val queue = runCatching { entries() }.getOrDefault(emptyList())
+        val queue = attempt { entries() }.getOrDefault(emptyList())
         refused = queue.filter { it.failure != null }
-        files = runCatching {
+        files = attempt {
             val queued = queue.flatMap { it.media }
             withContext(Dispatchers.IO) { queued.filter { File(it.localPath).exists() } }
         }.getOrDefault(emptyList())

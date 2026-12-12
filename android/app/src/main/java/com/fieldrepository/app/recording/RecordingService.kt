@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat
 import com.fieldrepository.app.MainActivity
 import com.fieldrepository.app.R
 import com.fieldrepository.app.data.AppScope
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
 import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -134,7 +135,7 @@ class RecordingService : Service() {
         stopForegroundCompat()
         val app = applicationContext
         AppScope.io.launch {
-            runCatching {
+            attempt {
                 val queued = QuestionnaireV2.get(app).queueTake(draft)
                 _state.value = State.Finished(queued, reason)
                 if (queued.subjects.size <= 1 || reason == "leave" || reason == "destroyed") QuestionnaireV2.get(app).requestSync()

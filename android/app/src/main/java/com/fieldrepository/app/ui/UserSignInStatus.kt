@@ -1,6 +1,7 @@
 package com.fieldrepository.app.ui
 
 import com.fieldrepository.app.data.FIELD_NOT_SENT
+import com.fieldrepository.app.data.attempt
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -27,12 +28,12 @@ fun signInStatusLabel(
 
 private fun instantOf(value: String?): Instant? {
     if (value.isNullOrBlank()) return null
-    return runCatching { Instant.parse(value) }.getOrNull()
-        ?: runCatching { java.time.OffsetDateTime.parse(value).toInstant() }.getOrNull()
+    return attempt { Instant.parse(value) }.getOrNull()
+        ?: attempt { java.time.OffsetDateTime.parse(value).toInstant() }.getOrNull()
 }
 
 private fun signInDay(value: String?, zone: ZoneId): LocalDate? {
     if (value.isNullOrBlank()) return null
     instantOf(value)?.let { return it.atZone(zone).toLocalDate() }
-    return runCatching { LocalDate.parse(value.take(10)) }.getOrNull()
+    return attempt { LocalDate.parse(value.take(10)) }.getOrNull()
 }

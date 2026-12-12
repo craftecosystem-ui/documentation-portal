@@ -44,6 +44,7 @@ import com.fieldrepository.app.data.MediaFileDto
 import com.fieldrepository.app.data.Naming
 import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.OfflineMediaSpec
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.userMessage
 import com.fieldrepository.app.ui.AppToggle
 import com.fieldrepository.app.ui.FieldCircularProgressIndicator
@@ -183,7 +184,7 @@ fun CleanPhotoDialog(
                     saving = true
                     saveError = null
                     scope.launch {
-                        runCatching {
+                        attempt {
                             cleanSave(context, repository, original, cleanedFile, ready.plates.derivation)
                         }.onSuccess { saved ->
                             saving = false
@@ -318,8 +319,8 @@ private suspend fun cleanFetch(
     target
 }
 
-private fun cleanFromImageCache(context: Context, url: String, part: File): Boolean = runCatching {
-    val cache = SingletonImageLoader.get(context).diskCache ?: return@runCatching false
+private fun cleanFromImageCache(context: Context, url: String, part: File): Boolean = attempt {
+    val cache = SingletonImageLoader.get(context).diskCache ?: return@attempt false
     cache.openSnapshot(url)?.use { snapshot ->
         cache.fileSystem.copy(snapshot.data, part.toOkioPath())
         part.length() > 0L
@@ -391,7 +392,7 @@ private fun cleanDecode(source: File): Bitmap {
         source.path,
         BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 },
     ) ?: throw CleanPhotoRefusal(CleanPhotoCopy.LOAD_FAILED)
-    val orientation = runCatching {
+    val orientation = attempt {
         ExifInterface(source.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
     }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
     val turn = Matrix()

@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.fieldrepository.app.data.attempt
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -85,7 +86,7 @@ object UploadPolicyCache {
     var current by mutableStateOf<UploadPolicy?>(null)
 
     suspend fun refresh(backend: TranscriptBackend): UploadPolicy? {
-        val fresh = runCatching { backend.uploadPolicy() }.getOrNull()
+        val fresh = attempt { backend.uploadPolicy() }.getOrNull()
         if (fresh != null) current = fresh
         return current
     }

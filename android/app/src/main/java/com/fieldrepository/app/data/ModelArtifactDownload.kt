@@ -61,7 +61,7 @@ fun sha256OfFile(file: File): String {
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
-fun serverAcceptsRanges(client: OkHttpClient, url: String): Boolean = runCatching {
+fun serverAcceptsRanges(client: OkHttpClient, url: String): Boolean = attempt {
     client.newCall(Request.Builder().url(url).head().build()).execute().use { response ->
         response.isSuccessful && response.header("Accept-Ranges")?.contains("bytes", ignoreCase = true) == true
     }
@@ -84,7 +84,7 @@ suspend fun fetchResumable(
 
     val acceptsRanges = onDisk > 0L && serverAcceptsRanges(client, url)
     val askedFrom = resumeStartFrom(onDisk, expectedBytes, acceptsRanges)
-    if (askedFrom == 0L) { val _ = runCatching { part.delete() } }
+    if (askedFrom == 0L) { val _ = attempt { part.delete() } }
 
     val builder = Request.Builder().url(url).get()
     if (askedFrom > 0L) builder.header("Range", "bytes=$askedFrom-")
@@ -151,18 +151,18 @@ class ImageModelStore(private val root: File) {
         if (!part.isFile || part.length() != model.file.bytes ||
             verifyModelDigest(model.file.sha256, sha256OfFile(part)) != ModelDigestVerification.VERIFIED
         ) {
-            val _ = runCatching { part.delete() }
+            val _ = attempt { part.delete() }
             return ImageModelInstallOutcome.DIGEST_MISMATCH
         }
         val out = fileFor(model)
-        val _ = runCatching { out.delete() }
+        val _ = attempt { out.delete() }
         check(part.renameTo(out)) { "the verified file could not be moved into place" }
         return ImageModelInstallOutcome.INSTALLED
     }
 
     fun remove(model: ImageModel) {
-        val _ = runCatching { fileFor(model).delete() }
-        val _ = runCatching { partFor(model).delete() }
+        val _ = attempt { fileFor(model).delete() }
+        val _ = attempt { partFor(model).delete() }
     }
 
     suspend fun install(
