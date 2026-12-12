@@ -16,6 +16,10 @@ on:
         description: "Upload at most this many files per shard (0 uploads every file)"
         type: string
         default: "0"
+      runner:
+        description: "runs-on for the jobs, as a JSON string or list, e.g. \"ubuntu-26.04\" or [\"self-hosted\",\"linux\"]"
+        type: string
+        default: '"ubuntu-26.04"'
       only_shards:
         description: "Comma-separated shard numbers to run (blank runs every shard)"
         type: string
@@ -37,13 +41,14 @@ jobs:
   records:
     name: Records
     if: ${{ github.ref == 'refs/heads/main' && (inputs.phase == 'both' || inputs.phase == 'records') }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(inputs.runner) }}
     timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
+        if: ${{ runner.environment == 'github-hosted' }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
@@ -57,7 +62,7 @@ jobs:
           MODE: ${{ inputs.apply && '--apply' || '--dry-run' }}
         run: |
           set -euo pipefail
-          python -m pip install -q requests
+          python -c "import requests" 2>/dev/null || python -m pip install -q requests
           python scripts/ops/import_drive_workshops.py --plan "$PLAN" --phase records --ids "$RUNNER_TEMP/ids.json" \
             --log "$RUNNER_TEMP/records.jsonl" "$MODE" | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -86,7 +91,7 @@ jobs:
   shards:
     name: Shard list
     if: ${{ github.ref == 'refs/heads/main' && (inputs.phase == 'both' || inputs.phase == 'media') }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(inputs.runner) }}
     outputs:
       list: ${{ steps.pick.outputs.list }}
     steps:
@@ -106,15 +111,16 @@ jobs:
     name: Media shard ${{ matrix.shard }}
     needs: [records, shards]
     if: ${{ always() && github.ref == 'refs/heads/main' && (inputs.phase == 'both' || inputs.phase == 'media') && needs.shards.result == 'success' && needs.records.result != 'failure' }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(inputs.runner) }}
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 12
       matrix:
         shard: ${{ fromJSON(needs.shards.outputs.list) }}
     steps:
       - name: Make room for the largest videos
+        if: ${{ runner.environment == 'github-hosted' }}
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
           df -h "$RUNNER_TEMP" | tail -1
@@ -123,6 +129,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
+        if: ${{ runner.environment == 'github-hosted' }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
@@ -130,9 +137,12 @@ jobs:
 
       - name: Install ffmpeg
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends ffmpeg
-          python -m pip install -q requests
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -yq --no-install-recommends ffmpeg
+          fi
+          df -h "$RUNNER_TEMP" | tail -1
+          python -c "import requests" 2>/dev/null || python -m pip install -q requests
 
       - name: Fetch the sealed ids from this run
         if: ${{ needs.records.result == 'success' }}
@@ -201,13 +211,14 @@ jobs:
     name: Approve the imported files as Master Admin
     needs: [media]
     if: ${{ always() && github.ref == 'refs/heads/main' && (inputs.phase == 'both' || inputs.phase == 'media' || inputs.phase == 'approve') && needs.media.result != 'cancelled' }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ fromJSON(inputs.runner) }}
     timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
+        if: ${{ runner.environment == 'github-hosted' }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
@@ -221,5 +232,5 @@ jobs:
           MODE: ${{ inputs.apply && '--apply' || '--dry-run' }}
         run: |
           set -euo pipefail
-          python -m pip install -q requests
+          python -c "import requests" 2>/dev/null || python -m pip install -q requests
           python scripts/ops/import_drive_workshops.py --plan "$PLAN" --phase approve --log "$RUNNER_TEMP/approve.jsonl" "$MODE" | tee -a "$GITHUB_STEP_SUMMARY"
