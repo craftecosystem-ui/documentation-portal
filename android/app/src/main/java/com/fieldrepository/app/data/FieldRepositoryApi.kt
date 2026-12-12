@@ -157,7 +157,10 @@ interface FieldRepositoryApi {
     suspend fun upsertMyFeedback(@Body body: FeedbackUpsertRequest): FeedbackDto
 
     @GET("feedback")
-    suspend fun allFeedback(): List<FeedbackDto>
+    suspend fun feedbackPage(
+        @Query("page") page: Int,
+        @Query("pageSize") pageSize: Int = FEEDBACK_PAGE_SIZE,
+    ): Response<List<FeedbackDto>>
 
     @GET("review/{type}/{id}/latest")
     suspend fun latestReview(@Path("type") type: String, @Path("id") id: String): LatestReviewAnswerDto

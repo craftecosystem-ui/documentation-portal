@@ -1006,7 +1006,11 @@ class FieldRepository(
     suspend fun upsertMyFeedback(request: FeedbackUpsertRequest): FeedbackDto =
         api.upsertMyFeedback(request)
 
-    suspend fun allFeedback(): List<FeedbackDto> = api.allFeedback()
+    suspend fun feedbackPage(page: Int): FeedbackPage {
+        val response = api.feedbackPage(page = page)
+        if (!response.isSuccessful) throw HttpException(response)
+        return FeedbackPage(response.body().orEmpty(), feedbackTotalOf(response.headers()["X-Total-Count"]))
+    }
 
     suspend fun appSettings(): AppSettingDto = api.appSettings()
 
