@@ -6,11 +6,13 @@ import json
 import logging
 import re
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 
 from app.core import odia_script
 from app.core.db import db
 from app.services import transcript_insights, transcript_portal, transcript_store
+from app.services.concurrency import gather_reads
 from app.transcription import audio as transcription_audio, languages as spoken_languages, schedule
 from app.transcription.contract import ApiKey
 from app.transcription.languages import from_metadata as chosen_language
@@ -563,6 +565,24 @@ async def _latest_job(media_id: str, job_type: str) -> Any | None:
     )
 
 
+_LATEST_JOBS_SQL = (
+    'SELECT DISTINCT ON ("mediaFileId", "jobType") "mediaFileId", "jobType"::text AS "jobType", '
+    '"status"::text AS "status", "error" FROM "MediaProcessingJob" '
+    'WHERE "mediaFileId" = ANY($1::text[]) AND "jobType"::text = ANY($2::text[]) '
+    'ORDER BY "mediaFileId", "jobType", "createdAt" DESC'
+)
+
+
+async def _latest_jobs(media_ids: list[str], job_types: list[str]) -> dict[tuple[str, str], Any]:
+    if not media_ids:
+        return {}
+    rows = await db.query_raw(_LATEST_JOBS_SQL, media_ids, job_types)
+    return {
+        (str(r["mediaFileId"]), str(r["jobType"])): SimpleNamespace(status=r["status"], error=r.get("error"))
+        for r in rows
+    }
+
+
 def _badges(version: Any) -> list[dict[str, Any]]:
     out = []
     if version is None:
@@ -641,10 +661,12 @@ _UNREAD: Any = object()
 
 
 async def _status_of(
-    media: Any, version: Any, turn_rows: list[Any], settings_row: Any, tr_job: Any = _UNREAD
+    media: Any, version: Any, turn_rows: list[Any], settings_row: Any, tr_job: Any = _UNREAD,
+    stt_job: Any = _UNREAD,
 ) -> insight.Status:
     media_id = str(_value(media, "id"))
-    stt_job = await _latest_job(media_id, "TRANSCRIPTION")
+    if stt_job is _UNREAD:
+        stt_job = await _latest_job(media_id, "TRANSCRIPTION")
     if tr_job is _UNREAD:
         tr_job = await _latest_job(media_id, transcript_insights.JOB_TYPE)
     has_text = (
@@ -807,6 +829,10 @@ async def add_english(media: Any, user: Any, *, base_revision: int, text: str) -
     return mode
 
 
+async def _none_turns() -> list[Any]:
+    return []
+
+
 async def build_view(media: Any, user: Any, *, version_number: int | None = None) -> dict[str, Any]:
     media_id = str(_value(media, "id"))
     version = (
@@ -814,14 +840,18 @@ async def build_view(media: Any, user: Any, *, version_number: int | None = None
         if version_number is not None
         else await ensure_version(media)
     )
-    turn_rows = await transcript_store.turns_of(version.id) if version is not None else []
-    speakers = await transcript_store.speakers_of(media_id)
+    turn_rows, speakers, context, settings_row, tr_job, stt_job, row, read_only = await gather_reads(
+        transcript_store.turns_of(version.id) if version is not None else _none_turns(),
+        transcript_store.speakers_of(media_id),
+        context_for(media),
+        _settings_row(),
+        _latest_job(media_id, transcript_insights.JOB_TYPE),
+        _latest_job(media_id, "TRANSCRIPTION"),
+        transcript_insights.current_insight(media_id),
+        transcript_portal.read_only(user, media),
+    )
     labels = _speaker_labels(turn_rows, speakers)
-    context = await context_for(media)
-    settings_row = await _settings_row()
-    tr_job = await _latest_job(media_id, transcript_insights.JOB_TYPE)
-    state = await _status_of(media, version, turn_rows, settings_row, tr_job)
-    row = await transcript_insights.current_insight(media_id)
+    state = await _status_of(media, version, turn_rows, settings_row, tr_job, stt_job)
     quotes = []
     for q in list(getattr(row, "quotes", None) or []):
         if isinstance(q, dict) and isinstance(q.get("original"), str):
@@ -834,7 +864,6 @@ async def build_view(media: Any, user: Any, *, version_number: int | None = None
     admin = transcript_portal.is_admin(user)
     sees_spend = transcript_portal.may_see_spend(user)
     samples = speaker_samples(turn_rows)
-    read_only = await transcript_portal.read_only(user, media)
     edit = read_only is None
     cost = None
     if sees_spend:
@@ -927,10 +956,15 @@ async def summary_items(media_rows: list[Any], user: Any = None) -> list[dict[st
     versions_by = await transcript_store.current_versions(ids)
     settings_row = await _settings_row()
     progress = await translation_progress([v.id for v in versions_by.values()])
+    jobs = await _latest_jobs(ids, ["TRANSCRIPTION", transcript_insights.JOB_TYPE])
     out = []
     for media in media_rows:
         version = versions_by.get(str(media.id))
-        state = await _status_of(media, version, [], settings_row)
+        state = await _status_of(
+            media, version, [], settings_row,
+            tr_job=jobs.get((str(media.id), transcript_insights.JOB_TYPE)),
+            stt_job=jobs.get((str(media.id), "TRANSCRIPTION")),
+        )
         done, total = progress.get(version.id, (0, 0)) if version is not None else (0, 0)
         out.append({
             "mediaId": str(media.id),

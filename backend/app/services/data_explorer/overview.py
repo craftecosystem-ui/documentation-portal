@@ -158,6 +158,13 @@ def _craft_label(ws: Any) -> str | None:
 
 
 async def workshop_overview(browser: Any, norm: str, scope: Any) -> dict[str, Any]:
+    name = getattr(browser, "__name__", None)
+    if not isinstance(name, str):
+        return await _workshop_overview(browser, norm, scope)
+    return await walk.cached("overview", scope, [name, norm], lambda: _workshop_overview(browser, norm, scope))
+
+
+async def _workshop_overview(browser: Any, norm: str, scope: Any) -> dict[str, Any]:
     wid = workshop_id(norm)
     ws = await browser._require(
         db.workshop, wid, "Workshop", include=browser._WS_CRAFTS_INCLUDE, scope_where=scope.records

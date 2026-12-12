@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import dataclasses
 import hashlib
+import os
+import pickle
 import re
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -10,13 +13,23 @@ from typing import Any
 from fastapi import HTTPException
 
 from app.services import transcript_export, transcript_pipeline
-from app.services.data_explorer import filters, slim, stats, tree
+from app.services.data_explorer import filters, report_cache, slim, stats, tree
 from app.services.media_naming import unique_name
 
 MAX_MANIFEST_FILES = 20000
 MAX_WALK_DEPTH = 16
 WALK_PARALLEL = 5
 FILL_CHUNK = 100
+CACHE_SWITCH = "DATA_EXPLORER_WALK_CACHE"
+WALK_TABLES = (
+    *report_cache.REPORT_TABLES,
+    "User",
+    "MediaProcessingJob",
+    "MediaWaveform",
+    "QuestionnaireQuestion",
+    "CrossPortalArtisanLink",
+)
+WALK_CACHE = report_cache.ReportCache(max_bytes=64 * 1024 * 1024, max_entries=64)
 
 TYPE_TOKEN = {
     "IMAGE": "images",
@@ -281,6 +294,68 @@ async def manifest_files(
     *,
     media_entries: list[dict[str, Any]] | None = None,
     fill: bool = True,
+) -> tuple[list[dict[str, Any]], bool]:
+    name = _level_name(list_level)
+    if media_entries or fill or name is None:
+        return await _walked(list_level, scope, paths, include, media_entries, fill)
+    parts = [name, [list(pair) for pair in paths], sorted(include) if include is not None else None, fill]
+    return await cached(
+        "walk",
+        scope,
+        [*parts, transcript_pipeline.enabled()],
+        lambda: _walked(list_level, scope, paths, include, media_entries, fill),
+    )
+
+
+def cache_on() -> bool:
+    return os.environ.get(CACHE_SWITCH, "1").strip().lower() not in {"0", "false", "off", "no"}
+
+
+def _level_name(list_level: ListLevel) -> str | None:
+    module = getattr(list_level, "__module__", None)
+    name = getattr(list_level, "__qualname__", None)
+    if not module or not name or "<" in name:
+        return None
+    return f"{module}.{name}"
+
+
+async def cache_key(kind: str, scope: Any, parts: list[Any]) -> str | None:
+    if not cache_on() or not dataclasses.is_dataclass(scope) or isinstance(scope, type):
+        return None
+    try:
+        scoped = dataclasses.asdict(scope)
+    except (TypeError, RecursionError):
+        return None
+    from app.core.db import db
+
+    version = await report_cache.data_version(db, WALK_TABLES)
+    if version.startswith("t"):
+        return None
+    return WALK_CACHE.key(kind, scoped, parts, version)
+
+
+async def cached(kind: str, scope: Any, parts: list[Any], build: Callable[[], Awaitable[Any]]) -> Any:
+    key = await cache_key(kind, scope, parts)
+    if key is None:
+        return await build()
+    hit = WALK_CACHE.get(key)
+    if hit is not None:
+        return hit
+    value = await build()
+    try:
+        WALK_CACHE.put(key, value)
+    except (pickle.PicklingError, TypeError, AttributeError, RecursionError):
+        pass
+    return value
+
+
+async def _walked(
+    list_level: ListLevel,
+    scope: Any,
+    paths: list[tuple[str, str]],
+    include: set[str] | None,
+    media_entries: list[dict[str, Any]] | None,
+    fill: bool,
 ) -> tuple[list[dict[str, Any]], bool]:
     token = begin()
     try:

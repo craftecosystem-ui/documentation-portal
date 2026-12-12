@@ -34,7 +34,7 @@ SHARED_FILES = (
 SHARED_DIGESTS: dict[str, str] = {
     "backend/app/data/craft_master_list.json": "3ab7073e644bfcd96e580dc53e4ad00633ef70a81de3475a0fd552c7a80019a2",
     "backend/app/data/craft_master_aliases.json": "dc0c3ed2132ebd67d70fa688fd6152895585ae3d907ee51e2b88221adc630ba1",
-    "backend/app/services/craft_master.py": "9deebcb2e6032d38422d828f6e239e35c292262c937d14a0ef41ce656de03f2b",
+    "backend/app/services/craft_master.py": "34ac04e073a6334ba0b330be0ae6d20b9985793d20adf748371c53d5ad56dff7",
     "backend/app/services/linked_names.py": "8437734448c5f9033e8bb97c797ba92f7e8901b4ef1f31fb68156568450871aa",
     "backend/app/api/routes/craft_categories.py": "be86cc49f9fe66da52dff3f9b0c1c61cade2f6f2e6a9bf892ca330200eaaf9ce",
     "backend/app/scripts/map_crafts.py": "dac419d400c2d4671855f940283972ffed7647c158c84c19772eb29dbb6a0353",
