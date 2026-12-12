@@ -1,0 +1,1106 @@
+# Web tests deleted on 2026-12-13
+
+Every test this pass removed from documentation-portal's `frontend/e2e`, by spec, with the reason. Specs deleted
+whole are in [tests.md](tests.md) with their reason; a spec whose tests are not listed here one by
+one went whole. "Asserted on source text" means the test read code as a string and checked it.
+
+- `access-roster-unit.spec.ts`
+  - 8 tests: status labels, unknown status, chip colours, invitation and request labels: copy and CSS classes
+  - 4 tests: rejected, suspended, network/500 and foreign-code refusals: variants of the same code reader
+- `account-password-unit.spec.ts`
+  - "no copy admits a gap" : asserted on source text
+  - 5 tests: public screens outside the protected tree, Forgot link, forgot page has no not-found branch, forced change drawn above the tree, Settings offers set-a-password: source text and file layout (signed-out list is pinned by signed-out-routes-unit)
+  - 2 tests: Retry-After words / first sign-in date display: formatters
+- `api-error-text-unit.spec.ts`
+  - 5 tests (new-shape sentences, old pydantic labels, repeated sentences, status fallback, no raw status line): wording of error sentences
+- `artisan-card-unit.spec.ts`
+  - "the web never scans or holds a key: typing is the way in on this portal" : asserted on source text
+  - "an old DPW1 code is not a card, so it is left to the old decoder" : scan routing and lookup wording, source text, or the namespace fix that the CI browser spec artisan-card-qr already drives end to end
+  - "the typed lookup checks the code before asking, and reports each answer" : scan routing and lookup wording, source text, or the namespace fix that the CI browser spec artisan-card-qr already drives end to end
+  - "the card is mounted where the design puts it, and only behind the server's switch" : scan routing and lookup wording, source text, or the namespace fix that the CI browser spec artisan-card-qr already drives end to end
+  - "an already-issued card's svg gains the namespace an image needs, and a whole one is left alone" : scan routing and lookup wording, source text, or the namespace fix that the CI browser spec artisan-card-qr already drives end to end
+- `artisan-questionnaire-record-unit.spec.ts`
+  - "error and empty states, with the centred buttons" : asserted on source text
+- `back-control.spec.ts`
+  - "<page> shows exactly one back control" (layout) and "a clean form leaves immediately" (navigation nicety)
+- `carry-context.spec.ts`
+  - "survives a trip to the dashboard, and a change sticks" : carry-forward convenience, not in KEEP 1-8
+  - "an expired context is not offered" : carry-forward convenience, not in KEEP 1-8
+  - "still offers the context when the artisan list cannot be loaded" : carry-forward convenience, not in KEEP 1-8
+  - "a saved product is offered by the process form after a trip to the dashboard" : carry-forward convenience, not in KEEP 1-8
+  - "a contradicting artisan takes the previous artisan's product with them" : carry-forward convenience, not in KEEP 1-8
+- `clean-photo-naming-unit.spec.ts`
+  - "a cleaned copy is named through the naming helper, What Cleaned-Photo, as a .jpg" : variant of the naming helper, exercised through the cleaned file kept above
+  - "the entity follows the original's record and leaves out what it cannot name" : variant of the naming helper, exercised through the cleaned file kept above
+- `clean-photo-unit.spec.ts`
+  - "the viewer offers Clean photo on every cleanable image, and Even out lighting only when the engine applies it" : asserted on source text
+  - "the upload body and the outbox drain both carry derivedFromId and derivation" : asserted on source text
+  - "the engine seam is one lazy door to the client, memoised, with a callable engine and its lighting flag" : offer gate, label copy, list order, a trivial seam/cancel check, or a source-text import-graph check
+  - "only an uploaded, original, raster image offers Clean photo" : offer gate, label copy, list order, a trivial seam/cancel check, or a source-text import-graph check
+  - "a copy is labelled and links to its original; an original links to each copy" : offer gate, label copy, list order, a trivial seam/cancel check, or a source-text import-graph check
+  - "each copy sits right after its original, newest first, and a lone copy keeps its place" : offer gate, label copy, list order, a trivial seam/cancel check, or a source-text import-graph check
+  - "nothing the media viewer bundles imports the engine or its worker at the top level" : offer gate, label copy, list order, a trivial seam/cancel check, or a source-text import-graph check
+  - "Learned denoise is mounted beside Even out lighting and draws nothing while the spec does not offer it" : offer gate, label copy, list order, a trivial seam/cancel check, or a source-text import-graph check
+- `content-admin-unit.spec.ts`
+  - 7 tests: builder controls, admin view, Delete controls, comment, files/sessions/takes and form Delete/Restore: source text of where buttons are drawn; the server enforces every write
+- `cookie-session-proxy-rewrite-unit.spec.ts`
+  - without the secret, no visitor address is named: duplicate of the upstreamHeaders unit test
+- `cookie-session-proxy-unit.spec.ts`
+  - 5 tests: plain-HTTP cookie lines, token lifetime, refused change keeps cookie, cookie session drops stored token, 503 without API address: same reasons as DR
+- `cookie-session-smoke.spec.ts`
+  - a browser signed in before the change keeps its session: duplicate of the migration unit test
+- `coverage-parity-unit.spec.ts`
+  - "the fixture is the one Android reads" : duplicates backend test_shared_map_files::test_the_web_and_android_read_one_parity_fixture
+- `coverage-unit.spec.ts`
+  - "the map page offers Places \| Coverage and keeps the depiction caption" : asserted on source text
+  - "a district ring round-trips through the outline's own decoder" : geometry decoding for rendering
+  - "exporting the decoder left the national outline exactly as it was" : geometry decoding for rendering
+  - "the shapes file decodes, when the build has written it" : geometry decoding; backend test_coverage_shapes checks the file
+  - "quantile bins skip zero, collapse duplicates and label their ranges" : covered by the coverage-parity quantile table; labels are copy
+  - "financial-year labels run April to March" : label formatter
+  - "the filters round-trip through the URL" : URL state
+  - "All records sums the record buckets, never crafts" : metric helper covered by the coverage-parity fills table; note copy
+  - "the alias pickers' register is every coded district, from units and gaps together" : picker option building
+- `craft-catalogue-unit.spec.ts`
+  - "the mocked catalogue is the master list: 9 categories, 36 sub-categories, 455 crafts, 209 GI" : fixture census, a second search variant, grouping/order display, or source text
+  - "typing 'ajrakh' finds Kutch Ajrakh under its heading, with a GI badge" : fixture census, a second search variant, grouping/order display, or source text
+  - "an empty search is the whole list in catalogue order, grouped by sub-category" : fixture census, a second search variant, grouping/order display, or source text
+  - "the catalogue revalidates with the server's ETag and survives offline from the stored copy" : fixture census, a second search variant, grouping/order display, or source text
+- `craft-no-free-text-unit.spec.ts`
+  - "no form has a free-text craft input" : asserted on source text
+  - "every craft picker is CraftSelect" : asserted on source text
+  - "no picker reads the paged craft list any more" : asserted on source text
+  - "CraftSelect submits ids only, and its search box is not a form value" : asserted on source text
+  - the two shared craft files carry no portal-specific import: source text
+  - the shared craft files are byte-identical to the designer portal's checkout: duplicate of the pinned-digest test (same rule, and skipped in CI)
+- `craft-shared-parity-unit.spec.ts`
+  - `${rel} is the same file in both portals` : the web files are already pinned by the digest test in craft-no-free-text-unit; an existence check
+  - "this portal carries the shared files" : the web files are already pinned by the digest test in craft-no-free-text-unit; an existence check
+- `cross-portal-unit.spec.ts`
+  - "the consent status line says what was recorded" : status-line and badge wording, or source text of the flag gating
+  - "both machine origins are labelled, a typed answer is not" : status-line and badge wording, or source text of the flag gating
+  - "each feature is drawn only behind its server flag" : status-line and badge wording, or source text of the flag gating
+- `data-explorer-engine-unit.spec.ts`
+  - "small files are fetched four at a time and audio conversion one at a time" : concurrency constants; peak fetches stay bounded in the kept byte-for-byte test
+  - "the stream hand-off sends a chunk only for each pull" : internal back-pressure of the service-worker sink
+  - "a summary counts files and bytes per type" : size labels: copy
+  - "time left is measured from bytes, and the screen reader hears every tenth" : time-left label and announce cadence
+  - "Firefox and Safari save zips only up to a limit" : browser pre-check; the sink limit itself stays tested
+  - "a transcript file is counted as a transcript" : type tile mapping
+  - "an older server without the selection route falls back to one manifest per folder" : compatibility with a server version that no longer runs
+  - "the folder, view, sheet, search and page round-trip through the URL" : URL state: UI
+  - "cancelling a paused job ends it at once" : UI responsiveness of Cancel while paused
+- `data-explorer-filters-unit.spec.ts`
+  - "@qf:X13 the portal choice never ends up empty and the local routes never see it" : copy, layout constant, display parsing or picker logic (the query sent stays covered by the CSV test)
+  - "@qf:X13 the empty state names every active filter by label and value" : copy, layout constant, display parsing or picker logic (the query sent stays covered by the CSV test)
+  - "@qf:X13 a key: value body is a field table; anything else is paragraphs" : copy, layout constant, display parsing or picker logic (the query sent stays covered by the CSV test)
+  - "@qf:X13 table columns sit between 160 and 420 px, short columns stay narrow" : copy, layout constant, display parsing or picker logic (the query sent stays covered by the CSV test)
+  - "@qf:X13 the folders pane always leaves the content its minimum width" : copy, layout constant, display parsing or picker logic (the query sent stays covered by the CSV test)
+  - "@qf:X13 a text file is a Text pill, the same word as its tile" : copy, layout constant, display parsing or picker logic (the query sent stays covered by the CSV test)
+  - "@qf:X13 record type is a canonical multi-select and has transcript keeps one choice" : copy, layout constant, display parsing or picker logic (the query sent stays covered by the CSV test)
+  - "@qf:X13 search narrows its types by record type and treats Has transcript as the old transcript toggle" : copy, layout constant, display parsing or picker logic (the query sent stays covered by the CSV test)
+  - "@qf:X13 a title line above key: value lines is the table's title, not a row keyed -" : copy, layout constant, display parsing or picker logic (the query sent stays covered by the CSV test)
+  - "folder kinds read as words, never as model names, and one file is not files" : copy, layout constant, display parsing or picker logic (the query sent stays covered by the CSV test)
+  - "the header and the Files tab count files without their transcripts" : copy, layout constant, display parsing or picker logic (the query sent stays covered by the CSV test)
+- `data-explorer-preview-unit.spec.ts`
+  - "clocks read mm:ss under an hour and h:mm:ss above" : preview UI helper or formatter
+  - "?t= takes seconds, mm:ss and h:mm:ss, and refuses nonsense" : preview UI helper or formatter
+  - "a time link keeps the page and sets t in whole seconds" : preview UI helper or formatter
+  - "the current line is the last one started" : preview UI helper or formatter
+  - "find counts every occurrence, case and accent blind, per track" : preview UI helper or formatter
+  - "N of M wraps both ways" : preview UI helper or formatter
+  - "highlighting splits the text around each match" : preview UI helper or formatter
+  - "hit markers sit at each matching line once, as a share of the length" : preview UI helper or formatter
+  - "talk time adds up each speaker's lines" : preview UI helper or formatter
+  - "lanes join a speaker's touching lines and stay inside the bar" : preview UI helper or formatter
+  - "peaks fold to the loudest of each bucket and clamp to 0..1" : preview UI helper or formatter
+  - "a click maps to a share of the bar" : preview UI helper or formatter
+  - "previous and next stop at the ends" : preview UI helper or formatter
+  - "statuses fold into the four pills" : preview UI helper or formatter
+  - "a recording with no speech is finished, never failed or ready" : preview UI helper or formatter
+  - "languages and speakers read as one short line" : preview UI helper or formatter
+  - "batch ids go fifty at a time" : preview UI helper or formatter
+  - "each key maps to its action and nothing fires while typing" : preview UI helper or formatter
+  - "the palette lists records, then actions on the top one, then search everything" : preview UI helper or formatter
+  - "a translating transcript says how far it has got" : preview UI helper or formatter
+  - "a recording's title reads like the boards: underscores become dots, hyphens spaces, no extension" : preview UI helper or formatter
+  - "a capture date reads 22 Sep 2026 in India time" : preview UI helper or formatter
+  - "a search hit colours its waveform bar and the next one" : preview UI helper or formatter
+- `data-explorer-redesign-unit.spec.ts`
+  - "the headline counts running, waiting, done and failed" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "a partial download never reads as success" : covered by the folder zip browser test (data-outcome partial, no success tone)
+  - "saved is green and failed is red, every other state stays neutral" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "one job runs at a time and the oldest waiting one goes next" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "a file name comes from the server's Content-Disposition" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "a workbook must start with the zip signature" : internal helper exercised through the kept not-a-workbook test
+  - "retries back off and honour Retry-After" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "an error answer throws and nothing is saved" : covered by the report failure browser test (nothing saved, Try now)
+  - "a real workbook comes back as a blob with the server's name and progress" : covered by the report happy-path browser test
+  - "type pills group files the way the include tiles do" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "pages say exactly which rows are shown" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "built-ago reads in minutes and hours" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "matches are marked case-insensitively and regex characters are literal" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "the estimate says how many sheets and that the file is checked" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "a saved view describes itself and links by id" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "artisans sort least complete first by default" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "a locate answer with no folder falls back to the record page" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "the legacy search maps to the same hits" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "a legacy tool hit names every artisan of the tool, head first, once each" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "report filters: chips name what narrows the report, and an empty result is spotted before any download" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "the folders panel width stays between its floor and half the explorer, and steps by key" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "a thumbnail asks for the smallest stored size that covers the tile" : tray copy, tone classes, queue order, layout bounds, formatter or palette mapping
+  - "the pager stops when the server repeats a cursor" : pager guard added with the feature, not a shipped bug; UI paging
+- `data-explorer-sort-unit.spec.ts`
+  - "a sort reads key and direction and refuses anything else" : sort UI logic or a self-test of the e2e fake
+  - "picking a key starts in its natural direction and the panel lists that one first" : sort UI logic or a self-test of the e2e fake
+  - "only the keys the server offers are shown, in menu order, and a remembered key it does not offer falls back" : sort UI logic or a self-test of the e2e fake
+  - "a level is the taxonomy and depth, remembered per viewer" : sort UI logic or a self-test of the e2e fake
+  - "storage that throws never breaks the explorer" : sort UI logic or a self-test of the e2e fake
+  - "the fake folder sorts the way the server does: folders first, missing last, ties by name" : sort UI logic or a self-test of the e2e fake
+- `data-explorer-web-contract-unit.spec.ts`
+  - "the schema check catches an artisan review sent as a word" : self-test of the test's own drift helper
+  - "artisan counts read the way the totals cards do" : fraction/word formatters: copy
+- `data-explorer-web-imports-unit.spec.ts`
+  - "the shared trees carry the explorer" : the manifest test already fails when a listed file is missing
+  - "the stream service worker ships beside the explorer" : substring check of public/download-stream-sw.js source
+- `data-explorer.spec.ts`
+  - `search on top, the folder card first, tabs below and nothing scrolls sideways · ${size.name} ${theme}` : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - `the folder card holds Report and Download, and the Tables tab adds only its CSV and the full report · ${size.name}` : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "the whole dataset is offered only near the root" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "arrow keys move, open and choose folders, and the URL keeps the place" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a folder of 1,234 files pages to its last file" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a long folder pages in with Load more" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "the Tables tab stays mounted and keeps the last folder's tables while the next one loads" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a folder that fails to load says so where it failed and Try now reloads it" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "an empty folder offers no download of nothing" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a failed folder retries by itself" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "changing the review status reloads every open folder in place" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "the folder shows its file count and size, and each type its own tile that can be left out" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "image, video and PDF open in a dialog, and previous and next walk the folder" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "audio plays beside its transcript: waveform, speakers with talk time, find N of M, line seeking and transcript files" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "Clear voices is offered only once a clear copy can exist, and plays it once made" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "closing a playing recording keeps it playing in a mini player while browsing" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a file row opens its preview, and Open record links to its file page" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a transcript is fetched once when opened, not with the folder" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "rows carry status, length and languages; search shows the matching words; a failed row is red with Try again" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "counts read as loading, never 0, until the list and its statuses arrive" : same shipped bug as the kept data-explorer-preview-unit pill-count test (cheaper layer kept)
+  - "bytes keep arriving while the tab is in the background" : Web Lock/background behaviour added with the feature, not a shipped bug; the archive itself stays proved by the folder zip test and the engine unit
+  - "Cancel stops a download and the page warns before leaving mid-way" : cancel aborting the sink stays in data-explorer-engine-unit; leave warning is UI
+  - "Save to a folder writes every file and picks up where it stopped" : folder resume stays in data-explorer-engine-unit (save to a folder)
+  - `a single file is fetched through the tray and its row turns green · ${size.name}` : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "two folders download together in one zip from the sticky selection bar" : selection request body stays in data-explorer-engine-unit (@qf:X3); sticky bar is layout
+  - "search reaches every row of every sheet on the server, and the CSV goes through the tray" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a phone gets a sheet picker and rows as cards" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "tables are remembered per folder, so going back costs no request" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "busy tables say so, offer Try now and retry by themselves" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a failed build retries by itself" : the kept failure-path test already proves the retry builds it
+  - "Ctrl+K opens quick jump, a record jumps to its folder, Escape closes it" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a record with no folder opens its record page instead of a dead end" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "? opens the shortcuts, / focuses search, and letters typed into a box do nothing else" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a workshop shows its totals, what is new since the last visit and each artisan's coverage, least complete first" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a folder that is not a workshop shows no overview" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a view saves the folder, tab and search, copies its link, lists as yours and can be removed" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a shared link restores the exact screen, and one the reader cannot open says so" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "remembered choices come back, and the report asks for exactly those sheets, answers and links" : report option query params stay in data-explorer-redesign-unit (@qf:X15)
+  - "a folder zip pauses and resumes in the tray and still arrives whole" : pause/resume integrity stays in data-explorer-engine-unit
+  - "Save to a folder pauses and resumes too" : pause/resume integrity stays in data-explorer-engine-unit
+  - "a tree folder shows its count before it is opened, and a file row shows when it was captured" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "the dialog names the active filters, and says so when there are none" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a status that leaves nothing shows the counts and makes the unfiltered report in one click" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "Include all statuses recounts the sheets live and the report follows the switch" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "the server's sheets and every extra are offered, and the report asks for exactly what was chosen" : report option query params and extras untick stay in data-explorer-redesign-unit
+  - "the report pack lands in the tray as a checked zip, never resumed" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a Hindi live link renders its cover in Hindi" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "an expired Hindi live link says so in Hindi, and an old link without lang in English" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a saved view can be emailed every week and the schedule removed" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a media link fetches a fresh signed link and goes there" : go-link route gating and the in-portal redirect guard stay in data-go-links-unit; signing is server-side
+  - "an Open this record link opens it in the portal, and one the reader cannot open says so politely" : go-link gating stays in data-go-links-unit; refusal wording is copy
+  - "a transcript link saves the file through the tray" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a sheet's Download all link offers the bundle, then downloads it as a resumable zip" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a suggestion says how many results it brings" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "the fallback search pages too when unified search is off" : legacy search path; unified search is on in production
+  - "Search everywhere from quick jump runs the search" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a search typed while the explorer opens its organise-by folder keeps that folder" : same shipped bug (cbda9843) as the kept redesign-unit in-flight address test
+  - "text already in the box before the page took it over is kept and searched" : same shipped bug (5f234143) as the kept typing-the-moment-Data-opens test
+  - "Back and Forward bring back the search each entry had" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a preview and a tab are history entries: Back closes the preview, then returns to Files" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - `the preview fits the whole image, Open record and Saved views are reachable · ${size.name}` : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a search stays in the address, so Back from a record keeps it, and the box has one clear button" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "the folders panel drags wider, steps with the keyboard and keeps its width" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "on a phone the folders panel stacks and has no divider" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "the Tables badge counts the sheets the Tables panel lists, from the same answer" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a server that repeats a cursor stops the pager and says the list is incomplete" : pager guard added with the feature, not a shipped bug
+  - "grid thumbnails show the whole picture on a plain backdrop, sized for the tile" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - `a portrait photo shows whole inside its thumbnail frame at ${width}px, in the grid and the list` : visual layout (object-fit) at three widths; layout is on the DELETE list
+  - "a saved-view link is fetched once" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - "a workshop's folder card stays in one place while the folders load" : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+  - `a chosen sort is asked of the server and keeps its order past every page boundary · ${size.name}` : layout/theme/viewport variant, keyboard or preview UI, or a path covered by a kept browser or engine test
+- `data-go-links-unit.spec.ts`
+  - "the panel says access required on 403, not available on 404, and offers a retry otherwise" : panel title and message per status code: copy
+- `data-hygiene-unit.spec.ts`
+  - "the card counts only what needs a person, from the new fields or the old ones" : mapping-card counts, sentence wording, a display-only preview value, or source text
+  - "the nightly line says when it runs and what it last did, in a few words" : mapping-card counts, sentence wording, a display-only preview value, or source text
+  - "the card offers the nightly switch through the shared Toggle" : mapping-card counts, sentence wording, a display-only preview value, or source text
+  - "the kept record's value follows the pick, and Keep both joins" : mapping-card counts, sentence wording, a display-only preview value, or source text
+  - "moves and undo are worded, never left blank" : mapping-card counts, sentence wording, a display-only preview value, or source text
+  - "the merge tool is on the admin hub and under the /admin guard" : source text of a link and the page's client-side guard; the merge endpoints are guarded server-side
+- `dimension-units-unit.spec.ts`
+  - "the constant is exact and is never a rounded convenience" : a constant, rendering and typing-comfort edge cases, or documentation of non-inverse rounding
+  - "the render drops a trailing zero and keeps a leading one" : a constant, rendering and typing-comfort edge cases, or documentation of non-inverse rounding
+  - "a partially typed decimal IS a number" : a constant, rendering and typing-comfort edge cases, or documentation of non-inverse rounding
+  - "whitespace a paste carries is tolerated; whitespace inside a number is not" : a constant, rendering and typing-comfort edge cases, or documentation of non-inverse rounding
+  - "the two directions are not each other's inverse, and must never be chained" : a constant, rendering and typing-comfort edge cases, or documentation of non-inverse rounding
+  - conversion TABLE rows cut from 17 to 3 (1, 12.34, 1.005) and the not-a-number loop from 13 inputs to 3 (-1, 1e3, 1,5): exhaustive parametrised variants
+- `duplicates-form-unit.spec.ts`
+  - "the form sends the acknowledgement on create only and checks before saving" : asserted on source text
+  - "the card's copy is the agreed wording" : asserted on source text
+  - "the card shows at most three rows, best first, at or above 0.60" : card display, check throttling, a row's wording, and the merge link's default (the admin merge page confirms which record is kept)
+  - "a dismissed candidate is never shown again" : card display, check throttling, a row's wording, and the merge link's default (the admin merge page confirms which record is kept)
+  - "no check is asked for until there is a name, and blanks travel as null" : card display, check throttling, a row's wording, and the merge link's default (the admin merge page confirms which record is kept)
+  - "a candidate's line is place, craft and birth year — never a full date" : card display, check throttling, a row's wording, and the merge link's default (the admin merge page confirms which record is kept)
+  - "a pair is merged on the one artisan merge, keeping the older record by default" : card display, check throttling, a row's wording, and the merge link's default (the admin merge page confirms which record is kept)
+- `edge-sign-in-redirect-unit.spec.ts`
+  - 2 tests: cache-busting parameter / only page reads are redirected: same reason as DR
+- `error-boundaries-unit.spec.ts`
+  - 9 tests: boundary-file source text, error-screen mapping, retry countdown and copy, as in DR
+- `field-voices-unit.spec.ts`
+  - "the status line says shown, or withdrawn with its day" : copy and string length
+  - "every string is short and filled" : copy and string length
+- `form-primitives-rule-unit.spec.ts`
+  - "the scan reads the surfaces it guards" , "every six-digit code...", "no setting reads as an ON/OFF word", "every date box is the CalendarField": scan sanity tied to the OTP rule, component-choice and wording rules
+- `grid-measurement-proposal-unit.spec.ts`
+  - "a reading does not enter form state until it is accepted" : asserted on source text
+  - "the accepted value carries the method that produced it, so the human stamp stops lying" : asserted on source text
+  - "an absent marker stays absent — it is never defaulted to TYPED" : asserted on source text
+  - "the proposal rule is UNCONDITIONAL — `requiresAcceptance` cannot switch it off" : asserted on source text
+  - "the offer is spent when it is taken, so the button cannot write twice" : asserted on source text
+  - "the component has exactly one door into form state, and it is the accept button" : asserted on source text
+  - "an accept with nothing on offer writes nothing at all" : status sentence or copy, or a no-op path covered by the no-write-without-accept test
+  - "an old server's 200 with available:false keeps the sentence that names the missing key" : status sentence or copy, or a no-op path covered by the no-write-without-accept test
+  - "a 200 whose status is FAILED is the PROVIDER failing, not an unreadable grid" : status sentence or copy, or a no-op path covered by the no-write-without-accept test
+  - "a failed read says WHICH failure it was, because they need different things done about them" : status sentence or copy, or a no-op path covered by the no-write-without-accept test
+  - "no sentence this can produce blames the photograph" : status sentence or copy, or a no-op path covered by the no-write-without-accept test
+  - "the copy says the control needs a connection, and no longer promises a fill" : status sentence or copy, or a no-op path covered by the no-write-without-accept test
+- `island-nav-unit.spec.ts`
+  - 28 tests: layout, labels, badges, scroll, the tautological role loop and "a researcher has five slots and no More" (slot arrangement), as in DR
+- `learned-model-offer-unit.spec.ts`
+  - "the page-side learned-model files never reach the model runtime and say nothing about a missing feature" : asserted on source text
+  - "with the switch off the listing names no image model, so neither model is offered and the edge choice is unchanged" : offer gating, label or size copy; the digest/size pin is covered by trace-models-delivery-unit (trace engine)
+  - "a model is offered only when every file of its download is listed with the pinned size and digest" : offer gating, label or size copy; the digest/size pin is covered by trace-models-delivery-unit (trace engine)
+  - "a device the gate refuses is offered nothing" : offer gating, label or size copy; the digest/size pin is covered by trace-models-delivery-unit (trace engine)
+  - "the learned denoiser stays hidden until a benchmark marks it as beneficial" : offer gating, label or size copy; the digest/size pin is covered by trace-models-delivery-unit (trace engine)
+  - "an offered model shows its label and the whole download size, and becomes a choice once stored" : offer gating, label or size copy; the digest/size pin is covered by trace-models-delivery-unit (trace engine)
+  - "Learned denoise is offered only once stored and only when the time-budget probe passes" : offer gating, label or size copy; the digest/size pin is covered by trace-models-delivery-unit (trace engine)
+- `list-all-pages-unit.spec.ts`
+  - "an empty list asks once" : trivial edge of the paging helper
+- `list-back-nav.spec.ts`
+  - generated variants: tablet viewport; products, processes, tools, design workshops, media and forms lists; recordings cursor list. Checked: DR lists all restore through useListMemory; FR artisans/workshops/products/processes/tools through useListReturn (kept: artisans, workshops) and media/questionnaires/search through useListMemory (kept: search; FR media and forms were skipped anyway, no /design-workshops); sessions and recordings both through useUrlFilters (kept: sessions)
+- `local-media-download-unit.spec.ts`
+  - `${String(mime)} -> ${expected}` : format variant
+  - "fileStamp pads every field and is local time" : format variant
+  - `${JSON.stringify(name)} + ${JSON.stringify(mime)} -> ${expected}` : format variant
+- `location-legacy-and-theme.spec.ts`
+  - "the refusal notice is legible and the card does not overflow" : dark-theme colour and 360px layout
+- `location-offline-state.spec.ts`
+  - "the bundled list is exactly the list the API serves" : fixture comparison
+- `map-coverage.spec.ts`
+  - "switching views keeps the URL in sync" : view switch and URL state
+  - "a craft filter changes the map and the gaps" : filter UI
+  - "clicking a district opens its panel and the record links work" : panel navigation
+  - "the gaps panel shows its counts" : counts copy
+  - `renders at ${width}px in ${theme} with no sideways scroll` : width/theme screenshot variants; page-width covers sideways scroll
+- `markdown-remote-image-unit.spec.ts`
+  - "an image with no safe address shows only its words" : rendering detail
+  - "ordinary Markdown still renders" : rendering detail
+- `me-probe-unit.spec.ts`
+  - "the shell renders from the cached account and never waits on /me forever" : asserted on source text
+  - 2 tests: retry back-off / timeout helper: same reason as DR
+- `media-cdn-host-unit.spec.ts`
+  - "next/image accepts the CloudFront media host" : asserted on source text
+  - "service workers leave cross-origin media to the network" : asserted on source text
+  - "a CloudFront url without its key pair id is not guessed at" : variant or source text
+  - "no content security policy shuts out the CloudFront media host" : variant or source text
+- `media-url-refresh-unit.spec.ts`
+  - "the pre-emptive arm checks the budget itself, because it never asks for a verdict" : asserted on source text
+  - "the hook drops its override when the row's own url changes" : asserted on source text
+  - "the hook never clears a url it could not replace" : asserted on source text
+  - "the hook refreshes ahead of expiry and reports a url it could not replace as failed" : asserted on source text
+  - "the media tile and the lightbox re-sign on error and show an error state once the url is spent" : asserted on source text
+  - "a stored CDN url is not a signature and never reads as expired" : edge variant of a kept refresh case
+  - "an absent url is inert everywhere" : edge variant of a kept refresh case
+  - "the basic-format X-Amz-Date is parsed, because Date cannot parse it" : edge variant of a kept refresh case
+  - "a signature about to die inside the round trip is already dead" : edge variant of a kept refresh case
+  - "a url that does not say when it dies is not guessed at" : edge variant of a kept refresh case
+  - "the inner ledger keys on the URL, so a REFRESHED url may fail on its own terms" : edge variant of a kept refresh case
+  - "the budget is a floor, not a fence: the last unit is still spendable" : edge variant of a kept refresh case
+  - "offline gives up rather than queueing, and says so" : edge variant of a kept refresh case
+  - "offline is decided BEFORE either ledger, so a failed offline read costs no attempt" : edge variant of a kept refresh case
+  - "a local preview with no persisted id has nothing to re-request" : edge variant of a kept refresh case
+  - "a 404 or a 5xx is left broken and honest" : edge variant of a kept refresh case
+  - "a failure we could not read is refreshed once — the CORS case" : edge variant of a kept refresh case
+  - "an unknowable network reads as online, never as offline" : edge variant of a kept refresh case
+  - "THE SECOND FAILURE OF THE SAME URL COSTS NOTHING" : edge variant of a kept refresh case
+  - "one file's budget is its own — a gallery is not rationed against itself" : edge variant of a kept refresh case
+  - "a server that hands back the SAME url is answered with null, not with a re-arm" : edge variant of a kept refresh case
+  - "a row whose url the server now withholds resolves to null, and clears nothing" : edge variant of a kept refresh case
+  - "a 404 on the object never reaches the API at all" : edge variant of a kept refresh case
+  - "a row with no url is not probed" : edge variant of a kept refresh case
+  - "the hook holds no ref guard, which is the deadlock shape reactStrictMode punishes" : edge variant of a kept refresh case
+  - "a signature with under a minute left is refreshed before it is drawn; one with minutes left is not" : edge variant of a kept refresh case
+  - "near expiry is never narrower than the round-trip slack" : edge variant of a kept refresh case
+- `naming-unit.spec.ts`
+  - "the contract table covers every kind" : fixture sanity; the table rows themselves are run below
+  - "a non-ASCII leaf is impossible and Windows reserved stems are guarded" : duplicates the golden asciiLeaves rows (giriraj, con.txt, empty)
+  - "phone display is +91 98765 43210 (owner correction b)" : display formatter (naming.formatPhone, display only; the stored value is standardValues.normalizePhone, covered by the kept phone vectors)
+  - "the golden table is present and not empty" : fixture sanity; backend test_naming reads the same golden file
+  - "a leaf is always an ASCII S3-safe name" : the golden asciiLeaves rows cover traversal, long, reserved and non-ASCII names
+- `notifications-unit.spec.ts`
+  - "the bell is in the island and the page is in the menu" : asserted on source text
+  - "the bell says its count in words and caps the pill" : label copy
+  - "times read as a person would say them" : relative-time wording
+  - "marking read touches only the unread ones named, and paging never repeats a notice" : list-state helpers
+- `offline-possible-duplicate-unit.spec.ts`
+  - "the drain reads the hold before the generic clash, and keeps the entry" : asserted on source text
+  - "the tray offers Same person and Different person on one row, and keeps Discard" : asserted on source text
+  - "the tray sentence names the first candidate and its place" : tray sentence wording
+- `oidc-sign-in-unit.spec.ts`
+  - "the page strips the answer off the address bar before using it" : asserted on source text
+  - 6 tests: no client ID, Microsoft first, tenant, coming-soon copy, Yahoo parameters, cancelled message: same reasons as DR
+- `outbox-account-bound-unit.spec.ts`
+  - "the queue stamps the owner, the drain skips held entries, and the banner lists only this account's" : asserted on source text
+- `page-width.spec.ts`
+  - generated dark-theme variant of every route and width
+- `photo-measure-unit.spec.ts`
+  - "solves a small system exactly and refuses a singular one" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "partial pivoting survives a zero in the first pivot position" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "applyHomography divides by the third row" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "a known homography applied to known points is recovered from them" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "four collinear points are refused rather than solved" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "three collinear points out of four are refused too" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "a duplicated corner is refused" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "the scale is invariant to the direction the marks were placed in" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "a diagonal reference measures a diagonal target" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "a distance between two independently placed marks is √2 times as uncertain as one mark" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "a 3 px error on a 200 px reference is 1.5% of the reference" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "a shorter reference is a wider error bar, and the widening is quantified" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "a known reference length that is itself uncertain widens the bar further" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "the numerical propagation reproduces the closed form it replaces" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "a mark placed at a higher zoom is a smaller uncertainty, in image pixels" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "zooming in narrows the error bar on the very same marks" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "the propagator refuses when the function refuses anywhere in the neighbourhood" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "the tilt correction is reported, and it is the reason the feature exists" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "at real handset resolution the rectified length is still exact" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "an untilted rectangle rectifies to the same answer the scale method gives" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "a reference too short to measure against is refused, not scaled up" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "exactly at the floor it is accepted — the floor is a floor, not a fence" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "a zero-length target is refused" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "a reference of zero or negative real length is refused" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "every field of a successful measurement is a finite number" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "an absurdly narrow bar is capped rather than quoting floating-point noise" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "a missing or impossible error bar never produces NaN" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "an unknown unit is refused rather than assumed" : solver internal exercised through the measurements kept, or a variant of a kept case
+  - "the marker carries the method and nothing about how well it was measured" : solver internal exercised through the measurements kept, or a variant of a kept case
+- `photo-scale-unit.spec.ts`
+  - "a scale prints the physical size in millimetres" : label copy, a frame-step internal exercised through traceMmPerPx, or a variant
+  - "no scale says Not to scale" : label copy, a frame-step internal exercised through traceMmPerPx, or a variant
+  - "the decode downscale is a resize by the long-edge ratio, whatever the orientation" : label copy, a frame-step internal exercised through traceMmPerPx, or a variant
+  - "decode, crop and the engine's rectification compose in order" : label copy, a frame-step internal exercised through traceMmPerPx, or a variant
+  - "no result yet means no working scale" : label copy, a frame-step internal exercised through traceMmPerPx, or a variant
+  - "a stored photo is keyed by its address" : label copy, a frame-step internal exercised through traceMmPerPx, or a variant
+- `primitives-unit.spec.ts`
+  - "only 0-9 ever lands in a box" , "backspace empties a box...", "each box is announced as digit n of 6": input sanitising, focus walk and label copy
+  - 6 tests reading OtpCodeInput, Toggle, SearchableSelect, CalendarField, settings and form sources as regexes: source text; the native select/date ban stays in form-primitives-rule-unit
+  - "the status line says it in plain words" : copy
+  - "the two-step card ... discards an unfinished setup on every way out" : source text of the card and backend routes; the cancel route is tested behaviourally in backend/tests/test_two_factor.py
+- `provider-reauth-unit.spec.ts`
+  - the provider to run again is the account's own: provider choice, a failure is loud and not security
+  - 2 tests: the words name the provider / the card sends the confirmation: copy and source text
+- `questionnaire-already-recorded-unit.spec.ts`
+  - "one subject, a whole-section cover, and a file pick" : prompt options or wording
+  - "More options: part 2 only when its rule holds, replace only for your own take here" : prompt options or wording
+  - "the preselected reason: purpose first, then setting, then researcher" : prompt options or wording
+  - "offline P2: the snapshot plus the outbox overlay, with the hierarchy rule" : prompt options or wording
+- `questionnaire-artisan-scope-unit.spec.ts`
+  - "holds one artisan selection and not a primary/additional pair" : asserted on source text
+  - "an artisan of another workshop is not offered" : picker, probe timing, wording or source text
+  - "the previous workshop's roster does not survive into the next workshop's options" : picker, probe timing, wording or source text
+  - "an artisan already ticked is still drawn, even when the roster does not hold them" : picker, probe timing, wording or source text
+  - "options keep the server's order" : picker, probe timing, wording or source text
+  - "the label reads as a person and never as an id" : picker, probe timing, wording or source text
+  - "pages, and the page number is the only thing that moves" : picker, probe timing, wording or source text
+  - "while the workshop list is still loading" : picker, probe timing, wording or source text
+  - "while the default probe is still walking" : picker, probe timing, wording or source text
+  - "not once the probe has landed on a workshop" : picker, probe timing, wording or source text
+  - "not once the researcher has touched the control" : picker, probe timing, wording or source text
+  - "not on a deployment with no workshops at all" : picker, probe timing, wording or source text
+  - "is the head of the selection" : picker, probe timing, wording or source text
+  - "does not move when another artisan is ticked" : picker, probe timing, wording or source text
+  - "moves to the next when the head is untickd" : picker, probe timing, wording or source text
+  - "is empty when nobody is ticked, and skips a blank" : picker, probe timing, wording or source text
+  - "does not describe the order the ids are sent in" : picker, probe timing, wording or source text
+  - "an artisan the workshop's complete roster does not hold is named" : picker, probe timing, wording or source text
+  - "nobody is named before this workshop's roster has landed" : picker, probe timing, wording or source text
+  - "nobody is named while the roster is cut" : picker, probe timing, wording or source text
+  - "the named ids keep the researcher's own order, and the selection is untouched" : picker, probe timing, wording or source text
+  - "with no workshop selected the same rule applies to the unscoped list" : picker, probe timing, wording or source text
+  - "says nothing when there is nothing to say" : picker, probe timing, wording or source text
+  - "names one artisan, and does not read as an accusation" : picker, probe timing, wording or source text
+  - "names several, in the order given" : picker, probe timing, wording or source text
+  - "caps the list and counts the remainder" : picker, probe timing, wording or source text
+  - "a roster inside the budget says nothing at all" : picker, probe timing, wording or source text
+  - "a roster past the budget is reported, in the scope's own words" : picker, probe timing, wording or source text
+  - "the noun follows the scope" : picker, probe timing, wording or source text
+  - "no longer loads artisans without a workshop scope" : picker, probe timing, wording or source text
+  - "scopes the interview list by the funnel's workshop" : picker, probe timing, wording or source text
+- `questionnaire-chips-unit.spec.ts`
+  - "@qf:E1 every vector draws exactly its chips: labels, order, filters and the +N titles" : chip labels or display
+  - "@qf:E1 a session's chips leave out the take: no target, no duration, and people can be left to the row" : chip labels or display
+  - "@qf:E1 days and durations read the same on every client" : chip labels or display
+  - "@qf:E2 tapping a chip toggles its filter, and a day sets or clears both ends" : chip labels or display
+- `questionnaire-contract-unit.spec.ts`
+  - "the contract grid reads into the screens' grid" : grid display
+- `questionnaire-dark-contrast-unit.spec.ts`
+  - "no questionnaire screen draws a light fill without a dark variant" : asserted on source text
+  - "the segmented control used by Record by has a dark hover" : asserted on source text
+- `questionnaire-default-workshop-unit.spec.ts`
+  - "an older server without canRecord reads as recordable" : edge variant of a kept case
+  - "an ended workshop is still a valid default; one not started yet is not" : edge variant of a kept case
+  - "a workshop starting today counts, judged on the IST day" : edge variant of a kept case
+  - "same day: the one entered last wins" : edge variant of a kept case
+  - "none the user may record in leaves the field empty" : edge variant of a kept case
+- `questionnaire-dictation-unit.spec.ts`
+  - "the dictation controls this page mounts contain no transport of any kind" : asserted on source text
+  - "the questionnaire page reaches a microphone for DICTATION only through the on-device button" : asserted on source text
+  - "every microphone on this page is silent about Firefox, and the page says it once instead" : asserted on source text
+  - "the dictated boxes on this page are exactly the free-text ones, named" : asserted on source text
+  - "the three header boxes keep the names their own submit reads them by" : asserted on source text
+  - "a form that clears itself in place also clears the boxes React owns" : asserted on source text
+  - "every answer box has a microphone, and it appends to the answer as it stands now" : asserted on source text
+  - "adding a question empties the box it was typed into, so the next press cannot re-file it" : asserted on source text
+  - "the help-text bridge is gone, now that the type it bridged to declares the fields" : asserted on source text
+- `questionnaire-edit-unit.spec.ts`
+  - "an edit PATCHes the record's own path and a capture still POSTs to the collection" : asserted on source text
+  - "the instrument picker is disabled on an edit, as it is on the handset" : asserted on source text
+  - "the form remounts per record, so the uncontrolled boxes re-seed" : asserted on source text
+  - "the answers are seeded by question id, not by position" : asserted on source text
+  - "the browse table offers Update, and it is the same ?edit= navigation as everywhere else" : asserted on source text
+  - "the data browser carries the interview id instead of dropping it" : asserted on source text
+  - "the workshop effect cannot re-point the instrument under an open edit" : asserted on source text
+  - "an edit carries nothing forward and leaves edit mode on save" : asserted on source text
+  - "the page reads ?edit= through the shared hook, inside the Suspense boundary Next 16 needs" : read the page source as text
+  - "the update body never names an instrument, because the API forbids the field" : read the page source as text
+  - "the shared-entry banner is not shown against the record being edited" : read the page source as text
+  - "these assertions fail on the code and not on the comments explaining the code" : read the page source as text
+- `questionnaire-fr-web.spec.ts`
+  - "a form's Start session opens the start sheet on that form" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "@qf:Q1 a tap on Record by while consent loads is ignored, and once the granted artisan's placeholder collapses the next tap selects Question" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "Open bundle reads a designer-portal bundle and Add makes it a new form" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - `P17 at 360 px in ${theme}: two buttons on one line` : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "the forms library: Mine, Shared and Deleted tabs, and a deleted form restored" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "a form's page: an admin keeps it bound and sets a workshop type's default" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "@qf:E3 @qf:E6 the sessions list searches and filters on the server and keeps both in the URL" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "@qf:E1 @qf:E2 a take's chips show on the take sheet and the read view, and lead to the recordings list" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "@qf:E5 the media list carries a take's chips and takes the questionnaire filters" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "an old interview link opens the session's read view when the interview is a session" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "an old interview link the session API does not know renders the interview itself" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "@qf:Q3 @qf:Q4 the upload dialog takes several files, flags and skips one already uploaded, and attaches to the open section" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "@qf:Q6 Review lists what is still to ask and Keep going returns to the session" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - `@qf:Q2 @qf:Q3 the session at 360 px in ${theme}: no sideways scroll, the dock clears the bottom navigation` : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "a recorded take plays in place in the Data explorer's own preview, one take open at a time, with its full view one tap away" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "the take sheet offers 0.0.5's fill from recording beside the explorer's preview: drafts with citations that seek the take, and Review in the form proposes them" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "the take sheet keeps fill from recording's drafts when another take plays and returns to them without drafting again" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "the take sheet offers fill from recording once the open take's transcript turns ready" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+  - "the read view plays each take in place with the explorer's preview and opens the take a link points at" : duplicate of a unit or real-stack test, layout, redirect or preview UI
+- `questionnaire-identical-file-unit.spec.ts`
+  - "P5 copy for the three cases" : copy or source text
+  - "@qf:B14 a picked file is hashed and checked first; an identical one returns before anything is queued" : copy or source text
+- `questionnaire-inbox-unit.spec.ts`
+  - "the inbox reads the artisan list once for every Who-was-there row, within the API's cap" : asserted on source text
+  - "a section the server leaves out reads as empty; acknowledged rows drop out of the count" : copy, request sharing or source text
+  - "P10 counts the artisan's live takes, with the exact copy" : copy, request sharing or source text
+  - "Continue with… carries on from the latest session; one artisan is one session" : copy, request sharing or source text
+  - "a failed artisan read is asked again on the next inbox read, never in a loop" : copy, request sharing or source text
+  - "the badge and the inbox page share one inbox request; a reload after an action reads afresh" : copy, request sharing or source text
+  - "H13: a decision row finds the take it clashes with, and names both" : copy, request sharing or source text
+  - "H13, H14: Keep one, Part 2 and File it happen in the inbox, never by a link to the session" : copy, request sharing or source text
+  - "inbox rows use the shared string table (audit, inbox copy drift)" : copy, request sharing or source text
+- `questionnaire-interview-live.spec.ts`
+  - "@qf:Q1 @qf:Q3 a session started by question sends recordBy QUESTION and every question carries Record and Upload" : UI detail of the live journey
+  - "@qf:Q2 opening a section closes the others and brings its header to the top under the session header" : UI detail of the live journey
+  - "@qf:Q5 a section take answers every question in it and the header counts questions, not artisans" : UI detail of the live journey
+  - "@qf:Q1 @qf:Q8 the session menu leads with Record by, keeps its order, and switches online" : UI detail of the live journey
+  - "@qf:Q3 a typed answer opens from the question's overflow and shows as a one-line preview" : UI detail of the live journey
+  - "@qf:Q3 recording a section runs in the dock, hides Upload, and the take keeps running in another section" : UI detail of the live journey
+  - "@qf:Q3 after Stop in a group session the who-answered sheet preselects those present and saves the take" : UI detail of the live journey
+  - "@qf:Q6 Review shows the question summary, what is still to ask, and Keep going returns to the session" : UI detail of the live journey
+  - "@qf:Q7 the sessions list leads with today's open session and filters by status with counts" : UI detail of the live journey
+  - "a designer plays a recorded take in place through the Data explorer's own routes, and starting a recording collapses it" : UI detail of the live journey
+  - "@qf:Q4 a whole-session upload shows at once in the Whole session block, uploads in place and is confirmed" : UI detail of the live journey
+  - "@qf:Q4 an upload to a question of a closed section opens that section and shows the row where it was attached" : UI detail of the live journey
+  - "@qf:Q4 the Upload sheet says where a duplicate is: this list, this device, this session or another, and Open goes there" : UI detail of the live journey
+  - "@qf:Q7 the recordings list orders by upload by default, by recording on request, and remembers the choice" : UI detail of the live journey
+  - "@qf:Q4 an upload can attach to several sections: it lists under each one and counts all their questions" : UI detail of the live journey
+- `questionnaire-library-unit.spec.ts`
+  - "@qf:A6 a form of your own: create, then build its sections and questions on its page" : asserted on source text
+  - "@qf:A5 reuse copies a form's questions into a form of your own" : asserted on source text
+  - "@qf:A4 re-upload over a form is its editors'" : asserted on source text
+  - "@qf:A12 the workshop annexure, grouped by kind" : asserted on source text
+  - "@qf:B29 the corpus, for dataset downloaders" : asserted on source text
+  - "@qf:D3 the tabs: Mine first for a form author; Deleted for authors and content admins" : display, or covered by questionnaire-library-stack
+  - "@qf:A8 kinds: the shared vocabulary, a kind per form, and forms grouped by kind" : display, or covered by questionnaire-library-stack
+  - "@qf:A7 share with everyone is an admin's switch" : display, or covered by questionnaire-library-stack
+  - "@qf:A9 bindings: several workshops, one primary each" : display, or covered by questionnaire-library-stack
+  - "a default form per workshop type, set by an admin" : display, or covered by questionnaire-library-stack
+  - "@qf:A10 a handoff bundle: read in the browser, P17, and imported once" : display, or covered by questionnaire-library-stack
+  - "@qf:A10 BUNDLE_VERSION and FORM_DELETED are said in words" : display, or covered by questionnaire-library-stack
+  - "@qf:A13 delete is P16 and restorable; Deleted lists and restores for content admins" : display, or covered by questionnaire-library-stack
+  - "@qf:A14 a form's deleted sessions, restored by a content admin" : display, or covered by questionnaire-library-stack
+  - "@qf:A1 @qf:A3 the pro-forma for form authors, a form's workbook and question set" : display, or covered by questionnaire-library-stack
+  - "every write in the library needs a connection and says so" : display, or covered by questionnaire-library-stack
+- `questionnaire-live-fixes-unit.spec.ts`
+  - "H21: the page settles every batch and turns a partial save into an edit of the saved interview" : asserted on source text
+  - "Legacy status: a new sitting defaults to PENDING, never APPROVED" : asserted on source text
+  - "M20: a transcript is offered to a question by the clip's link, not by its caption number" : asserted on source text
+  - "H21: the message counts and names what is left" : message copy
+- `questionnaire-outbox-report-unit.spec.ts`
+  - "the outbox is reported as what this device still holds: waiting and failed takes, and the oldest" : admin diagnostics display, not a contract or data path
+  - "the admin list says how long the oldest take has waited and which build holds it" : admin diagnostics display, not a contract or data path
+- `questionnaire-prompts-unit.spec.ts`
+  - "button rows: 0 inline, 1 centred, 2 on one line; destructive last" : asserted on source text
+  - "exact copy (§4.5)" : exact copy
+- `questionnaire-queue-owner-unit.spec.ts`
+  - "the drain, the list and every enqueue go through the owner" : asserted on source text
+- `questionnaire-queue-unit.spec.ts`
+  - "the client never names an uploaded file: the object key comes from presign" : asserted on source text
+  - "at most 3 clips at once, 1 on a slow link" : a tuning constant, not data integrity
+- `questionnaire-record-by-sync-unit.spec.ts`
+  - "@qf:Q6 Review uses one source: while a take is still uploading the totals and Still to ask come from this device" : review counter display
+- `questionnaire-recorder-unit.spec.ts`
+  - "a second recorder asks P3; Keep recording continues the first" : prompt UI
+- `questionnaire-release-gaps-unit.spec.ts`
+  - "@qf:Q2 Continue at opens the section named in the link" : asserted on source text
+  - "@qf:Q7 the status pills ask the server for one state and count its totals" : display wording or counters
+  - "@qf:Q4 a duplicate shows the date the server says it was uploaded" : display wording or counters
+  - "@qf:Q2 names, today and a single question read as the boards do" : display wording or counters
+  - "@qf:Q5 progress never carries a per-artisan qualifier" : display wording or counters
+- `questionnaire-review-unit.spec.ts`
+  - "P9 copy and buttons" : copy or display
+  - "@qf:B27 Approve is held with the reason; the flags line" : copy; the marker is carried by designer-portal's browser test
+- `questionnaire-saved-media-unit.spec.ts`
+  - "g. two loadMeta runs cannot race: the newest generation is the only one that may write" : asserted on source text
+  - "g. it is counted, not aborted, because apiFetch takes no signal" : asserted on source text
+  - "a. saved clips are drawn per section, with a catch-all, as the handset does" : asserted on source text
+  - "a. the repository's own ExistingMedia panel exists, is used elsewhere, and is not what is mounted here" : asserted on source text
+  - "a. saved media is READ-ONLY and never reaches the upload tray" : asserted on source text
+  - "a. it reuses the page's one lightbox rather than mounting a second" : asserted on source text
+  - "a. a clip's section is read off its caption, with the digit rule that stops D claiming DA" : asserted on source text
+  - "b. an answer the record carries is drawn even while the preference hides the boxes" : asserted on source text
+  - "b. the set is frozen at seed time, counts only real words, and is emptied on cancel" : asserted on source text
+  - "b. the stored preference is not touched, on the page or in its default" : asserted on source text
+  - "c. an edit opens every section with content; a create still opens only the first" : asserted on source text
+  - "c. it reads the frozen record, never the live answers, so a section cannot shut under the caret" : asserted on source text
+  - "d. every section summary prints questions, answered and saved recordings" : asserted on source text
+  - "d. the counting rule is the handset's: a whole-section take answers the whole section" : asserted on source text
+  - "e. the sentence that called a fully recorded interview empty is gone" : asserted on source text
+  - "f. the merge route is called only after the researcher confirms, and only on an edit" : asserted on source text
+  - "f. the merge answers with the survivor, and the screen is redrawn from it" : asserted on source text
+  - "f. the conflicting-questions 409 is listed question by question, never swallowed" : asserted on source text
+  - "f. nothing-was-moved is carried by words as well as by the amber panel" : asserted on source text
+  - "these assertions fail on the code and not on the prose explaining the code" : asserted on source text
+- `questionnaire-session-place.spec.ts`
+  - "the artisan picker lists the chosen workshop's artisans and offers Show from all records" : picker listing UI
+  - the create and edit journeys ran at 1440, 834 and 390 px; only 390 stays, since the journey is not responsive
+- `questionnaire-session-redesign-unit.spec.ts`
+  - "@qf:Q5 progress counts questions: a section take answers every question once, a typed answer is not counted twice" : layout, counters or menu order
+  - "@qf:Q5 a group question counts once any participant answers it; a take with no one answering counts nothing" : layout, counters or menu order
+  - "@qf:Q2 the accordion scrolls the opened header to the top, instantly under reduced motion, and caps the list with Show all" : layout, counters or menu order
+  - "@qf:Q3 Record and Upload are one equal pair; by question the overflow holds only Type an answer" : layout, counters or menu order
+  - "@qf:Q8 the session menu keeps its order and puts the destructive items last" : layout, counters or menu order
+  - "@qf:Q6 Review lists what is left per section and caps the list" : layout, counters or menu order
+  - "@qf:Q2 the save pill names the state and opens the uploads" : layout, counters or menu order
+- `questionnaire-start-sheet-unit.spec.ts`
+  - "the segmented mode constrains the picker" : picker UI, copy or source text
+  - "the coverage line for 1, 3 and 8 artisans" : picker UI, copy or source text
+  - "@qf:B33 consent is asked inline and never blocks Start" : picker UI, copy or source text
+  - "each request goes out once per real change: artisan page, consent, coverage" : picker UI, copy or source text
+  - "@qf:B2 P1 on an open match: exact copy, two buttons on one line" : copy; the marker is carried by designer-portal's browser test
+- `questionnaire-takes-in-place-unit.spec.ts`
+  - "the questionnaire reuses the Data explorer's preview and adds no player or transcript viewer of its own" : asserted on source text
+  - "the explorer's own dialog renders the preview unchanged and only the embed drops its chrome" : asserted on source text
+  - "the take sheet keeps 0.0.5's fill from recording beside the explorer's preview, gated as the transcript viewer gated it" : asserted on source text
+  - "a recorded take becomes the explorer's own media entry, so the explorer previews it from its own routes" : preview or listing UI
+  - "a video take opens in the explorer's video stage, from the server and from this device" : preview or listing UI
+  - "a take still on this device plays from its own file and has no full view" : preview or listing UI
+  - "one take is open at a time: opening another closes the first, and opening it again collapses it" : preview or listing UI
+  - "a section lists its takes oldest first with the device's unsent ones after, and never a removed take or a landed copy" : preview or listing UI
+- `questionnaire-transcript-status-unit.spec.ts`
+  - "the Retry control is disabled, not hidden, and never calls the API while paused" : asserted on source text
+  - "an older waiting take and a refused one" : status display
+  - "the owner's attestation shows no consent badge; unpaused failure can retry" : status display
+  - "@qf:B34 paused: neutral, Retry disabled with the reason" : display; the marker is carried by designer-portal's real-stack test
+- `questionnaire-upload-feedback-unit.spec.ts`
+  - "a duplicate row says what is true: picked twice, still on this device, or already on the server and where" : wording, ordering or confirmation UI
+  - "a pending server match is not a duplicate the sheet names, and the date projection keeps its old answers" : wording, ordering or confirmation UI
+  - "a finished batch is confirmed once, named for where it went" : wording, ordering or confirmation UI
+  - "whole-session takes are the ones with no target, from the server and from this device, and mark no section" : wording, ordering or confirmation UI
+  - "the session screen lists whole-session takes under the sections with Record and Upload as an equal pair" : wording, ordering or confirmation UI
+  - "the leave prompt says what happens to takes still uploading, and never that they upload in the background" : wording, ordering or confirmation UI
+  - "the recordings order is Added unless this viewer chose Recorded, and the client asks for it by name" : wording, ordering or confirmation UI
+- `questionnaire-v2-audit-unit.spec.ts`
+  - "H15: the Builder is the builder alone, for managers, with the page's Back" : asserted on source text
+  - "H17: a stopped take's draft stays open until the outbox holds it" : asserted on source text
+  - "C4: the workspace keys its outbox unit and its drafts on clientKey, else id" : asserted on source text
+  - "M22: Change consent opens for the artisan who refused, not the first one" : display, copy or source text
+  - "M22: P5 reads the session the identical file is on, and its Add and Merge act" : display, copy or source text
+  - "M22: group mode searches artisans on the server" : display, copy or source text
+  - "Low: the Legacy badge shows on every LEGACY_* take" : display, copy or source text
+  - "Low: the read view prints each answer with its question and artisan, in section order" : display, copy or source text
+  - "Low: the title preview carries the workshop's locality and craft, as the server titles it" : display, copy or source text
+- `questionnaire-web-shell-unit.spec.ts`
+  - "@qf:Q1 mode is Individual or Group, and switching keeps Android's rules" : layout, list display or menu placement
+  - "@qf:Q1 + New artisan, Someone else and Myself sit beside the picker with Android's semantics" : layout, list display or menu placement
+  - "@qf:Q1 a provenance tag shows only while the value is still the auto-filled one" : layout, list display or menu placement
+  - "@qf:Q7 All, Open and Finished count and filter the loaded sessions" : layout, list display or menu placement
+  - "@qf:Q7 rows show question progress, names and crafts with the workshop" : layout, list display or menu placement
+  - "@qf:Q7 the open-today card picks today's open session and continues at the last section worked in" : layout, list display or menu placement
+  - "@qf:Q7 Inbox and New session stay as buttons; Recordings, Coverage, Forms and Deleted live in More" : layout, list display or menu placement
+- `questionnaire-workbook-unit.spec.ts`
+  - "the library has a way in from the menu, in Record, for every record creator" : asserted on source text
+  - "the settings hub's tile opens the library" : asserted on source text
+  - "old workbook links land in the library" : asserted on source text
+  - "neither upload sets a Content-Type, so the browser writes the multipart boundary itself" : asserted on source text
+  - "no workbook call may be queued for replay, because a File cannot survive the outbox" : asserted on source text
+  - "every problem the parser reported is printed, with no cap and no ellipsis" : asserted on source text
+- `record-client-key-unit.spec.ts`
+  - "one payload string is built, and both the request and the queued entry send it" : asserted on source text
+  - "test:unit selects the -unit specs and nothing that needs a server" : endpointTakesClientKey edges are exercised through saveOrQueue by the keyless-endpoint test; a package.json script check
+- `record-completeness-unit.spec.ts`
+  - "the bundled copy is the shared file" : copy equality is pinned by backend test_record_completeness; display edges, focus, list memory, rules pick and source-text anchors
+  - "sentence and percent edges match the server's" : copy equality is pinned by backend test_record_completeness; display edges, focus, list memory, rules pick and source-text anchors
+  - "zero is present and UNKNOWN is not" : copy equality is pinned by backend test_record_completeness; display edges, focus, list memory, rules pick and source-text anchors
+  - "the server's block wins over the local evaluator" : copy equality is pinned by backend test_record_completeness; display edges, focus, list memory, rules pick and source-text anchors
+  - "a pill keeps either Update shape intact" : copy equality is pinned by backend test_record_completeness; display edges, focus, list memory, rules pick and source-text anchors
+  - "the filter value and the rules pick are defensive" : copy equality is pinned by backend test_record_completeness; display edges, focus, list memory, rules pick and source-text anchors
+  - "focusField scrolls to and focuses the anchored field, skipping a mirror twin" : copy equality is pinned by backend test_record_completeness; display edges, focus, list memory, rules pick and source-text anchors
+  - "every record form carries the anchors its rules name" : copy equality is pinned by backend test_record_completeness; display edges, focus, list memory, rules pick and source-text anchors
+  - "Back to a list keeps its completeness filter, and only a known one" : copy equality is pinned by backend test_record_completeness; display edges, focus, list memory, rules pick and source-text anchors
+- `record-danger-zone-unit.spec.ts`
+  - "the card asks before it deletes, and the record pages draw it" : asserted on source text
+  - "the words are the handset's" : copy and a route map
+  - "a deleted record goes back to its list" : copy and a route map
+- `record-edit-diff-unit.spec.ts`
+  - "the filled-field lock is set again whenever the form remounts" : asserted on source text
+  - "existing process steps stay as recorded for a fill-only viewer, and new steps can still be added" : asserted on source text
+  - "dates, numbers and blanks compare by meaning, not by spelling" : sameAsStored is exercised through editedFields; refusal wording
+  - "a workshop refusal names the real reason" : sameAsStored is exercised through editedFields; refusal wording
+- `record-form-dictation-unit.spec.ts`
+  - "the on-device dictation path contains no transport of any kind" : asserted on source text
+  - "the four record forms reach the microphone only through the on-device components" : asserted on source text
+  - "the three inline record pages reach the microphone only through the on-device components" : asserted on source text
+  - "the three forms that machine-append EXIF use the document-aware helper" : asserted on source text
+  - "onend releases the handle and onerror does not, because onend follows onerror" : asserted on source text
+  - "stopping uses stop() and only an unmount aborts, so the last sentence is never thrown away" : asserted on source text
+  - "every qualifying record-form box has a control, and the skipped ones stay skipped" : asserted on source text
+  - "step notes stay several textareas and never become one document" : asserted on source text
+  - "every form that silences its microphones says it once instead" : asserted on source text
+  - "the zero-size mirrors are untouched by the dictation sweep" : asserted on source text
+  - "the required asterisk has one owner, and one colour on screen at a time" : asserted on source text
+  - "the editor hosts the on-device button and has no id-shaped prop to route it elsewhere" : speech recogniser UI behaviour (all recogniser tests go together with their shared window stub), dictation joining and clamping, or source text
+  - "only FINAL results are committed, and interims are drawn separately" : speech recogniser UI behaviour (all recogniser tests go together with their shared window stub), dictation joining and clamping, or source text
+  - "iteration starts at resultIndex, so a long dictation does not repeat itself" : speech recogniser UI behaviour (all recogniser tests go together with their shared window stub), dictation joining and clamping, or source text
+  - "a deliberate stop says nothing; the four real failures each say something different" : speech recogniser UI behaviour (all recogniser tests go together with their shared window stub), dictation joining and clamping, or source text
+  - "Safari's double-tap throw is reported, so the button cannot stick on Stop" : speech recogniser UI behaviour (all recogniser tests go together with their shared window stub), dictation joining and clamping, or source text
+  - "the whole control is withheld, with a reason, where the browser has no recogniser" : speech recogniser UI behaviour (all recogniser tests go together with their shared window stub), dictation joining and clamping, or source text
+  - "the language list is shared and remembered under one key" : speech recogniser UI behaviour (all recogniser tests go together with their shared window stub), dictation joining and clamping, or source text
+  - "the joiner rule is one function and it appends with exactly one space" : speech recogniser UI behaviour (all recogniser tests go together with their shared window stub), dictation joining and clamping, or source text
+  - "the column ceiling is enforced in JS, because a DOM maxLength cannot see a state write" : speech recogniser UI behaviour (all recogniser tests go together with their shared window stub), dictation joining and clamping, or source text
+  - "the mount components keep the contracts the forms depend on" : speech recogniser UI behaviour (all recogniser tests go together with their shared window stub), dictation joining and clamping, or source text
+- `record-parity-fields-unit.spec.ts`
+  - 14 tests: tool form height/width boxes, labels, aria, min={0}, multi-link wiring, artisan columns, dimension seeding, toolkit-name mirror, workshop kind, edited flag, transcript block, required mark, note microphones, multi-note mirror: source text of markup and wiring, copy and UI; the bodies are driven behaviourally by web-request-fixtures-unit against shared/web-request-fixtures.json
+  - UI and copy source-text statements inside the two kept tests (CalendarField markup, max date, markDirty, no microphone, option rows): not part of the data rule each test guards
+- `record-photo-measure-scale.spec.ts`
+  - two taps on the photograph ... at 1280px: viewport variant of a non-responsive check (360px kept)
+- `record-photo-measure-unit.spec.ts`
+  - "the panel reaches a form field only from a button press" : asserted on source text
+  - "N squares of the kit's own sheet is N inches, and the arithmetic is read back" : wording, display precision, edge variants of the same rules, or source text
+  - "one square says “square”, not “squares”" : wording, display precision, edge variants of the same rules, or source text
+  - "an unknown pitch id falls back to the kit's sheet rather than throwing" : wording, display precision, edge variants of the same rules, or source text
+  - "every refusal is a different sentence naming what is missing" : wording, display precision, edge variants of the same rules, or source text
+  - "a rectangle of squares names which edge failed, because the two are not interchangeable" : wording, display precision, edge variants of the same rules, or source text
+  - "a stated length is the same shape of answer, for a photograph with no grid in it" : wording, display precision, edge variants of the same rules, or source text
+  - "a coarse measurement is NOT padded out to two decimals it has not earned" : wording, display precision, edge variants of the same rules, or source text
+  - "the value is rounded ONCE from the original, not through its own intermediate" : wording, display precision, edge variants of the same rules, or source text
+  - "the error bar shown beside the value is rounded UP, never down" : wording, display precision, edge variants of the same rules, or source text
+  - "a value that rounds to zero is refused rather than stored" : wording, display precision, edge variants of the same rules, or source text
+  - "a unit this cannot convert is a named refusal, not a missing button" : wording, display precision, edge variants of the same rules, or source text
+  - `${name} mounts the deterministic panel ABOVE the vision-model route` : wording, display precision, edge variants of the same rules, or source text
+  - `${name} labels the vision route as an estimate that needs a connection` : wording, display precision, edge variants of the same rules, or source text
+  - `${name} proposes into the columns this record actually has` : wording, display precision, edge variants of the same rules, or source text
+  - `${name} sends the measurementMethods marker, and only through the one gate` : wording, display precision, edge variants of the same rules, or source text
+  - `${name} keys the marker off the same box the number was written into` : wording, display precision, edge variants of the same rules, or source text
+  - `${name} keeps the photograph the measurement was read off` : wording, display precision, edge variants of the same rules, or source text
+  - "the check is on the VALUE, not on the event that changed it" : wording, display precision, edge variants of the same rules, or source text
+  - "one dimension edited does not drag the others' markers down with it" : wording, display precision, edge variants of the same rules, or source text
+  - "a reading the server sent no marker for records nothing, and forgets any older one" : wording, display precision, edge variants of the same rules, or source text
+  - "a typing researcher's keystroke forgets the acceptance, identical digits included" : wording, display precision, edge variants of the same rules, or source text
+  - "nothing is ever synthesised as TYPED" : wording, display precision, edge variants of the same rules, or source text
+- `record-pickers-unit.spec.ts`
+  - "an artisan known to practise the chosen craft is kept" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "an artisan on the page with no craft recorded is a known difference" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "unlinking the craft never touches the artisan" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "an artisan of a craft that is still ticked is kept" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "an artisan whose craft was never ticked is not touched by unticking another" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "unticking the last craft drops that craft's people and nobody else's" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "the same two gestures in either order remove the same people" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "nothing ticked is nothing to drop" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "by craft name A→Z, then by artisan name A→Z" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "an artisan whose craft this client cannot name sorts LAST, never first" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "the order is TOTAL, so two clients cannot disagree about a tie" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "case is folded for the comparison and not for the display" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "the hydrated craft wins over the selected list, and the selected list over nothing" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "the sort does not mutate the array it was handed" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "tick order does not make two keys out of one roster" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "blanks and duplicates cannot widen it" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "a complete list says nothing" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "a missing total is silence, not NaN" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "a cut list prints both numbers and points at Search" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "nothing loaded over a non-empty repository gets its own words" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "adds rows and never removes one" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+  - "first writer wins on a duplicate id" : variants of the kept link rules, roster order and labels, cache keys, capped-list wording, or mergeById bookkeeping
+- `record-switcher-unit.spec.ts`
+  - "the handset prints the same four sentences" : asserted on source text
+  - "the handset's capped-list sentences still match" : asserted on source text
+  - "the handset mounts it on its edit screen, at the destination every other route uses" : asserted on source text
+- `record-view-unit.spec.ts`
+  - "the view draws Update only through the gate" : asserted on source text
+  - "the dashboard, search, the data browser, the map and My Activity open views too" : asserted on source text
+  - "an interview named on the consolidated answers opens its view, not the capture page" : asserted on source text
+  - "the review queue's phone card opens the record from its body, never from its decisions" : asserted on source text
+  - "a questionnaire in the forms library opens its sections and questions" : asserted on source text
+  - "a recovered recording's row opens its preview, as a media row does" : asserted on source text
+  - "a row on a page with an inline form asks before leaving it" : asserted on source text
+  - "a dashboard card is one link over the whole card, with Update beside it and not inside it" : asserted on source text
+  - "every record type opens its own read-only view" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "a view is never the edit form" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "an interview is spelled two ways on the wire and opens the same view" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "a type with no view opens nothing rather than the wrong page" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "the id is encoded, so an odd id cannot change the route" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "every view has a route file" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "Update opens the edit form that already existed for the type" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "opens the record when it lands on the row itself" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "leaves Update, Discuss, Delete and every other inner control alone" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "treats a target with no DOM as the row" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "a missing value says so instead of disappearing" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "a craft's place, which the form no longer asks for, shows only on a record that holds one" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "a Decimal that arrives as a string prints as a number" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "a note round-trips" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "a stale or malformed note is ignored" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "an impossible page or scroll falls back to the top of page one" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - `/${page}: the whole row opens the view, and the row action says Update` : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "a person on /users opens read-only, and their role and grants change only behind Update" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "the data browser offers Update only to an account the server would let save" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "goes to the session's read view when the session API knows the id" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "stays and renders the interview when the session API refuses it or v2 is off" : routes, row-click handling, display formatting, list memory, interview routing or source text
+  - "every record link for a questionnaire goes through the resolving page" : routes, row-click handling, display formatting, list memory, interview routing or source text
+- `recording-consent-unit.spec.ts`
+  - "the status line says on by default, agreed or declined" : wording or source text
+  - "the inline notice offers Switch off, and Switch back on after a refusal" : wording or source text
+- `remote-record-unit.spec.ts`
+  - "the page offers nothing to edit or download" : asserted on source text
+  - "media and transcript results have a read-only page to open on" : asserted on source text
+  - "the card lists the shared fields and the date, and nothing empty" : card rows, labels, error wording, query parsing and source text
+  - "the button names the other portal" : card rows, labels, error wording, query parsing and source text
+  - "a missing or refused record and an unreachable portal read differently" : card rows, labels, error wording, query parsing and source text
+  - "an interview link is read from the address and the questionnaire page follows it" : card rows, labels, error wording, query parsing and source text
+- `report-share-unit.spec.ts`
+  - "dates and expiry read plainly" : expiry and day labels: copy; the live/turned-off state itself is server-side and the make/turn-off path stays in data-explorer.spec
+  - "older opens page in until the last one, and an ended link is never cut from the list" : list paging to the last record (added with "every list reaches its last record", UI); its component source checks went with it
+  - "the product name follows the portal the server reports" : formatter, chart scale or copy of the public report page
+  - "kpi values are formatted by unit" : formatter, chart scale or copy of the public report page
+  - "chart values carry their unit" : formatter, chart scale or copy of the public report page
+  - "axis scales are round" : formatter, chart scale or copy of the public report page
+  - "stacked totals and empty charts" : formatter, chart scale or copy of the public report page
+  - "opens and visitors are named" : formatter, chart scale or copy of the public report page
+  - "a Hindi snapshot brings its own labels and an English one falls back" : formatter, chart scale or copy of the public report page
+  - "Hindi dates name the month in Hindi" : formatter, chart scale or copy of the public report page
+  - "weekly charts are told apart by their period, whatever the title's language" : formatter, chart scale or copy of the public report page
+  - "the page's own words match the server's i18n strings in both languages" : compares copy with the backend i18n files (cross-client wording)
+  - "the lang query picks the page's language and old links stay English" : formatter, chart scale or copy of the public report page
+- `requestable-workshops-unit.spec.ts`
+  - "a capped envelope raises the flag, and only a real boolean does" : notice copy, flag variants and fallbacks for an older server shape
+  - "a bare array, the route's old answer, still decodes and claims no cut" : notice copy, flag variants and fallbacks for an older server shape
+  - "anything else is refused rather than drawn as an empty list" : notice copy, flag variants and fallbacks for an older server shape
+  - "the ceiling is stated only when the server said it cut the list" : notice copy, flag variants and fallbacks for an older server shape
+  - "an older server without nextOffset still answers, and says it cut the list" : notice copy, flag variants and fallbacks for an older server shape
+- `review-feedback-loop-unit.spec.ts`
+  - "both revise panels carry the reason" : asserted on source text
+  - "every edit surface draws the reviewer's note" : asserted on source text
+  - "a record's own page carries the decisions, and the dashboard the sent-back card" : asserted on source text
+  - "the queue approves in one request and offers the reasons" : asserted on source text
+  - "downloads carry every review status whatever the page shows" : asserted on source text
+  - "tasks show the records still waiting for review" : asserted on source text
+  - "only a returned record has a note to show" : trivial predicate
+  - "the heading names who decided, and the next step says what saving does" : copy
+  - "the dashboard card counts both kinds" : copy
+  - "a reason is required, and Other needs words" : client validation; the server validates the decision
+  - "the workshop picker searches the server, and short choices are segments" : source text
+  - "the record page asks for its review only with review access" : source text; the server gates review
+  - "a bulk receipt names what failed" : copy
+  - "every status sends no filter; a choice sends itself" : trivial mapping and labels
+  - "the landing page prints approved counts when the API sends them, held counts otherwise" : display basis and caption copy
+  - "a press walks Android's order and then clears" : UI cycle and label
+  - "every record list has a status filter, and the Data page a review-status choice" : source text
+  - "Data shows every review status until someone narrows it, and the report dialog is told which one is active" : default plus source text
+- `review-media-cascade-unit.spec.ts`
+  - "the queue's approve panel, the bulk confirmation and the record's bar all carry it" : asserted on source text
+  - "sits on every file card of a record's page, and only there" : asserted on source text
+- `scan-dispatch-unit.spec.ts`
+  - "the order is fixed: a join card is read before anything else" : single classification case beside the shared table
+  - "nothing typed is answered without a lookup" : trivial case
+  - "a lookup that throws reads as offline, never as a crash" : offline outcome UI
+- `scan-session-join-unit.spec.ts`
+  - "nothing scanned is written into the typed box" : asserted on source text
+  - "a refused join is a sentence, not a navigation" : failure wording
+  - "with no camera, the photo and the typed code are still offered" : UI plus source text
+- `scan-session-join.spec.ts`
+  - "a browser with no camera still offers the photo and the typed code" : UI fallback
+- `search-peer-capability-unit.spec.ts`
+  - "an older server without the flag falls back to the status" : fallback for a server older than the flag
+- `shared-list-unit.spec.ts`
+  - "two pickers asking for the same list at once share one request; nothing is kept after" : request de-duplication and reuse timing (performance) or source text
+  - "the workshop list is read once per page mount, re-read later, and forgotten on a write" : request de-duplication and reuse timing (performance) or source text
+  - "a failed workshop read is not kept" : request de-duplication and reuse timing (performance) or source text
+  - "the record forms read through the shared loaders" : request de-duplication and reuse timing (performance) or source text
+- `shared-strings-unit.spec.ts`
+  - "shared/ matches its manifest" : duplicates backend/tests/test_shared_parity.py::test_shared_files_match_the_manifest
+  - "every qs() key the screens use exists..." : source-text scan; tsc types the keys
+  - "languages are the shared list, and bn is Bengali" : lib/shared/enums is generated and checked by test_generated_outputs_and_prisma_enums_are_current (generate_shared.py --check)
+- `signed-out-routes-unit.spec.ts`
+  - "the provider skips the account read before it starts on a signed-out page" : asserted on source text
+  - 2 tests: /me probe heuristics: same reason as DR
+- `spoken-language-unit.spec.ts`
+  - "the picker starts with automatic and mixed, then the Indian languages, then the rest" : picker order or wording
+  - "a choice is read from codes, regional codes and names, and nothing else" : picker order or wording
+  - "the suggestion is the default and says where it came from, else automatic" : picker order or wording
+  - "the transcript states the language and flags an uncertain one" : picker order or wording
+  - "the estimate names the minutes, and the cost only when the server sent one" : picker order or wording
+- `standard-values-parity-unit.spec.ts`
+  - "the web copy of the lists is the server's file, byte for byte" : duplicates backend test_standard_values::test_the_web_copy_is_the_same_bytes
+- `task-authority-unit.spec.ts`
+  - 2 tests: signed-out viewer refused / board never re-derives a rank: trivial null check and source text
+  - 3 tests: unfinished offers done, finished offers both ways back, reversible both directions: UI offers the admin may make anyway
+  - 14 tests: button and status wording, confirmation dialog copy including the quota sentence, verb-phrase labels, unnamed assignee: copy
+  - CANCELLED is never a destination of any offered move: duplicate of task-progress-unit "SUBMITTED is never a destination", which asserts CANCELLED over all five statuses
+- `task-pending-records-unit.spec.ts`
+  - "the card reads through the batcher, not the single route" : asserted on source text
+- `task-progress-unit.spec.ts`
+  - "the card is drawn from /tasks/summary and never from the page of tasks on screen" : asserted on source text
+  - "it spans the full width and sits above the list, not beside it" : asserted on source text
+  - "the review state has its own pill tone rather than falling through to another state's" : asserted on source text
+  - "the bar animates in CSS, so BOTH reduced-motion switches reach it" : asserted on source text
+  - "an absent percentage draws no bar rather than an empty one" : asserted on source text
+  - "the percentage is never the only carrier of the state" : asserted on source text
+  - 5 tests: the progress bar refuses a fake zero, withdrawn and empty lists: display of a summary bar
+  - 2 tests: submitted offers approve and send back / OPEN not offered from a submission: UI offers the admin may make anyway
+  - 27 tests: captions, caveats, due line, decision labels, approval and send-back dialogs, assignee notice: copy
+  - 4 tests: the wiring (server labels on pills, no reopen on the assignee card, Android button words, server review boolean): source text
+- `tool-artisan-surfaces-unit.spec.ts`
+  - "the assignment list keeps the head, which only the tool form changes" : asserted on source text
+  - "the tool view and the record switcher name every artisan" : asserted on source text
+  - "a tool with several artisans is named by all of them, head first, once each" : labels (toolArtisanNames is pinned by the shared vectors in tool-scope-parity-unit), search subtitles and source text
+  - "search results and the explorer's search name every artisan of a tool" : labels (toolArtisanNames is pinned by the shared vectors in tool-scope-parity-unit), search subtitles and source text
+  - "the tools list, the tool view and the tool pickers label tools through the shared helper" : labels (toolArtisanNames is pinned by the shared vectors in tool-scope-parity-unit), search subtitles and source text
+- `tool-scope-parity-unit.spec.ts`
+  - "a tool row names every linked artisan, and a tool with none keeps its own name" : a label variant and source text
+  - "the data and media pages label tools through the shared helper" : a label variant and source text
+- `trace-export-formats-unit.spec.ts`
+  - "offered or explained — a writer cannot go unexposed in silence" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "and nothing is in both, which would be two answers to one question" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "every row names a format the engine actually has" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "every absence carries a REASON, not an apology and not a blank" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "the extension on every row is the engine's own answer" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "the MIME type on every row is the engine's own answer" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "ids and labels are unique, so a chip row cannot draw two of anything" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "every row carries the words on its button and the sentence under it" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "the PNG hint quotes the cap that exportPngFile actually enforces" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "ATTACHABLE_FORMATS is derived from the table, never a second list" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "exactly SVG and PNG, and the two attachable rows come first" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "THE REASON DXF IS NOT ATTACHABLE, checked rather than asserted in prose" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "the two suffixes that must differ, differ; the two that must match, match" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "the layer is named, so a CAD operator opening the DXF sees a word rather than LAYER0" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "an unknown cap falls back to the SVG WRITER's default, not the painter's" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "a style index outside the table draws a hairline rather than dropping the path" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "a run that cannot supply what its verbs claim is truncated, never read past" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "a non-finite document size becomes a page a viewer can open" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "THE CAP IS THE SVG'S CAP, and it is reported with the SVG's own sentence" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "a PDF, carrying the provenance note in its title" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "an EPS, carrying it in its %%Title" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "a DXF, which has NOWHERE to carry it — the gap the panel states out loud" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "the same geometry through all three writers agrees about how many paths there are" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+  - "isExported narrows an outcome rather than making callers test for a key" : format table or copy, an adapter edge case, or a writer check duplicating engine-pass trace-exports-unit
+- `trace-frame-geometry-unit.spec.ts`
+  - "TracePanel traces the frame the panel committed, not the whole decode" : asserted on source text
+  - "the image decoder the page bundles reads only the decode limits and the spec" : asserted on source text
+  - "the learned-model modules the page bundles read only the spec, the catalogue and each other" : asserted on source text
+  - "the two runtime doors are the only place the engine is named, and both are dynamic" : asserted on source text
+- `trace-frame-sharpen-unit.spec.ts`
+  - "describeEdit says only what was done, and says the original is unchanged" : source-text read of FramePanel, edit-sentence copy (incl. the handset wording), or a bound constant
+  - "the crop clause is character-for-character the handset's, because both land in one archive" : source-text read of FramePanel, edit-sentence copy (incl. the handset wording), or a bound constant
+  - "FramePanel's copied bounds still match the module they came from" : source-text read of FramePanel, edit-sentence copy (incl. the handset wording), or a bound constant
+  - "the sharpening bounds are the engine's own, so two controls called 'sharpen' cannot disagree" : source-text read of FramePanel, edit-sentence copy (incl. the handset wording), or a bound constant
+- `trace-options-unit.spec.ts`
+  - "the sentence a failed engine load shows is the one traceClient already owns" : asserted on source text
+  - "every setting the spec surfaces has a row, in the spec's own groups and order" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "PARAM_COUNT is the three arrays added up, and nothing else" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "the two halves the panel draws are exhaustive and disjoint" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "ADVANCED_COUNT is what the press actually reveals, not the total" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "every essential key names a control that exists" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "every control belongs to a declared group, and no key is used twice" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "every hint says something the label does not" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "every slider, at both ends of its range" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "every toggle, both ways" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "every choice, for every option it offers" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "edge.flow is the one nested object and survives the merge" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "a string the enum does not know would be replaced, and none of ours is" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "the guard has teeth: a misspelled value does NOT survive" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "every slider's declared range is inside what the engine will accept" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "changedLabels names the control by the word on screen" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "nothing changed is an empty list and a null notice, never an empty box" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "one change and several changes read as different sentences" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "changedAdvancedLabels reports only what the collapsed half hides" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "an integer control never shows a decimal point" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "a fine control never shows a bare integer where it has travel" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "a value that is not a number reads as 0 rather than NaN" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "noise strength scales every filter except None" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "the edge settings answer to the engine that is actually selected" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "every engine-only row answers to its own engine, and every matte row to its own mode" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "pruning reports BOTH conditions that can make it inert" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "colour regions bar the line settings, and only colour regions read the colour count" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "the two flag-gated sliders answer to their own flags" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "a control with no condition attached is never accused of doing nothing" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "a closed shape gets its Z" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "a run that cannot supply what its verbs claim is TRUNCATED, never read past" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "a shape with no start point is dropped rather than emitted empty" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "a non-finite coordinate becomes 0 rather than NaN" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "a canvas dimension that is not a usable number falls back to 1 unit" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "alpha is split out of the colour, and only when it is not opaque" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "a style index pointing outside the table draws a black hairline rather than nothing" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "under the cap there is no sentence" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "over it the sentence says both numbers and what to do" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "the stem survives and the suffix is added before the extension" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "punctuation a phone gallery allows and a filesystem does not is replaced" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "a source with no usable name gets a stem rather than an empty one" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "an absurdly long name is cut before it reaches a filesystem" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+  - "the suffix goes through the same deny-list as the stem" : parameter table, preset/inert-control copy, readout formatting, file-name variant or an SVG edge case; not in KEEP 1-8
+- `transcript-contract-unit.spec.ts`
+  - "the web's strings are the shared file, byte for byte" : byte equality of the web and shared transcript strings: copy across clients (rule 4)
+  - "the copy rules hold beyond the fixtures" : extra cases beyond the contract vectors
+  - "timestamps and lengths follow the fixtures" : clock/length formatters; timestamps are inside the kept copy vectors
+  - "no speech reads as its own finished state and offers no retry" : label, tone and note wording
+  - "karaoke finds the turn and the word being spoken" : playback highlighting: UI
+  - "the text is cut into words and unsure stretches by code point" : word highlighting: UI
+  - "contract 5: transcribe only brings a neutral notice and a not-translated turn, worded by the shared strings" : wording
+- `transcript-insights-unit.spec.ts`
+  - "the section is drawn under a completed transcript and read-only in the lightbox" : asserted on source text
+  - "no editing while a new version is written, and a regenerated translation is not stale" : asserted on source text
+  - "a page without the confirm dialog asks inline before replacing edits" : asserted on source text
+  - "the lightbox draws the section only under a completed transcript" : asserted on source text
+- `transcript-preview-unit.spec.ts`
+  - "the owner's example reads as labelled text with no asterisks and no Transcript prefix" : colour, CSS class or text formatting
+  - "a search snippet loses its Markdown punctuation, not its words" : colour, CSS class or text formatting
+  - "fixtures.speakerColor" : colour, CSS class or text formatting
+  - "the palette is the contract's, slot for slot" : colour, CSS class or text formatting
+  - "FNV-1a is the 32-bit one" : colour, CSS class or text formatting
+  - "a label and a mark are drawn from the same two custom properties" : colour, CSS class or text formatting
+- `transcript-refine-unit.spec.ts`
+  - "@qf:R1 the server's answer becomes the refined text or its own sentence" : wording
+  - "@qf:R1 the wording is Android's and names no model" : wording
+- `transcript-web-imports-unit.spec.ts`
+  - "the shared trees carry the viewer" : the manifest test already fails when a listed file is missing
+- `transcript-web.spec.ts`
+  - "the header shows the facts, the status and the model badges" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "Copy all in each track is the contract's text, and says Copied" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "each turn copies original, English or both" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "Select turns, then Copy selected" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "without the Clipboard API the copy still lands, by selection" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "the copy controls are reachable and work from the keyboard" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "karaoke: tapping a word plays from it and lights it, with its English turn" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "Ask this interview cites the turns as chips that seek, or says it isn't covered" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "reading mode is one flowing transcript in Original, English and Both, with no timestamps" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "one button marks every turn and clears them all" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "a mark sits on the bar's vertical centre and shows what was said on hover and on keyboard focus" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "each speaker keeps one colour on their label, their marks and the reading view" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "auto-follow keeps the spoken line in view, stops when the reader takes the page back, and the pill resumes it" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "the whole transcript and its English copy and download without timestamps" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "each speaker plays a sample of their own voice to be named by" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "a ticked turn becomes a point on the timeline, and none is there until ticked" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "cleaned audio plays by default and the recording as made is one tick away" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "a quote card previews and downloads" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "Gemini declined: English that does not line up is kept whole, shown under the turns and copied" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "Gemini declined: every other reader sees a neutral line that names no provider" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "Transcribe only: the transcript reads ready with a neutral note and a person can still translate" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "with the pipeline off the stored transcript shows as before" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "@qf:F2 each audio and video file has its own Transcribe and translate box, off by default" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "@qf:F3 Transcribe and translate all ticks every file, and each box can still be changed" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "@qf:F4 under the admin's auto switch the box is ticked, locked and says so" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+  - "@qf:F4 the master admin turns on the auto switches under Voice Isolator" : copy/clipboard UI, karaoke, marks, colours, layout or viewport variant; F2-F4 stay in media-transcribe-choice-unit
+- `two-factor-unit.spec.ts`
+  - 2 tests: every first factor leads to the code form / the timed-out sentence is the server's: source text and wording
+- `unified-search-unit.spec.ts`
+  - "the search page renders snippets as text nodes, never as HTML" : asserted on source text
+  - "the search page sends a typed question to the unified route and keeps browsing legacy" : asserted on source text
+  - "the island calls the page Search" : asserted on source text
+  - "groups come in vocabulary order and unknown types are dropped" : display order
+  - "items merge by score, local first on a tie, and the same id from two portals stays twice" : display order
+  - "a highlight renders text segments only, clipped and in order" : highlight slicing; React renders text nodes
+  - "browsing, short text and the legacy-only filters stay on the legacy route" : routing heuristic
+  - "the remote line is one quiet sentence, and nothing when ok or off" : copy
+  - "scoring and recents match Android's AppSearch.kt" : display ordering and recents
+- `upload-landing-unit.spec.ts`
+  - "other refusals are never mistaken for a missing upload" : variant
+- `ux-audit-2026-10-16-unit.spec.ts`
+  - "the default parameter that turned `undefined` into `true` is gone" : asserted on source text
+  - "the Do's/Don'ts rows are a named group of named points" : asserted on source text
+  - "is a card list below md and the table from md up" : asserted on source text
+  - "Gender opens empty" : asserted on source text
+  - "says Do's and Don'ts, and never EXIF or prompt jargon on screen" : asserted on source text
+- `web-capture-unit.spec.ts`
+  - "the interview page marks, sends and un-marks a transcript answer" : asserted on source text
+  - "product, tool and interview forms hand the artisan to the location card" : asserted on source text
+  - "the product form picks the artisan first and offers the next step" : asserted on source text
+  - "save-and-add-another rides on the submitting button, not a ref" : asserted on source text
+  - "an edit leaves out a blank product name, and a linked artisan missing one asks for it" : asserted on source text
+  - "a mapped question fills from its field on any section; an unmapped respondent one is guessed" : ordering, title, badge or source text
+  - "the automatic interview title is the server's, word for word" : ordering, title, badge or source text
+  - "the media page opens on the linked record, then the carried one" : ordering, title, badge or source text
+  - "only the failed originals stay selected after a partial batch" : ordering, title, badge or source text
+  - "the media page keeps its target, queues offline and searches the server" : ordering, title, badge or source text
+  - "the artisan form finds first, starts Pehchan unanswered and offers Not shared" : ordering, title, badge or source text
+  - "steps from photos follow capture time, then modified time, then pick order" : ordering, title, badge or source text
+  - "a template keeps names and kinds in order and drops blanks; unnamed steps are counted" : ordering, title, badge or source text
+  - "draft keys are the handset's, and identity never enters a draft" : ordering, title, badge or source text
+  - "the offer reads as the handset's and the newest draft for the parent wins" : ordering, title, badge or source text
+  - "a draft notices a changed file but not a re-render" : ordering, title, badge or source text
+  - "switching off Not shared on a flagged artisan asks for the Aadhaar again" : ordering, title, badge or source text
+  - "source marks share one badge and the small actions are the secondary button" : ordering, title, badge or source text
+- `weekly-digest-unit.spec.ts`
+  - "Settings draws the card right under the e-mail card" : asserted on source text
+  - "the card's switch does not repeat the heading" : asserted on source text
+  - "the card is drawn only for an account that gets a summary" : card UI; the server decides eligibility
+  - "the card says where the summary arrives" : copy
+  - "the switch shows the change at once and puts it back when the save fails" : optimistic UI state
+  - "the week is read as a calendar date" : date wording
+- `workshop-window-unit.spec.ts`
+  - "the server's in-window answer produces no warning either" : covered by the three-states test's IN_WINDOW case
+  - "a workshop that has not started is never called ended" : notice copy
+  - "the ended sentence keeps the wording researchers already know" : notice copy
+  - "an in-window workshop earns no sentence at all" : covered by the regression test's null notice
+  - "a start day we do not know degrades to a dateless sentence rather than a wrong one" : notice copy
+  - "both boundary days belong to the workshop in full" : variant of the IST day comparison pinned by the regression
+  - "a workshop ending today has not ended, at either end of that day" : variant of the IST day comparison pinned by the regression
+  - "a workshop with no dates at all is not declared over or unopened" : fallback variant; warning only
+  - "the last millisecond of the 23rd reads as the 23rd" : day-key formatter variant
+  - "an offset-bearing stamp names the same day as a UTC one" : day-key formatter variant
+  - "today is counted in IST, across the 18:30Z rollover" : internal helper exercised by the regression test
+- `write-body-unit.spec.ts`
+  - "non-object bodies pass through untouched" : trivial pass-through
