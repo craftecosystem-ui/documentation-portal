@@ -126,8 +126,8 @@ Severity:
 
 **M1. Open: unbounded queries on request paths.**
 
-- `services/artisan_merge.py:1102` (`merge_candidates`) loads every artisan on each page request, then pairs them in memory. Its cost grows with the register.
-- `api/routes/feedback.py:76` (`list_feedback`, master admin) returns every feedback row with its user, unpaged.
+- Fixed on `fix/backend-rules`: `services/artisan_merge.py` (`merge_candidates`) loaded every artisan on each page request, then paired them in memory. `CANDIDATE_IDS_SQL` now keeps, in one set-based query, only the artisans that share a phone key or a name-and-place key with another, plus any whose name, place or phone holds non-ASCII text (whose keys SQL cannot fold as Python does), and the unchanged `find_candidates` pairs those. Every member of a pair passes the filter, so the pairs and their pages are the full scan's; `tests/test_artisan_merge_candidates_db.py` holds the query to the full scan on Postgres.
+- Fixed on `fix/backend-rules`: `api/routes/feedback.py` (`list_feedback`) returned every feedback row unpaged. It now pages as designer-portal's does: 200 rows by default, `page` and `pageSize`, a bare array for released Android builds, and `X-Total-Count` (exposed to the browser) and `X-Truncated`. The web and Android lists say "Showing N of M." and offer Show more until the last row.
 - Also unbounded:
   - `routes/artisans.py:571` and `routes/tasks.py:1071`: all questionnaires.
   - `routes/map_coverage.py:166`: all geo aliases.
