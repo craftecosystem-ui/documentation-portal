@@ -46,6 +46,9 @@ The shared trees are copies. They are edited in designer-portal and copied here 
 scripts; never edit one here. Their manifests are `shared/android-questionnaire.sha256`,
 `shared/android-transcript.sha256`, `shared/android-explorer.sha256` and
 `shared/trace-engine.sha256`. `scripts/sync_trace_engine.py --check` verifies the engine's copy.
+Single files outside those trees that are the same in both portals are listed in
+`shared/android-common.sha256`; they too are edited in designer-portal, and
+`scripts/sync_common.py --manifest shared/android-common.sha256 --check` verifies them here.
 
 ## Where the shared pieces are
 
@@ -55,6 +58,7 @@ scripts; never edit one here. Their manifests are `shared/android-questionnaire.
 | The session token, sealed with the Keystore | `data/TokenStore.kt` |
 | Sealing regulated identity data | `data/AadhaarAtRest.kt` |
 | The app-wide coroutine scope | `data/AppScope.kt` |
+| Capturing a failure without swallowing cancellation | `data/Attempt.kt` |
 | The offline outbox and connectivity | `data/Offline.kt` |
 | Whether the server answers | `data/ServerReachability.kt` |
 | Offline read cache | `data/OfflineReadCache.kt` |
@@ -134,7 +138,7 @@ Known gaps. New code follows the rule; it does not copy the gap.
 | One background mechanism | sync is WorkManager here and `JobScheduler` in designer-portal |
 | One atomic-write helper | two copies: `data/AtomicFiles.kt` and `questionnaire/data/AtomicFiles.kt` |
 | Sampled decoding everywhere | `inSampleSize` appears in one file (`ui/trace/TraceImageDecode.kt`); every other `BitmapFactory` decode is unchecked |
-| Never written in the clear | `TokenStore.setToken` stores the token unsealed when the Keystore cannot seal it |
+| Capture failures with `attempt { }` | the shared `explorer/` tree still uses `runCatching`; it is edited in its own lane |
 
 ## How this file is kept true
 

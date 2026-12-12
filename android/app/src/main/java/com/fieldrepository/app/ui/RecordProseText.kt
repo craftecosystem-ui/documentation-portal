@@ -1,5 +1,6 @@
 package com.fieldrepository.app.ui
 
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.ui.richtext.Align
 import com.fieldrepository.app.ui.richtext.BlockKind
 import com.fieldrepository.app.ui.richtext.EMPTY_RICH_DOC
@@ -74,7 +75,7 @@ internal fun looksLikeRichDocument(stored: String): Boolean {
 fun recordDocFromStored(stored: String?): RichDoc {
     val text = stored?.takeIf { it.isNotBlank() } ?: return EMPTY_RICH_DOC
     if (looksLikeRichDocument(text)) {
-        val parsed = runCatching { Json.parseToJsonElement(text) }.getOrNull()
+        val parsed = attempt { Json.parseToJsonElement(text) }.getOrNull()
         if (parsed is JsonObject) return fromJson(parsed)
     }
     return fromJson(JsonPrimitive(text))

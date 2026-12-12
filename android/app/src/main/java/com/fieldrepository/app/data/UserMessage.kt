@@ -37,7 +37,7 @@ private val errorSentenceJson = Json { ignoreUnknownKeys = true; isLenient = tru
 
 internal fun errorBodyObject(raw: String?): JsonObject? {
     if (raw.isNullOrBlank()) return null
-    return runCatching { errorSentenceJson.parseToJsonElement(raw) }.getOrNull() as? JsonObject
+    return attempt { errorSentenceJson.parseToJsonElement(raw) }.getOrNull() as? JsonObject
 }
 
 fun serverRefusalSentence(body: JsonObject?): String? {

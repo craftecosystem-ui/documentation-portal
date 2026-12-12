@@ -32,7 +32,7 @@ fun microsoftTenant(raw: String?): String? {
 }
 
 internal fun isLoopbackHttp(uri: String): Boolean {
-    val parsed = runCatching { java.net.URI(uri) }.getOrNull() ?: return false
+    val parsed = attempt { java.net.URI(uri) }.getOrNull() ?: return false
     return parsed.scheme == "http" && parsed.host in setOf("localhost", "127.0.0.1")
 }
 

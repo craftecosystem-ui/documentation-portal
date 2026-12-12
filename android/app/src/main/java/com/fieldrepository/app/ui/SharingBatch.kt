@@ -34,6 +34,7 @@ import com.fieldrepository.app.data.MyRecordsAll
 import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.UserDto
 import com.fieldrepository.app.data.apiErrorMessage
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
@@ -64,7 +65,7 @@ private suspend fun runShareBatch(
             outcomes += ShareOutcome(person.id, person.name, ShareStatus.NOT_ATTEMPTED, linkDown)
             continue
         }
-        runCatching { call(person) }
+        attempt { call(person) }
             .onSuccess { outcomes += ShareOutcome(person.id, person.name, ShareStatus.POSTED) }
             .onFailure { error ->
                 val reason = error.apiErrorMessage("This one couldn't be shared.")
@@ -259,7 +260,7 @@ fun GrantAccessFields(
     fun loadMine() {
         if (myRecords != null) return
         scope.launch {
-            runCatching {
+            attempt {
                 myId?.let { sharingOptions(repository.allMine(it)) }.orEmpty()
             }.onSuccess { myRecords = it }
                 .onFailure { onError(it.apiErrorMessage("Unable to load your records")) }

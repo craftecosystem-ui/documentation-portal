@@ -54,7 +54,7 @@ def _encode_png(pillow_image: Any) -> bytes:
 
 
 def extract_alpha(cutout_png: bytes, *, capability: Capability, provider: str) -> bytes:
-    from PIL import Image  # noqa: PLC0415
+    from PIL import Image
 
     try:
         with Image.open(BytesIO(cutout_png)) as image:
@@ -78,7 +78,7 @@ def compose_layers(
     capability: Capability,
     provider: str,
 ) -> tuple[bytes, bytes, bytes, tuple[str, ...]]:
-    from PIL import Image, ImageChops  # noqa: PLC0415
+    from PIL import Image, ImageChops
 
     notes: list[str] = []
     try:

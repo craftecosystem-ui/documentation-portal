@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fieldrepository.app.data.ConnectivityObserver
 import com.fieldrepository.app.data.Naming
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.ClientClock
 import com.fieldrepository.app.questionnaire.data.CoverageCache
 import com.fieldrepository.app.questionnaire.data.JoinQr
@@ -266,15 +267,15 @@ fun SessionWorkspace(
         val qid = u?.questionnaireId ?: instrument?.id ?: run { detailSettled = true; return }
         val workshopId = u?.workshopId
         val sessionId = u?.sessionId ?: detail?.id
-        if (sessionId != null) runCatching { v2.api.session(sessionId) }.onSuccess { detail = it }
+        if (sessionId != null) attempt { v2.api.session(sessionId) }.onSuccess { detail = it }
         detailSettled = true
         if (sessionId != null) {
-            runCatching { v2.api.removedRecordings(sessionId = sessionId).items }.onSuccess { list ->
+            attempt { v2.api.removedRecordings(sessionId = sessionId).items }.onSuccess { list ->
                 removed.removeAll { r -> list.none { it.id == r.id } && r.removedAt != null }
                 list.forEach { r -> if (removed.none { it.id == r.id }) removed += r }
             }
         }
-        val _ = runCatching {
+        val _ = attempt {
             val since = v2.coverage.get(qid, workshopId)?.snapshot?.asOfSeq
             v2.coverage.apply(qid, workshopId, v2.api.snapshot(qid, workshopId, since), delta = since != null)
         }
@@ -288,7 +289,7 @@ fun SessionWorkspace(
                 work(clientKey); true
             } catch (missing: MissingSessionUnit) {
                 val known = unit
-                if (known == null) false else runCatching { v2.outbox.reopen(known); work(clientKey) }.isSuccess
+                if (known == null) false else attempt { v2.outbox.reopen(known); work(clientKey) }.isSuccess
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (other: Exception) {
@@ -302,7 +303,7 @@ fun SessionWorkspace(
 
     fun online(work: suspend () -> Unit) {
         scope.launch {
-            runCatching { work() }.onFailure { onError(it.userSentence()) }
+            attempt { work() }.onFailure { onError(it.userSentence()) }
             reload()
         }
     }
@@ -319,7 +320,7 @@ fun SessionWorkspace(
         unit = fresh
         if (UploadBatches.landed(before, fresh).isEmpty()) return@LaunchedEffect
         val sessionId = fresh.sessionId ?: detail?.id ?: return@LaunchedEffect
-        runCatching { v2.api.session(sessionId) }.onSuccess { detail = it }
+        attempt { v2.api.session(sessionId) }.onSuccess { detail = it }
         overlay = CoverageCache.overlayFrom(v2.outbox.units(), fresh.questionnaireId)
     }
     LaunchedEffect(revealKey) {
@@ -347,7 +348,7 @@ fun SessionWorkspace(
     }
 
     val frozen = remember(unit) {
-        unit?.steps?.firstOrNull { it.kind == StepKind.SESSION }?.bodyJson?.let { runCatching { outboxJson.decodeFromString(QSessionCreate.serializer(), it) }.getOrNull() }
+        unit?.steps?.firstOrNull { it.kind == StepKind.SESSION }?.bodyJson?.let { attempt { outboxJson.decodeFromString(QSessionCreate.serializer(), it) }.getOrNull() }
     }
     val guestNames: Map<String, String> = remember(unit, detail) {
         unit?.let { v2.outbox.guestsOf(it) }.orEmpty().toMap() +
@@ -391,7 +392,7 @@ fun SessionWorkspace(
     val byQuestion = recordBy == RecordBy.QUESTION.wire
     val title = detail?.title?.ifBlank { null } ?: frozen?.let { f ->
         Naming.sessionTitle(Naming.SessionFields(
-            sessionDate = runCatching { LocalDate.parse(f.sessionDate) }.getOrNull(), place = f.place,
+            sessionDate = attempt { LocalDate.parse(f.sessionDate) }.getOrNull(), place = f.place,
             participantCrafts = participantIds.map { id -> artisans.firstOrNull { it.id == id }?.craft },
             participantNames = participantIds.map(participantName)
         ))
@@ -401,7 +402,7 @@ fun SessionWorkspace(
         people.isNotEmpty() -> QuestionnaireCopy.namesLine(people)
         else -> title
     }
-    val sessionDay = (detail?.sessionDate ?: frozen?.sessionDate)?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+    val sessionDay = (detail?.sessionDate ?: frozen?.sessionDate)?.let { attempt { LocalDate.parse(it.take(10)) }.getOrNull() }
     val crafts = (detail?.crafts ?: frozen?.crafts).orEmpty().ifEmpty { participantIds.mapNotNull { id -> artisans.firstOrNull { it.id == id }?.craft } }.distinct()
     val language = (detail?.languageCode ?: frozen?.languageCode)?.let { code ->
         if (code == "other") detail?.languageOther ?: frozen?.languageOther else SharedLanguages.labels[code] ?: code
@@ -448,7 +449,7 @@ fun SessionWorkspace(
         val keys = setOf("S:$sid") + instrument?.section(sid)?.questions?.map { "Q:${it.lineageId}" }.orEmpty()
         val mine = liveRecordings.map { it.id }.toSet()
         known.filter { it.targetKey in keys && it.recordingId !in mine && it.recordingId !in foreignMedia }.mapNotNull { it.sessionId }.distinct().forEach { other ->
-            runCatching { v2.api.recordings(emptyMap(), sessionId = other, limit = 200).items }.getOrNull()?.forEach { r -> r.mediaFileId?.let { foreignMedia[r.id] = it } }
+            attempt { v2.api.recordings(emptyMap(), sessionId = other, limit = 200).items }.getOrNull()?.forEach { r -> r.mediaFileId?.let { foreignMedia[r.id] = it } }
         }
     }
 
@@ -509,7 +510,7 @@ fun SessionWorkspace(
         if (req.target == null || ids.isEmpty()) { startRecording(req, emptyMap(), emptyList()); return }
         scope.launch {
             val request = QCoverageCheckRequest(u.questionnaireId, ids, listOf(req.target), u.sessionId, null)
-            val online: QCoverageCheckResponse? = withTimeoutOrNull(4_000) { runCatching { v2.api.coverageCheck(request) }.getOrNull() }
+            val online: QCoverageCheckResponse? = withTimeoutOrNull(4_000) { attempt { v2.api.coverageCheck(request) }.getOrNull() }
             val response = online ?: v2.coverage.check(
                 request, u.workshopId, CoverageCache.overlayFrom(v2.outbox.units(), u.questionnaireId),
                 CoverageCache.CheckContext(
@@ -571,13 +572,13 @@ fun SessionWorkspace(
         val listed = uploadRows.toList()
         UploadPlan.duplicate(picked.sha256, listed, units, clientKey, sessionId, null, lookupFailed = false, today = today)?.let { return it }
         val response = withTimeoutOrNull(6_000) {
-            runCatching { v2.api.shaLookup(QShaLookupRequest(listOf(picked.sha256), sessionId)) }.getOrNull()
+            attempt { v2.api.shaLookup(QShaLookupRequest(listOf(picked.sha256), sessionId)) }.getOrNull()
         }
         val match = response?.items?.firstOrNull { it.sha == picked.sha256 }
         val found = UploadPlan.duplicate(picked.sha256, uploadRows.toList(), units, clientKey, sessionId, match, lookupFailed = response == null, today = today)
         if (found !is UploadDuplicate.OnServer || found.sameSession || found.sessionTitle != null) return found
         val other = found.sessionId ?: return found
-        val title = withTimeoutOrNull(4_000) { runCatching { v2.api.sessionSummary(other).title }.getOrNull() }
+        val title = withTimeoutOrNull(4_000) { attempt { v2.api.sessionSummary(other).title }.getOrNull() }
         return found.copy(sessionTitle = title?.trim()?.ifBlank { null })
     }
 
@@ -602,7 +603,7 @@ fun SessionWorkspace(
     fun changeSections(rec: QRecording, chosen: Set<String>) {
         marking = null
         scope.launch {
-            runCatching { v2.api.patchRecording(rec.id, QRecordingPatch(rec.version, targets = SectionCover.targets(chosen, sectionChoices))) }
+            attempt { v2.api.patchRecording(rec.id, QRecordingPatch(rec.version, targets = SectionCover.targets(chosen, sectionChoices))) }
                 .onSuccess { notice(SectionCover.line(chosen, sectionChoices)) }
                 .onFailure { failure -> onError(if (failure.isStaleVersion()) QuestionnaireCopy.t("takeChangedReloaded") else failure.userSentence()) }
             reload()
@@ -633,7 +634,7 @@ fun SessionWorkspace(
         uploadChecking += uris.size
         uris.forEach { uri ->
             scope.launch {
-                val picked = withContext(Dispatchers.IO) { runCatching { copyPicked(context, uri, File(RecordingDrafts.dir(v2.filesDir), SessionOutbox.newKey())) }.getOrNull() }
+                val picked = withContext(Dispatchers.IO) { attempt { copyPicked(context, uri, File(RecordingDrafts.dir(v2.filesDir), SessionOutbox.newKey())) }.getOrNull() }
                 if (picked == null) onError(QuestionnaireCopy.s("error.readFile"))
                 else if (uploadOpen == null) File(picked.path).delete()
                 else uploadRows += UploadRow(picked, duplicateOf(picked))
@@ -681,7 +682,7 @@ fun SessionWorkspace(
     LaunchedEffect(reviewing, reviewId) {
         served = null
         if (!reviewing || reviewId == null) return@LaunchedEffect
-        served = withTimeoutOrNull(6_000) { runCatching { v2.api.review(reviewId) }.getOrNull() }
+        served = withTimeoutOrNull(6_000) { attempt { v2.api.review(reviewId) }.getOrNull() }
     }
 
     if (reviewing && instrument != null) {
@@ -741,7 +742,7 @@ fun SessionWorkspace(
             item("top") {
                 Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                     if (locked) FinishedBanner(
-                        detail?.closedAt?.let { runCatching { Instant.parse(it).atZone(Naming.IST).toLocalDate() }.getOrNull() }?.let(QuestionnaireCopy::day)
+                        detail?.closedAt?.let { attempt { Instant.parse(it).atZone(Naming.IST).toLocalDate() }.getOrNull() }?.let(QuestionnaireCopy::day)
                             ?: sessionDay?.let(QuestionnaireCopy::day).orEmpty()
                     )
                     SessionProgressBlock(
@@ -910,7 +911,7 @@ fun SessionWorkspace(
             onUploadInstead = { micOff = null; openUpload(target.sectionId, target.lineageId) },
             onOpenSettings = {
                 micOff = null
-                val _ = runCatching {
+                val _ = attempt {
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             },
@@ -1003,7 +1004,7 @@ fun SessionWorkspace(
         val source = detail?.recordings?.firstOrNull { it.id == pending.replacing }
         val who = QuestionnaireCopy.firstName(participantName(pending.forIds.first()))
         val researcher = source?.recordedBy?.name?.let(QuestionnaireCopy::firstName).orEmpty()
-        val day = source?.capturedAt?.let { runCatching { Instant.parse(it).atZone(Naming.IST).toLocalDate() }.getOrNull() }
+        val day = source?.capturedAt?.let { attempt { Instant.parse(it).atZone(Naming.IST).toLocalDate() }.getOrNull() }
         QuestionnairePrompt(
             title = QuestionnaireCopy.p8Title(who, pending.question.displayCode),
             body = if (day != null && researcher.isNotBlank()) QuestionnaireCopy.p8Body(researcher, day) else QuestionnaireCopy.t("answerExists", "name" to who),
@@ -1080,7 +1081,7 @@ fun SessionWorkspace(
             onRemove = {
                 removeTake = null
                 scope.launch {
-                    runCatching { v2.api.removeRecording(row.recordingId) }
+                    attempt { v2.api.removeRecording(row.recordingId) }
                         .onSuccess { removed += it }
                         .onFailure { onError(QuestionnaireCopy.s("error.removeTake")) }
                     reload()
@@ -1253,7 +1254,7 @@ fun SessionWorkspace(
         MergeSessionDialog(v2, serverSessionId, unit?.questionnaireId ?: detail?.questionnaire?.id.orEmpty(), onDismiss = { merging = false }) { target ->
             merging = false
             scope.launch {
-                runCatching { v2.api.mergeInto(serverSessionId, target.id) }
+                attempt { v2.api.mergeInto(serverSessionId, target.id) }
                     .onSuccess { v2.outbox.forget(clientKey); onOpenSession(target) }
                     .onFailure { onError(it.userSentence()) }
             }
@@ -1267,13 +1268,13 @@ fun SessionWorkspace(
                 PromptButton(QuestionnaireCopy.s("session.cancel")) { deleting = false },
                 PromptButton(QuestionnaireCopy.s("session.delete"), primary = true, destructive = true) {
                     scope.launch {
-                        val response = runCatching { v2.api.deleteSession(serverSessionId) }.getOrNull()
+                        val response = attempt { v2.api.deleteSession(serverSessionId) }.getOrNull()
                         deleting = false
                         when {
                             response == null -> onError(QuestionnaireCopy.s("error.needsSignal"))
                             response.isSuccessful -> { v2.outbox.forget(clientKey); onBack() }
                             else -> {
-                                val raw = runCatching { response.errorBody()?.string() }.getOrNull()
+                                val raw = attempt { response.errorBody()?.string() }.getOrNull()
                                 onError(com.fieldrepository.app.data.httpRefusalSentence(response.code(), raw, QuestionnaireCopy.s("upload.waiting")))
                             }
                         }
@@ -1686,7 +1687,7 @@ internal fun answerForIds(roster: List<HeaderParticipant>, choice: String): Set<
 
 private fun takeRow(t: QSnapshotTake, detail: QSessionDetail?, paused: Boolean, mayRemove: Boolean, mayMakePrimary: Boolean, foreignMedia: String? = null): TakeRow {
     val rec = detail?.recordings?.firstOrNull { it.id == t.recordingId }
-    val at = t.capturedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    val at = t.capturedAt?.let { attempt { Instant.parse(it) }.getOrNull() }
     val first = listOfNotNull(
         QuestionnaireCopy.take(t.position),
         t.repeatReason?.let(QuestionnaireCopy::reasonLabel),

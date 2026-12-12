@@ -11,8 +11,8 @@ from app.core.deps import get_value, require_content_admin, require_record_creat
 from app.scale.rate_limit import _TokenBuckets
 from app.schemas.duplicates import DismissIn, DuplicateCheckIn
 from app.services import aadhaar_fingerprint, artisan_duplicates, identity_probe
-from app.services.artisan_merge import unjson
 from app.services.artisan_identity import aadhaar_error, normalize_aadhaar, normalize_pehchan
+from app.services.artisan_merge import unjson
 from app.services.pagination import normalize_pagination, page_payload
 from app.services.records import public_encode
 
@@ -222,7 +222,7 @@ async def list_pairs(
         f'SELECT "band", count(*)::int AS "n" FROM "ArtisanDuplicateCandidate" WHERE {base_where} GROUP BY "band"',
         *params,
     )
-    counts = {b: 0 for b in artisan_duplicates.BANDS}
+    counts = dict.fromkeys(artisan_duplicates.BANDS, 0)
     for row in count_rows:
         if row["band"] in counts:
             counts[row["band"]] = int(row["n"])

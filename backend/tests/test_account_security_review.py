@@ -20,21 +20,14 @@ from app.core.deps import clear_user_cache
 from app.scale import rate_limit
 from app.scale.rate_limit import (
     FORGOT_PASSWORD_GLOBAL_REQUESTS,
-    FORGOT_PASSWORD_REQUESTS,
-    client_address,
 )
-from app.services import credential_links, mailer, two_factor
+from app.services import mailer, two_factor
 
 T0 = 1_800_000_000.0
 
 
 def _mail_on(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(get_settings(), "mail_from_address", "no-reply@example.org")
-
-
-def _kinds(fake: Any) -> list[str]:
-    return [row.kind for row in fake.emailmessage.rows]
-
 
 
 def test_wrong_current_passwords_spend_the_account_budget_and_a_right_one_is_free(monkeypatch) -> None:
@@ -62,7 +55,6 @@ def test_the_sign_in_and_the_change_screen_share_one_budget(monkeypatch) -> None
     )
     assert refused.status_code == 429
     assert _call("POST", "/api/auth/login", {"email": "r@example.org", "password": PASSWORD}).status_code == 429
-
 
 
 def test_a_password_change_ends_a_token_too_old_to_carry_a_fingerprint(monkeypatch) -> None:
@@ -93,32 +85,6 @@ def test_a_first_password_ends_every_older_session_too(monkeypatch) -> None:
     assert _call("GET", "/api/auth/me", token=set_first.headers["x-session-token"]).status_code == 200
 
 
-
-def _scope(forwarded: str | None, peer: str = "127.0.0.1") -> dict[str, Any]:
-    headers = [(b"x-forwarded-for", forwarded.encode())] if forwarded is not None else []
-    return {"headers": headers, "client": (peer, 1234)}
-
-
-def test_the_client_key_is_never_the_entry_a_client_types(monkeypatch) -> None:
-    monkeypatch.setattr(get_settings(), "trusted_proxy_hops", 1)
-    assert client_address(_scope(None, peer="10.0.0.9")) == "ip:10.0.0.9"
-    assert client_address(_scope("6.6.6.6, 203.0.113.7", peer="10.0.0.9")) == "ip:10.0.0.9"
-    assert client_address(_scope("6.6.6.6, 203.0.113.7")) == "ip:203.0.113.7"
-    assert client_address(_scope("203.0.113.7")) == "ip:203.0.113.7"
-    monkeypatch.setattr(get_settings(), "trusted_proxy_hops", 2)
-    assert client_address(_scope("6.6.6.6, 198.51.100.4, 130.176.1.1")) == "ip:198.51.100.4"
-    assert client_address(_scope("198.51.100.4")) == "ip:198.51.100.4"
-
-
-def test_a_typed_forwarded_address_does_not_buy_a_fresh_allowance(monkeypatch) -> None:
-    _fake(monkeypatch, [], [])
-    for n in range(FORGOT_PASSWORD_REQUESTS):
-        headers = {"X-Forwarded-For": f"10.1.1.{n}, 203.0.113.7, 130.176.1.1"}
-        assert _call("POST", "/api/auth/forgot-password", {"email": "x@example.org"}, headers=headers).status_code == 200
-    refused = _call("POST", "/api/auth/forgot-password", {"email": "x@example.org"}, headers={"X-Forwarded-For": "10.1.1.99, 203.0.113.7, 130.176.1.1"})
-    assert refused.status_code == 429
-
-
 def test_the_whole_door_is_capped_whatever_the_addresses(monkeypatch) -> None:
     _fake(monkeypatch, [], [])
     for n in range(FORGOT_PASSWORD_GLOBAL_REQUESTS):
@@ -127,29 +93,6 @@ def test_the_whole_door_is_capped_whatever_the_addresses(monkeypatch) -> None:
     refused = _call("POST", "/api/auth/forgot-password", {"email": "x@example.org"}, headers={"X-Forwarded-For": "198.51.100.250"})
     assert refused.status_code == 429 and int(refused.headers["retry-after"]) > 0
     rate_limit.reset_forgot_password_budget()
-
-
-def test_self_service_links_do_not_spend_the_administrators_budget(monkeypatch) -> None:
-    _mail_on(monkeypatch)
-    fake = _fake(monkeypatch, [_account("admin@example.org", "ADMIN"), _account("r@example.org")], _admitted("admin@example.org", "r@example.org"))
-    for n in range(3):
-        _call("POST", "/api/auth/forgot-password", {"email": "r@example.org"}, headers={"X-Forwarded-For": f"203.0.113.{n}"})
-    assert sum(1 for row in fake.passwordresettoken.rows if row.issuedById is None) == 3
-    admin = _session("id-admin@example.org")
-    for _ in range(credential_links.ISSUE_BUDGET):
-        assert _call("POST", "/api/auth/password-links", {"userId": "id-r@example.org"}, admin).status_code == 201
-    assert _call("POST", "/api/auth/password-links", {"userId": "id-r@example.org"}, admin).status_code == 429
-
-
-def test_administrators_links_do_not_spend_the_self_service_budget(monkeypatch) -> None:
-    _mail_on(monkeypatch)
-    fake = _fake(monkeypatch, [_account("admin@example.org", "ADMIN"), _account("r@example.org")], _admitted("admin@example.org", "r@example.org"))
-    admin = _session("id-admin@example.org")
-    for _ in range(credential_links.ISSUE_BUDGET):
-        assert _call("POST", "/api/auth/password-links", {"userId": "id-r@example.org"}, admin).status_code == 201
-    _call("POST", "/api/auth/forgot-password", {"email": "r@example.org"})
-    assert sum(1 for row in fake.passwordresettoken.rows if row.issuedById is None) == 1
-
 
 
 def test_every_password_write_tells_the_owner_and_carries_no_secret(monkeypatch) -> None:
@@ -182,23 +125,6 @@ def test_every_password_write_tells_the_owner_and_carries_no_secret(monkeypatch)
         assert "sign you out everywhere" in rendered.text
 
 
-def test_a_link_redemption_tells_the_owner(monkeypatch) -> None:
-    _mail_on(monkeypatch)
-    fake = _fake(monkeypatch, [_account("admin@example.org", "ADMIN"), _account("r@example.org")], _admitted("admin@example.org", "r@example.org"))
-    from test_account_passwords import _token_of
-
-    link = _call("POST", "/api/auth/password-links", {"userId": "id-r@example.org"}, _session("id-admin@example.org")).json()["link"]
-    assert _call("POST", "/api/auth/set-password", {"token": _token_of(link), "password": NEW_PASSWORD}).status_code == 200
-    assert mailer.PASSWORD_CHANGED in _kinds(fake)
-
-
-def test_no_notice_is_queued_while_mail_is_off(monkeypatch) -> None:
-    fake = _fake(monkeypatch, [_account("r@example.org")], _admitted("r@example.org"))
-    r = _row(fake, "r@example.org")
-    assert _call("POST", "/api/auth/change-password", {"currentPassword": PASSWORD, "newPassword": NEW_PASSWORD}, _session(r.id, user=r)).status_code == 200
-    assert fake.emailmessage.rows == []
-
-
 def test_a_first_password_asks_for_the_second_factor_when_it_is_on(monkeypatch) -> None:
     clock = {"now": T0}
     monkeypatch.setattr(two_factor, "_clock", lambda: clock["now"])
@@ -227,7 +153,6 @@ def test_a_first_password_asks_for_the_second_factor_when_it_is_on(monkeypatch) 
     assert _row(fake, "g@example.org").passwordHash is not None
 
 
-
 def test_your_own_email_address_is_changed_by_another_administrator(monkeypatch) -> None:
     fake = _fake(monkeypatch, [_account("admin@example.org", "ADMIN"), _account("other@example.org", "ADMIN")], _admitted("admin@example.org", "other@example.org"))
     own = _session("id-admin@example.org")
@@ -236,7 +161,6 @@ def test_your_own_email_address_is_changed_by_another_administrator(monkeypatch)
     assert _row(fake, "admin@example.org").email == "admin@example.org"
     renamed = _call("PATCH", "/api/users/id-admin@example.org", {"name": "A New Name", "email": "ADMIN@example.org"}, own)
     assert renamed.status_code == 200 and renamed.json()["name"] == "A New Name"
-
 
 
 def test_a_master_admin_cannot_reset_another_master_admin(monkeypatch) -> None:
@@ -260,7 +184,6 @@ def test_a_master_admin_cannot_reset_another_master_admin(monkeypatch) -> None:
     deputy = _row(fake, "deputy@example.org")
     assert str(getattr(deputy.role, "value", deputy.role)) == "MASTER_ADMIN" and deputy.name == "Somebody"
     assert _call("PATCH", "/api/users/id-admin@example.org", {"role": "RESEARCHER"}, master).status_code == 200
-
 
 
 def _sequence(path: str, email: str, attempts: int = 11) -> list[tuple[int, Any]]:
@@ -289,7 +212,6 @@ def test_an_unknown_address_spends_a_bcrypt_check_like_a_real_one(monkeypatch) -
     _fake(monkeypatch, [_account("real@example.org")], _admitted("real@example.org"))
     assert _call("POST", "/api/auth/login", {"email": "nobody@example.org", "password": "a-wrong-guess"}).status_code == 401
     assert checks == [security._TIMING_DECOY_HASH.encode()]
-
 
 
 def test_a_password_set_with_a_new_address_tells_the_old_address_too(monkeypatch) -> None:

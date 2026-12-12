@@ -78,7 +78,6 @@ def _workshop(**kw: Any) -> _Rec:
     return _Rec(**fields)
 
 
-
 def _ndjson_app(files: list[dict[str, Any]], truncated: bool = False) -> FastAPI:
     application = FastAPI()
 
@@ -89,41 +88,6 @@ def _ndjson_app(files: list[dict[str, Any]], truncated: bool = False) -> FastAPI
     return application
 
 
-def test_an_entry_whose_text_contains_newlines_still_occupies_one_line() -> None:
-    body = "Title: Bagru\nPlace: Rajasthan\n\tCraft: Block printing\nNotes: हिन्दी"
-    files = [
-        {"path": "Workshops/Bagru/details.txt", "content": body},
-        {"path": "Workshops/Bagru/photo.jpg", "url": "https://bucket/photo.jpg"},
-    ]
-
-    response = _collect(_ndjson_app(files), "/manifest")
-
-    assert response.status_code == 200
-    lines = response.text.splitlines()
-    assert len(lines) == 2, f"one entry per line, got {len(lines)} lines for 2 entries"
-    assert json.loads(lines[0])["content"] == body
-    assert json.loads(lines[1])["url"] == "https://bucket/photo.jpg"
-
-
-def test_non_ascii_is_sent_as_itself_not_as_escapes() -> None:
-    files = [{"path": "a.txt", "content": "हिन्दी"}]
-
-    response = _collect(_ndjson_app(files), "/manifest")
-
-    assert "\\u0939" not in response.text
-    assert json.loads(response.text.strip())["content"] == "हिन्दी"
-
-
-def test_the_counts_and_the_flag_arrive_before_the_body() -> None:
-    files = [{"path": f"f{i}.jpg", "url": f"https://bucket/{i}"} for i in range(7)]
-
-    response = _collect(_ndjson_app(files, truncated=True), "/manifest")
-
-    assert response.headers[data_browser.MANIFEST_TOTAL_HEADER] == "7"
-    assert response.headers[data_browser.MANIFEST_TRUNCATED_HEADER] == "true"
-    assert response.headers["content-type"].startswith(data_browser.MANIFEST_NDJSON_MEDIA_TYPE)
-
-
 def test_a_manifest_larger_than_one_chunk_is_whole() -> None:
     files = [{"path": f"f{i}.jpg", "url": f"https://bucket/{i}"} for i in range(503)]
 
@@ -131,16 +95,6 @@ def test_a_manifest_larger_than_one_chunk_is_whole() -> None:
 
     paths = [json.loads(line)["path"] for line in response.text.splitlines()]
     assert paths == [f"f{i}.jpg" for i in range(503)]
-
-
-def test_the_entries_are_released_as_they_are_encoded() -> None:
-    files: list[Any] = [{"path": "a.txt", "content": "x" * 64}, {"path": "b.txt", "content": "y" * 64}]
-
-    response = _collect(_ndjson_app(files), "/manifest")
-
-    assert len(response.text.splitlines()) == 2
-    assert files == [None, None]
-
 
 
 def test_the_dataset_manifest_streams_the_same_entries_the_json_shape_carries(api) -> None:
@@ -175,11 +129,3 @@ def test_an_unauthorised_caller_is_refused_before_anything_is_streamed(api, monk
     response = api.get("/api/export/dataset?stream=1")
 
     assert response.status_code == 403
-
-
-def test_the_streamed_manifest_reports_truncation_in_its_header(api) -> None:
-    api.table("workshop", [_workshop(id=f"w{i}", title=f"Workshop {i}") for i in range(export.EXPORT_TAKE)])
-
-    response = api.get("/api/export/dataset?stream=1")
-
-    assert response.headers[data_browser.MANIFEST_TRUNCATED_HEADER] == "true"

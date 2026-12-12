@@ -39,6 +39,7 @@ import com.fieldrepository.app.data.AccountAlreadyExists
 import com.fieldrepository.app.data.PasswordMode
 import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.apiErrorMessage
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.launch
 
 @Composable
@@ -99,7 +100,7 @@ fun AddPersonCard(
                 ActionRow {
                     Button(
                         onClick = {
-                            copied = runCatching {
+                            copied = attempt {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("Temporary password", secret))
                             }.isSuccess
@@ -190,7 +191,7 @@ fun AddPersonCard(
                             busy = true
                             error = null
                             existingId = null
-                            runCatching { repository.createAccount(body) }
+                            attempt { repository.createAccount(body) }
                                 .onSuccess { created ->
                                     done = addPersonDoneLine(
                                         created.name.ifBlank { body.name },

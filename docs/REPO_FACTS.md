@@ -133,7 +133,7 @@ no key is skipped wherever it sits.
 
 | Surface | Files | Cases | Runner |
 |---|---|---|---|
-| Backend unit (`backend/tests/`) | 299 | 3394 `def test_` | `python -m pytest -q` from `backend/` |
+| Backend unit (`backend/tests/`) | 277 | 1544 `def test_` | `python -m pytest -q` from `backend/` |
 | Web end-to-end (`frontend/e2e/`) | 217 | 2064 `test(` | Playwright, `frontend/playwright.config.ts` |
 | Android unit (`android/app/src/test/`) | 255 | 1907 `@Test` | `./gradlew :app:testDebugUnitTest` from `android/` |
 | Android instrumented | 78 | 353 `@Test` | not run in CI |
@@ -146,11 +146,11 @@ parametrised cases expand. Neither the backend suite nor the e2e suite is a CI g
 
 | Area | Tracked files | Tracked lines | Tree files | Tree lines |
 |---|---|---|---|---|
-| `backend/app` | 386 | 99,846 | 386 | 99,846 |
+| `backend/app` | 387 | 99,680 | 387 | 99,680 |
 | `frontend/app` | 95 | 17,345 | 95 | 17,345 |
 | `frontend/components` | 383 | 75,813 | 383 | 75,813 |
 | `frontend/lib` | 250 | 49,801 | 250 | 49,801 |
-| `android/app/src/main/java` | 367 | 112,430 | 367 | 112,430 |
+| `android/app/src/main/java` | 369 | 112,616 | 369 | 112,616 |
 
 Two columns because the two numbers get quoted interchangeably and disagree by however much work is
 uncommitted. **Tracked** is `git ls-files`, which is the figure to use in a write-up — it is

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.core.content.ContextCompat
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
 import com.fieldrepository.app.ui.LocalInputInert
 import kotlinx.coroutines.Dispatchers
@@ -69,9 +70,9 @@ fun PlaceFromDevice(onPlace: (String) -> Unit, onError: (String) -> Unit) {
 @SuppressLint("MissingPermission")
 internal suspend fun placeHere(context: Context): String? {
     val manager = context.getSystemService(LocationManager::class.java) ?: return null
-    val recent = runCatching {
+    val recent = attempt {
         listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-            .mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
+            .mapNotNull { attempt { manager.getLastKnownLocation(it) }.getOrNull() }
             .filter { System.currentTimeMillis() - it.time < 10 * 60_000L }
             .minByOrNull { it.accuracy }
     }.getOrNull()
@@ -81,7 +82,7 @@ internal suspend fun placeHere(context: Context): String? {
 
 internal suspend fun placeAt(context: Context, latitude: Double, longitude: Double): String? = withContext(Dispatchers.IO) {
     if (!Geocoder.isPresent()) return@withContext null
-    runCatching {
+    attempt {
         @Suppress("DEPRECATION")
         val first = Geocoder(context, Locale.UK).getFromLocation(latitude, longitude, 1)?.firstOrNull()
         placeWords(first?.subAdminArea, first?.adminArea)
@@ -95,18 +96,18 @@ fun placeWords(district: String?, state: String?): String? =
 @SuppressLint("MissingPermission")
 private suspend fun oneFix(manager: LocationManager): Location? = suspendCancellableCoroutine { cont ->
     val provider = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
-        .firstOrNull { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
+        .firstOrNull { attempt { manager.isProviderEnabled(it) }.getOrDefault(false) }
     if (provider == null) {
         cont.resume(null)
         return@suspendCancellableCoroutine
     }
     val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            val _ = runCatching { manager.removeUpdates(this) }
+            val _ = attempt { manager.removeUpdates(this) }
             if (cont.isActive) cont.resume(location)
         }
     }
-    runCatching { manager.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper()) }
+    attempt { manager.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper()) }
         .onFailure { if (cont.isActive) cont.resume(null) }
-    cont.invokeOnCancellation { val _ = runCatching { manager.removeUpdates(listener) } }
+    cont.invokeOnCancellation { val _ = attempt { manager.removeUpdates(listener) } }
 }

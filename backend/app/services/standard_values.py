@@ -89,16 +89,8 @@ def language_name(code: Any) -> str | None:
     return str(code)
 
 
-def gender_labels() -> list[str]:
-    return [entry["label"] for entry in shared()["genders"]]
-
-
 def tradition_codes() -> list[str]:
     return [entry["code"] for entry in shared()["traditionTypes"]]
-
-
-def material_family_codes() -> list[str]:
-    return [entry["code"] for entry in shared()["materialFamilies"]]
 
 
 TRADITION_UNANSWERED = "UNKNOWN"

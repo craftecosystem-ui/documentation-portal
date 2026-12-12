@@ -41,7 +41,7 @@ val ARTISAN_CLEARABLE_COLUMNS: Set<String> = setOf(
 )
 
 fun <T> recordBase(serializer: KSerializer<T>, record: T?): JsonObject? =
-    record?.let { runCatching { DIFF_JSON.encodeToJsonElement(serializer, it) as JsonObject }.getOrNull() }
+    record?.let { attempt { DIFF_JSON.encodeToJsonElement(serializer, it) as JsonObject }.getOrNull() }
 
 fun <T> editChangedKeys(serializer: KSerializer<T>, request: T, base: JsonObject?): Set<String>? {
     if (base == null) return null
@@ -139,15 +139,15 @@ fun sameMoment(a: String, b: String): Boolean {
     return x == y
 }
 
-private fun parseDate(value: String): LocalDate? = runCatching { LocalDate.parse(value) }.getOrNull()
+private fun parseDate(value: String): LocalDate? = attempt { LocalDate.parse(value) }.getOrNull()
 
 private fun parseInstant(value: String): Instant? =
-    runCatching { OffsetDateTime.parse(value).toInstant() }.getOrNull()
-        ?: runCatching { Instant.parse(value) }.getOrNull()
+    attempt { OffsetDateTime.parse(value).toInstant() }.getOrNull()
+        ?: attempt { Instant.parse(value) }.getOrNull()
 
 private fun instantDate(value: String): LocalDate? =
-    runCatching { OffsetDateTime.parse(value).toLocalDate() }.getOrNull()
-        ?: runCatching { Instant.parse(value).atOffset(ZoneOffset.UTC).toLocalDate() }.getOrNull()
+    attempt { OffsetDateTime.parse(value).toLocalDate() }.getOrNull()
+        ?: attempt { Instant.parse(value).atOffset(ZoneOffset.UTC).toLocalDate() }.getOrNull()
 
 fun JsonObject.withLinkIds(vararg lists: Pair<String, List<String>>): JsonObject =
     JsonObject(this + lists.associate { (key, ids) -> key to JsonArray(ids.map { JsonPrimitive(it) }) })

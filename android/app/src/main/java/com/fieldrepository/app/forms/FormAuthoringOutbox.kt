@@ -1,5 +1,6 @@
 package com.fieldrepository.app.forms
 
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.errorBodyObject
 import com.fieldrepository.app.data.httpRefusalSentence
 import com.fieldrepository.app.data.isBareReasonPhrase
@@ -79,7 +80,7 @@ interface FormQueueStore {
 
 class FileFormQueueStore(private val file: File) : FormQueueStore {
     override suspend fun read(): FormQueue =
-        file.takeIf { it.isFile }?.let { runCatching { formsJson.decodeFromString(FormQueue.serializer(), it.readText()) }.getOrNull() } ?: FormQueue()
+        file.takeIf { it.isFile }?.let { attempt { formsJson.decodeFromString(FormQueue.serializer(), it.readText()) }.getOrNull() } ?: FormQueue()
 
     override suspend fun write(queue: FormQueue) {
         file.parentFile?.mkdirs()
@@ -226,7 +227,7 @@ class ApiFormTransport(private val api: QuestionnaireFormsApi) : FormTransport {
     } catch (http: retrofit2.HttpException) {
         val code = http.code()
         if (code in 400..499 && code != 408 && code != 429) {
-            val raw = runCatching { http.response()?.errorBody()?.string() }.getOrNull()
+            val raw = attempt { http.response()?.errorBody()?.string() }.getOrNull()
             throw PermanentStepFailure(httpRefusalSentence(code, raw, "The server couldn't accept this form. Try again later."))
         }
         throw IOException(httpRefusalSentence(code, null, "Try again in a moment."), http)
@@ -242,6 +243,6 @@ class ApiFormTransport(private val api: QuestionnaireFormsApi) : FormTransport {
     override suspend fun createQuestion(idempotencyKey: String, body: QQuestionCreate): String = call { api.createQuestion(idempotencyKey, body).id }
 }
 
-fun apiDetail(http: retrofit2.HttpException): String? = runCatching {
+fun apiDetail(http: retrofit2.HttpException): String? = attempt {
     serverRefusalSentence(errorBodyObject(http.response()?.errorBody()?.string()))
 }.getOrNull()?.takeUnless { it.isBlank() || it.isBareReasonPhrase() }

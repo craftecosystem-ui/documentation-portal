@@ -1,5 +1,6 @@
 package com.fieldrepository.app.questionnaire.data
 
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
 import java.util.UUID
@@ -16,7 +17,7 @@ data class OutboxSnapshot(val pending: Int, val failed: Int, val oldest: Instant
             return OutboxSnapshot(held.size, held.count { it.state == StepState.FAILED }, oldest)
         }
 
-        private fun parse(value: String?): Instant? = value?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        private fun parse(value: String?): Instant? = value?.let { attempt { Instant.parse(it) }.getOrNull() }
     }
 }
 
@@ -44,7 +45,7 @@ object OutboxReport {
     }
 
     fun installIdFrom(stored: String?, store: (String) -> Unit): String =
-        stored?.takeIf { runCatching { UUID.fromString(it) }.isSuccess } ?: UUID.randomUUID().toString().also(store)
+        stored?.takeIf { attempt { UUID.fromString(it) }.isSuccess } ?: UUID.randomUUID().toString().also(store)
 
     fun headersOf(installId: String, snapshot: OutboxSnapshot): Map<String, String> = buildMap {
         put(INSTALL_ID_HEADER, installId)
@@ -55,7 +56,7 @@ object OutboxReport {
 
     fun headers(): Map<String, String> {
         val id = installId ?: return emptyMap()
-        val snapshot = source?.let { read -> runCatching { runBlocking { read() } }.getOrNull() } ?: return mapOf(INSTALL_ID_HEADER to id)
+        val snapshot = source?.let { read -> attempt { runBlocking { read() } }.getOrNull() } ?: return mapOf(INSTALL_ID_HEADER to id)
         return headersOf(id, snapshot)
     }
 }

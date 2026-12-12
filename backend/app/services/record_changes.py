@@ -3,7 +3,7 @@ import re
 from collections.abc import Collection
 from typing import Any
 
-from app.core.roles import as_instant, get_value, is_empty_value, values_match
+from app.core.deps import as_instant, get_value, is_empty_value, values_match
 
 SERVER_EXTRA_KEYS = frozenset({"fieldProvenance", "workshopSubmission"})
 

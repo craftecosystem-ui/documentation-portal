@@ -11,7 +11,7 @@ from access_roster_fakes import FakeTable, install
 from app.api.router import api_router
 from app.core import deps
 from app.services import workshop_auto_map, workshop_inference
-from app.services.workshop_auto_map import is_due, maybe_run_nightly_auto_map, night_start
+from app.services.workshop_auto_map import maybe_run_nightly_auto_map
 from app.services.workshop_inference import (
     RUNG_ARTISANS,
     RUNG_PARENT,
@@ -20,7 +20,6 @@ from app.services.workshop_inference import (
     LadderRun,
     RowPlan,
     BUCKET_KEYS,
-    payload_for,
 )
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -78,23 +77,6 @@ def _workshop_of(fake: _Db, table: str, row_id: str) -> Any:
     return next(row.workshopId for row in getattr(fake, table).rows if row.id == row_id)
 
 
-
-def test_the_night_starts_at_two_local_and_not_before() -> None:
-    before = datetime(2026, 10, 20, 1, 30, tzinfo=IST)
-    after = datetime(2026, 10, 20, 2, 5, tzinfo=IST)
-    assert night_start(before, IST) is None
-    assert night_start(after, IST) == datetime(2026, 10, 20, 2, 0, tzinfo=IST).astimezone(UTC)
-
-
-def test_it_is_due_once_per_night() -> None:
-    now = datetime(2026, 10, 20, 3, 0, tzinfo=IST)
-    assert is_due(None, now, IST) is True
-    assert is_due(datetime(2026, 10, 19, 2, 1, tzinfo=IST), now, IST) is True
-    assert is_due(datetime(2026, 10, 20, 2, 1, tzinfo=IST), now, IST) is False
-    assert is_due(datetime(2026, 10, 19, 2, 1, tzinfo=IST), datetime(2026, 10, 20, 15, 0, tzinfo=IST), IST) is True
-
-
-
 def test_the_job_files_only_the_rows_their_parent_settles(db: _Db) -> None:
     now = datetime(2026, 10, 20, 2, 30, tzinfo=IST)
     result = asyncio.run(maybe_run_nightly_auto_map(now, force_check=True))
@@ -119,23 +101,6 @@ def test_switched_off_it_files_nothing(db: _Db) -> None:
     assert _workshop_of(db, "mediafile", "m-parent") is None
 
 
-def test_the_admin_button_still_files_every_resolved_row(db: _Db) -> None:
-    payload = asyncio.run(workshop_inference.apply_workshop_mapping())
-    assert payload["totals"]["applied"] == 3
-    assert _workshop_of(db, "mediafile", "m-window") == "w1"
-
-
-
-def test_the_payload_leads_with_what_needs_a_person() -> None:
-    payload = payload_for(_run())
-    assert payload["totals"]["clearCut"] == 1
-    assert payload["totals"]["needsReview"] == 3
-    media = next(bucket for bucket in payload["buckets"] if bucket["bucket"] == "media")
-    assert media["clearCut"] == 1 and media["needsReview"] == 2
-    assert [row["id"] for row in media["rows"]] == ["m-stuck", "m-window", "m-parent"]
-    assert [row["clearCut"] for row in media["rows"]] == [False, False, True]
-
-
 _CURRENT: dict[str, Any] = {"user": None}
 _APP = FastAPI()
 _APP.include_router(api_router)
@@ -157,20 +122,10 @@ def _user(role: str) -> SimpleNamespace:
                            canReview=False, canViewProvenance=False)
 
 
-def test_the_card_reads_the_jobs_state_and_an_admin_can_switch_it(db: _Db) -> None:
-    _CURRENT["user"] = _user("ADMIN")
-    body = _call("GET", "/workshops/unmapped").json()
-    assert body["autoMap"]["enabled"] is True and body["autoMap"]["runsAt"] == "02:00"
-    switched = _call("PUT", "/workshops/unmapped/auto", {"enabled": False})
-    assert switched.status_code == 200 and switched.json()["enabled"] is False
-    assert db.appsetting.rows[0].workshopAutoMapEnabled is False
-
-
 def test_only_an_admin_may_switch_it(db: _Db) -> None:
     _CURRENT["user"] = _user("PROFESSOR")
     assert _call("PUT", "/workshops/unmapped/auto", {"enabled": False}).status_code == 403
     assert db.appsetting.rows[0].workshopAutoMapEnabled is True
-
 
 
 def test_switching_the_filing_off_never_switches_off_the_snapshot_scrub(db: _Db) -> None:

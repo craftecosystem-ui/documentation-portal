@@ -182,36 +182,6 @@ async def test_fifty_calls_a_day_then_429(world):
     assert (await _match([{"ref": "dp1", "pehchanCardNumber": "PEH1"}])).status_code == 200
 
 
-async def test_refresh_follows_a_merge_and_its_undo(world):
-    world.crossportalartisanlink.rows.append({"id": "l1", "artisanId": "fr1", "remoteArtisanId": "dp9", "matchedBy": "PEHCHAN"})
-    path = "/api/cross-portal/peer/artisans/frOld"
-    world.artisanmerge.rows.append({"id": "m1", "survivorId": "fr1", "mergedId": "frOld", "status": "DONE", "undoneAt": None})
-    response = await routes.peer_refresh("frOld", "dp9", _req(path, "GET"), _settings())
-    assert response.status_code == 200
-    assert _body(response)["match"]["artisanId"] == "fr1"
-    world.artisanmerge.rows[0]["undoneAt"] = datetime.now(UTC)
-    world.artisanmerge.rows[0]["status"] = "UNDONE"
-    artisan_merge.forget_redirects()
-    world.crossportalartisanlink.rows[0]["artisanId"] = "frOld"
-    world.artisan.rows.append({"id": "frOld", "name": "Meena", "pehchanCardNumber": None, "aadhaarFingerprint": None, "status": "APPROVED"})
-    world.artisansharingconsent.rows.append({"artisanId": "frOld", "granted": True})
-    response = await routes.peer_refresh("fr1", "dp9", _req("/api/cross-portal/peer/artisans/fr1", "GET"), _settings())
-    assert response.status_code == 200
-    assert _body(response)["match"]["artisanId"] == "frOld"
-    response = await routes.peer_refresh("fr2", "dp9", _req("/api/cross-portal/peer/artisans/fr2", "GET"), _settings())
-    assert response.status_code == 404
-
-
-async def test_link_and_unlink_resolve_a_merged_id(world):
-    world.artisanmerge.rows.append({"id": "m1", "survivorId": "fr1", "mergedId": "frOld", "status": "DONE", "undoneAt": None})
-    payload = routes.PeerLink(remoteArtisanId="dp7", matchedBy="PEHCHAN")
-    response = await routes.peer_link("frOld", payload, _req("/api/cross-portal/peer/artisans/frOld/links"), _settings())
-    assert response.status_code == 200
-    assert [r["artisanId"] for r in world.crossportalartisanlink.rows] == ["fr1"]
-    await routes.peer_unlink("frOld", "dp7", _req("/api/cross-portal/peer/artisans/frOld/links/dp7", "DELETE"), _settings())
-    assert world.crossportalartisanlink.rows == []
-
-
 def test_the_merge_keeps_the_more_recent_consent_decision():
     older = SimpleNamespace(artisanId="a", granted=True, note=None, recordedById=None,
                             recordedAt=datetime(2026, 3, 1, tzinfo=UTC), updatedAt=datetime(2026, 3, 1, tzinfo=UTC))

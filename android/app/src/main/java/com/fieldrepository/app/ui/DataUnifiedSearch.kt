@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -35,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -76,6 +73,7 @@ import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.UnifiedSearchGroupDto
 import com.fieldrepository.app.data.UnifiedSearchItemDto
 import com.fieldrepository.app.data.UnifiedSearchResponse
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.explorer.data.ExplorerSort
 import com.fieldrepository.app.explorer.data.ExplorerSortMemory
 import com.fieldrepository.app.explorer.data.ExplorerSorts
@@ -185,7 +183,7 @@ internal object DataSearchRules {
     fun ranges(item: UnifiedSearchItemDto, text: String): List<IntRange> =
         item.highlights.mapNotNull { pair -> if (pair.size >= 2 && pair[1] > pair[0]) pair[0] until minOf(pair[1], text.length) else null }
 
-    fun date(raw: String?): String? = raw?.let { runCatching { OffsetDateTime.parse(it).format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)) }.getOrNull() }
+    fun date(raw: String?): String? = raw?.let { attempt { OffsetDateTime.parse(it).format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)) }.getOrNull() }
 
     fun localTotal(r: UnifiedSearchResponse) = r.groups.sumOf { it.localTotal.takeIf { n -> n > 0 } ?: it.items.count { i -> i.local } }
 
@@ -252,7 +250,7 @@ internal fun DataUnifiedSearch(
     var blocked by rememberSaveable { mutableStateOf(false) }
     var countdown by remember { mutableStateOf<Int?>(null) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (initial.isBlank()) { val _ = runCatching { focus.requestFocus() } } }
+    LaunchedEffect(Unit) { if (initial.isBlank()) { val _ = attempt { focus.requestFocus() } } }
     val context = LocalContext.current
     val sortMemory = remember { ExplorerSortMemory(context, ExplorerPortal.userId(context)) }
     var sortVersion by remember { mutableStateOf(0) }

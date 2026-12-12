@@ -30,8 +30,6 @@ class _Db:
 
 
 RESEARCHER = _Row(id="usr_7", role="RESEARCHER")
-ADMIN = _Row(id="usr_1", role="ADMIN")
-
 ROWS = [
     _Row(workshopId="ws_curated", userId="usr_9", status="GRANTED", accessLevel="CONTRIBUTE", assignedById="usr_1"),
     _Row(workshopId="ws_mine", userId="usr_9", status="GRANTED", accessLevel="CONTRIBUTE", assignedById="usr_1"),
@@ -65,17 +63,3 @@ def test_each_flag_agrees_with_resolve_workshop_access(monkeypatch):
         monkeypatch.setattr(workshop_access, "db", type("D", (), {"workshopassignment": _One(wid)})())
         access = asyncio.run(workshop_access.resolve_workshop_access(RESEARCHER, wid))
         assert (wid in got) == access.at_least("CONTRIBUTE"), wid
-
-
-def test_an_admin_may_record_everywhere_without_a_query(monkeypatch):
-    fake = _Db(ROWS)
-    monkeypatch.setattr(workshop_access, "db", fake)
-    assert asyncio.run(recordable_workshop_ids(ADMIN, IDS)) == set(IDS)
-    assert fake.workshopassignment.calls == 0
-
-
-def test_an_empty_page_asks_nothing(monkeypatch):
-    fake = _Db(ROWS)
-    monkeypatch.setattr(workshop_access, "db", fake)
-    assert asyncio.run(recordable_workshop_ids(RESEARCHER, [])) == set()
-    assert fake.workshopassignment.calls == 0

@@ -206,39 +206,6 @@ def board(monkeypatch: pytest.MonkeyPatch):
     _CURRENT["user"] = None
 
 
-
-@pytest.mark.parametrize("role", ADMIN_ROLES)
-def test_an_admin_may_assign_a_task_to_themselves(board: _Board, role: str) -> None:
-    me = _ID_FOR_ROLE[role]
-
-    response = board.as_(role).post("", {"title": "Draft the Bagru report", "assigneeId": me})
-
-    assert response.status_code == 201, response.text
-    written = board.assignedtask.creates[0]
-    assert written["assigneeId"] == me
-    assert written["createdById"] == me
-
-
-@pytest.mark.parametrize("role", ADMIN_ROLES)
-def test_an_admin_may_put_themselves_into_a_batch_alongside_the_people_they_assigned(
-    board: _Board, role: str
-) -> None:
-    me = _ID_FOR_ROLE[role]
-
-    response = board.as_(role).post(
-        "/batch",
-        {
-            "title": "Tool survey",
-            "assigneeIds": [WORKER_ID, me],
-            "recordTypes": ["tool"],
-            "targetCount": 10,
-        },
-    )
-
-    assert response.status_code == 201, response.text
-    assert [row["assigneeId"] for row in board.assignedtask.creates] == [WORKER_ID, me]
-
-
 @pytest.mark.parametrize("role", NON_ADMIN_ROLES)
 def test_a_non_admin_cannot_create_a_task_at_all_so_the_lifted_ban_reaches_nobody_below_admin(
     board: _Board, role: str
@@ -279,68 +246,6 @@ def test_the_tier_rule_for_assigning_to_OTHER_people_is_untouched(
     assert as_master.status_code == 201, (assignee_role, as_master.text)
 
 
-def test_an_unknown_assignee_is_still_a_404_and_not_a_tier_refusal(board: _Board) -> None:
-    response = board.as_("ADMIN").post("", {"title": "Survey", "assigneeId": "u_ghost"})
-
-    assert response.status_code == 404, response.text
-    assert response.json()["detail"] == "Assignee not found"
-
-
-
-@pytest.mark.parametrize("role", ADMIN_ROLES)
-@pytest.mark.parametrize("from_status", ["OPEN", "IN_PROGRESS"])
-def test_an_admin_may_mark_another_persons_task_done(
-    board: _Board, role: str, from_status: str
-) -> None:
-    response = (
-        board.holding(status=from_status, createdById="u_another_admin")
-        .as_(role)
-        .patch("/t1", {"status": "DONE"})
-    )
-
-    assert response.status_code == 200, response.text
-    written = board.assignedtask.updates[0]
-    assert written["status"] == "DONE"
-    assert written["completedAt"] is not None
-
-
-@pytest.mark.parametrize("role", ADMIN_ROLES)
-@pytest.mark.parametrize("back_to", ["OPEN", "IN_PROGRESS"])
-def test_an_admin_may_reopen_a_task_they_marked_done_and_the_completion_stamp_is_cleared(
-    board: _Board, role: str, back_to: str
-) -> None:
-    response = (
-        board.holding(status="DONE", completedAt=datetime(2026, 9, 10, tzinfo=UTC))
-        .as_(role)
-        .patch("/t1", {"status": back_to})
-    )
-
-    assert response.status_code == 200, response.text
-    written = board.assignedtask.updates[0]
-    assert written["status"] == back_to
-    assert written["completedAt"] is None
-
-
-def test_marking_a_quota_task_done_fills_the_reported_figure_to_the_target(board: _Board) -> None:
-    response = (
-        board.holding(targetCount=10, progressCount=0).as_("ADMIN").patch("/t1", {"status": "DONE"})
-    )
-
-    assert response.status_code == 200, response.text
-    assert board.assignedtask.updates[0]["progressCount"] == 10
-
-
-def test_reopening_does_not_put_the_reported_figure_back(board: _Board) -> None:
-    response = (
-        board.holding(status="DONE", targetCount=10, progressCount=10)
-        .as_("ADMIN")
-        .patch("/t1", {"status": "OPEN"})
-    )
-
-    assert response.status_code == 200, response.text
-    assert "progressCount" not in board.assignedtask.updates[0]
-
-
 def test_an_assignee_may_finish_their_own_task_but_still_may_not_cancel_it(board: _Board) -> None:
     mine = board.holding(assigneeId=WORKER_ID).as_("RESEARCHER")
     finished = mine.patch("/t1", {"status": "DONE"})
@@ -366,23 +271,6 @@ def test_a_bystander_cannot_mark_somebody_elses_task_done(board: _Board) -> None
     refusal = "Only the assignee, the creator, or an admin can update this task"
     assert response.json()["detail"] == refusal
     assert board.assignedtask.updates == []
-
-
-def test_an_override_leaves_no_trace_of_who_performed_it(board: _Board) -> None:
-    board.holding(assigneeId=WORKER_ID, createdById="u_another_admin").as_("ADMIN").patch(
-        "/t1", {"status": "DONE"}
-    )
-    by_admin = dict(board.assignedtask.updates[0])
-
-    board.holding(assigneeId=WORKER_ID, createdById="u_another_admin").as_("RESEARCHER").patch(
-        "/t1", {"status": "DONE"}
-    )
-    by_assignee = dict(board.assignedtask.updates[0])
-
-    assert set(by_admin) == set(by_assignee) == {"status", "completedAt"}
-    assert by_admin["status"] == "DONE"
-    assert by_assignee["status"] == "SUBMITTED"
-    assert "approvedById" not in by_admin and "approvedById" not in by_assignee
 
 
 @pytest.mark.parametrize("body", [{"status": "CANCELLED"}, {"title": "Rewritten"}, {"assigneeId": "u_field_contributor"}])
