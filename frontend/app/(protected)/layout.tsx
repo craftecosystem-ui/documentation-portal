@@ -2,7 +2,7 @@ import { AppShell } from "@/components/AppShell";
 import { AppUpdateWatcher } from "@/components/dialogs/AppUpdateDialog";
 import { ConfirmProvider } from "@/components/dialogs/ConfirmDialog";
 import { OfflineWatcher } from "@/components/dialogs/OfflineDialog";
-import { OutboxBanner } from "@/components/OutboxBanner";
+import { OutboxBanner } from "@/components/LazyOutboxBanner";
 import { UnsavedChangesProvider } from "@/components/UnsavedChangesGuard";
 
 export default function ProtectedLayout({ children }: { children: React.ReactNode }) {
