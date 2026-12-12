@@ -13,6 +13,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -111,6 +112,16 @@ class NamingTest {
             )
         }
         assertTrue(Naming.recordingFileName(Naming.RecordingFields(meena, Instant.parse("2026-07-01T06:30:00Z"))).contains("_1200_"))
+    }
+
+    @Test
+    fun phoneDisplaysAsPlus91() {
+        assertEquals("+91 98765 43210", PhoneDisplay.format("+91", "9876543210"))
+        assertEquals("+91 98765 43210", PhoneDisplay.format("91", "98765-43210"))
+        assertEquals("", PhoneDisplay.format("+91", ""))
+        assertEquals("+44 7911123456", PhoneDisplay.format("+44", "7911123456"))
+        assertTrue(PhoneDisplay.isValid("+91", "9876543210"))
+        assertFalse(PhoneDisplay.isValid("+91", "98765"))
     }
 
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
