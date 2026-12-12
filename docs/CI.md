@@ -510,7 +510,7 @@ read Kotlin sources under `android/` (contract and parity tests). Pushes to `mai
 cannot be computed, everything runs.
 
 There is no branch protection on `main` (read 2026-11-08:
-`gh api repos/cxacraftecosystem-ui/documentation-portal/branches/main/protection` answers 404, and the
+`gh api repos/craftecosystem-ui/documentation-portal/branches/main/protection` answers 404, and the
 repository has no rulesets), so a skipped job cannot leave a required check pending. If protection is
 added, require only the three gating jobs, which never skip.
 
