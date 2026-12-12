@@ -16,6 +16,7 @@ import requests
 
 DEFAULT_API = "https://d2b34i3e92al6i.cloudfront.net"
 DRIVE_URL = "https://drive.usercontent.google.com/download?id={id}&export=download&confirm=t"
+DRIVE_API_URL = "https://www.googleapis.com/drive/v3/files/{id}?alt=media&acknowledgeAbuse=true&supportsAllDrives=true&key={key}"
 SOURCE = "google-drive-import"
 CEILING = 1_073_741_824
 TARGET = int(CEILING * 0.9)
@@ -310,12 +311,22 @@ def mime_kind(path: str) -> tuple[str, str]:
     return table[ext]
 
 
+def drive_urls(drive_id: str) -> list[str]:
+    key = os.environ.get("DRIVE_API_KEY", "")
+    urls = [DRIVE_URL.format(id=drive_id)]
+    if key:
+        urls.insert(0, DRIVE_API_URL.format(id=drive_id, key=key))
+    return urls
+
+
 def download(drive_id: str, dest: Path, expected: int | None, log: Log) -> tuple[int, str]:
-    for attempt in range(6):
+    urls = drive_urls(drive_id)
+    for attempt in range(8):
         digest = hashlib.sha256()
         size = 0
+        url = urls[attempt % len(urls)] if attempt >= 4 else urls[0]
         try:
-            with requests.get(DRIVE_URL.format(id=drive_id), stream=True, timeout=(30, 600)) as response:
+            with requests.get(url, stream=True, timeout=(30, 600)) as response:
                 if response.status_code != 200 or "text/html" in response.headers.get("content-type", ""):
                     raise IOError(f"drive answered {response.status_code} {response.headers.get('content-type', '')[:30]}")
                 with dest.open("wb") as handle:
@@ -327,8 +338,8 @@ def download(drive_id: str, dest: Path, expected: int | None, log: Log) -> tuple
                 raise IOError(f"got {size} bytes, expected {expected}")
             return size, digest.hexdigest()
         except (requests.RequestException, IOError) as exc:
-            log("download-retry", drive=drive_id, attempt=attempt, error=str(exc)[:120])
-            time.sleep(15 * (attempt + 1))
+            log("download-retry", drive=drive_id, attempt=attempt, via="api" if "googleapis" in url else "link", error=str(exc)[:120])
+            time.sleep(min(15 * (attempt + 1), 90))
     raise Refused(f"could not download {drive_id}")
 
 
