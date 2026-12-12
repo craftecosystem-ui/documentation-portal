@@ -134,7 +134,6 @@ Known gaps. New code follows the rule; it does not copy the gap.
 | One background mechanism | sync is WorkManager here and `JobScheduler` in designer-portal |
 | One atomic-write helper | two copies: `data/AtomicFiles.kt` and `questionnaire/data/AtomicFiles.kt` |
 | Sampled decoding everywhere | `inSampleSize` appears in one file (`ui/trace/TraceImageDecode.kt`); every other `BitmapFactory` decode is unchecked |
-| Never written in the clear | `TokenStore.setToken` stores the token unsealed when the Keystore cannot seal it |
 
 ## How this file is kept true
 
