@@ -1,4 +1,5 @@
 import argparse
+import base64
 import hashlib
 import io
 import json
@@ -311,12 +312,52 @@ def mime_kind(path: str) -> tuple[str, str]:
     return table[ext]
 
 
-def drive_urls(drive_id: str) -> list[str]:
+DRIVE_SA_URL = "https://www.googleapis.com/drive/v3/files/{id}?alt=media&acknowledgeAbuse=true&supportsAllDrives=true"
+_SA_TOKEN: dict = {}
+
+
+def _b64(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def service_account_token() -> str | None:
+    raw = os.environ.get("DRIVE_SA_JSON", "")
+    if not raw:
+        return None
+    if _SA_TOKEN.get("expires", 0) > time.time() + 300:
+        return _SA_TOKEN["token"]
+    info = json.loads(raw)
+    now = int(time.time())
+    head = _b64(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
+    claims = _b64(json.dumps({"iss": info["client_email"], "scope": "https://www.googleapis.com/auth/drive.readonly",
+                              "aud": info["token_uri"], "iat": now, "exp": now + 3600}).encode())
+    with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as handle:
+        handle.write(info["private_key"])
+        pem = handle.name
+    try:
+        signature = subprocess.run(
+            ["openssl", "dgst", "-sha256", "-sign", pem], input=f"{head}.{claims}".encode(), capture_output=True, check=True
+        ).stdout
+    finally:
+        os.unlink(pem)
+    response = requests.post(info["token_uri"], data={
+        "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": f"{head}.{claims}.{_b64(signature)}",
+    }, timeout=30)
+    response.raise_for_status()
+    payload = response.json()
+    _SA_TOKEN.update(token=payload["access_token"], expires=time.time() + int(payload.get("expires_in", 3600)))
+    return _SA_TOKEN["token"]
+
+
+def drive_urls(drive_id: str) -> list[tuple[str, dict]]:
     key = os.environ.get("DRIVE_API_KEY", "")
-    urls = [DRIVE_URL.format(id=drive_id)]
+    routes: list[tuple[str, dict]] = []
+    if os.environ.get("DRIVE_SA_JSON"):
+        routes.append((DRIVE_SA_URL.format(id=drive_id), {"auth": "sa"}))
+    routes.append((DRIVE_URL.format(id=drive_id), {}))
     if key:
-        urls.append(DRIVE_API_URL.format(id=drive_id, key=key))
-    return urls
+        routes.append((DRIVE_API_URL.format(id=drive_id, key=key), {}))
+    return routes
 
 
 def download(drive_id: str, dest: Path, expected: int | None, log: Log) -> tuple[int, str]:
@@ -324,9 +365,12 @@ def download(drive_id: str, dest: Path, expected: int | None, log: Log) -> tuple
     for attempt in range(10):
         digest = hashlib.sha256()
         size = 0
-        url = urls[attempt % len(urls)]
+        url, opts = urls[attempt % len(urls)]
         try:
-            with requests.get(url, stream=True, timeout=(30, 600)) as response:
+            headers = {}
+            if opts.get("auth") == "sa":
+                headers["Authorization"] = f"Bearer {service_account_token()}"
+            with requests.get(url, headers=headers, stream=True, timeout=(30, 600)) as response:
                 if response.status_code != 200 or "text/html" in response.headers.get("content-type", ""):
                     raise IOError(f"drive answered {response.status_code} {response.headers.get('content-type', '')[:30]}")
                 with dest.open("wb") as handle:
@@ -338,7 +382,7 @@ def download(drive_id: str, dest: Path, expected: int | None, log: Log) -> tuple
                 raise IOError(f"got {size} bytes, expected {expected}")
             return size, digest.hexdigest()
         except (requests.RequestException, IOError) as exc:
-            log("download-retry", drive=drive_id, attempt=attempt, via="api" if "googleapis" in url else "link", error=str(exc)[:120])
+            log("download-retry", drive=drive_id, attempt=attempt, via="sa" if opts.get("auth") else "api" if "googleapis" in url else "link", error=str(exc)[:120])
             if attempt % len(urls) == len(urls) - 1:
                 time.sleep(min(30 * 2 ** (attempt // len(urls)), 300))
     raise Refused(f"could not download {drive_id}")
