@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.JoinQr
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -60,14 +61,14 @@ fun LiveQrScanner(
                     }
                 }
             }
-            val _ = runCatching {
+            val _ = attempt {
                 p.unbindAll()
                 p.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
             }
         }, ContextCompat.getMainExecutor(context))
         onDispose {
             disposed = true
-            val _ = runCatching { provider?.unbindAll() }
+            val _ = attempt { provider?.unbindAll() }
             analysisThread.shutdown()
         }
     }

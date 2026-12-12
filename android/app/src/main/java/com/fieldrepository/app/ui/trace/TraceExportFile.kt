@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
@@ -30,7 +31,7 @@ internal suspend fun traceAttachFile(
         suffix = TRACE_ATTACH_SUFFIX,
     )
     val dir = File(File(appContext.filesDir, TRACE_ATTACH_DIR), System.currentTimeMillis().toString())
-    runCatching {
+    attempt {
         dir.mkdirs()
         val target = File(dir, name)
         FileOutputStream(target).use { fos ->
@@ -105,7 +106,7 @@ suspend fun traceSaveExport(
             }
             TraceExportSaved(
                 savedTo = outFile.absolutePath,
-                shareUri = runCatching {
+                shareUri = attempt {
                     FileProvider.getUriForFile(
                         appContext,
                         "${appContext.packageName}.fileprovider",
@@ -118,11 +119,11 @@ suspend fun traceSaveExport(
             )
         }
     } finally {
-        val _ = runCatching { tmp.delete() }
+        val _ = attempt { tmp.delete() }
     }
 }
 
-private fun traceStoredName(context: Context, uri: Uri): String? = runCatching {
+private fun traceStoredName(context: Context, uri: Uri): String? = attempt {
     context.contentResolver.query(
         uri,
         arrayOf(MediaStore.Downloads.DISPLAY_NAME),

@@ -170,7 +170,7 @@ private fun NotificationRow(item: AppNotificationDto, onOpen: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
                 Text(
                     item.title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = if (item.read) FontWeight.Normal else FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )

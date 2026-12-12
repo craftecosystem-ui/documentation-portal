@@ -56,6 +56,7 @@ import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.PreferencesDto
 import com.fieldrepository.app.data.WeeklyDigestPreferenceDto
 import com.fieldrepository.app.data.WeeklyDigestRules
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -147,10 +148,10 @@ suspend fun syncAppPreferences(
     local: AppPreferences,
     store: AppPreferencesStore? = null
 ): AppPreferences {
-    val remote = runCatching { repository.myPreferences() }.getOrNull()
+    val remote = attempt { repository.myPreferences() }.getOrNull()
     val pending = store?.pendingSince()
     if (remote == null || localPreferencesWin(pending, remote.updatedAt)) {
-        runCatching { repository.savePreferences(local.toBody()) }
+        attempt { repository.savePreferences(local.toBody()) }
             .onSuccess { store?.clearPending(pending) }
         return local
     }
@@ -162,7 +163,7 @@ suspend fun syncAppPreferences(
 
 internal fun localPreferencesWin(pendingSince: Long?, remoteUpdatedAt: String?): Boolean {
     if (pendingSince == null) return false
-    val remoteAt = remoteUpdatedAt?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+    val remoteAt = remoteUpdatedAt?.let { attempt { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
         ?: return true
     return pendingSince > remoteAt
 }
@@ -273,7 +274,7 @@ fun AppearanceScreen(
         store.markPending(changedAt)
         saveJob = scope.launch {
             saving = true
-            runCatching { repository.savePreferences(next.toBody()) }
+            attempt { repository.savePreferences(next.toBody()) }
                 .onSuccess { store.clearPending(changedAt) }
                 .onFailure {
                     if (it !is kotlinx.coroutines.CancellationException && !repository.isOnline(appContext)) {
@@ -465,7 +466,7 @@ private fun WeeklyDigestCard(repository: FieldRepository) {
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
-        state = runCatching { repository.weeklyDigestPreference() }.getOrNull()
+        state = attempt { repository.weeklyDigestPreference() }.getOrNull()
     }
     val current = state
     if (current == null || !WeeklyDigestRules.showSwitch(current)) return

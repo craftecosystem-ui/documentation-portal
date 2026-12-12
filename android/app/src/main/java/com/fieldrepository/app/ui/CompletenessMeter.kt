@@ -34,6 +34,7 @@ import com.fieldrepository.app.data.CompletenessRules
 import com.fieldrepository.app.data.RecordCompletenessStore
 import com.fieldrepository.app.data.CompletenessFilter
 import com.fieldrepository.app.data.CompletenessMissingDto
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.completenessAria
 import com.fieldrepository.app.data.completenessSentence
 import kotlinx.coroutines.delay
@@ -95,10 +96,10 @@ object CompletenessFilterMemory {
     private const val PREFS = "record_completeness_filter"
 
     fun read(context: Context, mode: String): CompletenessFilter =
-        CompletenessFilter.parse(runCatching { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(mode, null) }.getOrNull())
+        CompletenessFilter.parse(attempt { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(mode, null) }.getOrNull())
 
     fun write(context: Context, mode: String, value: CompletenessFilter) {
-        val _ = runCatching { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(mode, value.name).apply() }
+        val _ = attempt { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(mode, value.name).apply() }
     }
 }
 
@@ -125,8 +126,8 @@ fun CompletenessAnchor(key: String, focus: FocusRequester? = null, content: @Com
     LaunchedEffect(wanted) {
         if (wanted?.key != key) return@LaunchedEffect
         delay(150)
-        val _ = runCatching { requester.bringIntoView() }
-        val _ = runCatching { focus?.requestFocus() }
+        val _ = attempt { requester.bringIntoView() }
+        val _ = attempt { focus?.requestFocus() }
     }
     Column(
         modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requester),
@@ -145,12 +146,12 @@ fun LiveCompletenessLine(block: CompletenessDto) {
 fun rememberCompletenessRules(): CompletenessRules? {
     val context = LocalContext.current.applicationContext
     return produceState(RecordCompletenessStore.peek(), context) {
-        value = runCatching { RecordCompletenessStore.load(context) }.getOrNull() ?: value
+        value = attempt { RecordCompletenessStore.load(context) }.getOrNull() ?: value
     }.value
 }
 
 @Composable
 fun rememberImageCount(uris: List<android.net.Uri>): Int {
     val resolver = LocalContext.current.contentResolver
-    return remember(uris) { uris.count { uri -> runCatching { resolver.getType(uri) }.getOrNull()?.startsWith("image/") == true } }
+    return remember(uris) { uris.count { uri -> attempt { resolver.getType(uri) }.getOrNull()?.startsWith("image/") == true } }
 }

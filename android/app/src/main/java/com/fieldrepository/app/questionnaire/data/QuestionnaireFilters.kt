@@ -1,6 +1,7 @@
 package com.fieldrepository.app.questionnaire.data
 
 import android.content.SharedPreferences
+import com.fieldrepository.app.data.attempt
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -200,7 +201,7 @@ class FilterStore(private val prefs: SharedPreferences, private val owner: () ->
 
     fun load(screen: String): QuestionnaireFilters {
         val raw = prefs.getString(KEY + screen, null) ?: return QuestionnaireFilters()
-        val kept = runCatching { outboxJson.decodeFromString(Kept.serializer(), raw) }.getOrNull() ?: return QuestionnaireFilters()
+        val kept = attempt { outboxJson.decodeFromString(Kept.serializer(), raw) }.getOrNull() ?: return QuestionnaireFilters()
         if (kept.ownerId != owner()) return QuestionnaireFilters()
         return QuestionnaireFilters.fromQuery(kept.query).copy(labels = kept.labels)
     }
@@ -228,7 +229,7 @@ class OfflineRows(private val dir: File, private val owner: () -> String?, priva
     private val lock = Any()
 
     private fun read(): Kept = synchronized(lock) {
-        file.takeIf { it.isFile }?.let { runCatching { outboxJson.decodeFromString(Kept.serializer(), it.readText()) }.getOrNull() }
+        file.takeIf { it.isFile }?.let { attempt { outboxJson.decodeFromString(Kept.serializer(), it.readText()) }.getOrNull() }
             ?.takeIf { it.ownerId == owner() } ?: Kept(owner())
     }
 
