@@ -52,7 +52,8 @@ api/routes  ->  services, schemas, core  ->  the Prisma client
 - The database row decides, never the token's claims. Resolve the caller through
   `get_current_user` (`core/deps.py`) and compare ranks with `has_rank` (`core/roles.py`).
 - `ROLE_RANK` values are stored comparisons. A new tier goes in a gap; never renumber.
-- `is_admin` is set membership, not a rank floor. A ministry tier is not an admin.
+- `is_admin` is set membership (`ADMIN`, `MASTER_ADMIN`), not a rank floor. `MINISTRY_ADMIN` is
+  not an admin.
 - The server decides what a caller may see. Never send a field a client must then hide.
 - A scope rule (which workshop a record belongs to, who may read it) is written once in a
   service and read by every surface: lists, search, exports, reports, datasets.

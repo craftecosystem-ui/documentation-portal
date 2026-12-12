@@ -95,7 +95,7 @@ its sync scripts; a manifest in `shared/` pins each copy. Never edit a copy here
 | Data explorer on the web | `scripts/sync_data_explorer.py --check` | `shared/data-explorer-web.sha256` |
 | Data explorer on Android | the parity tests, against designer-portal's checkout | `shared/android-explorer.sha256` |
 | Data report | `scripts/sync_data_report.py --check` | `shared/data-report.sha256` |
-| Field voices | `scripts/sync_field_voices.py --check` | `shared/field-voices.sha256` |
+| Field voices (the same script in both portals; agree the editing side before changing it) | `scripts/sync_field_voices.py --check` | `shared/field-voices.sha256` |
 | Trace engine: web, Kotlin, spec, conformance | `scripts/sync_trace_engine.py --check` | `shared/trace-engine.sha256` |
 
 Change designer-portal, run its sync script with `--to` this checkout, commit both. Portal-only
@@ -109,7 +109,7 @@ portal) draws the whole arrangement.
 |---|---|
 | `docs/REPO_FACTS.md` | `node docs/tools/check-docs.mjs --write`, after `git add` |
 | The Prisma client | `python -m prisma generate --schema prisma/schema.prisma`, from `backend/` |
-| `shared/enums.json`, `shared/manifest.json` and the files they drive | `python scripts/generate_shared.py` (`--check` to verify) |
+| `backend/app/shared_vocab.py`, `frontend/lib/shared/enums.ts`, the questionnaire strings on both clients, `SharedEnums.kt` and `shared/manifest.json` | `python scripts/generate_shared.py`, from the sources under `shared/` (`--check` to verify) |
 | The questionnaire web types under `frontend/lib/questionnaire` | `python scripts/generate_questionnaire_web.py` |
 | `backend/requirements.lock` | the procedure in `docs/CI.md`, the backend dependency lock |
 | `docs/readme-kit/assets` | `node docs/readme-kit/tools/build.mjs` |
@@ -136,7 +136,7 @@ The latest stable release of everything. Where each is pinned:
 
 | What | Where |
 |---|---|
-| Python on CI and on the box | `python-version` in `.github/workflows/checks.yml`; `BOX_PYTHON_VERSION` in `.github/workflows/deploy-backend.yml` |
+| Python on CI and on the box | `python-version` in `.github/workflows/checks.yml`; the python-build-standalone URL in `.github/workflows/deploy-backend.yml` and `infra/terraform/user_data.sh` |
 | Backend packages | `backend/pyproject.toml`, locked in `backend/requirements.lock` |
 | Node and web packages | `engines` and the dependencies in `frontend/package.json`, locked in `frontend/package-lock.json` |
 | Gradle plugins, Kotlin | `android/build.gradle.kts` |
@@ -175,8 +175,8 @@ It demands no test for a change; an entry is removed once its release is on `mai
 
 ## Version control and release
 
-- `main` is the only long-lived branch and is what ships. Work lands through a release or
-  integration branch that the coordinator merges; lanes push their own branch and report.
+- `main` is the only long-lived branch and is what ships. Work lands through one release or
+  integration branch per portal; other branches are deleted once merged.
 - Commit messages are one plain sentence saying what the code now does. Author and committer
   `ankits1802 <ankits1802@gmail.com>`. No trailers.
 - A push to `main` deploys: Checks, then the backend blue/green, then the web client, then the
@@ -207,7 +207,7 @@ Every document under `docs/` ends with a section saying how it is kept true.
 
 ## Where the code does not yet meet the rules
 
-Known gaps on 2026-12-12, reported for the audit lanes. New code follows the rule; it does not
+Known gaps on 2026-12-12. New code follows the rule; it does not
 copy the gap. Android's are in `../../android-practices/references/project-android.md`.
 
 | Rule | State |
@@ -215,11 +215,11 @@ copy the gap. Android's are in `../../android-practices/references/project-andro
 | Size budgets | 70 of 386 Python files under `backend/app` exceed 400 lines (the largest is 2,837); 170 of 387 `.tsx` files under `frontend/components` and `frontend/app` exceed 150 |
 | Budgets are checked by a tool | no tool checks size, nesting, parameters or import direction |
 | Routes are thin | routes hold queries and rules: `backend/app/api/routes/data_browser.py` is 2,837 lines, `questionnaire.py` 2,750 |
-| Gathered reads go through `gather_reads` | 10 bare `asyncio.gather` calls under `backend/app` |
+| Gathered reads go through `gather_reads` | 7 bare `asyncio.gather` calls under `backend/app`, outside the helper and the scale self-check |
 | Only `core/config.py` reads the environment | 6 other files under `backend/app` read it |
 | Catch the narrowest exception | 250 `except Exception` under `backend/app` |
 | Rank helpers have one home | `has_rank` and `is_admin` are defined again in three service and port modules |
-| Only `lib/api.ts` performs API requests | 8 files under `frontend/components` and `frontend/app` call `fetch` themselves |
+| Requests go through `lib/api.ts` | 8 files under `frontend/components` and `frontend/app` call `fetch` directly, some of them for static assets or presigned URLs |
 | Python version stated once | `requires-python` says 3.14 or later; CI and the box run 3.15 |
 | Reasons have a home | there is no `docs/INVARIANTS.md` here, as designer-portal has; reasons are spread over `docs/ARCHITECTURE.md` and `field-repo-frontend` |
 | Decisions are recorded | no decision files under `docs/`, as designer-portal has |
