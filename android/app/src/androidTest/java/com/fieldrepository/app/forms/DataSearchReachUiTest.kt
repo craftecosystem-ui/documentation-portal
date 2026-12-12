@@ -203,7 +203,7 @@ class DataSearchReachUiTest {
             if (compose.onAllNodes(hasTestTag(line).and(hasText(done)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) {
                 true
             } else {
-                runCatching { compose.onNodeWithTag(list, useUnmergedTree = true).performScrollToNode(hasTestTag(more)) }
+                val _ = runCatching { compose.onNodeWithTag(list, useUnmergedTree = true).performScrollToNode(hasTestTag(more)) }
                 false
             }
         }
