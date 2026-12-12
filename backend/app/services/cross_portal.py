@@ -74,7 +74,7 @@ def consent_fields_phrase() -> str:
 
 
 def _secret_ok(value: str | None) -> bool:
-    return bool(value) and len(value.strip()) >= MIN_SECRET_LENGTH  # type: ignore[union-attr]
+    return value is not None and len(value.strip()) >= MIN_SECRET_LENGTH
 
 
 def active(settings: Any, *, needs_url: bool = False) -> bool:

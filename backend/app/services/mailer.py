@@ -305,7 +305,8 @@ def _digest_sections(params: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 def digest_figures(params: dict[str, Any]) -> tuple[int, int, int]:
     by_key = _digest_sections(params)
-    return tuple(_count((by_key.get(key) or {}).get("total")) for key, _label in _DIGEST_BLOCKS)  # type: ignore[return-value]
+    waiting, overdue, new = (_count((by_key.get(key) or {}).get("total")) for key, _label in _DIGEST_BLOCKS)
+    return waiting, overdue, new
 
 
 def digest_title(waiting: int, overdue: int) -> str:
