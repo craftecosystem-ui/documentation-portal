@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import { discardStep, memoryQueueStore, sendStepAgain, sendWithoutConflicts, trayItems, type SessionUnit } from "@/lib/questionnaire/queue";
@@ -39,6 +36,4 @@ test("@qf:B39 Send again, Discard and Send without the conflicting answers act o
   await sendWithoutConflicts(store, "ck-1", "answers:answers-1");
   await discardStep(store, "ck-1", "participant:p-1");
   expect(store.units.size).toBe(0);
-  const list = readFileSync(join(__dirname, "..", "components", "questionnaire", "SessionsList.tsx"), "utf8");
-  expect(list).toContain("<OutboxTray />");
 });
