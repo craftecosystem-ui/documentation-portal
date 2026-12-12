@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { afterFirstIntent, loadGoogleIdentity } from "@/lib/googleIdentity";
+import { afterIntentOrIdle, loadGoogleIdentity } from "@/lib/googleIdentity";
 import { cn } from "@/lib/utils";
 
 const MIN_WIDTH = 200;
@@ -60,7 +60,7 @@ export function GoogleSignInButton({
       setDrawn(true);
     };
 
-    afterFirstIntent()
+    afterIntentOrIdle()
       .then(() => (live ? loadGoogleIdentity() : undefined))
       .then(() => {
         if (!live || !window.google) return;

@@ -12,6 +12,7 @@ declare global {
 }
 
 export const GOOGLE_IDENTITY_SCRIPT = "https://accounts.google.com/gsi/client";
+export const GOOGLE_IDLE_TIMEOUT_MS = 2_000;
 
 export function googleClientId(): string | null {
   const id = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
@@ -22,19 +23,40 @@ const INTENT_EVENTS = ["pointerdown", "pointermove", "touchstart", "keydown", "f
 
 let intent: Promise<void> | null = null;
 
-export function afterFirstIntent(): Promise<void> {
+function activatedBeforeHydration(): boolean {
+  return window.navigator?.userActivation?.hasBeenActive === true;
+}
+
+function whenIdle(done: () => void): () => void {
+  if (typeof window.requestIdleCallback === "function") {
+    const handle = window.requestIdleCallback(done, { timeout: GOOGLE_IDLE_TIMEOUT_MS });
+    return () => window.cancelIdleCallback?.(handle);
+  }
+  const timer = window.setTimeout(done, GOOGLE_IDLE_TIMEOUT_MS);
+  return () => window.clearTimeout(timer);
+}
+
+export function afterIntentOrIdle(): Promise<void> {
   if (typeof window === "undefined") return Promise.reject(new Error("no window"));
-  if (window.google) return Promise.resolve();
+  if (window.google || activatedBeforeHydration()) return Promise.resolve();
   if (!intent) {
     intent = new Promise((resolve) => {
+      let cancelIdle: (() => void) | null = null;
       const go = () => {
         INTENT_EVENTS.forEach((name) => window.removeEventListener(name, go, true));
+        cancelIdle?.();
+        cancelIdle = null;
         resolve();
       };
       INTENT_EVENTS.forEach((name) => window.addEventListener(name, go, { capture: true, passive: true }));
+      cancelIdle = whenIdle(go);
     });
   }
   return intent;
+}
+
+export function resetGoogleIntentForTests(): void {
+  intent = null;
 }
 
 export function loadGoogleIdentity(): Promise<void> {
