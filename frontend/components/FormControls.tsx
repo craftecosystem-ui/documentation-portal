@@ -68,6 +68,7 @@ export function MultiNoteField({
               className="field-input min-h-16 min-w-[16rem] flex-1"
               rows={2}
               value={note}
+              aria-label={notes.length > 1 ? `Note ${index + 1}` : "Note"}
               placeholder={notes.length > 1 ? `Note ${index + 1}` : "Note"}
               onChange={(event) => setNotes((prev) => prev.map((n, j) => (j === index ? event.target.value : n)))}
             />

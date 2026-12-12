@@ -13,7 +13,6 @@ import { apiFetch } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { ROLES_BY_RANK, roleLabel } from "@/lib/permissions";
 import { handleFormEnter } from "@/lib/formNav";
-import type { UserRole } from "@/lib/types";
 import { ButtonRow } from "@/components/ui/ButtonRow";
 
 function Step({ n, title, hint, children }: { n: number; title: string; hint?: string; children: React.ReactNode }) {
