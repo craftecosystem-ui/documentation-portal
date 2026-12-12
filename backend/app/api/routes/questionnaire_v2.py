@@ -19,13 +19,12 @@ from app.questionnaire import (
     record,
     recordings,
     respondents,
+    schemas as S,
     sessions,
 )
-from app.questionnaire import schemas as S
 from app.questionnaire.common import fail, iso
 from app.questionnaire.recordings import MULTIPART_THRESHOLD, PART_SIZE
-from app.services import consent_gate
-from app.services import transcription_enqueue as transcription
+from app.services import consent_gate, transcription_enqueue as transcription
 
 CONTRACT_VERSION = 1
 

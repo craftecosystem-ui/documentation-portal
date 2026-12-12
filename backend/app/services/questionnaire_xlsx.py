@@ -12,8 +12,8 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils.exceptions import InvalidFileException
 from openpyxl.worksheet.worksheet import Worksheet
 
-from app.services.xlsx_report import XLSX_MIME, _put, _sanitise
 from app.services import naming
+from app.services.xlsx_report import XLSX_MIME, _put, _sanitise
 
 __all__ = [
     "MAX_QUESTIONS",

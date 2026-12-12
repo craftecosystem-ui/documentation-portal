@@ -3,17 +3,16 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, NamedTuple
 
-from app.core.fastapi_lazy import HTTPException, jsonable_encoder, status
-from prisma import Json
-
 from app.core.db import db
+from app.core.fastapi_lazy import HTTPException, jsonable_encoder, status
 from app.core.user_fields import SECRET_USER_FIELDS
 from app.services import aadhaar_fingerprint
-from app.services.media_derivation import derived_origin
 from app.services.artisan_identity import mask_aadhaar
 from app.services.concurrency import gather_reads
 from app.services.measurement_provenance import MARKER_BODY_KEY, method_stamps
+from app.services.media_derivation import derived_origin
 from app.services.text_format import title_case_fields
+from prisma import Json
 
 _SENSITIVE_KEYS = frozenset(SECRET_USER_FIELDS)
 
@@ -420,7 +419,7 @@ async def owned_or_granted_where(user: Any, owner_field: str = "createdById") ->
     if has_rank(user, "PROFESSOR"):
         return {}
     uid = get_value(user, "id")
-    owner_relation = owner_field[:-2] if owner_field.endswith("Id") else owner_field
+    owner_relation = owner_field.removesuffix("Id")
     branches: list[dict[str, Any]] = [
         {owner_field: uid},
         {
