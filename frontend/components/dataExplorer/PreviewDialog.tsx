@@ -1074,7 +1074,7 @@ function PreviewBody({
                     <span className={`w-[92px] shrink-0 truncate font-semibold ${SPEAKER_TEXT}`} style={speakerStyle(colorKey)}>
                       {speaker.name}
                     </span>
-                    <div className="relative h-2.5 flex-1 rounded bg-surface-100" aria-hidden>
+                    <div className="relative h-2.5 flex-1 rounded bg-field-100" aria-hidden>
                       {(lanes.get(speaker.key) ?? []).map((span, at) => (
                         <span key={at} className={`absolute inset-y-0 rounded ${SPEAKER_FILL}`} style={{ ...speakerStyle(colorKey), left: `${span.left * 100}%`, width: `${span.width * 100}%` }} />
                       ))}
