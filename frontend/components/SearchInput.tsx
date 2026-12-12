@@ -20,6 +20,7 @@ export function SearchInput({
         type="text"
         role="searchbox"
         value={value}
+        aria-label={placeholder}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {

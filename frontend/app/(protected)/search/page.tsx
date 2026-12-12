@@ -221,9 +221,10 @@ export default function SearchPage() {
         onOpenReplaced={(artisanId) => router.push(recordViewHref("artisan", artisanId)!)}
       />
       <form onSubmit={submit} className="panel mb-5 grid gap-3 p-4 md:grid-cols-[1fr_220px_auto]">
-        <input className="field-input" placeholder="Search records" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <input className="field-input" aria-label="Search records" placeholder="Search records" value={query} onChange={(event) => setQuery(event.target.value)} />
         <input
           className="field-input"
+          aria-label="Place filter"
           placeholder="Place filter"
           value={filters.place}
           onChange={(event) => setFilters({ ...filters, place: event.target.value })}
