@@ -1,6 +1,7 @@
 package com.fieldrepository.app.forms
 
 import com.fieldrepository.app.data.Naming
+import com.fieldrepository.app.data.attempt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -113,13 +114,13 @@ object FormBundles {
         } catch (e: Exception) {
             return BundleRead.Refused("DAMAGED", "That file is damaged or incomplete. Ask for it again.")
         }
-        val root = runCatching { json.parseToJsonElement(text) as JsonObject }.getOrNull()
+        val root = attempt { json.parseToJsonElement(text) as JsonObject }.getOrNull()
             ?: return BundleRead.Refused("NOT_A_FORM", "Not a form file. Ask for the .frwq or .dpwq file.")
         val bundle = when {
             root["v"] != null -> {
                 val v = root["v"]?.jsonPrimitive?.intOrNull ?: return BundleRead.Refused("NOT_A_FORM", "Not a form file. Ask for the .frwq or .dpwq file.")
                 if (v > VERSION) return BundleRead.Refused("BUNDLE_VERSION", "Update the app to open this form.")
-                runCatching { json.decodeFromJsonElement(FormBundle.serializer(), root) }.getOrNull()
+                attempt { json.decodeFromJsonElement(FormBundle.serializer(), root) }.getOrNull()
                     ?: return BundleRead.Refused("NOT_A_FORM", "Not a form file. Ask for the .frwq or .dpwq file.")
             }
             root["format"]?.jsonPrimitive?.content == V1_FORMAT -> {
@@ -149,7 +150,7 @@ object FormBundles {
         )
     }
 
-    private fun fromV1(root: JsonObject): FormBundle? = runCatching {
+    private fun fromV1(root: JsonObject): FormBundle? = attempt {
         val v1 = json.decodeFromJsonElement(V1.serializer(), root)
         val sections = v1.sections.sortedBy { it.sortOrder }.mapIndexed { i, s -> FormBundleSection(s.code.ifBlank { "S${i + 1}" }, s.title, i + 1) }
         FormBundle(

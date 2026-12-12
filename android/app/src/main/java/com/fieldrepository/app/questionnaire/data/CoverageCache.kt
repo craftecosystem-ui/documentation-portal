@@ -1,5 +1,6 @@
 package com.fieldrepository.app.questionnaire.data
 
+import com.fieldrepository.app.data.attempt
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.time.Duration
@@ -34,7 +35,7 @@ class CoverageCache(private val dir: File?, private val clock: () -> Instant = I
         val k = key(questionnaireId, workshopId)
         memory[k]?.let { return it }
         val loaded = file(k)?.takeIf { it.isFile }?.let {
-            runCatching { outboxJson.decodeFromString(CachedSnapshot.serializer(), it.readText()) }.getOrNull()
+            attempt { outboxJson.decodeFromString(CachedSnapshot.serializer(), it.readText()) }.getOrNull()
         }
         if (loaded != null) memory[k] = loaded
         return loaded
@@ -61,7 +62,7 @@ class CoverageCache(private val dir: File?, private val clock: () -> Instant = I
     }
 
     fun ageLabel(questionnaireId: String, workshopId: String?): String? {
-        val fetched = get(questionnaireId, workshopId)?.fetchedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
+        val fetched = get(questionnaireId, workshopId)?.fetchedAt?.let { attempt { Instant.parse(it) }.getOrNull() } ?: return null
         return QuestionnaireCopy.checkedAgo(Duration.between(fetched, clock()))
     }
 
@@ -141,7 +142,7 @@ class CoverageCache(private val dir: File?, private val clock: () -> Instant = I
                 SessionPurpose.FOLLOW_UP.wire -> return RepeatReason.FOLLOW_UP.wire
                 SessionPurpose.REDO.wire -> return RepeatReason.REDO.wire
             }
-            val at = latest.capturedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+            val at = latest.capturedAt?.let { attempt { Instant.parse(it) }.getOrNull() }
             if (latest.sameSession && latest.mine && at != null && Duration.between(at, now) <= Duration.ofHours(2)) return RepeatReason.REDO.wire
             val earlierSolo = (latest.session?.rosterCount ?: 1) == 1
             val nowSolo = context.rosterCount == 1

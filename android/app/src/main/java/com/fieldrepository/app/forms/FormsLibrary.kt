@@ -6,28 +6,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.FilterStore
 import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
 import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
@@ -46,7 +39,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -180,18 +172,18 @@ fun FormsTab(
     LaunchedEffect(refresh, formFilters) {
         loading = true
         val narrowed = !formFilters.isEmpty
-        val fetched = runCatching { v2.api.forms(activeOnly = false, filters = formFilters.without("kind").toParams()) }.getOrNull()
+        val fetched = attempt { v2.api.forms(activeOnly = false, filters = formFilters.without("kind").toParams()) }.getOrNull()
         if (fetched != null && user != null && !narrowed) v2.cache.putList(user.id, fetched)
         forms = fetched ?: v2.cache.read(user?.id)?.forms.orEmpty()
         localForms = v2.outbox.localForms()
-        if (workshops.isEmpty()) workshops = runCatching { QuestionnairePortal.workshops(context) }.getOrDefault(emptyList())
+        if (workshops.isEmpty()) workshops = attempt { QuestionnairePortal.workshops(context) }.getOrDefault(emptyList())
         loading = false
     }
 
     val upload = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         scope.launch {
-            runCatching { v2.api.uploadWorkbook(workbookPart(context, uri)) }
+            attempt { v2.api.uploadWorkbook(workbookPart(context, uri)) }
                 .onSuccess { report -> message = FormsCopy.UPLOADED; refresh++; report.questionnaire?.id?.let { openForm(it) } }
                 .onFailure { onError(errorText(it, "Couldn't upload that workbook.")) }
         }
@@ -230,7 +222,7 @@ fun FormsTab(
                         FormsCopy.OPEN_BUNDLE -> openBundle.launch(arrayOf("*/*"))
                         FormsCopy.ANNEXURE -> annexureOpen = true
                         FormsCopy.DOWNLOAD_PRO_FORMA -> scope.launch {
-                            runCatching {
+                            attempt {
                                 FormDownloads.save(
                                     context, v2.api.proForma(), XLSX_MIME,
                                     Naming.exportFilename(entity = "Questionnaire", what = "Pro-Forma", ext = "xlsx", dated = false, portal = "FieldRepository")
@@ -247,9 +239,9 @@ fun FormsTab(
     if (creating) NewFormDialog(onDismiss = { FormsNav.newForm.value = false }) { body ->
         FormsNav.newForm.value = false
         scope.launch {
-            val created = if (ConnectivityObserver.isOnline(context)) runCatching { v2.api.createForm(java.util.UUID.randomUUID().toString(), body) }.getOrNull() else null
+            val created = if (ConnectivityObserver.isOnline(context)) attempt { v2.api.createForm(java.util.UUID.randomUUID().toString(), body) }.getOrNull() else null
             if (created != null) { refresh++; openForm(created.id) }
-            else runCatching { v2.outbox.queueForm(body, user?.id) }
+            else attempt { v2.outbox.queueForm(body, user?.id) }
                 .onSuccess { localId -> OutboxSyncWorker.schedule(context); refresh++; openForm(localId) }
                 .onFailure { onError("Couldn't save that on this phone.") }
         }
@@ -267,7 +259,7 @@ fun FormsTab(
                     else {
                         message = FormsCopy.BUNDLE_ADDED
                         OutboxSyncWorker.schedule(context)
-                        if (ConnectivityObserver.isOnline(context)) { val _ = runCatching { v2.sync() } }
+                        if (ConnectivityObserver.isOnline(context)) { val _ = attempt { v2.sync() } }
                         refresh++
                     }
                 }
@@ -313,7 +305,7 @@ fun WorkshopAnnexureScreen(v2: FormsV2, workshops: List<QWorkshopOption>, onBack
     LaunchedEffect(workshopId) {
         annexure = null
         if (workshopId.isBlank()) return@LaunchedEffect
-        annexure = runCatching { v2.api.annexure(workshopId) }.getOrElse { onError(errorText(it, FormsCopy.NEEDS_CONNECTION)); null }
+        annexure = attempt { v2.api.annexure(workshopId) }.getOrElse { onError(errorText(it, FormsCopy.NEEDS_CONNECTION)); null }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         androidx.compose.material3.TextButton(onClick = onBack) { Text("‹ " + FormsCopy.FORMS) }
@@ -328,7 +320,7 @@ fun WorkshopAnnexureScreen(v2: FormsV2, workshops: List<QWorkshopOption>, onBack
         if (a != null) {
             PromptButtons(listOf(PromptButton(FormsCopy.DOWNLOAD_ANNEXURE, primary = true) {
                 scope.launch {
-                    runCatching { FormDownloads.save(context, v2.api.annexureText(workshopId), "text/plain") }
+                    attempt { FormDownloads.save(context, v2.api.annexureText(workshopId), "text/plain") }
                         .onSuccess { message = FormsCopy.SAVED_TO }.onFailure { onError(errorText(it, FormsCopy.NEEDS_CONNECTION)) }
                 }
             }))
@@ -388,7 +380,7 @@ fun NewFormDialog(onDismiss: () -> Unit, onCreate: (QFormCreate) -> Unit) {
 
 fun workbookPart(context: Context, uri: Uri): MultipartBody.Part {
     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("Couldn't read that file.")
-    val name = runCatching {
+    val name = attempt {
         context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
     }.getOrNull() ?: "workbook.xlsx"
     return workbookPartOf(bytes, name)

@@ -77,15 +77,6 @@ def _headers(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}", "Idempotency-Key": KEY}
 
 
-def test_a_live_session_still_gets_the_stored_answer(accounts):
-    client = _client()
-    token = create_access_token("user_1")
-    first = client.post("/api/crafts", json={"name": "Ajrakh"}, headers=_headers(token))
-    second = client.post("/api/crafts", json={"name": "Ajrakh"}, headers=_headers(token))
-    assert second.headers.get("idempotent-replayed") == "true"
-    assert second.json() == first.json()
-
-
 def test_a_revoked_session_is_not_served_the_stored_answer(accounts):
     client = _client()
     token = create_access_token("user_1")

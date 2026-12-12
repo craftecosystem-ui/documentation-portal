@@ -211,11 +211,11 @@ async def record_answers(questionnaire_id: str, entry_id: str, payload: Any, use
         if not text and not now_row:
             unchanged += 1
             continue
-        own = bool(now_row) and str(now_row.get("sessionId")) == entry_id and str(now_row.get("actorId")) == str(user.id)
+        own = bool(now_row and str(now_row.get("sessionId")) == entry_id and str(now_row.get("actorId")) == str(user.id))
         items.append(AnswerItem(
             **owner, questionLineageId=str(q["lineageId"]), text=text, note=note, sessionId=entry_id,
             origin="WORKBOOK" if enum_text(session.get("source")) == "UPLOAD" else "TYPED",
-            baseVersion=int(now_row["version"]) if own else None,
+            baseVersion=int(now_row["version"]) if now_row and own else None,
         ))
     created = updated = 0
     if items:

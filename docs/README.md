@@ -79,6 +79,7 @@ flowchart TD
 |---|---|
 | [ENVIRONMENT.md](ENVIRONMENT.md) | Every environment variable, per service: required? default? secret? what breaks without it? |
 | [CI.md](CI.md) | What happens on a push to `main`, in what order, and why the order is a dependency |
+| [WAY_OF_WORKING.md](WAY_OF_WORKING.md) | Who merges, cancels and reruns; how commits look; how a release lands; the incident behind each rule |
 | [RELEASING.md](RELEASING.md) | How an Android build reaches the fleet: the tag-driven signed pipeline, what each guard refuses, how to check a signer by hand, and the one-off uninstall that moving off the debug key costs every handset |
 | [DEPLOYMENT_VERCEL.md](DEPLOYMENT_VERCEL.md) | The web deploy, and the two traps that ship a green pipeline over a broken site |
 | [CDN.md](CDN.md) | CloudFront caching, the origin timeout that has already broken this system, and the invalidation runbook |
@@ -96,6 +97,7 @@ flowchart TD
 | [AI_FEATURES.md](AI_FEATURES.md) | The AI that is live (transcript summaries and the 0.0.10 model defaults: Gemini 3.8 Flash first, GPT-6 Luna and Claude Sonnet 5.5 only when selected) and the image tools that are not (background removal, layer separation, vectorisation): providers, costs, and how to turn one on |
 | [RESEARCH_NOTES.md](RESEARCH_NOTES.md) | **A dated snapshot (July 2026).** The engineering results written for a paper: the latency law, the pooler, memory on a small box |
 | [UX_AUDIT_2026-10-16.md](UX_AUDIT_2026-10-16.md) | **Dated.** The interface audit of 16 Oct 2026 and what it found |
+| [quality/web.md](quality/web.md) | **Dated.** The code quality audit of `frontend/` of 12 Dec 2026, ranked, and what was fixed
 | [ANDROID_OFFLINE_AUDIT.md](ANDROID_OFFLINE_AUDIT.md) | **Dated.** What the Android app keeps when there is no signal, screen by screen (16 Oct 2026) |
 | [REPO_FACTS.md](REPO_FACTS.md) | **Generated.** Model and enum counts, the API surface, the role ladder, test counts, code volume |
 | [DATASET_API.md](DATASET_API.md) | The bearer-token bulk export: how to authenticate, what datasets exist, the filters, and what the identity-number scope costs |

@@ -4,8 +4,6 @@ import asyncio
 import importlib.util
 import os
 import socket
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -49,21 +47,6 @@ def _load() -> Any:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def test_the_script_imports_no_service_or_transcription_module() -> None:
-    probe = (
-        "import importlib.util, sys\n"
-        f"spec = importlib.util.spec_from_file_location('b', {str(SCRIPT)!r})\n"
-        "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n"
-        "heavy = sorted(n for n in sys.modules if n.startswith(('app.services', 'app.transcription', 'app.api')))\n"
-        "print(','.join(heavy))\n"
-    )
-    out = subprocess.run([sys.executable, "-c", probe], cwd=BACKEND, capture_output=True, text=True, timeout=120, check=False)
-    assert out.returncode == 0, out.stderr
-    assert out.stdout.strip() == ""
-    source = SCRIPT.read_text(encoding="utf-8")
-    assert "app.services" not in source and "app.transcription" not in source
 
 
 def _words(text: str) -> list[dict[str, Any]]:

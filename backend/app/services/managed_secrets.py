@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Any
 
@@ -332,7 +332,7 @@ async def refresh_if_stale(force: bool = False) -> None:
                 data={
                     "lastStatus": _STATUS_FAILED,
                     "lastError": _UNDECRYPTABLE_ERROR,
-                    "lastCheckedAt": datetime.now(timezone.utc),
+                    "lastCheckedAt": datetime.now(UTC),
                 },
             )
 
@@ -445,7 +445,7 @@ def _describe(spec: ManagedKey, row: Any | None, verdict: dict[str, Any] | None 
     else:
         source = SOURCE_UNSET
     updated_by = getattr(row, "updatedBy", None) if stored else None
-    if stored:
+    if row is not None:
         last_status, last_checked_at, last_error = row.lastStatus, row.lastCheckedAt, row.lastError
     elif verdict is not None:
         last_status, last_checked_at, last_error = (
@@ -461,12 +461,12 @@ def _describe(spec: ManagedKey, row: Any | None, verdict: dict[str, Any] | None 
         "description": spec.description,
         "configured": stored or bool(environment),
         "source": source,
-        "hint": (row.hint if stored else _hint(environment)),
+        "hint": (row.hint if row is not None else _hint(environment)),
         "lastStatus": last_status,
         "lastCheckedAt": last_checked_at,
         "lastError": last_error,
         "updatedBy": (getattr(updated_by, "name", None) or getattr(updated_by, "email", None)),
-        "updatedAt": (row.updatedAt if stored else None),
+        "updatedAt": (row.updatedAt if row is not None else None),
     }
 
 
@@ -521,7 +521,8 @@ async def delete_secret(key: str) -> dict[str, Any]:
 async def test_secret(key: str) -> dict[str, Any]:
     spec = MANAGED_KEYS[key]
     value = await get_secret(key)
-    checked_at = datetime.now(timezone.utc)
+    checked_at = datetime.now(UTC)
+    error: str | None
     if not value:
         ok, error = False, "Not configured"
     else:

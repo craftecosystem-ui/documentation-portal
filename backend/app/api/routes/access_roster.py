@@ -4,13 +4,23 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.api.routes.users import (
+    assert_can_manage_target,
+    assert_may_grant_role,
+    create_account,
+    serialize_user,
+)
 from app.core.config import get_settings
 from app.core.db import db
 from app.core.deps import invalidate_cached_user, require_admin
 from app.schemas.access_roster import AccessRosterCreate, AccessRosterUpdate
+from app.schemas.users import UserCreate
+from app.services import signin_role
 from app.services.access_roster import (
     ADMITTING_STATUS,
     DECIDABLE_STATUSES,
+    MAX_FULL_NAME_LENGTH,
+    MAX_NOTES_LENGTH,
     clean_text,
     ensure_admitted,
     is_master_admin_email,
@@ -20,19 +30,9 @@ from app.services.access_roster import (
     roster_payload,
     status_value,
 )
-from app.services.access_roster import MAX_FULL_NAME_LENGTH, MAX_NOTES_LENGTH
-from app.services import signin_role
 from app.services.email_outbox import notify_access_granted
 from app.services.pagination import normalize_pagination, page_payload
 from app.services.records import contains
-
-from app.api.routes.users import (
-    assert_can_manage_target,
-    assert_may_grant_role,
-    create_account,
-    serialize_user,
-)
-from app.schemas.users import UserCreate
 
 router = APIRouter(prefix="/access-roster", tags=["access-roster"])
 
@@ -158,20 +158,19 @@ async def add_to_roster(
             await notify_access_granted(email, name=payload.fullName)
         held = await _role_kept(row.email, role_value(getattr(row, "grantedRole", None)))
         return {**roster_payload(row), "accountPromotionHeld": held}
-    else:
-        now = datetime.now(UTC)
-        row = await db.accessroster.create(
-            data={
-                "email": email,
-                "status": "PENDING",
-                "grantedRole": payload.grantedRole or "CROWDSOURCE_VOLUNTEER",
-                "fullName": clean_text(payload.fullName, MAX_FULL_NAME_LENGTH),
-                "notes": clean_text(payload.notes, MAX_NOTES_LENGTH),
-                "requestCount": 0,
-                "firstRequestedAt": now,
-                "lastRequestedAt": now,
-            }
-        )
+    now = datetime.now(UTC)
+    row = await db.accessroster.create(
+        data={
+            "email": email,
+            "status": "PENDING",
+            "grantedRole": payload.grantedRole or "CROWDSOURCE_VOLUNTEER",
+            "fullName": clean_text(payload.fullName, MAX_FULL_NAME_LENGTH),
+            "notes": clean_text(payload.notes, MAX_NOTES_LENGTH),
+            "requestCount": 0,
+            "firstRequestedAt": now,
+            "lastRequestedAt": now,
+        }
+    )
     return roster_payload(row)
 
 
@@ -217,7 +216,7 @@ async def update_roster_entry(
         return {**roster_payload(updated), "accountPromotionHeld": held}
 
     data: dict[str, Any] = {}
-    if "email" in values and values["email"]:
+    if values.get("email"):
         email = normalise_email(values["email"])
         if email and email != row.email:
             clash = await db.accessroster.find_unique(where={"email": email})
@@ -231,7 +230,7 @@ async def update_roster_entry(
         data["fullName"] = clean_text(values["fullName"], MAX_FULL_NAME_LENGTH)
     if "notes" in values:
         data["notes"] = clean_text(values["notes"], MAX_NOTES_LENGTH)
-    if "grantedRole" in values and values["grantedRole"]:
+    if values.get("grantedRole"):
         data["grantedRole"] = values["grantedRole"]
     if new_status:
         data["status"] = new_status

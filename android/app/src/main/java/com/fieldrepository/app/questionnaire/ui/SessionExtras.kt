@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.Naming
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QArtisanOption
 import com.fieldrepository.app.questionnaire.data.QDirectoryUser
 import com.fieldrepository.app.questionnaire.data.QRecordingEvent
@@ -41,7 +42,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
 
-internal fun dayAndTime(raw: String?): String? = raw?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let {
+internal fun dayAndTime(raw: String?): String? = raw?.let { attempt { Instant.parse(it) }.getOrNull() }?.let {
     "${QuestionnaireCopy.day(it.atZone(Naming.IST).toLocalDate())} ${QuestionnaireCopy.clock(it)}"
 }
 
@@ -79,7 +80,7 @@ fun AnswerHistoryDialog(v2: QuestionnaireV2, answerId: String, heading: String, 
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(answerId, attempt) {
         failed = false
-        runCatching { v2.api.answerRevisions(answerId).revisions }.onSuccess { revisions = it }.onFailure { failed = true }
+        attempt { v2.api.answerRevisions(answerId).revisions }.onSuccess { revisions = it }.onFailure { failed = true }
     }
     QuestionnairePromptContent(
         title = QuestionnaireCopy.s("answer.history") + " · " + heading,
@@ -112,7 +113,7 @@ fun TakeHistoryDialog(v2: QuestionnaireV2, recordingId: String, onDismiss: () ->
     var events by remember { mutableStateOf<List<QRecordingEvent>?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(recordingId) {
-        runCatching { v2.api.recordingEvents(recordingId).events }.onSuccess { events = it }.onFailure { failed = true }
+        attempt { v2.api.recordingEvents(recordingId).events }.onSuccess { events = it }.onFailure { failed = true }
     }
     QuestionnairePromptContent(
         title = QuestionnaireCopy.s("take.history"),
@@ -145,7 +146,7 @@ fun AddResearcherDialog(v2: QuestionnaireV2, sessionId: String, already: Set<Str
     var busy by remember { mutableStateOf(false) }
     val key = remember { SessionOutbox.newKey() }
     LaunchedEffect(Unit) {
-        people = runCatching { v2.api.userDirectory().filter { it.id !in already } }.getOrElse { onError(QuestionnaireCopy.s("error.needsSignal")); emptyList() }
+        people = attempt { v2.api.userDirectory().filter { it.id !in already } }.getOrElse { onError(QuestionnaireCopy.s("error.needsSignal")); emptyList() }
     }
     QuestionnairePromptContent(
         title = QuestionnaireCopy.s("researcher.add"),
@@ -174,7 +175,7 @@ fun AddResearcherDialog(v2: QuestionnaireV2, sessionId: String, already: Set<Str
                 if (who.isBlank() || busy) return@PromptButton
                 busy = true
                 scope.launch {
-                    runCatching { v2.api.addResearcher(key, sessionId, QResearcherRef(who, role)) }
+                    attempt { v2.api.addResearcher(key, sessionId, QResearcherRef(who, role)) }
                         .onSuccess(onAdded)
                         .onFailure { onError(it.userSentence()) }
                     busy = false
@@ -216,7 +217,7 @@ fun DeletedSessionsList(v2: QuestionnaireV2, onRestored: (QSession) -> Unit, onE
     var attempt by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(attempt) {
-        val page = runCatching { v2.api.sessions(deleted = true, limit = QuestionnairePages.PAGE) }.getOrElse { onError(it.userSentence()); null }
+        val page = attempt { v2.api.sessions(deleted = true, limit = QuestionnairePages.PAGE) }.getOrElse { onError(it.userSentence()); null }
         items = page?.items.orEmpty()
         cursor = page?.nextCursor
     }
@@ -232,7 +233,7 @@ fun DeletedSessionsList(v2: QuestionnaireV2, onRestored: (QSession) -> Unit, onE
                     if (busy != null) return@PromptButton
                     busy = s.id
                     scope.launch {
-                        runCatching { v2.api.restoreSession(s.id) }
+                        attempt { v2.api.restoreSession(s.id) }
                             .onSuccess { onRestored(it); attempt++ }
                             .onFailure { onError(it.userSentence()) }
                         busy = null
@@ -246,7 +247,7 @@ fun DeletedSessionsList(v2: QuestionnaireV2, onRestored: (QSession) -> Unit, onE
             if (loadingMore) return@PromptButton
             loadingMore = true
             scope.launch {
-                runCatching { v2.api.sessions(deleted = true, cursor = after, limit = QuestionnairePages.PAGE) }
+                attempt { v2.api.sessions(deleted = true, cursor = after, limit = QuestionnairePages.PAGE) }
                     .onSuccess { next ->
                         val seen = items.orEmpty().map { it.id }.toHashSet()
                         items = items.orEmpty() + next.items.filter { it.id !in seen }

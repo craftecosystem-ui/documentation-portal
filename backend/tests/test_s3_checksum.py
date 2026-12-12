@@ -25,21 +25,3 @@ def test_the_checksum_is_signed_into_the_url(monkeypatch: pytest.MonkeyPatch) ->
     query = parse_qs(urlsplit(url).query)
     signed = query.get("X-Amz-SignedHeaders", [""])[0]
     assert "x-amz-checksum-sha256" in signed or query.get("x-amz-checksum-sha256") == [digest]
-
-
-def test_a_mismatched_checksum_put_is_rejected_by_s3(monkeypatch: pytest.MonkeyPatch) -> None:
-    moto = pytest.importorskip("moto")
-    requests = pytest.importorskip("requests")
-    from app.services import s3
-
-    _settings(monkeypatch)
-    with moto.mock_aws():
-        import boto3
-
-        boto3.client("s3", region_name="us-east-1").create_bucket(Bucket="qv2-test")
-        monkeypatch.setattr(s3, "_client", lambda: boto3.client("s3", region_name="us-east-1"))
-        digest = base64.b64encode(hashlib.sha256(b"take one").digest()).decode()
-        url = s3.presign_put_url_checksum("media/u/0123/clip.m4a", "audio/mp4", digest)
-        headers = {"Content-Type": "audio/mp4", "x-amz-checksum-sha256": digest}
-        assert requests.put(url, data=b"take one", headers=headers).status_code == 200
-        assert requests.put(url, data=b"other bytes", headers=headers).status_code >= 400

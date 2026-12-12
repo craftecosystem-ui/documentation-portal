@@ -1,5 +1,6 @@
 import json
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 from app.ai_features.errors import (
     ProviderFailed,
@@ -59,7 +60,7 @@ def post_image(
     unauthorised_remediation: str,
     credit_remediation: str,
 ) -> tuple[bytes, Mapping[str, str]]:
-    import requests  # noqa: PLC0415
+    import requests
 
     remaining = deadline.remaining()
     timeout = (min(_CONNECT_TIMEOUT_CEILING, max(1.0, remaining)), max(1.0, remaining))

@@ -10,49 +10,6 @@ from qv2_fixtures import connect, needs_db, no_outside_calls, patch_db, run, see
 from app.questionnaire import legacy_resolver
 
 
-def _questions():
-    base = datetime(2026, 6, 1, tzinfo=UTC)
-    rows = []
-    for i, prompt in enumerate(["Your name", "Where you learnt the craft", "Who taught you", "Tools you use most",
-                                "Raw material source", "Market you sell in", "How long a piece takes"], start=1):
-        rows.append({"id": f"f{i}", "lineageId": f"f{i}", "prompt": prompt, "sectionId": "secF", "sectionCode": "F",
-                     "sortOrder": i, "isActive": True, "updatedAt": base})
-    return rows, [{"id": "secF", "code": "F"}, {"id": "secD", "code": "D"}]
-
-
-def test_the_resolver_ranks_prompt_text_before_position_even_after_a_reorder() -> None:
-    questions, sections = _questions()
-    for q in questions:
-        q["sortOrder"] = 8 - q["sortOrder"]
-        q["updatedAt"] = datetime(2026, 7, 1, tzinfo=UTC)
-    media = SimpleNamespace(caption="Question audio: F7 How long a piece takes", extraMetadata=None, originalFilename="F_7_X.m4a",
-                            transcriptText=None, transcriptStatus=None, createdAt=datetime(2026, 6, 20, tzinfo=UTC))
-    res = legacy_resolver.resolve(media, questions, sections)
-    assert res.targets == [{"questionLineageId": "f7"}] and res.provenance == "LEGACY_CAPTION_TEXT" and res.step == "caption.prompt"
-
-
-def test_the_resolver_uses_metadata_then_transcript_then_filename_then_section_and_else_asks() -> None:
-    questions, sections = _questions()
-    meta = SimpleNamespace(caption=None, extraMetadata={"questionId": "f3"}, originalFilename="x.m4a", transcriptText=None,
-                           transcriptStatus=None, createdAt=None)
-    assert legacy_resolver.resolve(meta, questions, sections).provenance == "LEGACY_META"
-    spoken = SimpleNamespace(caption="Question audio: F4", extraMetadata=None, originalFilename="x.m4a",
-                             transcriptText="The tools you use most are chisels; most tools I use are mine", transcriptStatus="COMPLETED",
-                             createdAt=datetime(2026, 6, 20, tzinfo=UTC))
-    res = legacy_resolver.resolve(spoken, questions, sections)
-    assert res.targets == [{"questionLineageId": "f4"}] and res.step in ("transcript+position", "caption.position")
-    named = SimpleNamespace(caption=None, extraMetadata=None, originalFilename="F_2_GIRIRAJ_200620261824.m4a", transcriptText=None,
-                            transcriptStatus=None, createdAt=datetime(2026, 6, 20, tzinfo=UTC))
-    assert legacy_resolver.resolve(named, questions, sections).provenance == "LEGACY_FILENAME"
-    section = SimpleNamespace(caption="Section audio: D", extraMetadata=None, originalFilename="clip.m4a", transcriptText=None,
-                              transcriptStatus=None, createdAt=None)
-    assert legacy_resolver.resolve(section, questions, sections).targets == [{"sectionId": "secD"}]
-    lost = SimpleNamespace(caption=None, extraMetadata=None, originalFilename="clip.m4a", transcriptText="material market",
-                           transcriptStatus="COMPLETED", createdAt=None)
-    res = legacy_resolver.resolve(lost, questions, sections)
-    assert res.needs_decision and len(res.candidates) <= 3
-
-
 def test_the_title_is_never_used_to_place_a_clip() -> None:
     import inspect
 

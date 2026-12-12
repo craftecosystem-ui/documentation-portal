@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+from app.transcription.contract import SttProvider
 from app.transcription.providers.deepgram import Deepgram
 from app.transcription.providers.elevenlabs import ElevenLabs
 from app.transcription.providers.muse import Muse
 from app.transcription.providers.whisper import Whisper
 
-ADAPTERS = {
+DEEPGRAM = Deepgram()
+
+ADAPTERS: dict[str, SttProvider] = {
     "elevenlabs": ElevenLabs(),
-    "deepgram": Deepgram(),
+    "deepgram": DEEPGRAM,
     "whisper": Whisper(),
     "muse": Muse(),
 }

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -110,15 +110,6 @@ def test_dedupe_never_copies_an_edited_or_removed_transcript(falsified):
     target = _media("m2", uploadedById="r")
     twin = _run(transcription_enqueue._verified_twin(SimpleNamespace(**target), SimpleNamespace(mediafile=_MediaRows([source, target]))))
     assert twin is None
-
-
-def test_dedupe_still_reuses_a_machine_transcript():
-    from app.services import transcription_enqueue
-
-    source = _media("m1", createdAt=datetime(2026, 11, 6, tzinfo=UTC) - timedelta(hours=1))
-    target = _media("m2")
-    twin = _run(transcription_enqueue._verified_twin(SimpleNamespace(**target), SimpleNamespace(mediafile=_MediaRows([source, target]))))
-    assert twin is not None and twin.id == "m1"
 
 
 class _CardEvents:

@@ -2,6 +2,7 @@ package com.fieldrepository.app.ui.trace
 
 import android.app.ActivityManager
 import android.content.Context
+import com.fieldrepository.app.data.attempt
 import com.offlinetracer.pipeline.Resources
 import com.offlinetracer.pipeline.ResourceSpec
 import com.offlinetracer.export.ExportFormat
@@ -493,9 +494,9 @@ fun traceRuntime(context: Context): TraceEngineRuntime {
     )
 }
 
-private fun traceTotalRamBytes(context: Context): Long? = runCatching {
+private fun traceTotalRamBytes(context: Context): Long? = attempt {
     val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        ?: return@runCatching null
+        ?: return@attempt null
     val info = ActivityManager.MemoryInfo()
     manager.getMemoryInfo(info)
     info.totalMem.takeIf { it > 0L }

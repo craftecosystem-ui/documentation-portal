@@ -120,11 +120,6 @@ async def recordable_workshop_ids(user: Any, workshop_ids: list[str]) -> set[str
     return {wid for wid in workshop_ids if access_from_rows(user, by_workshop.get(wid, [])).at_least("CONTRIBUTE")}
 
 
-async def workshop_assignee_ids(workshop_id: str) -> set[str]:
-    rows = await db.workshopassignment.find_many(where={"workshopId": workshop_id, "status": "GRANTED"})
-    return {r.userId for r in rows}
-
-
 async def workshop_edit_privilege(user: Any, workshop_id: str | None, *, client: Any = None) -> bool:
     if not workshop_id:
         return False

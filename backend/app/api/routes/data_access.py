@@ -21,14 +21,14 @@ from app.schemas.access import (
     DataAccessRequestIn,
     DataAccessUpdateIn,
 )
+from app.services import email_outbox, mailer
 from app.services.access import (
     TIER_DESCRIPTIONS,
     effective_tier_for_record,
     tier_at_least,
 )
-from app.services import email_outbox, mailer
 from app.services.artisan_merge import survivor_of
-from app.services.records import public_encode
+from app.services.records import public_encode, require_live_interview
 
 router = APIRouter(prefix="/data-access", tags=["data-access"])
 
@@ -315,14 +315,20 @@ def _status_str(value: Any) -> str:
     return str(getattr(value, "value", value))
 
 
+INTERVIEW_RECORD_TYPES = frozenset({"questionnaire", "questionnaireinterview"})
+
+
 @router.get("/comments")
 async def list_comments(
     recordType: str = Query(..., min_length=1),
     recordId: str = Query(..., min_length=1),
-    _: Any = Depends(get_current_user),
+    current_user: Any = Depends(get_current_user),
 ) -> list[dict[str, Any]]:
+    record_type = recordType.lower()
+    if record_type in INTERVIEW_RECORD_TYPES:
+        await require_live_interview(db.questionnaireinterview, recordId, current_user)
     rows = await db.entrycomment.find_many(
-        where={"recordType": recordType.lower(), "recordId": recordId},
+        where={"recordType": record_type, "recordId": recordId},
         include={"author": True},
         order={"createdAt": "asc"},
     )

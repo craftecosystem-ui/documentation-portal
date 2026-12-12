@@ -1,5 +1,6 @@
 package com.fieldrepository.app.questionnaire.data
 
+import com.fieldrepository.app.data.attempt
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
@@ -30,7 +31,7 @@ object JoinQr {
     fun encode(payload: JoinQrPayload): String = outboxJson.encodeToString(JoinQrPayload.serializer(), payload.copy(v = VERSION))
 
     fun decode(text: String): JoinQrPayload? {
-        val payload = runCatching { outboxJson.decodeFromString(JoinQrPayload.serializer(), text.trim()) }.getOrNull() ?: return null
+        val payload = attempt { outboxJson.decodeFromString(JoinQrPayload.serializer(), text.trim()) }.getOrNull() ?: return null
         if (payload.v != VERSION || payload.clientKey.isBlank() || payload.questionnaireId.isBlank() || payload.sessionDate.isBlank()) return null
         return payload
     }
@@ -52,12 +53,12 @@ object JoinQr {
         mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M, EncodeHintType.MARGIN to 2, EncodeHintType.CHARACTER_SET to "UTF-8")
     )
 
-    fun read(argb: IntArray, width: Int, height: Int): String? = runCatching {
+    fun read(argb: IntArray, width: Int, height: Int): String? = attempt {
         val source = RGBLuminanceSource(width, height, argb)
         QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), mapOf(DecodeHintType.TRY_HARDER to true)).text
     }.getOrNull()
 
-    fun readLuminance(y: ByteArray, rowStride: Int, width: Int, height: Int): String? = runCatching {
+    fun readLuminance(y: ByteArray, rowStride: Int, width: Int, height: Int): String? = attempt {
         val source = com.google.zxing.PlanarYUVLuminanceSource(y, rowStride, height, 0, 0, width, height, false)
         QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text
     }.getOrNull()

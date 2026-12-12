@@ -23,7 +23,6 @@ from app.api.routes.export import csv_response
 from app.core.db import db
 from app.core.deps import (
     assert_can_contribute_relation,
-    removes_links,
     assert_can_create_records,
     assert_can_delete,
     can_access_review,
@@ -31,18 +30,20 @@ from app.core.deps import (
     can_manage_questionnaire,
     get_current_user,
     get_value,
-    is_admin,
     is_content_admin,
     is_empty_value,
+    removes_links,
     require_admin,
     require_content_admin,
     require_questionnaire_manager,
 )
-from app.questionnaire import authoring as questionnaire_authoring
-from app.questionnaire import filters as shared_filters
-from app.questionnaire import kinds as questionnaire_kinds
-from app.questionnaire import sessions as v2_sessions
-from app.questionnaire import shims_fr as v2_shims
+from app.questionnaire import (
+    authoring as questionnaire_authoring,
+    filters as shared_filters,
+    kinds as questionnaire_kinds,
+    sessions as v2_sessions,
+    shims_fr as v2_shims,
+)
 from app.questionnaire.common import fail as v2_fail
 from app.questionnaire.locks import lock_key
 from app.schemas.questionnaire import (
@@ -62,8 +63,14 @@ from app.schemas.questionnaire import (
     QuestionnaireSectionUpdate,
     QuestionnaireUpdate,
 )
-from app.services import answer_drafts, cross_portal_codes, csv_safe, naming, questionnaire_library
-from app.services import completeness as completeness_module
+from app.services import (
+    answer_drafts,
+    completeness as completeness_module,
+    cross_portal_codes,
+    csv_safe,
+    naming,
+    questionnaire_library,
+)
 from app.services.access import (
     guard_record_edit,
     may_change_others_answers,
@@ -116,6 +123,7 @@ from app.services.records import (
     jsonify_metadata,
     merge_field_provenance,
     public_encode,
+    require_live_interview,
     require_record,
     resubmit_status,
     viewable_where,
@@ -792,7 +800,7 @@ async def list_interviews(
     if resolved_workshops is not None:
         ids, include_unassigned = resolved_workshops
         clause = workshop_clause(ids, include_unassigned)
-        and_filters.append(clause if clause else {"id": {"in": []}})
+        and_filters.append(clause or {"id": {"in": []}})
     if questionnaireId:
         where["questionnaireId"] = questionnaireId
     where["mergedIntoId"] = None
@@ -1021,7 +1029,7 @@ async def _derived_completed_sections(
     if resolved is not None:
         ids, include_unassigned = resolved
         clause = workshop_clause(ids, include_unassigned)
-        interview_where.setdefault("AND", []).append(clause if clause else {"id": {"in": []}})
+        interview_where.setdefault("AND", []).append(clause or {"id": {"in": []}})
     questions, sections, interviews = await gather_reads(
         db.questionnairequestion.find_many(where={"questionnaireId": questionnaire_id}),
         db.questionnairesection.find_many(where={"questionnaireId": questionnaire_id}),
@@ -1192,19 +1200,11 @@ async def set_completion_cell(
     return public_encode(record)
 
 
-async def _require_live_interview(interview_id: str, reader: Any = None) -> Any:
-    interview = await require_record(db.questionnaireinterview, interview_id)
-    gone = get_value(interview, "deletedAt") is not None or get_value(interview, "mergedIntoId") is not None
-    if gone and not (reader is not None and is_content_admin(reader)):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
-    return interview
-
-
 @questionnaire_router.get("/interviews/{interview_id}")
 async def get_interview(
     interview_id: str, current_user: Any = Depends(get_current_user)
 ) -> dict[str, Any]:
-    interview = await _require_live_interview(interview_id, current_user)
+    interview = await require_live_interview(db.questionnaireinterview, interview_id, current_user)
     await hydrate_relations([interview], RELATIONS)
     return await completeness_module.attach("interview", public_encode(interview, current_user), client=db)
 
@@ -1215,7 +1215,7 @@ async def update_interview(
     payload: QuestionnaireInterviewUpdate,
     current_user: Any = Depends(get_current_user),
 ) -> dict[str, Any]:
-    interview = await _require_live_interview(interview_id)
+    interview = await require_live_interview(db.questionnaireinterview, interview_id)
     await redirect_merged_artisans(payload)
     data = clean_data(
         payload.model_dump(exclude_unset=True, exclude={"artisanIds", "responses"}),
@@ -1357,7 +1357,7 @@ async def apply_interview_transcripts(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Using transcripts as answers needs Researcher or review access.",
         )
-    interview = await _require_live_interview(interview_id)
+    interview = await require_live_interview(db.questionnaireinterview, interview_id)
     questionnaire_id = get_value(interview, "questionnaireId")
     media_rows, responses, questions = await gather_reads(
         db.mediafile.find_many(where={"questionnaireInterviewId": interview_id, "removedAt": None}),

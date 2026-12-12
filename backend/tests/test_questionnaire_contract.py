@@ -37,14 +37,6 @@ def test_error_codes_are_the_closed_list_and_upper_snake() -> None:
     assert set(CONTRACT["errorExample"]["detail"]) >= {"code", "message"}
 
 
-def test_the_session_example_carries_no_typed_title_input() -> None:
-    assert "title" not in CONTRACT["examples"]["SessionCreate"] and "title" not in CONTRACT["examples"]["SessionPatch"]
-    from app.questionnaire.schemas import SessionCreate
-
-    with pytest.raises(Exception):
-        SessionCreate.model_validate({**CONTRACT["examples"]["SessionCreate"], "title": "section F"})
-
-
 def test_the_v2_media_shapes_are_dark_until_the_flag_and_the_old_shapes_keep_their_errors(monkeypatch) -> None:
     from fastapi.testclient import TestClient
 

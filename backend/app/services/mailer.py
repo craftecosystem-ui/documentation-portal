@@ -154,8 +154,9 @@ def raw_message(
     message["From"] = _from_header(settings)
     message["To"] = to
     message["Subject"] = subject
-    if (settings.mail_reply_to or "").strip():
-        message["Reply-To"] = settings.mail_reply_to.strip()
+    reply_to = (settings.mail_reply_to or "").strip()
+    if reply_to:
+        message["Reply-To"] = reply_to
     for name, value in headers:
         message[name] = value
     message.set_content(text, charset="utf-8")
@@ -213,10 +214,12 @@ def send(
                 )
             }
         }
-    if (settings.mail_reply_to or "").strip():
-        request["ReplyToAddresses"] = [settings.mail_reply_to.strip()]
-    if (settings.mail_ses_configuration_set or "").strip():
-        request["ConfigurationSetName"] = settings.mail_ses_configuration_set.strip()
+    reply_to = (settings.mail_reply_to or "").strip()
+    if reply_to:
+        request["ReplyToAddresses"] = [reply_to]
+    configuration_set = (settings.mail_ses_configuration_set or "").strip()
+    if configuration_set:
+        request["ConfigurationSetName"] = configuration_set
     client = _ses_client(
         settings.mail_ses_region, settings.aws_access_key_id, settings.aws_secret_access_key
     )
@@ -302,7 +305,8 @@ def _digest_sections(params: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 def digest_figures(params: dict[str, Any]) -> tuple[int, int, int]:
     by_key = _digest_sections(params)
-    return tuple(_count((by_key.get(key) or {}).get("total")) for key, _label in _DIGEST_BLOCKS)  # type: ignore[return-value]
+    waiting, overdue, new = (_count((by_key.get(key) or {}).get("total")) for key, _label in _DIGEST_BLOCKS)
+    return waiting, overdue, new
 
 
 def digest_title(waiting: int, overdue: int) -> str:
@@ -424,7 +428,8 @@ def _digest_text(params: dict[str, Any], greeting: str, link: str, settings_link
         if len(items) > 3:
             row += f"\n  and {len(items) - 3} more"
         rows.append(row)
-    cover = params.get("coverage") if isinstance(params.get("coverage"), dict) else {}
+    raw_cover = params.get("coverage")
+    cover = raw_cover if isinstance(raw_cover, dict) else {}
     rows.append(f"{cover.get('label') or 'Coverage'}: {coverage_figure(cover)}")
     rows += [
         f"Open your digest: {link}",

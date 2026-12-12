@@ -7,8 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.encoders import jsonable_encoder
 from prisma.errors import UniqueViolationError
 
-from app.core.db import db
 from app.core.config import get_settings
+from app.core.db import db
 from app.core.deps import (
     ROLE_LABELS,
     ROLE_RANK,
@@ -21,13 +21,13 @@ from app.core.deps import (
     role_rank,
 )
 from app.core.security import hash_password
+from app.core.user_fields import public_user
 from app.schemas.users import UserCreate, UserUpdate
 from app.services import credential_links, email_outbox, mailer, signin_role
 from app.services.access_roster import ensure_admitted, normalise_email
-from app.core.user_fields import public_user
-from app.services.two_factor import CLEAR_FAILURES
 from app.services.pagination import normalize_pagination, page_payload
 from app.services.records import clean_data, contains
+from app.services.two_factor import CLEAR_FAILURES
 
 router = APIRouter(prefix="/users", tags=["users"])
 logger = logging.getLogger(__name__)

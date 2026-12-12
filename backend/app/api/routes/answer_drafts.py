@@ -7,8 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.config import get_settings
 from app.core.db import db
 from app.core.deps import get_current_user, get_value
-from app.services import answer_drafts as ad
-from app.services import consent_gate
+from app.services import answer_drafts as ad, consent_gate
 from app.services.access import record_edit_privilege
 from app.services.records import public_encode, require_record, viewable_where
 

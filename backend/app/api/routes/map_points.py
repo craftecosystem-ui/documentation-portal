@@ -7,16 +7,16 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.core.db import db
-from app.questionnaire.live import live_media_where
 from app.core.deps import get_current_user
+from app.questionnaire.live import live_media_where
 from app.services.concurrency import gather_reads
 from app.services.geography import (
     PRECISION_SUBJECT_PIN,
     SOURCE_PLACE_TEXT,
     SOURCE_SUBJECT_PIN,
     AdminLevel,
-    StatedPoint,
     DistrictAnchors,
+    StatedPoint,
     address_completeness,
     mean_point,
     parse_stated_key,
@@ -100,7 +100,7 @@ def _metres_across(points: list[tuple[float, float]]) -> int:
 
 
 def _empty_counts() -> dict[str, int]:
-    return {bucket: 0 for bucket in RECORD_TYPES}
+    return dict.fromkeys(RECORD_TYPES, 0)
 
 
 
@@ -743,9 +743,9 @@ async def _stated_narrowing(
                     }
                 },
             ]
-            spellings = spellings_by_bucket.get(bucket)
-            if spellings:
-                branches.append({"place": {"in": spellings}})
+            bucket_spellings = spellings_by_bucket.get(bucket)
+            if bucket_spellings:
+                branches.append({"place": {"in": bucket_spellings}})
             placeable[bucket] = {"AND": [wheres[bucket], {"OR": branches}]}
         return placeable
 
@@ -765,18 +765,18 @@ async def _stated_narrowing(
     for bucket in RECORD_TYPES:
         if bucket not in selected:
             continue
-        branches: list[dict[str, Any]] = [stated_branch]
-        spellings = spellings_by_bucket.get(bucket)
-        if spellings:
-            branches.append(
+        stated_or_unplaced: list[dict[str, Any]] = [stated_branch]
+        bucket_spellings = spellings_by_bucket.get(bucket)
+        if bucket_spellings:
+            stated_or_unplaced.append(
                 {
                     "AND": [
-                        {"place": {"in": spellings}},
+                        {"place": {"in": bucket_spellings}},
                         {"OR": [{"locationId": None}, {"location": {"is": {"state": None}}}]},
                     ]
                 }
             )
-        narrowed[bucket] = {"AND": [wheres[bucket], {"OR": branches}]}
+        narrowed[bucket] = {"AND": [wheres[bucket], {"OR": stated_or_unplaced}]}
     return narrowed
 
 

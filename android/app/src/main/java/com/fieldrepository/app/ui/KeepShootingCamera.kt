@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.fieldrepository.app.data.attempt
 
 class KeepShootingCamera internal constructor(private val start: () -> Unit) {
     fun shoot() = start()
@@ -39,10 +40,10 @@ internal object KeepShootingSetting {
     private const val KEY = "keep_shooting"
 
     fun read(context: Context): Boolean =
-        runCatching { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, true) }.getOrDefault(true)
+        attempt { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, true) }.getOrDefault(true)
 
     fun write(context: Context, on: Boolean) {
-        val _ = runCatching { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply() }
+        val _ = attempt { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply() }
     }
 }
 
@@ -64,7 +65,7 @@ fun rememberKeepShootingCamera(
         val launcher = self[0] ?: return
         val uri = makeUri()
         pending = uri.toString()
-        runCatching { launcher.launch(uri) }.onFailure { pending = null }
+        attempt { launcher.launch(uri) }.onFailure { pending = null }
     }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->

@@ -2,6 +2,7 @@ package com.fieldrepository.app.questionnaire.data
 
 import com.fieldrepository.app.data.Naming
 import android.content.Context
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.portal.QuestionnairePortal
 import com.fieldrepository.app.recording.RecordingDraft
 import com.fieldrepository.app.recording.RecordingDrafts
@@ -34,7 +35,7 @@ class QuestionnaireV2 private constructor(context: Context) {
         OutboxReport.attach(installId) { outbox.snapshot() }
     }
     private val _config = MutableStateFlow(
-        prefs.getString("config", null)?.let { runCatching { outboxJson.decodeFromString(QConfig.serializer(), it) }.getOrNull() }
+        prefs.getString("config", null)?.let { attempt { outboxJson.decodeFromString(QConfig.serializer(), it) }.getOrNull() }
     )
     val config: StateFlow<QConfig?> = _config
 
@@ -50,7 +51,7 @@ class QuestionnaireV2 private constructor(context: Context) {
     fun requestSync() = QuestionnairePortal.requestSync(app)
 
     suspend fun v2SwitchedOff(): Boolean {
-        val live = runCatching { liveApi.config() }
+        val live = attempt { liveApi.config() }
         live.getOrNull()?.let { fresh ->
             prefs.edit().putString("config", outboxJson.encodeToString(QConfig.serializer(), fresh)).apply()
             _config.value = fresh
@@ -60,7 +61,7 @@ class QuestionnaireV2 private constructor(context: Context) {
     }
 
     suspend fun refreshConfig(): QConfig {
-        val fetched = runCatching { api.config() }
+        val fetched = attempt { api.config() }
         val absent = (fetched.exceptionOrNull() as? retrofit2.HttpException)?.code() == 404
         val next = fetched.getOrNull() ?: if (absent) QConfig(v2Enabled = false) else (_config.value ?: QConfig(v2Enabled = false))
         if (fetched.isSuccess || absent) prefs.edit().putString("config", outboxJson.encodeToString(QConfig.serializer(), next)).apply()
@@ -69,7 +70,7 @@ class QuestionnaireV2 private constructor(context: Context) {
     }
 
     suspend fun playbackUrl(recordingId: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        runCatching {
+        attempt {
             val client = okhttp3.OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
             val request = okhttp3.Request.Builder()
                 .url(QuestionnairePortal.apiBaseUrl.trimEnd('/') + "/questionnaire/recordings/$recordingId/download")
@@ -114,7 +115,7 @@ class QuestionnaireV2 private constructor(context: Context) {
         val recordingId = step.resultId ?: return@withLock AnsweredOutcome.FAILED
         val sessionId = unit.sessionId ?: return@withLock AnsweredOutcome.FAILED
         val subjects = SessionOutbox.withAnswered(step.clip!!.recording.subjects, answeredIds)
-        runCatching {
+        attempt {
             val version = api.session(sessionId).recordings.firstOrNull { it.id == recordingId }?.version ?: 1
             api.patchRecording(recordingId, QRecordingPatch(version, subjects.map { QSubjectPatch(it.artisanId, it.role) }))
         }.fold({ AnsweredOutcome.REFILED }, { AnsweredOutcome.FAILED })
@@ -129,19 +130,19 @@ class QuestionnaireV2 private constructor(context: Context) {
     suspend fun <T> cachedRead(key: String, serializer: kotlinx.serialization.KSerializer<T>, fetch: suspend () -> T): T? {
         val me = meId()
         val file = File(cacheDir, key.filter { it.isLetterOrDigit() || it == '-' || it == '_' } + ".json")
-        val fresh = runCatching { fetch() }
+        val fresh = attempt { fetch() }
         fresh.getOrNull()?.let { value ->
-            val _ = runCatching {
+            val _ = attempt {
                 cacheLock.withLock {
                     writeFileAtomically(file, outboxJson.encodeToString(Cached.serializer(), Cached(me, Instant.now().toString(), outboxJson.encodeToString(serializer, value))).toByteArray())
                 }
             }
             return value
         }
-        val kept = cacheLock.withLock { file.takeIf { it.isFile }?.let { runCatching { outboxJson.decodeFromString(Cached.serializer(), it.readText()) }.getOrNull() } }
+        val kept = cacheLock.withLock { file.takeIf { it.isFile }?.let { attempt { outboxJson.decodeFromString(Cached.serializer(), it.readText()) }.getOrNull() } }
             ?: return null
         if (kept.ownerId != null && kept.ownerId != me) return null
-        return runCatching { outboxJson.decodeFromString(serializer, kept.body) }.getOrNull()
+        return attempt { outboxJson.decodeFromString(serializer, kept.body) }.getOrNull()
     }
 
     val filterStore: FilterStore by lazy { FilterStore(prefs, ::meId) }
@@ -151,8 +152,8 @@ class QuestionnaireV2 private constructor(context: Context) {
     data class Paged<T>(val items: List<T>, val nextCursor: String?, val offline: Boolean, val totals: QSessionTotals? = null)
 
     suspend fun sessionsPage(filters: QuestionnaireFilters, cursor: String? = null, limit: Int = 30, state: String? = null): Paged<QSession> =
-        runCatching { api.sessionsFiltered(filters.toParams(), cursor, limit, state?.takeIf { it != "all" }) }.fold(
-            { page -> val _ = runCatching { offlineRows.keepSessions(page.items) }; Paged(page.items, page.nextCursor, false, page.totals) },
+        attempt { api.sessionsFiltered(filters.toParams(), cursor, limit, state?.takeIf { it != "all" }) }.fold(
+            { page -> val _ = attempt { offlineRows.keepSessions(page.items) }; Paged(page.items, page.nextCursor, false, page.totals) },
             { if (cursor != null) throw it else Paged(offlineRows.sessions(filters), null, true) }
         )
 
@@ -163,8 +164,8 @@ class QuestionnaireV2 private constructor(context: Context) {
         QuestionnairePages.every { cursor -> recordingsPage(filters, cursor, QuestionnairePages.PAGE).let { it.items to it.nextCursor } }
 
     suspend fun recordingsPage(filters: QuestionnaireFilters, cursor: String? = null, limit: Int = 30, sort: String? = null): Paged<QRecording> =
-        runCatching { api.recordings(filters.toParams(), cursor, limit, sort = sort) }.fold(
-            { page -> val _ = runCatching { offlineRows.keepRecordings(page.items) }; Paged(page.items, page.nextCursor, false) },
+        attempt { api.recordings(filters.toParams(), cursor, limit, sort = sort) }.fold(
+            { page -> val _ = attempt { offlineRows.keepRecordings(page.items) }; Paged(page.items, page.nextCursor, false) },
             { if (cursor != null) throw it else Paged(offlineRows.recordings(filters, sort ?: RecordingSort.ADDED), null, true) }
         )
 
@@ -177,7 +178,7 @@ class QuestionnaireV2 private constructor(context: Context) {
     suspend fun searchRecordings(query: String, limit: Int = 10): List<RecordingHit> =
         RecordingSearch.hits(recordingsPage(QuestionnaireFilters().withQ(query), limit = limit).items.take(limit), query)
 
-    suspend fun filterOptions(facet: String, q: String, questionnaireIds: List<String>): QFilterOptions? = runCatching {
+    suspend fun filterOptions(facet: String, q: String, questionnaireIds: List<String>): QFilterOptions? = attempt {
         api.filterOptions(field = facet, q = q.trim().ifBlank { null }, questionnaireId = questionnaireIds.joinToString(",").ifBlank { null })
     }.getOrNull()
 
@@ -195,7 +196,7 @@ class QuestionnaireV2 private constructor(context: Context) {
     private val localArtisanSerializer = kotlinx.serialization.builtins.MapSerializer(String.serializer(), String.serializer())
 
     fun localArtisanNames(): Map<String, String> =
-        prefs.getString("localArtisans", null)?.let { runCatching { outboxJson.decodeFromString(localArtisanSerializer, it) }.getOrNull() }.orEmpty()
+        prefs.getString("localArtisans", null)?.let { attempt { outboxJson.decodeFromString(localArtisanSerializer, it) }.getOrNull() }.orEmpty()
 
     fun rememberLocalArtisan(localId: String, name: String) {
         prefs.edit().putString("localArtisans", outboxJson.encodeToString(localArtisanSerializer, localArtisanNames() + (localId to name))).apply()
@@ -267,10 +268,10 @@ class QuestionnaireV2 private constructor(context: Context) {
     suspend fun consentWaiting(artisanId: String): Boolean = consentLock.withLockCompat { readConsents().any { it.artisanId == artisanId } }
 
     suspend fun consentState(artisanId: String): String? =
-        knownConsent[artisanId] ?: runCatching { api.consent(artisanId).state }.getOrNull()?.also { knownConsent[artisanId] = it }
+        knownConsent[artisanId] ?: attempt { api.consent(artisanId).state }.getOrNull()?.also { knownConsent[artisanId] = it }
 
     private fun readConsents(): List<PendingConsent> =
-        consentFile.takeIf { it.isFile }?.let { runCatching { outboxJson.decodeFromString(consentList, it.readText()) }.getOrNull() }.orEmpty()
+        consentFile.takeIf { it.isFile }?.let { attempt { outboxJson.decodeFromString(consentList, it.readText()) }.getOrNull() }.orEmpty()
 
     private suspend fun <T> kotlinx.coroutines.sync.Mutex.withLockCompat(block: suspend () -> T): T {
         lock(); try { return block() } finally { unlock() }
@@ -342,13 +343,13 @@ object QuestionnaireSync {
         return pass(
             legacyDrain = legacyDrain,
             legacyQuestionnaireWaiting = { QuestionnairePortal.legacyQuestionnaireWaiting(context) },
-            v2 = { val _ = runCatching { v2.flushConsents() }; v2.outbox.sync(v2.transport, me) },
+            v2 = { val _ = attempt { v2.flushConsents() }; v2.outbox.sync(v2.transport, me) },
             serverAnswering = serverAnswering
         ).also { report(v2) }
     }
 
     suspend fun report(v2: QuestionnaireV2) {
         if (v2.meId() == null) return
-        val _ = runCatching { v2.api.config() }
+        val _ = attempt { v2.api.config() }
     }
 }

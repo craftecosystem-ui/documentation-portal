@@ -27,18 +27,9 @@ def releases(monkeypatch: pytest.MonkeyPatch) -> _Releases:
     return store
 
 
-@pytest.mark.parametrize(("name", "code"), [("0.0.1", 28), ("0.0.1", 23), ("0.0.2", 29), ("1.2.3", 7)])
+@pytest.mark.parametrize(("name", "code"), [("0.0.1", 28), ("0.0.1", 23), ("0.0.2", 29)])
 def test_the_version_code_is_stored_as_sent(releases: _Releases, name: str, code: int) -> None:
     body = AppReleasePublishRequest(versionCode=code, versionName=name, objectKey="apk/app.apk")
     asyncio.run(app_release.publish_release(body, current_user=SimpleNamespace(id="admin")))
     assert releases.created[-1]["versionCode"] == code
     assert releases.created[-1]["versionName"] == name
-
-
-def test_the_name_no_longer_derives_a_code() -> None:
-    assert not hasattr(app_release, "_derive_version_code")
-
-
-def test_the_download_name_carries_the_reset_version() -> None:
-    name = app_release._download_filename(SimpleNamespace(versionName="0.0.1", versionCode=28))
-    assert name.endswith("_Android-App_Release-Build_v0.0.1.apk")

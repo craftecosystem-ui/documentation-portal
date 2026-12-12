@@ -7,7 +7,7 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import HTTPException, status
 
@@ -24,6 +24,9 @@ from app.services.data_explorer import (
 from app.services.data_explorer.zipstream import StreamingZip
 from app.services.datareport import i18n, pdf_summary
 from app.services.naming_portal import PORTAL
+
+if TYPE_CHECKING:
+    from app.services.datareport.contract import Language, Locale
 
 logger = logging.getLogger(__name__)
 
@@ -144,8 +147,16 @@ async def legacy_xlsx(user: Any, params: PackParams) -> tuple[bytes, str]:
     return body, name
 
 
-def locale_of(params: PackParams) -> str:
+def locale_of(params: PackParams) -> Locale:
     return "hi" if str(params.extra.get("locale") or "").strip().lower() == "hi" else "en"
+
+
+def _answers(value: str) -> Language:
+    return "original" if value == "original" else "english" if value == "english" else "both"
+
+
+def _rows(value: str) -> Literal["all", "filtered"]:
+    return "filtered" if value == "filtered" else "all"
 
 
 def _flag(value: str | None) -> bool:
@@ -164,8 +175,8 @@ async def core_xlsx(user: Any, params: PackParams) -> tuple[bytes, str, Any]:
     locale = locale_of(params)
     options = contract.ReportOptions(
         sheets=list(legacy.sheets) if legacy.sheets is not None else None,
-        answers=legacy.answers,
-        rows=legacy.rows,
+        answers=_answers(legacy.answers),
+        rows=_rows(legacy.rows),
         links=legacy.links,
         thumbnails=_flag(params.extra.get("thumbnails")),
         locale=locale,

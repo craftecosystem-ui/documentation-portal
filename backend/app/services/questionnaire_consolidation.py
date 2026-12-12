@@ -2,8 +2,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.core.db import db
-from app.questionnaire.live import live_media_where, live_session_where
 from app.core.deps import get_value, is_empty_value
+from app.questionnaire.live import live_media_where, live_session_where
 from app.services import answer_drafts
 from app.services.concurrency import gather_reads
 from app.services.record_filters import resolve_workshop_ids, workshop_clause
@@ -86,7 +86,7 @@ async def consolidate_for_artisan(
     if resolved_workshops is not None:
         ids, include_unassigned = resolved_workshops
         clause = workshop_clause(ids, include_unassigned)
-        and_clauses.append(clause if clause else {"id": {"in": []}})
+        and_clauses.append(clause or {"id": {"in": []}})
     if and_clauses:
         interview_where = {"AND": [interview_where, *and_clauses]}
 
