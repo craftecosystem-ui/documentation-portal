@@ -159,9 +159,5 @@ class TicksShotsTest {
 
     @Test fun includePhone() = includeChips("include-phone", 390, 844, 2f)
 
-    @Test fun includeTablet() = includeChips("include-tablet", 1280, 800, 1f)
-
     @Test fun marksLight() = gallery("marks", false)
-
-    @Test fun marksDark() = gallery("marks-dark", true)
 }

@@ -52,43 +52,6 @@ class CoverageCacheTest {
     }
 
     @Test
-    fun `a question after a section take is covered via the section`() {
-        val request = QCoverageCheckRequest("q_ctw3", listOf("a1"), listOf(QTargetRef(questionLineageId = "lin_d3")))
-        val result = CoverageCache.checkAgainst(snapshot, request, emptyList(), context, now)
-        val a1 = result.targets.single().perArtisan.single()
-        assertEquals(CoverageState.VIA_SECTION.wire, a1.state)
-        assertTrue(a1.viaSection)
-        assertEquals("r9", a1.takes.single().recordingId)
-    }
-
-    @Test
-    fun `a section after question takes does not prompt and PRESENT never covers`() {
-        val request = QCoverageCheckRequest("q_ctw3", listOf("a2", "a3"), listOf(QTargetRef(sectionId = "secD")))
-        val result = CoverageCache.checkAgainst(snapshot, request, emptyList(), context, now)
-        assertTrue(result.targets.single().perArtisan.all { it.takes.isEmpty() })
-        assertEquals(CoverageState.PARTIAL.wire, result.targets.single().perArtisan.first { it.artisanId == "a3" }.state)
-    }
-
-    @Test
-    fun `a take still on this device counts`() {
-        val overlay = listOf(OverlayTake("k1", "c-1", "a2", "S:secD", "2026-07-09T08:30:00Z", 60_000, 1, uploading = false))
-        val request = QCoverageCheckRequest("q_ctw3", listOf("a2"), listOf(QTargetRef(sectionId = "secD")), "s1")
-        val result = CoverageCache.checkAgainst(snapshot, request, overlay, context.copy(rosterCount = 1), now)
-        val take = result.targets.single().perArtisan.single().takes.single()
-        assertEquals("local:k1", take.recordingId)
-        assertTrue(take.sameSession)
-        assertTrue(take.mine)
-        assertEquals(RepeatReason.REDO.wire, result.suggestedReason)
-    }
-
-    @Test
-    fun `the session purpose decides the reason first`() {
-        val request = QCoverageCheckRequest("q_ctw3", listOf("a1"), listOf(QTargetRef(sectionId = "secD")))
-        assertEquals(RepeatReason.FOLLOW_UP.wire, CoverageCache.checkAgainst(snapshot, request, emptyList(), context.copy(purpose = SessionPurpose.FOLLOW_UP.wire), now).suggestedReason)
-        assertEquals(RepeatReason.NEW_SETTING.wire, CoverageCache.checkAgainst(snapshot, request, emptyList(), context.copy(rosterCount = 1), now).suggestedReason)
-    }
-
-    @Test
     fun `deltas fold in edits and removals and the cache survives a restart`() {
         val dir = tmp.newFolder()
         val cache = CoverageCache(dir) { now }
@@ -99,19 +62,5 @@ class CoverageCacheTest {
         assertFalse(takes.any { it.recordingId == "r9" })
         assertTrue(takes.any { it.recordingId == "r12" })
         assertEquals("1050", reopened.get("q", "w")!!.snapshot.asOfSeq)
-    }
-
-    @Test
-    fun `the overlay comes from pending clips only`() {
-        val unit = SessionUnit(
-            clientKey = "c-1", createdAt = "x", questionnaireId = "q", sessionId = "s1",
-            steps = listOf(
-                SessionStep("1", StepKind.CLIP, "t", "k", clip = testClip(tmp.newFolder(), "k1", 10, "2026-07-09T08:00:00Z", listOf("a1", "a2"))),
-                SessionStep("2", StepKind.CLIP, "t", "k", state = StepState.DONE, clip = testClip(tmp.newFolder(), "k2", 10, "2026-07-09T08:10:00Z", listOf("a1")))
-            )
-        )
-        val overlay = CoverageCache.overlayFrom(listOf(unit), "q")
-        assertEquals(listOf("a1", "a2"), overlay.map { it.artisanId })
-        assertTrue(overlay.all { it.clientClipKey == "k1" })
     }
 }

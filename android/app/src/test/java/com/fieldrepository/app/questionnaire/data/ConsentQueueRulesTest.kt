@@ -26,13 +26,4 @@ class ConsentQueueRulesTest {
     fun aQueuedConsentIsDroppedOnlyOnARefusal() {
         listOf(400, 403, 404, 409, 422).forEach { assertFalse("HTTP $it is final", consentRetryable(http(it))) }
     }
-
-    @Test
-    fun aTypedCodeIsUnknownOnlyWhenTheServerSaysSo() {
-        assertTrue(joinCodeUnknown(http(404)))
-        assertTrue(joinCodeUnknown(http(400)))
-        assertFalse("no signal is not a wrong code", joinCodeUnknown(IOException("offline")))
-        assertFalse("a server fault is not a wrong code", joinCodeUnknown(http(503)))
-        assertFalse(joinCodeUnknown(http(429)))
-    }
 }

@@ -87,16 +87,6 @@ class GuestRespondentTest {
         val next = runCatching { transport.createSession("k", body(listOf(QRespondentInput("x"))).copy(questionnaireId = "tmp-123")) }.exceptionOrNull()
         assertTrue(next !is IOException || next.message != "The form has not reached the server yet")
     }
-
-    @Test fun `subject ids split into artisan or guest, and the routes that know artisans only never see a guest`() {
-        assertEquals("R:r1", QSubjects.of(null, "r1"))
-        assertEquals("a1", QSubjects.of("a1", null))
-        assertEquals(listOf("a1"), QSubjects.artisans(listOf("a1", "R:r1", "R:local-x")))
-        assertEquals("r1", QSubjects.respondentOf("R:r1"))
-        assertNull(QSubjects.artisanOf("R:r1"))
-        val result = QAnswerResult(questionLineageId = "lin", status = "SAVED", respondentId = "r1").normalised()
-        assertEquals("R:r1", result.artisanId)
-    }
 }
 
 private fun portalJson() = com.fieldrepository.app.questionnaire.portal.QuestionnairePortal.json

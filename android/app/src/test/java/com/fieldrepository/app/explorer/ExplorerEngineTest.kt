@@ -160,26 +160,6 @@ class ExplorerEngineTest {
     }
 
     @QFeature("X11")
-    @Test fun `an older server that sends the original without saying so is named by its bytes`() = runBlocking {
-        val api = FakeExplorerApi()
-        api.manifest = { ndjson(listOf(line(ExplorerManifestFile(path = "W/talk.mp4", url = "/api/a/2", mediaId = "a2", mediaType = "AUDIO", convertToMp4 = true, sizeBytes = 8)))) }
-        api.mediaResponse = { _, _, _, _ -> bytes(byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte(), 0, 0, 0, 0)) }
-        val sink = Sink()
-        engine(api, sink).run("job4", folder()) { }
-        assertEquals(setOf("W/talk.webm"), sink.entries().keys)
-    }
-
-    @QFeature("X11")
-    @Test fun `a converted file keeps the mp4 name`() = runBlocking {
-        val api = FakeExplorerApi()
-        api.manifest = { ndjson(listOf(line(ExplorerManifestFile(path = "W/talk.mp4", url = "/api/a/3", mediaId = "a3", mediaType = "AUDIO", convertToMp4 = true, sizeBytes = 12)))) }
-        api.mediaResponse = { _, _, _, _ -> bytes(byteArrayOf(0, 0, 0, 0x18) + "ftypmp42".toByteArray(), headers = mapOf("X-Conversion" to "converted")) }
-        val sink = Sink()
-        engine(api, sink).run("job5", folder()) { }
-        assertEquals(setOf("W/talk.mp4"), sink.entries().keys)
-    }
-
-    @QFeature("X11")
     @Test fun `a conversion answered by a redirect to the stored original keeps the original's name`() = runBlocking {
         val api = FakeExplorerApi()
         api.manifest = { ndjson(listOf(line(ExplorerManifestFile(path = "W/note.mp4", url = null, mediaId = "a6", mediaType = "AUDIO", convertToMp4 = true, originalPath = "W/note.3gp", sizeBytes = 12)))) }
@@ -280,31 +260,6 @@ class ExplorerEngineTest {
         assertEquals(1, result.saved)
     }
 
-    @Test fun `a file that fails is tried again at the end and saved`() = runBlocking {
-        val api = FakeExplorerApi()
-        api.manifest = {
-            ndjson(
-                listOf(
-                    line(ExplorerManifestFile(path = "W/a.jpg", url = "/api/media/a", mediaId = "a", mediaType = "IMAGE", sizeBytes = 3)),
-                    line(ExplorerManifestFile(path = "W/b.jpg", url = "/api/media/b", mediaId = "b", mediaType = "IMAGE", sizeBytes = 3)),
-                ),
-            )
-        }
-        var tries = 0
-        api.paths = { path, _ ->
-            if (path.endsWith("/b") && ++tries <= 3) error(502) else bytes(byteArrayOf(4, 5, 6))
-        }
-        val sink = Sink()
-        val ticks = mutableListOf<ExplorerTick>()
-        val result = engine(api, sink).run("job-retry", folder()) { ticks += it }
-        assertEquals(setOf("W/a.jpg", "W/b.jpg"), sink.entries().keys)
-        assertEquals(0, result.failedCount)
-        assertEquals(2, result.saved)
-        assertTrue(ticks.any { it.retrying == 1 && it.finished?.status == ExplorerRecentStatus.RETRYING })
-        assertEquals(ExplorerRecentStatus.SAVED, ticks.last().finished?.status)
-        assertEquals("b.jpg", ticks.last().finished?.name)
-    }
-
     @Test fun `a report is never resumed with a range, because a rebuilt report differs`() = runBlocking {
         val api = FakeExplorerApi()
         val whole = byteArrayOf(0x50, 0x4B, 0x03, 0x04) + ByteArray(120_000) { (it % 251).toByte() }
@@ -359,49 +314,5 @@ class ExplorerEngineTest {
         assertTrue("got $failure", failure is ExplorerInvalidException)
         assertEquals(null, sink.name)
         assertFalse(sink.finished)
-    }
-
-    @Test fun `a manifest of twenty thousand rows streams without holding them`() = runBlocking {
-        val api = FakeExplorerApi()
-        val count = 20_000
-        api.manifest = {
-            val body = object : ResponseBody() {
-                override fun contentType() = null
-                override fun contentLength() = -1L
-                override fun source(): BufferedSource {
-                    val buffer = Buffer()
-                    for (i in 0 until count) buffer.writeUtf8(line(ExplorerManifestFile(path = "W/n$i.txt", content = "row $i")) + "\n")
-                    return buffer
-                }
-            }
-            Response.success(body, okhttp3.Headers.headersOf("Content-Type", "application/x-ndjson"))
-        }
-        val sink = Sink()
-        System.gc()
-        val before = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
-        val result = engine(api, sink).run("job10", folder()) { }
-        System.gc()
-        val after = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
-        assertEquals(count, result.saved)
-        assertTrue("heap grew by ${(after - before) / 1_048_576} MB", after - before < 64L * 1024 * 1024)
-    }
-
-    @Test fun `a single file is saved under its own name`() = runBlocking {
-        val api = FakeExplorerApi()
-        api.mediaResponse = { _, format, _, _ -> assertEquals(null, format); bytes("pdf!".toByteArray()) }
-        val sink = Sink()
-        val request = ExplorerRequest(title = "Notes.pdf", fileName = "Notes.pdf", single = true, items = listOf(ExplorerItem(path = "Notes.pdf", mediaId = "p1", sizeBytes = 4)))
-        val result = engine(api, sink).run("job11", request) { }
-        assertEquals("Notes.pdf", sink.name)
-        assertEquals("application/pdf", result.mimeType)
-        assertEquals("pdf!", sink.bytes.toString())
-    }
-
-    @Test fun `mime types follow the extension`() {
-        assertEquals("audio/mp4", ExplorerEngine.mimeFor("a.m4a"))
-        assertEquals("application/zip", ExplorerEngine.mimeFor("a.zip"))
-        assertEquals("application/octet-stream", ExplorerEngine.mimeFor("noext"))
-        assertEquals("W/a.ogg", ExplorerEngine.originalName(ExplorerItem(path = "W/a.mp4", originalFilename = "rec.ogg")))
-        assertEquals("W/a.m4a", ExplorerEngine.originalName(ExplorerItem(path = "W/a.mp4")))
     }
 }

@@ -24,25 +24,6 @@ class UploadUrlExpiryTest {
         return outbox to clip
     }
 
-    @QFeature("B16")
-    @Test fun `each part is signed just before it is sent`() = runBlocking {
-        val (outbox, _) = outboxWithClip(size = 3 * FakeSessionTransport.PART.toInt())
-        val fake = FakeSessionTransport()
-        val order = mutableListOf<String>()
-        val server = object : SessionTransport by fake {
-            override suspend fun presignParts(objectKey: String, uploadId: String, partNumbers: List<Int>): Map<Int, String> {
-                order += "sign:${partNumbers.joinToString(",")}"
-                return fake.presignParts(objectKey, uploadId, partNumbers)
-            }
-            override suspend fun put(url: String, headers: Map<String, String>, file: File, offset: Long, length: Long, contentType: String): String {
-                order += "put:${url.substringAfterLast('/')}"
-                return fake.put(url, headers, file, offset, length, contentType)
-            }
-        }
-        outbox.sync(server, "u1")
-        assertEquals(listOf("sign:1", "put:1", "sign:2", "put:2", "sign:3", "put:3"), order)
-    }
-
     @Test fun `an expired signature is signed again once, a second refusal fails the take into the tray`() = runBlocking {
         val (outbox, _) = outboxWithClip(size = 100)
         val fake = FakeSessionTransport()

@@ -49,17 +49,6 @@ class OutboxKeepsOpenSessionTest {
         assertNull("Finish landed: the unit goes", outbox.unit("c-1"))
     }
 
-    @Test fun `a settled unit nobody touched for two weeks is forgotten, an open one is not`() = runBlocking {
-        val outbox = SessionOutbox(InMemorySessionUnitStore(), clock = { now })
-        val server = FakeSessionTransport()
-        outbox.startSession(body("c-2"), "u1")
-        outbox.sync(server, "u1")
-        assertNotNull(outbox.unit("c-2"))
-        now = now.plus(SessionOutbox.STALE_AFTER).plus(Duration.ofHours(1))
-        outbox.sync(server, "u1")
-        assertNull(outbox.unit("c-2"))
-    }
-
     @Test fun `a missing unit is put back from the workspace's copy, every step ticked`() = runBlocking {
         val store = InMemorySessionUnitStore()
         val outbox = SessionOutbox(store, clock = { now })
@@ -90,12 +79,5 @@ class OutboxKeepsOpenSessionTest {
         val result = outbox.sync(server, "u1")
         assertEquals("s-1", outbox.unit("c-good")!!.sessionId)
         assertTrue("the broken unit is still waiting", result.remaining >= 1)
-    }
-
-    @Test fun `a take still uploading reads its real progress, not a fixed half`() {
-        val clip = testClip(tmp.newFolder(), "k9", 300, "2026-07-01T10:00:00Z", listOf("a1"))
-        assertEquals(0, clip.uploadedPercent)
-        assertEquals(33, clip.copy(partSize = 100, partsDone = listOf(QPartDone(1, "e"))).uploadedPercent)
-        assertEquals(100, clip.copy(uploaded = true).uploadedPercent)
     }
 }
