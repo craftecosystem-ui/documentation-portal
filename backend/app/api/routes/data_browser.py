@@ -468,7 +468,7 @@ def _media_key(where: dict[str, Any], scope: Scope, named: bool) -> str:
     return _memo_key("media", where, scope.media, named)
 
 
-async def _media_rows(where: dict[str, Any], scope: Scope, named: bool) -> list[Any]:
+async def _media_listing(where: dict[str, Any], scope: Scope, named: bool) -> list[Any]:
     kwargs: dict[str, Any] = {"include": _NAMING_INCLUDE} if named else {}
     return await _every(
         slim.find_media,
@@ -478,7 +478,7 @@ async def _media_rows(where: dict[str, Any], scope: Scope, named: bool) -> list[
 
 async def _media(where: dict[str, Any], scope: Scope, *, named: bool = False) -> list[Any]:
     return await explorer_walk.memo(
-        _media_key(where, scope, named), lambda: _media_rows(where, scope, named)
+        _media_key(where, scope, named), lambda: _media_listing(where, scope, named)
     )
 
 
@@ -1574,7 +1574,7 @@ async def _prime_media(
     ]
     if not pending:
         return
-    rows = await _media_rows(union([where for where, _ in pending]), scope, named)
+    rows = await _media_listing(union([where for where, _ in pending]), scope, named)
     for where, hit in pending:
         explorer_walk.prime(_media_key(where, scope, named), [m for m in rows if hit(m)])
 
