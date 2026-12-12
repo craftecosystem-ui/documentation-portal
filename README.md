@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/API-FastAPI_·_Python_3.15-1E1B2E?style=for-the-badge&labelColor=762CB1" alt="API: FastAPI on Python 3.15">
   <img src="https://img.shields.io/badge/Android-Kotlin_·_Compose-1E1B2E?style=for-the-badge&labelColor=762CB1" alt="Android: Kotlin and Compose">
   <img src="https://img.shields.io/badge/Release-0.0.8-1E1B2E?style=for-the-badge&labelColor=762CB1" alt="Release 0.0.8">
-  <img src="https://github.com/cxacraftecosystem-ui/documentation-portal/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks">
+  <img src="https://github.com/craftecosystem-ui/documentation-portal/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks">
 </p>
 
 The **Field Repository** is the documentation portal of the AI Centre of Excellence at IIT Kharagpur.

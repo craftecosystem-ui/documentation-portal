@@ -8,7 +8,7 @@ import sodium from "libsodium-wrappers";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..");
-const REPO = "cxacraftecosystem-ui/documentation-portal";
+const REPO = "craftecosystem-ui/documentation-portal";
 
 const VERCEL_TOKEN = process.env.VERCEL_TOKEN;
 if (!VERCEL_TOKEN) {

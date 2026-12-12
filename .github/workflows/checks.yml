@@ -56,7 +56,7 @@ jobs:
 
   backend:
     name: Backend tests
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
     defaults:
       run:
         working-directory: backend
@@ -73,6 +73,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -97,7 +101,7 @@ jobs:
       - name: The other portal, for the shared-file parity tests
         working-directory: .
         env:
-          PEER: cxacraftecosystem-ui/designer-portal
+          PEER: ${{ github.repository_owner }}/designer-portal
           BRANCH: ${{ github.head_ref || github.ref_name }}
           PEER_ENV_NAMES: CROSS_PORTAL_PEER_REPO SIBLING_REPO DESIGNER_PORTAL_DIR
         run: bash scripts/ci/peer_checkout.sh
@@ -170,9 +174,15 @@ jobs:
           fi
           exit 0
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+
   web:
     name: Web typecheck, lint and unit specs
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
     defaults:
       run:
         working-directory: frontend
@@ -180,6 +190,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -212,7 +226,7 @@ jobs:
       - name: The other portal, for the shared-file parity tests
         working-directory: .
         env:
-          PEER: cxacraftecosystem-ui/designer-portal
+          PEER: ${{ github.repository_owner }}/designer-portal
           BRANCH: ${{ github.head_ref || github.ref_name }}
           PEER_ENV_NAMES: CROSS_PORTAL_PEER_REPO SIBLING_REPO DESIGNER_PORTAL_DIR
         run: bash scripts/ci/peer_checkout.sh
@@ -230,17 +244,27 @@ jobs:
       - name: Unit specs
         run: npm run test:unit
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+
   map-coverage:
     name: Map coverage view in a browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
     defaults:
       run:
         working-directory: frontend
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -297,18 +321,28 @@ jobs:
           path: frontend/test-results
           if-no-files-found: ignore
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+
 
   questionnaire-web:
     name: Questionnaire screens in a browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
     defaults:
       run:
         working-directory: frontend
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -357,17 +391,27 @@ jobs:
           path: frontend/test-results
           if-no-files-found: ignore
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+
   transcript-web:
     name: Transcript viewer in a browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
     defaults:
       run:
         working-directory: frontend
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -415,17 +459,27 @@ jobs:
           path: frontend/test-results
           if-no-files-found: ignore
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+
   data-explorer:
     name: Data explorer in a browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
     defaults:
       run:
         working-directory: frontend
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -473,11 +527,17 @@ jobs:
           path: frontend/test-results
           if-no-files-found: ignore
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+
   list-back-nav:
     name: Back to the list in a browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 30
     defaults:
       run:
@@ -485,6 +545,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -531,6 +595,12 @@ jobs:
           name: list-back-nav
           path: frontend/test-results
           if-no-files-found: ignore
+
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
 
   docs:
     name: Docs check
@@ -619,7 +689,7 @@ jobs:
     name: Backend database tests (${{ matrix.shard }} of 2)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 55
     strategy:
       fail-fast: false
@@ -666,6 +736,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
+
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -699,7 +773,7 @@ jobs:
       - name: The other portal, for the shared-file parity tests
         working-directory: .
         env:
-          PEER: cxacraftecosystem-ui/designer-portal
+          PEER: ${{ github.repository_owner }}/designer-portal
           BRANCH: ${{ github.head_ref || github.ref_name }}
           PEER_ENV_NAMES: CROSS_PORTAL_PEER_REPO SIBLING_REPO DESIGNER_PORTAL_DIR
         run: bash scripts/ci/peer_checkout.sh
@@ -726,11 +800,17 @@ jobs:
           fi
           exit "$status"
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+
   failing-first:
     name: Failing-first proofs
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 30
     defaults:
       run:
@@ -774,6 +854,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
+
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -811,7 +895,7 @@ jobs:
       - name: The other portal, for the shared-file parity tests
         working-directory: .
         env:
-          PEER: cxacraftecosystem-ui/designer-portal
+          PEER: ${{ github.repository_owner }}/designer-portal
           BRANCH: ${{ github.head_ref || github.ref_name }}
           PEER_ENV_NAMES: CROSS_PORTAL_PEER_REPO SIBLING_REPO DESIGNER_PORTAL_DIR
         run: bash scripts/ci/peer_checkout.sh
@@ -820,11 +904,17 @@ jobs:
         working-directory: .
         run: python scripts/ci/failing_first.py --manifest backend/tests/failing_first.json --workdir backend
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+
   web-v2-stack:
     name: Web outbox against a real stack
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 30
     defaults:
       run:
@@ -862,6 +952,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -943,11 +1037,18 @@ jobs:
           fi
           exit "$status"
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+          containers: qv2-minio
+
   questionnaire-unify-backfill:
     name: Questionnaire unify backfill
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.beyond_android != 'false' }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 30
     defaults:
       run:
@@ -978,6 +1079,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -1015,9 +1120,15 @@ jobs:
           fi
           exit "$status"
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+
   questionnaire-parity:
     name: Questionnaire parity (both portals)
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 30
     defaults:
       run:
@@ -1033,6 +1144,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -1056,7 +1171,7 @@ jobs:
       - name: The other portal, for the shared-file parity tests
         working-directory: .
         env:
-          PEER: cxacraftecosystem-ui/designer-portal
+          PEER: ${{ github.repository_owner }}/designer-portal
           BRANCH: ${{ github.head_ref || github.ref_name }}
           PEER_ENV_NAMES: CROSS_PORTAL_PEER_REPO SIBLING_REPO DESIGNER_PORTAL_DIR
         run: bash scripts/ci/peer_checkout.sh
@@ -1093,6 +1208,12 @@ jobs:
           fi
           exit "$status"
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+
   deploy-scripts:
     name: Deploy scripts
     runs-on: ubuntu-26.04
@@ -1121,7 +1242,7 @@ jobs:
 
   report-budget:
     name: Report workbook budget
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
     defaults:
       run:
         working-directory: backend
@@ -1140,6 +1261,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -1223,6 +1348,12 @@ jobs:
             ${{ runner.temp }}/shots/
           retention-days: 14
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+
   shared-manifests:
     name: Shared-file manifests
     runs-on: ubuntu-26.04
@@ -1240,11 +1371,15 @@ jobs:
 
   comment-stripper:
     name: Comment stripper
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -1281,9 +1416,15 @@ jobs:
       - name: No comments remain
         run: python scripts/tools/strip_comments.py --check
 
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
+
   request-contract:
     name: Every client request body validates against its backend model
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 40
     env:
       PYTHONUTF8: "1"
@@ -1296,6 +1437,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the self-hosted runner
+        if: ${{ runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner
+        with:
+          android: "true"
+          aws: "true"
 
       - name: Set up JDK 25
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
@@ -1359,3 +1507,9 @@ jobs:
           path: android/app/build/request-contract/
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Remove the containers and volumes this job created
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        uses: ./.github/actions/bare-runner-cleanup
+        with:
+          services: ${{ toJSON(job.services) }}
