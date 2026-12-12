@@ -29,12 +29,14 @@ from app.transcription import service as transcription_service
 from app.transcription.chain import ChainHooks, ChainState, run_chain
 from app.transcription.contract import DISABLED_BY_DEFAULT, ApiKey, AudioInput, SttOptions
 from app.transcription.format import diarized_markdown
-from app.transcription.providers import ADAPTERS
+from app.transcription.providers import ADAPTERS, DEEPGRAM
 from app.transcription.providers import deepgram as deepgram_adapter
 from app.transcription.providers import elevenlabs as elevenlabs_adapter
 from app.transcription.store import StoreHooks
 
 logger = logging.getLogger(__name__)
+
+type JsonValue = bool | int | float | str | list[JsonValue] | dict[str, JsonValue] | None
 
 
 def _key(name: str) -> str:
@@ -284,7 +286,7 @@ def _post_elevenlabs_transcription(
 
 
 def _deepgram_params(settings: Settings | None, *, conservative: bool) -> dict[str, Any]:
-    return ADAPTERS["deepgram"].params(_stt_options(settings), conservative=conservative)
+    return DEEPGRAM.params(_stt_options(settings), conservative=conservative)
 
 
 def _post_deepgram_transcription(
@@ -547,8 +549,9 @@ async def transcribe_audio_bytes(
         if code in _DEFER_STATUSES:
             retry_after = None
             if response is not None:
+                header = response.headers.get("Retry-After")
                 try:
-                    retry_after = float(response.headers.get("Retry-After")) if response.headers.get("Retry-After") else None
+                    retry_after = float(header) if header else None
                 except (TypeError, ValueError):
                     retry_after = None
             return {
@@ -743,7 +746,7 @@ def _post_gemini_measurement(content: bytes, mime_type: str, settings: Settings,
         raise RuntimeError("No Gemini API key configured")
 
     prompt = _measurement_prompt(dimension)
-    body = {
+    body: dict[str, JsonValue] = {
         "contents": [
             {
                 "parts": [

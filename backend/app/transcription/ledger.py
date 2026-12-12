@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Final, Literal
 from uuid import uuid4
 
 NOT_RECORDED = "NOT_RECORDED"
 GRANTED = "GRANTED"
-REFUSED = "REFUSED"
+REFUSED: Final = "REFUSED"
 STATES = (NOT_RECORDED, GRANTED, REFUSED)
 DECISIONS = (GRANTED, REFUSED)
 
@@ -32,8 +32,8 @@ BASES = (VERBAL_RECORDED, VERBAL_WITNESSED, SIGNED_FORM, OWNER_ATTESTATION)
 SOURCE_RESEARCHER = "researcher"
 SOURCE_OWNER = "owner attestation"
 
-ALLOW = "ALLOW"
-AWAITING = "AWAITING"
+ALLOW: Final = "ALLOW"
+AWAITING: Final = "AWAITING"
 Verdict = Literal["ALLOW", "AWAITING", "REFUSED"]
 
 COLUMNS = (
