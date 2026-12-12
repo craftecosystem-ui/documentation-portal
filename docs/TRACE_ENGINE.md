@@ -1143,6 +1143,16 @@ Engine 1.8.1 is engine 1.8.0 (Clean photo's tone-preserving lighting gain, above
 - `update_baseline.py --check` passes. Neither change moves the synthetic bench: the lighting gain runs only in Clean photo, and the parity fixes reproduced 1.7.2's baseline for all 400 runs. So the baseline is not refit.
 - The parity records, the engine manifest and the shared manifest are recaptured for 1.8.1.
 
+**The private bench on 1.8.1.** Run 49016584456 (at b4908233) traced 40 photos under 2 presets each, 80 runs in all. The two engines are byte-identical on all 80 runs:
+- the SVG and all 23 stage hashes match;
+- nodes, paths, peak bytes and stability match;
+- the raster F-score between the two engines is 1.0000;
+- no run failed.
+
+The classifier picks the same kind and subject on all 40 photos. Its reported confidence still differs in the sixth decimal on 7 of them, as it did in 1.7.3.
+
+The bench runs Clean photo with even lighting off, so it does not exercise the lighting gain. The gain's cross-engine identity rests on `expected/clean-photo.json`.
+
 ## True-scale export (2.4, 2026-12-12)
 
 A trace can be written at its real size when the photo it came from was measured. `trueScale.ts` and `TrueScale.kt` hold the rule; the writers take one number, `mmPerPx`, in millimetres per working pixel.
