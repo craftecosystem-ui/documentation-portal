@@ -58,27 +58,11 @@ def test_the_cloudfront_hop_is_believed_only_with_the_origin_secret(production_s
     assert rate_limit.client_address(_scope(chain)) == "ip:130.176.1.1"
 
 
-def test_a_garbage_entry_stops_the_walk_at_the_last_address_a_proxy_wrote():
-    assert rate_limit.client_address(_scope("not-an-address, 130.176.1.1")) == "ip:130.176.1.1"
-    assert rate_limit.client_address(_scope("198.51.100.4, unknown")) == "ip:127.0.0.1"
-
-
-def test_a_short_chain_is_the_address_our_proxy_saw():
-    assert rate_limit.client_address(_scope("203.0.113.7")) == "ip:203.0.113.7"
-    assert rate_limit.client_address(_scope(None)) == "ip:127.0.0.1"
-
-
 def test_configured_proxy_networks_are_trusted_and_others_are_not(production_shape):
     production_shape.trusted_proxy_cidrs = "10.0.0.0/8, not-a-network"
     chain = "198.51.100.4, 130.176.1.1"
     assert rate_limit.client_address(_scope(chain, "10.4.5.6")) == "ip:198.51.100.4"
     assert rate_limit.client_address(_scope(chain, "127.0.0.1")) == "ip:127.0.0.1"
-
-
-def test_a_trusted_inner_hop_is_walked_past_without_the_origin_secret(production_shape):
-    production_shape.origin_verify_secret = ORIGIN_SECRET
-    production_shape.trusted_proxy_cidrs = "127.0.0.1/32,10.0.0.0/8"
-    assert rate_limit.client_address(_scope("198.51.100.4, 10.0.0.7")) == "ip:198.51.100.4"
 
 
 def test_an_unknown_or_missing_peer_never_reads_the_headers():

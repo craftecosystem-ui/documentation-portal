@@ -6,19 +6,23 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from app.api.routes import access_roster as roster_routes
-from app.api.routes import artisans as artisan_routes
-from app.api.routes import crafts as craft_routes
-from app.api.routes import workshops as workshop_routes
+from app.api.routes import (
+    access_roster as roster_routes,
+    artisans as artisan_routes,
+    crafts as craft_routes,
+    workshops as workshop_routes,
+)
 from app.core.db import connect_db, db, disconnect_db
 from app.schemas.access import WorkshopGrantIn
 from app.schemas.access_roster import AccessRosterUpdate
 from app.schemas.common import LocationInput
 from app.schemas.questionnaire import WorkshopQuestionnaireUpdate
 from app.schemas.records import ArtisanCreate, CraftCreate, WorkshopCreate
-from app.services import aadhaar_fingerprint
-from app.services import questionnaire_instruments as instruments
-from app.services import questionnaire_seeding
+from app.services import (
+    aadhaar_fingerprint,
+    questionnaire_instruments as instruments,
+    questionnaire_seeding,
+)
 
 MASTER_ADMIN_ID = "cmqg22xf6000018qdavy2jvel"
 W3_WORKSHOP_ID = "cmtydcwle0007u1we4h4p4538"

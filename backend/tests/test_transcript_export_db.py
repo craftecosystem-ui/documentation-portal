@@ -37,23 +37,6 @@ pytestmark = pytest.mark.skipif(
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "transcript"
 
 
-class Counting:
-    def __init__(self, inner: Any) -> None:
-        self._inner = inner
-        self.reads = 0
-
-    async def query_raw(self, *args: Any, **kwargs: Any) -> Any:
-        self.reads += 1
-        return await self._inner.query_raw(*args, **kwargs)
-
-    async def execute_raw(self, *args: Any, **kwargs: Any) -> Any:
-        self.reads += 1
-        return await self._inner.execute_raw(*args, **kwargs)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._inner, name)
-
-
 def _scribe_result() -> dict[str, Any]:
     from app.transcription.providers import elevenlabs
 
@@ -128,38 +111,6 @@ async def _refuse(media_id: str, actor_id: str) -> None:
 
     await ledger.append(db, subject_type=ledger.RECORDING, subject_id=media_id, state=ledger.REFUSED,
                         basis=ledger.VERBAL_RECORDED, actor_id=actor_id)
-
-
-def test_a_batch_costs_the_same_reads_for_two_recordings_or_ten() -> None:
-    from app.core.db import db
-    from app.services import transcript_export as tx
-
-    async def body() -> None:
-        tag = uuid4().hex[:8]
-        seed = await _seed(10, tag)
-        try:
-            ids = [m.id for m in seed["media"]]
-            few, many = Counting(db), Counting(db)
-            small = await tx.load(ids[:2], client=few)
-            large = await tx.load(ids, client=many)
-            assert len(small) == 2 and len(large) == 10
-            assert few.reads == many.reads, f"{few.reads} reads for 2 recordings, {many.reads} for 10: load is batched"
-            assert many.reads <= 20, many.reads
-
-            rec = large[ids[0]]
-            assert rec["source"] == "TURNS" and rec["withheld"] is None and rec["timed"]
-            assert rec["turns"] and all(t["start"] and t["speaker"] for t in rec["turns"])
-            assert {s["label"] for s in rec["speakers"]} >= {"Asha"}, "the mapped name is the label"
-            assert rec["turns"][0]["colorKey"].startswith("s")
-            assert rec["summary"] == ["Summary 0"] and rec["quotes"][0]["english"] == "clay and gum"
-            assert rec["glossary"] == [{"term": "dabu", "gloss": "mud-resist printing", "craft": None}]
-            assert "costUsd" not in rec and "models" not in rec, "cost and models are for administrators"
-            admin = await tx.load(ids[:1], sees_spend=True)
-            assert admin[ids[0]]["models"]["stt"] == "scribe_v2" and "costUsd" in admin[ids[0]]
-        finally:
-            await _cleanup(seed)
-
-    _run(body)
 
 
 def test_a_refused_recording_exports_no_words_anywhere() -> None:

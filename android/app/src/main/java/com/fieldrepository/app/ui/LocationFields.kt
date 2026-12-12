@@ -43,6 +43,7 @@ import com.fieldrepository.app.PINCODE_LENGTH
 import com.fieldrepository.app.data.AddressReferenceDto
 import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.LocationRequest
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.matchIndianState
 import com.fieldrepository.app.pincodeValidationError
 import com.fieldrepository.app.sameCoordinate
@@ -183,13 +184,13 @@ private val referenceJson = Json {
 
 internal object AddressReferenceCache {
 
-    fun read(context: Context): AddressReferenceDto? = runCatching {
+    fun read(context: Context): AddressReferenceDto? = attempt {
         val file = File(context.filesDir, REFERENCE_CACHE_FILE)
         if (!file.exists()) return null
         referenceJson.decodeFromString(AddressReferenceDto.serializer(), file.readText())
     }.getOrNull()
 
-    fun write(context: Context, value: AddressReferenceDto): Boolean = runCatching {
+    fun write(context: Context, value: AddressReferenceDto): Boolean = attempt {
         val file = File(context.filesDir, REFERENCE_CACHE_FILE)
         val encoded = referenceJson.encodeToString(AddressReferenceDto.serializer(), value)
         if (file.exists() && file.readText() == encoded) return false
@@ -205,7 +206,7 @@ private fun rememberAddressReference(repository: FieldRepository): AddressRefere
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { AddressReferenceCache.read(context) }
             ?.let { reference = it }
-        val fresh = runCatching { repository.addressReference() }.getOrNull() ?: return@LaunchedEffect
+        val fresh = attempt { repository.addressReference() }.getOrNull() ?: return@LaunchedEffect
         if (fresh.statesAndUnionTerritories.isEmpty() && fresh.states.isEmpty()) return@LaunchedEffect
         reference = fresh
         withContext(Dispatchers.IO) { AddressReferenceCache.write(context, fresh) }
@@ -309,10 +310,10 @@ private fun PlaceSuggestion.crediting(fields: List<PlaceField>, values: PlaceSug
 private suspend fun geocode(context: Context, lat: Double, lng: Double): Triple<String?, String?, String?> =
     withContext(Dispatchers.IO) {
         if (!Geocoder.isPresent()) return@withContext Triple(null, null, null)
-        runCatching {
+        attempt {
             @Suppress("DEPRECATION")
             val results = Geocoder(context, Locale.UK).getFromLocation(lat, lng, 1)
-            val first = results?.firstOrNull() ?: return@runCatching Triple(null, null, null)
+            val first = results?.firstOrNull() ?: return@attempt Triple(null, null, null)
             Triple(first.adminArea, first.subAdminArea, first.postalCode)
         }.getOrDefault(Triple(null, null, null))
     }
@@ -357,7 +358,7 @@ private fun readableStamp(iso: String?): String {
         else -> TimeZone.getTimeZone("GMT" + tail.takeLast(6))
     }
     val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.UK).apply { timeZone = zone }
-    val parsed = runCatching { parser.parse(instant) }.getOrNull() ?: return ""
+    val parsed = attempt { parser.parse(instant) }.getOrNull() ?: return ""
     return SimpleDateFormat("d MMM yyyy, HH:mm", Locale.UK).format(parsed)
 }
 

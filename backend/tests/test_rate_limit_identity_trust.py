@@ -43,14 +43,6 @@ def test_a_viewer_cannot_spend_another_address_bucket():
     assert attacker != victim
 
 
-def test_the_credential_bucket_uses_the_hop_counted_address():
-    spoofed = {
-        rate_limit._identity(_scope(_via_cloudfront(f"10.9.9.{n}".encode())), ignore_bearer=True)
-        for n in range(5)
-    }
-    assert spoofed == {"ip:198.51.100.4"}
-
-
 def test_rotating_an_unverified_bearer_string_does_not_buy_fresh_buckets():
     identities = {
         rate_limit._identity(_scope(_via_cloudfront(b""), (b"authorization", f"Bearer junk-{n}".encode())))

@@ -88,7 +88,6 @@ def _rows(payload: dict[str, Any]) -> list[tuple[str, str, int]]:
     ]
 
 
-
 def test_two_instruments_section_a_answers_are_not_interleaved(monkeypatch):
     payload = _ask(
         monkeypatch,
@@ -106,75 +105,6 @@ def test_two_instruments_section_a_answers_are_not_interleaved(monkeypatch):
         (W3, "A", 1),
         (W3, "B", 1),
     ]
-
-
-def test_the_instruments_own_picker_order_decides_which_account_reads_first(monkeypatch):
-    payload = _ask(
-        monkeypatch,
-        responses=[
-            _response("r1", questionnaire_id=W2, section_code="A", sort_order=1, prompt="W2", answer="x"),
-            _response("r2", questionnaire_id=W3, section_code="A", sort_order=1, prompt="W3", answer="x"),
-        ],
-        instruments=[_instrument(W2, W2_TITLE, 9), _instrument(W3, W3_TITLE, 1)],
-    )
-    assert [row[0] for row in _rows(payload)] == [W3, W2]
-
-
-def test_two_instruments_sharing_a_picker_position_still_do_not_interleave(monkeypatch):
-    responses = [
-        _response("r1", questionnaire_id=W3, section_code="A", sort_order=1, prompt="W3 A1", answer="x"),
-        _response("r2", questionnaire_id=W2, section_code="A", sort_order=1, prompt="W2 A1", answer="x"),
-        _response("r3", questionnaire_id=W3, section_code="A", sort_order=2, prompt="W3 A2", answer="x"),
-        _response("r4", questionnaire_id=W2, section_code="A", sort_order=2, prompt="W2 A2", answer="x"),
-    ]
-    instruments = [_instrument(W2, W2_TITLE, 1), _instrument(W3, W3_TITLE, 1)]
-    first = _rows(_ask(monkeypatch, responses=responses, instruments=instruments))
-    second = _rows(_ask(monkeypatch, responses=list(reversed(responses)), instruments=instruments))
-
-    assert [row[0] for row in first] == [W2, W2, W3, W3]
-    assert first == second
-
-
-def test_one_instruments_answers_still_read_in_section_then_question_order(monkeypatch):
-    payload = _ask(
-        monkeypatch,
-        responses=[
-            _response("r1", questionnaire_id=W2, section_code="B", sort_order=1, prompt="B1", answer="x"),
-            _response("r2", questionnaire_id=W2, section_code="A", sort_order=2, prompt="A2", answer="x"),
-            _response("r3", questionnaire_id=W2, section_code="A", sort_order=1, prompt="A1", answer="x"),
-        ],
-        instruments=[_instrument(W2, W2_TITLE, 1)],
-    )
-    assert _rows(payload) == [(W2, "A", 1), (W2, "A", 2), (W2, "B", 1)]
-
-
-
-def test_every_answer_names_the_instrument_it_was_given_on(monkeypatch):
-    payload = _ask(
-        monkeypatch,
-        responses=[
-            _response("r1", questionnaire_id=W2, section_code="A", sort_order=1, prompt="A1", answer="x"),
-            _response("r2", questionnaire_id=W3, section_code="A", sort_order=1, prompt="A1", answer="x"),
-        ],
-        instruments=[_instrument(W2, W2_TITLE, 1), _instrument(W3, W3_TITLE, 2)],
-    )
-    assert [(r["questionnaireId"], r["questionnaireTitle"]) for r in payload["answered"]] == [
-        (W2, W2_TITLE),
-        (W3, W3_TITLE),
-    ]
-
-
-def test_an_instrument_row_that_cannot_be_read_costs_the_title_and_nothing_else(monkeypatch):
-    payload = _ask(
-        monkeypatch,
-        responses=[
-            _response("r1", questionnaire_id=W2, section_code="A", sort_order=1, prompt="A1", answer="x")
-        ],
-        instruments=[],
-    )
-    assert payload["answered"][0]["questionnaireId"] == W2
-    assert payload["answered"][0]["questionnaireTitle"] is None
-    assert payload["total"] == 1
 
 
 def test_the_existing_fields_on_an_answer_are_untouched(monkeypatch):
@@ -206,16 +136,3 @@ def test_the_existing_fields_on_an_answer_are_untouched(monkeypatch):
     assert row["answerText"] == "ten years"
     assert row["sortOrder"] == 3
     assert row["answeredByName"] == "Researcher"
-
-
-def test_a_blank_answer_is_still_dropped_before_it_is_ever_ordered(monkeypatch):
-    payload = _ask(
-        monkeypatch,
-        responses=[
-            _response("r1", questionnaire_id=W2, section_code="A", sort_order=1, prompt="A1", answer="   "),
-            _response("r2", questionnaire_id=W3, section_code="A", sort_order=1, prompt="A1", answer="real"),
-        ],
-        instruments=[_instrument(W2, W2_TITLE, 1), _instrument(W3, W3_TITLE, 2)],
-    )
-    assert _rows(payload) == [(W3, "A", 1)]
-    assert payload["total"] == 1

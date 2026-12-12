@@ -47,7 +47,7 @@ _UNAVAILABLE_CACHE_CONTROL = "no-store"
 
 class _CensusState:
     def __init__(self) -> None:
-        self.counts: dict[str, int] | None = None
+        self.counts: dict[str, dict[str, int]] | None = None
         self.counted_at: float | None = None
         self.counted_at_wall: datetime | None = None
         self.last_failure_at: float | None = None
@@ -75,7 +75,7 @@ def clear_census_cache() -> None:
     _state = _CensusState()
 
 
-async def _count_everything() -> dict[str, int]:
+async def _count_everything() -> dict[str, dict[str, int]]:
     delegates = [getattr(db, attribute) for _, attribute in _CENSUS_TABLES]
     reviewed = [(name, attribute) for name, attribute in _CENSUS_TABLES if attribute not in _UNREVIEWED]
     async with asyncio.timeout(_COUNT_TIMEOUT_SECONDS):

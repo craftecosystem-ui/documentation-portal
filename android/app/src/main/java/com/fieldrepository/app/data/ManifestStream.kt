@@ -11,6 +11,7 @@ internal object ManifestStream {
     const val TOTAL_HEADER = "X-Dataset-Total"
     const val MEDIA_HEADER = "X-Dataset-Media"
     const val TRUNCATED_HEADER = "X-Dataset-Truncated"
+    const val SKIPPED_HEADER = "X-Dataset-Skipped"
 
     fun isNdjson(contentType: String?): Boolean =
         contentType?.substringBefore(';')?.trim()?.lowercase() == NDJSON_MEDIA_TYPE
@@ -30,7 +31,7 @@ internal class ManifestLines<T>(
 
     fun entries(): Sequence<T> = reader.buffered().lineSequence().mapNotNull { line ->
         if (line.isBlank()) return@mapNotNull null
-        val entry = runCatching { json.decodeFromString(deserializer, line) }.getOrNull()
+        val entry = attempt { json.decodeFromString(deserializer, line) }.getOrNull()
         if (entry == null) unreadable++
         entry
     }
@@ -39,5 +40,6 @@ internal class ManifestLines<T>(
 internal data class ManifestOutcome(
     val total: Int,
     val truncated: Boolean,
-    val unreadable: Int
+    val unreadable: Int,
+    val skippedMedia: Int = 0
 )

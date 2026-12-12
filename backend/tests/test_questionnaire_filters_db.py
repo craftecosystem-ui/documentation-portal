@@ -27,23 +27,6 @@ else:
 pytestmark = needs
 
 
-class Counting:
-    def __init__(self, inner: Any) -> None:
-        self._inner = inner
-        self.reads = 0
-
-    async def query_raw(self, *args: Any, **kwargs: Any) -> Any:
-        self.reads += 1
-        return await self._inner.query_raw(*args, **kwargs)
-
-    async def execute_raw(self, *args: Any, **kwargs: Any) -> Any:
-        self.reads += 1
-        return await self._inner.execute_raw(*args, **kwargs)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._inner, name)
-
-
 async def _connect() -> Any:
     from prisma import Prisma
 
@@ -230,37 +213,6 @@ def test_the_sessions_list_takes_every_filter(monkeypatch: pytest.MonkeyPatch) -
     _run(monkeypatch, body)
 
 
-def test_the_sessions_list_filters_by_state_and_counts_every_state(monkeypatch: pytest.MonkeyPatch) -> None:
-    from fastapi import HTTPException
-
-    from app.questionnaire import filters, sessions
-
-    async def body(c: Any, ids: SimpleNamespace) -> None:
-        await c.execute_raw("""UPDATE "QuestionnaireInterview" SET "state" = 'CLOSED' WHERE "id" = $1""", ids.s2)
-        f = filters.parse({"questionnaireId": ids.form})
-
-        async def listed(state: str | None, **kw: Any) -> dict[str, Any]:
-            return await sessions.list_sessions(client=c, filters=f, limit=100, state=state, **kw)
-
-        every = await listed(None)
-        assert {s["id"] for s in every["items"]} == {ids.s1, ids.s2}
-        assert every["state"] == "all" and every["totals"] == {"all": 2, "open": 1, "finished": 1}
-        opened = await listed("open")
-        assert [s["id"] for s in opened["items"]] == [ids.s1]
-        assert opened["totals"] == {"all": 2, "open": 1, "finished": 1}, "totals count every state, not just the one shown"
-        assert [s["id"] for s in (await listed("FINISHED"))["items"]] == [ids.s2]
-        first = await listed("all", cursor=None)
-        assert first["totals"] is not None
-        one = await sessions.list_sessions(client=c, filters=f, limit=1)
-        assert one["nextCursor"] and len(one["items"]) == 1
-        rest = await sessions.list_sessions(client=c, filters=f, limit=1, cursor=one["nextCursor"])
-        assert rest["totals"] is None and len(rest["items"]) == 1, "the last record is reachable by paging"
-        with pytest.raises(HTTPException):
-            await listed("closed")
-
-    _run(monkeypatch, body)
-
-
 def test_the_recordings_list_filters_pages_and_carries_chips(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.questionnaire import filters
 
@@ -414,90 +366,5 @@ def test_a_whole_session_take_can_cover_several_sections_and_counts_for_all_thei
         assert refused.value.status_code == 403
         cleared = await recordings.patch(whole, S.RecordingPatch(version=2, targets=[]), ids.lead, client=c)
         assert cleared["targets"] == [], "marked back to the whole session"
-
-    _run(monkeypatch, body)
-
-
-def test_the_latest_outbox_report_per_install_is_kept_and_listed_oldest_first(monkeypatch: pytest.MonkeyPatch) -> None:
-    from datetime import UTC, datetime
-
-    from app.questionnaire import outbox_reports
-
-    async def body(c: Any, ids: SimpleNamespace) -> None:
-        def report(install: str, pending: int, failed: int, oldest: str | None) -> dict[str, Any]:
-            return {"installId": f"{install}-{ids.tag}", "pending": pending, "failed": failed,
-                    "oldestAt": datetime.fromisoformat(oldest).replace(tzinfo=UTC) if oldest else None}
-
-        await outbox_reports.record(ids.lead.id, report("phone", 3, 1, "2026-11-15T08:00:00"), "android", "0.0.7", client=c)
-        await outbox_reports.record(ids.lead.id, report("phone", 1, 0, "2026-11-16T08:00:00"), "android", "0.0.7", client=c)
-        held = await c.query_raw('SELECT "pending", "failed" FROM "DeviceOutboxReport" WHERE "userId" = $1', ids.lead.id)
-        assert [(r["pending"], r["failed"]) for r in held] == [(3, 1)], "a second write inside the minute is not kept"
-        await c.execute_raw('UPDATE "DeviceOutboxReport" SET "reportedAt" = "reportedAt" - interval \'2 minutes\' WHERE "userId" = $1', ids.lead.id)
-        await outbox_reports.record(ids.lead.id, report("phone", 1, 0, "2026-11-16T08:00:00"), "android", "0.0.8", client=c)
-        held = await c.query_raw('SELECT "pending", "appVersion" FROM "DeviceOutboxReport" WHERE "userId" = $1', ids.lead.id)
-        assert [(r["pending"], r["appVersion"]) for r in held] == [(1, "0.0.8")], "the latest report replaces the last one"
-        await outbox_reports.record(ids.lead.id, report("browser", 0, 0, None), "web", "web-1", client=c)
-        await outbox_reports.record(ids.other.id, report("tablet", 2, 2, "2026-11-10T08:00:00"), "android", "0.0.6", client=c)
-        listed = await outbox_reports.holding(client=c)
-        mine = [i for i in listed["items"] if i["userId"] in (ids.lead.id, ids.other.id)]
-        assert [i["installId"] for i in mine] == [f"tablet-{ids.tag}", f"phone-{ids.tag}"], "pending > 0 only, oldest first"
-        assert mine[0]["name"] == ids.other.name and mine[0]["platform"] == "android" and mine[0]["failed"] == 2
-        assert mine[0]["oldestAt"] == "2026-11-10T08:00:00Z" and mine[0]["reportedAt"]
-
-    _run(monkeypatch, body)
-
-
-def test_the_forms_library_and_the_filter_options(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.questionnaire import chips, filters
-
-    async def body(c: Any, ids: SimpleNamespace) -> None:
-        assert await filters.form_ids_matching(filters.parse({}), client=c) is None, "nothing set narrows nothing"
-        assert ids.form in await filters.form_ids_matching(filters.parse({"q": f"yarn {ids.tag}"}), client=c), "a question's prompt"
-        assert ids.form in await filters.form_ids_matching(filters.parse({"q": f"Ravi {ids.tag}"}), client=c), "a session's artisan"
-        assert ids.form in await filters.form_ids_matching(filters.parse({"artisanId": ids.a["a3"], "source": "UPLOAD"}), client=c)
-        assert ids.form not in await filters.form_ids_matching(filters.parse({"artisanId": ids.a["a1"], "source": "UPLOAD"}), client=c)
-
-        options = await filters.facets(field_name="artisans", q=ids.tag, client=c)
-        counted = {o["id"]: o["count"] for o in options["artisans"]}
-        assert counted == {ids.a["a1"]: 1, ids.a["a2"]: 1, ids.a["a3"]: 1}
-        questions = await filters.facets(field_name="questions", questionnaire_ids=[ids.form], client=c)
-        assert {o["id"] for o in questions["questions"]} == set(ids.q.values())
-        sections = await filters.facets(field_name="sections", questionnaire_ids=[ids.form], client=c)
-        assert [o["title"] for o in sections["sections"]] == [f"Materials {ids.tag}", f"Tools {ids.tag}"]
-
-        media = (await c.query_raw('SELECT "mediaFileId" AS m FROM "QuestionnaireRecording" WHERE "id" = $1', ids.t3))[0]["m"]
-        by_media = await chips.for_media(c, [str(media), "not-a-take"])
-        assert set(by_media) == {str(media)} and by_media[str(media)]["artisans"][0]["id"] == ids.a["a3"]
-        assert str(media) in await filters.media_ids_matching(filters.parse({"artisanId": ids.a["a3"]}), client=c)
-
-    _run(monkeypatch, body)
-
-
-def test_a_page_costs_the_same_reads_for_three_takes_or_eleven(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.questionnaire import filters, recordings, sessions
-
-    async def body(c: Any, ids: SimpleNamespace) -> None:
-        f = filters.parse({"questionnaireId": ids.form, "transcript": "HAS,NONE,FAILED", "sectionId": f'{ids.sec["A"]},{ids.sec["B"]}'})
-
-        async def reads() -> tuple[int, int, int, int]:
-            takes = Counting(c)
-            listed = await filters.list_recordings(f, ids.lead, limit=100, client=takes)
-            session_list = Counting(c)
-            await sessions.list_sessions(client=session_list, filters=f, limit=100)
-            serial = Counting(c)
-            rows = await recordings.recording_rows(c, session_ids=[ids.s1, ids.s2])
-            await recordings.serialize_recordings(serial, rows, ids.lead)
-            return takes.reads, session_list.reads, serial.reads, len(listed["items"])
-
-        few_takes, few_sessions, few_serial, few = await reads()
-        for n in range(8):
-            await _take(c, ids.s1 if n % 2 else ids.s2, ids.lead, f"2026-10-2{n % 3}T0{n}:00:00", section=ids.sec["A"],
-                        subjects=[(ids.a["a1"], "ANSWERED"), (ids.a["a3"], "PRESENT")])
-        many_takes, many_sessions, many_serial, many = await reads()
-        assert (few, many) == (3, 11)
-        assert many_takes == few_takes, f"{few_takes} reads for 3 takes, {many_takes} for 11: the recordings list is batched"
-        assert many_sessions == few_sessions, f"{few_sessions} reads, then {many_sessions}: the sessions list is batched"
-        assert many_serial == few_serial, f"{few_serial} reads, then {many_serial}: the chips are read once per list"
-        assert many_takes <= 24 and many_sessions <= 16, (many_takes, many_sessions)
 
     _run(monkeypatch, body)

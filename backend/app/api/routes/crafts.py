@@ -3,16 +3,16 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from prisma.errors import UniqueViolationError
 
+from app.api.routes.craft_categories import is_content_admin, require_content_admin
 from app.core.db import db
 from app.core.deps import (
     assert_can_delete,
     get_current_user,
     require_craft_manager,
 )
+from app.schemas.records import CraftAdopt, CraftCreate, CraftMerge, CraftUpdate
 from app.services import craft_master, cross_portal_codes
 from app.services.access import guard_record_edit
-from app.api.routes.craft_categories import is_content_admin, require_content_admin
-from app.schemas.records import CraftAdopt, CraftCreate, CraftMerge, CraftUpdate
 from app.services.pagination import page_payload
 from app.services.records import (
     Relation,
@@ -23,10 +23,10 @@ from app.services.records import (
     hydrate_relations,
     include_of,
     merge_field_provenance,
+    public_encode,
     require_record,
     resubmit_status,
 )
-from app.services.records import public_encode
 from app.services.workshop_access import (
     enforce_workshop_submission,
     link_workshop_craft,
@@ -100,7 +100,7 @@ async def _with_taxonomy(rows: Any) -> Any:
     items = [row for row in (rows if many else [rows]) if isinstance(row, dict)]
     if not items:
         return rows
-    sub_ids = sorted({row.get("subCategoryId") for row in items if row.get("subCategoryId")})
+    sub_ids = sorted({sub_id for row in items if (sub_id := row.get("subCategoryId"))})
     subs = (
         {s.id: s.categoryId for s in await db.craftsubcategory.find_many(where={"id": {"in": sub_ids}})}
         if sub_ids

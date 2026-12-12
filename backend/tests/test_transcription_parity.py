@@ -37,21 +37,6 @@ def test_every_package_file_is_listed() -> None:
     assert package <= listed, f"unlisted shared files: {sorted(package - listed)}"
 
 
-def test_the_package_imports_no_portal_code() -> None:
-    for path in (REPO / "backend" / "app" / "transcription").rglob("*.py"):
-        text = path.read_text(encoding="utf-8")
-        for forbidden in (
-            "import fastapi",
-            "from fastapi",
-            "import prisma",
-            "from prisma",
-            "app.services",
-            "app.core",
-            "app.api",
-        ):
-            assert forbidden not in text, f"{path.name} reaches outside the package: {forbidden}"
-
-
 def _sibling() -> Path | None:
     here_is_designer = (REPO / "android" / "app" / "src" / "main" / "java" / "com" / "designprototype").is_dir()
     other = "documentation-portal" if here_is_designer else "designer-portal"

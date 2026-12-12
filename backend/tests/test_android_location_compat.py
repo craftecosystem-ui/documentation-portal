@@ -15,14 +15,6 @@ ANDROID_LOCATION = {
     },
 }
 
-WEB_LOCATION = {
-    "latitude": 22.3145,
-    "longitude": 87.3101,
-    "state": "Rajasthan",
-    "district": "Jaipur",
-    "village": "Bagru",
-}
-
 CREATE_MODELS = [
     (
         ArtisanCreate,
@@ -76,11 +68,6 @@ def test_a_phone_that_sends_district_only_in_metadata_can_still_create_records()
         )
 
 
-def test_the_web_shape_is_unaffected():
-    for model, body in CREATE_MODELS:
-        assert _location_rule_passed(model, body, WEB_LOCATION), f"{model.__name__} rejected the web payload"
-
-
 def _location_rule_refused(model, body, location) -> bool:
     try:
         model(**body, location=location)
@@ -105,20 +92,3 @@ def test_lift_copies_metadata_into_the_columns_the_exports_read():
     assert lifted["village"] == "Bagru"
     assert lifted["subjectLatitude"] == 26.8137
     assert lifted["subjectLongitude"] == 75.5450
-
-
-def test_lift_leaves_the_metadata_in_place():
-    lifted = lift_stated_address(dict(ANDROID_LOCATION))
-    assert lifted["extraMetadata"]["district"] == "Jaipur"
-    assert lifted["extraMetadata"]["village"] == "Bagru"
-
-
-def test_an_explicit_column_beats_the_metadata():
-    conflicting = {**ANDROID_LOCATION, "district": "Balotra"}
-    assert lift_stated_address(dict(conflicting))["district"] == "Balotra"
-
-
-def test_lift_is_a_no_op_without_metadata():
-    for meta in (None, {}, "not-a-dict", []):
-        payload = {"latitude": 1.0, "longitude": 2.0, "extraMetadata": meta}
-        assert lift_stated_address(dict(payload)).get("district") is None

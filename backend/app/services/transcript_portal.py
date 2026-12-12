@@ -3,8 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from app.core.roles import is_admin as _is_admin
-from app.core.roles import is_content_admin
+from app.core.roles import is_admin as _is_admin, is_content_admin
 from app.services import recording_consent
 
 logger = logging.getLogger(__name__)

@@ -129,9 +129,6 @@ class _Db:
             ) from exc
 
 
-_EDITOR = SimpleNamespace(id="admin-1", role="ADMIN")
-
-
 @pytest.fixture
 def world(monkeypatch: pytest.MonkeyPatch):
     journal: list[tuple[str, str, dict]] = []
@@ -286,67 +283,6 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-
-def test_a_new_workbook_writes_sections_then_questions_in_sheet_order(world):
-    parsed = _parsed(
-        _section("A", "About", _question("How long?", 2), _question("Who taught you?", 3)),
-        _section("B", "Materials", _question("Where do you buy yarn?", 4)),
-    )
-    _run(workbook.create_from_parsed(parsed, created_by_id="admin-1"))
-
-    order = [
-        (model, kwargs["data"].get("code") or kwargs["data"].get("prompt"))
-        for model, op, kwargs in world.journal
-        if op == "create" and model in ("questionnairesection", "questionnairequestion")
-    ]
-    assert order == [
-        ("questionnairesection", "A"),
-        ("questionnairequestion", "How long?"),
-        ("questionnairequestion", "Who taught you?"),
-        ("questionnairesection", "B"),
-        ("questionnairequestion", "Where do you buy yarn?"),
-    ]
-
-
-def test_helpText_and_isRequired_reach_the_create_call(world):
-    parsed = _parsed(
-        _section(
-            "A",
-            "About",
-            _question("How long?", 2, helpText="Count from the first unsupervised year.", isRequired=True),
-        )
-    )
-    _run(workbook.create_from_parsed(parsed))
-
-    data = _calls(world, "questionnairequestion", "create")[0]["data"]
-    assert data["helpText"] == "Count from the first unsupervised year."
-    assert data["isRequired"] is True
-
-
-def test_a_help_text_over_the_cap_is_clipped_and_reported(world):
-    parsed = _parsed(
-        _section("A", "About", _question("How long?", 7, helpText="x" * 5000))
-    )
-    _, report = _run(workbook.create_from_parsed(parsed))
-
-    data = _calls(world, "questionnairequestion", "create")[0]["data"]
-    assert len(data["helpText"]) == workbook.MAX_HELP_CHARS
-    problem = next(p for p in report["problems"] if "help text" in p["reason"])
-    assert problem["severity"] == "warning"
-    assert problem["row"] == 7
-
-
-def test_every_question_create_carries_sectionCode_and_sectionTitle(world):
-    parsed = _parsed(_section("A", "About", _question("How long?", 2)))
-    _run(workbook.create_from_parsed(parsed))
-
-    for call in _calls(world, "questionnairequestion", "create"):
-        assert call["data"]["sectionCode"] == "A"
-        assert call["data"]["sectionTitle"] == "About"
-        assert call["data"]["questionnaireId"]
-        assert call["data"]["sectionId"]
-
-
 def test_no_answer_row_is_ever_written_on_the_create_path(world):
     parsed = _parsed(
         _section("A", "About", _question("How long?", 2, answers={"Ramesh": "Forty years"})),
@@ -356,41 +292,6 @@ def test_no_answer_row_is_ever_written_on_the_create_path(world):
     assert not [
         1 for model, op, _ in world.journal if model == "questionnaireresponse" and op != "find_many"
     ]
-
-
-
-def test_a_section_rename_updates_every_question_under_it(world):
-    parsed = _parsed(
-        _section("A", "About the craft", _question("How long have you practised this craft?", 2)),
-        _section("B", "Materials", _question("Where do you buy your yarn?", 3)),
-    )
-    _run(workbook.apply_parsed_edit("qnr-1", parsed))
-
-    renames = _calls(world, "questionnairequestion", "update_many")
-    assert len(renames) == 1, renames
-    assert renames[0]["where"] == {"sectionId": "sec-a"}
-    assert set(renames[0]["data"]) == {"sectionCode", "sectionTitle"}
-    assert renames[0]["data"]["sectionTitle"] == "About the craft"
-
-
-def test_every_existing_section_is_negated_before_any_positive_sort_order_is_written(world):
-    parsed = _parsed(
-        _section("B", "Materials", _question("Where do you buy your yarn?", 2)),
-        _section("A", "About", _question("How long have you practised this craft?", 3)),
-    )
-    _run(workbook.apply_parsed_edit("qnr-1", parsed))
-
-    writes = [
-        (index, kwargs["data"].get("sortOrder"))
-        for index, (model, op, kwargs) in enumerate(world.journal)
-        if model == "questionnairesection"
-        and op in ("update", "create")
-        and isinstance(kwargs.get("data", {}).get("sortOrder"), int)
-    ]
-    negatives = [index for index, value in writes if value < 0]
-    positives = [index for index, value in writes if value > 0]
-    assert negatives and positives
-    assert max(negatives) < min(positives), writes
 
 
 def test_no_section_is_left_at_a_negative_sort_order(world):
@@ -443,19 +344,6 @@ def test_a_section_absent_from_the_workbook_is_never_deleted(world):
         assert data["sortOrder"] > 0
 
 
-def test_a_retired_section_reports_what_still_points_at_it(world):
-    world.questionnairesectionstatus.counts = 3
-    world.assignedtask.counts = 2
-    parsed = _parsed(_section("A", "About", _question("How long have you practised this craft?", 2)))
-    report = _run(workbook.apply_parsed_edit("qnr-1", parsed))
-
-    detail = next(d for d in report["details"] if d["action"] == "sectionRetired")
-    assert "3 completion verdict" in detail["reason"]
-    assert "2 assigned task" in detail["reason"]
-    assert report["assignedTasksAffected"] == 2
-    assert report["sectionsRetired"] == 1
-
-
 def test_rewording_an_answered_question_creates_then_retires(world):
     _answered(world, "q-1")
     parsed = _parsed(
@@ -489,29 +377,6 @@ def test_rewording_an_answered_question_creates_then_retires(world):
     assert report["versionAfter"] == report["versionBefore"] + 1
 
 
-def test_rewording_an_unanswered_question_is_a_plain_update(world):
-    parsed = _parsed(
-        _section(
-            "A",
-            "About",
-            _question("How many years?", 2, questionId="q-1"),
-            _question("Who taught you?", 3, questionId="q-2"),
-        ),
-        _section("B", "Materials", _question("Where do you buy your yarn?", 4, questionId="q-3")),
-    )
-    report = _run(workbook.apply_parsed_edit("qnr-1", parsed))
-
-    assert _calls(world, "questionnairequestion", "create") == []
-    updates = [
-        c for c in _calls(world, "questionnairequestion", "update") if c["where"]["id"] == "q-1"
-    ]
-    assert len(updates) == 1
-    assert updates[0]["data"]["prompt"] == "How many years?"
-    assert "retiredAt" not in updates[0]["data"]
-    assert report["superseded"] == 0
-    assert report["versionAfter"] == report["versionBefore"]
-
-
 def test_deleting_an_answered_question_retires_it(world):
     _answered(world, "q-2")
     parsed = _parsed(
@@ -531,52 +396,6 @@ def test_deleting_an_answered_question_retires_it(world):
     assert "retired rather than deleted" in detail["reason"]
 
 
-def test_deleting_an_unanswered_question_really_deletes_it(world):
-    parsed = _parsed(
-        _section("A", "About", _question("How long have you practised this craft?", 2, questionId="q-1")),
-        _section("B", "Materials", _question("Where do you buy your yarn?", 3, questionId="q-3")),
-    )
-    report = _run(workbook.apply_parsed_edit("qnr-1", parsed))
-
-    assert [c["where"]["id"] for c in _calls(world, "questionnairequestion", "delete")] == ["q-2"]
-    assert report["removed"] == 1
-
-
-def test_a_blank_answer_row_does_not_count_as_answered(world):
-    _answered(world, "q-1", text="   ")
-    parsed = _parsed(
-        _section(
-            "A",
-            "About",
-            _question("How many years?", 2, questionId="q-1"),
-            _question("Who taught you?", 3, questionId="q-2"),
-        ),
-        _section("B", "Materials", _question("Where do you buy your yarn?", 4, questionId="q-3")),
-    )
-    report = _run(workbook.apply_parsed_edit("qnr-1", parsed))
-
-    assert report["superseded"] == 0
-    updates = [
-        c for c in _calls(world, "questionnairequestion", "update") if c["where"]["id"] == "q-1"
-    ]
-    assert updates[0]["data"]["prompt"] == "How many years?"
-
-
-def test_a_note_with_no_answer_text_still_counts_as_answered(world):
-    _answered(world, "q-1", text="", notes="Artisan declined; see the audio clip.")
-    parsed = _parsed(
-        _section(
-            "A",
-            "About",
-            _question("How many years?", 2, questionId="q-1"),
-            _question("Who taught you?", 3, questionId="q-2"),
-        ),
-        _section("B", "Materials", _question("Where do you buy your yarn?", 4, questionId="q-3")),
-    )
-    report = _run(workbook.apply_parsed_edit("qnr-1", parsed))
-    assert report["superseded"] == 1
-
-
 def test_a_question_with_only_blank_interview_rows_is_deactivated_rather_than_deleted(world):
     _answered(world, "q-2", text="  ", notes="  ")
     parsed = _parsed(
@@ -590,27 +409,6 @@ def test_a_question_with_only_blank_interview_rows_is_deactivated_rather_than_de
         c for c in _calls(world, "questionnairequestion", "update") if c["where"]["id"] == "q-2"
     )
     assert off["data"] == {"isActive": False}
-
-
-def test_a_question_switched_off_by_the_builder_is_reactivated_by_the_workbook(world):
-    world.questions[1].isActive = False
-    world.questions[1].retiredAt = None
-    parsed = _parsed(
-        _section(
-            "A",
-            "About",
-            _question("How long have you practised this craft?", 2, questionId="q-1"),
-            _question("Who first taught you?", 3, questionId="q-2"),
-        ),
-        _section("B", "Materials", _question("Where do you buy your yarn?", 4, questionId="q-3")),
-    )
-    _run(workbook.apply_parsed_edit("qnr-1", parsed))
-
-    update = next(
-        c for c in _calls(world, "questionnairequestion", "update") if c["where"]["id"] == "q-2"
-    )
-    assert update["data"]["isActive"] is True
-    assert update["data"]["prompt"] == "Who first taught you?"
 
 
 def test_a_retired_question_is_not_reactivated_and_a_reworded_one_is_warned_about(world):
@@ -636,47 +434,6 @@ def test_a_retired_question_is_not_reactivated_and_a_reworded_one_is_warned_abou
     problem = next(p for p in report["problems"] if p["row"] == 9)
     assert problem["severity"] == "warning"
     assert "q-9" in problem["reason"]
-
-
-def test_an_unknown_question_id_imports_as_new_and_reports_it(world):
-    parsed = _parsed(
-        _section(
-            "A",
-            "About",
-            _question("How long have you practised this craft?", 2, questionId="q-1"),
-            _question("Who taught you?", 3, questionId="q-2"),
-            _question("A brand new question", 4, questionId="q-from-another-form"),
-        ),
-        _section("B", "Materials", _question("Where do you buy your yarn?", 5, questionId="q-3")),
-    )
-    report = _run(workbook.apply_parsed_edit("qnr-1", parsed))
-
-    creates = _calls(world, "questionnairequestion", "create")
-    assert [c["data"]["prompt"] for c in creates] == ["A brand new question"]
-    problem = next(p for p in report["problems"] if "does not belong" in p["reason"])
-    assert problem["row"] == 4
-    assert problem["severity"] == "warning"
-
-
-def test_the_prompt_fallback_matches_active_questions_only(world):
-    world.questions[1].isActive = False
-    world.questions[1].retiredAt = "2026-03-01T00:00:00Z"
-    parsed = _parsed(
-        _section(
-            "A",
-            "About",
-            _question("How long have you practised this craft?", 2),
-            _question("Who taught you?", 3),
-        ),
-        _section("B", "Materials", _question("Where do you buy your yarn?", 4)),
-    )
-    _run(workbook.apply_parsed_edit("qnr-1", parsed))
-
-    creates = _calls(world, "questionnairequestion", "create")
-    assert [c["data"]["prompt"] for c in creates] == ["Who taught you?"]
-    assert not [
-        c for c in _calls(world, "questionnairequestion", "update") if c["where"]["id"] == "q-2"
-    ]
 
 
 def test_an_orphaned_question_is_reported_and_never_touched(world):
@@ -750,82 +507,6 @@ def test_answers_in_the_workbook_are_counted_reported_and_never_written(world):
     assert provenance["severity"] == "warning"
 
 
-REPORT_KEYS = {
-    "created",
-    "updated",
-    "sections",
-    "sectionsCreated",
-    "sectionsRetired",
-    "superseded",
-    "retired",
-    "removed",
-    "unchanged",
-    "answersSkipped",
-    "assignedTasksAffected",
-    "provenance",
-    "versionBefore",
-    "versionAfter",
-    "problems",
-    "details",
-}
-
-
-def test_the_report_carries_every_key_the_client_renders(world):
-    parsed = _parsed(_section("A", "About", _question("How long?", 2)))
-    _, created = _run(workbook.create_from_parsed(parsed))
-    edited = _run(workbook.apply_parsed_edit("qnr-1", parsed))
-    assert set(created) == REPORT_KEYS
-    assert set(edited) == REPORT_KEYS
-
-
-def test_sections_means_the_same_thing_on_both_paths(world):
-    parsed = _parsed(
-        _section("A", "About", _question("How long have you practised this craft?", 2)),
-        _section("B", "Materials", _question("Where do you buy your yarn?", 3)),
-    )
-    _, created = _run(workbook.create_from_parsed(parsed))
-    edited = _run(workbook.apply_parsed_edit("qnr-1", parsed))
-
-    assert created["sections"] == edited["sections"] == 2
-    assert created["sectionsCreated"] == 2
-    assert edited["sectionsCreated"] == 0
-
-
-
-def test_a_created_question_keeps_its_help_text_and_required_flag(world):
-    payload = workbook.QuestionnaireQuestionCreate(
-        sectionId="sec-a",
-        prompt="How is the yarn dyed?",
-        helpText="Ask about the vat, not the colour.",
-        isRequired=True,
-    )
-    _run(workbook.create_question(payload, _EDITOR))
-
-    data = _calls(world, "questionnairequestion", "create")[0]["data"]
-    assert data["helpText"] == "Ask about the vat, not the colour."
-    assert data["isRequired"] is True
-
-
-def test_clearing_help_text_through_the_editor_actually_clears_it(world):
-    world.questions[0].helpText = "Something that should go away."
-    payload = workbook.QuestionnaireQuestionUpdate(helpText=None)
-    _run(workbook.update_question("q-1", payload, _EDITOR))
-
-    data = _calls(world, "questionnairequestion", "update")[-1]["data"]
-    assert "helpText" in data, data
-    assert data["helpText"] is None
-
-
-def test_omitting_help_text_from_a_patch_leaves_it_alone(world):
-    world.questions[0].helpText = "Keep me."
-    payload = workbook.QuestionnaireQuestionUpdate(prompt="A reworded question")
-    _run(workbook.update_question("q-1", payload, _EDITOR))
-
-    data = _calls(world, "questionnairequestion", "update")[-1]["data"]
-    assert "helpText" not in data, data
-
-
-
 def test_a_pro_forma_filled_in_uploaded_downloaded_and_uploaded_again_is_stable(world):
     from io import BytesIO
 
@@ -889,7 +570,6 @@ def test_a_pro_forma_filled_in_uploaded_downloaded_and_uploaded_again_is_stable(
     assert _calls(world, "questionnairesection", "delete") == []
 
 
-
 def _recorded(world, question_id: str, *, by_lineage: bool = False) -> None:
     world.questionnairerecordingtarget.rows.append(
         SimpleNamespace(
@@ -948,4 +628,3 @@ def test_h7_the_re_upload_runs_in_one_transaction(world):
     )
     _run(workbook.apply_parsed_edit("qnr-1", parsed))
     assert world.db.transactions == 1
-

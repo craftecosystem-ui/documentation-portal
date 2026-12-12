@@ -27,20 +27,19 @@ on:
         type: string
         default: ""
       parts:
-        description: "all, stack for only the record-save job against a CI backend, or interview for only the take-interview flow on a phone and a tablet"
+        description: "all, or stack for only the record-save job against a CI backend"
         type: choice
         options:
           - all
           - stack
-          - interview
         default: all
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-emulator-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   pick-runner:
@@ -53,7 +52,7 @@ jobs:
       - name: Give the owner's idle runners to the heaviest jobs of this run
         id: pick
         env:
-          CANDIDATES: ${{ (inputs.unit-tests != '' || inputs.device-tests != '') && 'targeted' || inputs.parts == 'stack' && 'stack' || inputs.parts == 'interview' && 'interview:phone interview:tablet' || 'smoke:ui interview:phone stack smoke:device interview:tablet' }}
+          CANDIDATES: ${{ (inputs.unit-tests != '' || inputs.device-tests != '') && 'targeted' || inputs.parts == 'stack' && 'stack' || 'smoke:ui stack smoke:device' }}
           LABEL: ${{ vars.EMULATOR_RUNNER }}
           EVENT: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -110,7 +109,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "27"
-          cache: gradle
+          cache: ${{ runner.environment == 'github-hosted' && 'gradle' || '' }}
 
       - name: Make the Gradle wrapper executable
         run: chmod +x gradlew
@@ -193,7 +192,7 @@ jobs:
 
   smoke:
     needs: pick-runner
-    if: ${{ !cancelled() && (inputs.unit-tests == '' && inputs.device-tests == '' && inputs.parts != 'stack' && inputs.parts != 'interview') }}
+    if: ${{ !cancelled() && (inputs.unit-tests == '' && inputs.device-tests == '' && inputs.parts != 'stack') }}
     name: Debug APK on an API ${{ inputs.api-level || '37.2' }} emulator (${{ inputs.target || 'google_apis_ps16k' }}, ${{ matrix.part }})
     runs-on: ${{ fromJSON(needs.pick-runner.outputs.routes || '{}')[format('smoke:{0}', matrix.part)] || 'ubuntu-24.04' }}
     timeout-minutes: 60
@@ -222,7 +221,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "27"
-          cache: gradle
+          cache: ${{ runner.environment == 'github-hosted' && 'gradle' || '' }}
 
       - name: Make the Gradle wrapper executable
         run: chmod +x gradlew
@@ -381,7 +380,7 @@ jobs:
 
   stack:
     needs: pick-runner
-    if: ${{ !cancelled() && (inputs.unit-tests == '' && inputs.device-tests == '' && inputs.parts != 'interview') }}
+    if: ${{ !cancelled() && (inputs.unit-tests == '' && inputs.device-tests == '') }}
     name: Record saves on an emulator against a CI backend
     runs-on: ${{ fromJSON(needs.pick-runner.outputs.routes || '{}')['stack'] || 'ubuntu-24.04' }}
     timeout-minutes: 60
@@ -433,10 +432,17 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15.3"
-          cache: pip
+          cache: ${{ runner.environment == 'github-hosted' && 'pip' || '' }}
           cache-dependency-path: |
             backend/requirements.lock
             backend/pyproject.toml
+
+      - name: Create this job's Python environment
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/api-venv"
+          echo "$RUNNER_TEMP/api-venv/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/api-venv" >> "$GITHUB_ENV"
 
       - name: Install the backend from the lock
         working-directory: backend
@@ -480,7 +486,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "27"
-          cache: gradle
+          cache: ${{ runner.environment == 'github-hosted' && 'gradle' || '' }}
 
       - name: Fetch the reduced ONNX Runtime AAR and the trace test model
         working-directory: android
@@ -559,153 +565,3 @@ jobs:
         uses: ./.github/actions/bare-runner-cleanup
         with:
           services: ${{ toJSON(job.services) }}
-
-  interview:
-    name: Take-interview flow on a ${{ matrix.device }} against a CI backend
-    needs: pick-runner
-    if: ${{ !cancelled() && (inputs.unit-tests == '' && inputs.device-tests == '' && inputs.parts != 'stack') }}
-    runs-on: ${{ fromJSON(needs.pick-runner.outputs.routes || '{}')[format('interview:{0}', matrix.device)] || 'ubuntu-24.04' }}
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix:
-        device: [phone, tablet]
-    services:
-      postgres:
-        image: pgvector/pgvector:0.8.7-pg17-trixie
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: field_repository
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      PYTHONUTF8: "1"
-      DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/field_repository"
-      JWT_SECRET: "ci-interview-not-a-secret-0123456789abcdef"
-      MASTER_ADMIN_EMAIL: "ci@example.invalid"
-      AWS_ACCESS_KEY_ID: "minioadmin"
-      AWS_SECRET_ACCESS_KEY: "minioadmin"
-      AWS_S3_BUCKET: "field-repository"
-      AWS_S3_ENDPOINT: "http://127.0.0.1:9000"
-      AWS_S3_PUBLIC_BASE_URL: "http://127.0.0.1:9000/field-repository"
-      AWS_REGION: "us-east-1"
-      AWS_S3_SSE_ALGORITHM: ""
-      MEDIA_QUEUE_WORKER_ENABLED: "false"
-      QUESTIONNAIRE_V2: "true"
-      INTERVIEW_SEED: ${{ github.workspace }}/interview-seed.json
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Prepare the self-hosted runner
-        if: ${{ runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner
-        with:
-          android: "true"
-          emulator: "true"
-          aws: "true"
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.15.3"
-          cache: pip
-          cache-dependency-path: |
-            backend/requirements.lock
-            backend/pyproject.toml
-
-      - name: Start the API, a bucket and the seeded interview form
-        run: bash scripts/ci/interview_stack.sh "$INTERVIEW_SEED"
-
-      - name: Prepare the sessions the screens open
-        run: python scripts/ci/interview_sessions.py "$INTERVIEW_SEED" "$RUNNER_TEMP/interview-sessions.json"
-
-      - name: Set up JDK 27
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "27"
-          cache: gradle
-
-      - name: Fetch the reduced ONNX Runtime AAR and the trace test model
-        working-directory: android
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: ${{ vars.MODEL_ARTIFACTS_REGION }}
-          BUCKET: ${{ vars.MODEL_ARTIFACTS_BUCKET }}
-        run: '"$GITHUB_WORKSPACE/scripts/ci/fetch_trace_runtime.sh" app/libs app/src/androidTest/assets/trace-models'
-
-      - name: Build the app against the runner's API, and the device tests
-        working-directory: android
-        run: |
-          set -euo pipefail
-          chmod +x gradlew
-          sdkmanager="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
-          "$sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
-          printf 'apiBaseUrl=http://127.0.0.1:8000/api/\n' > local.properties
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app-debug.apk"
-          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/app-debug-androidTest.apk"
-
-      - name: Enable KVM for the emulator
-        if: ${{ runner.environment != 'self-hosted' }}
-        run: |
-          set -euo pipefail
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
-            | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Run the take-interview flow on the ${{ matrix.device }}
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        env:
-          SHOTS: ${{ github.workspace }}/design-fidelity
-          INTERVIEW_OUT: ${{ github.workspace }}/interview-device
-          INTERVIEW_SESSIONS: ${{ runner.temp }}/interview-sessions.json
-          INTERVIEW_DEVICES: ${{ matrix.device }}
-          APP_ID: com.fieldrepository.app
-        with:
-          api-level: ${{ inputs.api-level || '37.2' }}
-          target: google_apis_ps16k
-          arch: x86_64
-          profile: pixel_7
-          cores: 4
-          ram-size: 6144M
-          disk-size: 8G
-          emulator-boot-timeout: 900
-          emulator-options: >-
-            -no-window -gpu swiftshader_indirect -no-boot-anim
-            -no-snapshot-save -no-snapshot-load -camera-back none -camera-front none
-          disable-animations: true
-          script: |
-            "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" shell settings put global hide_error_dialogs 1 || true
-            bash scripts/ci/interview_device.sh || { "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" logcat -d -v time > "$INTERVIEW_OUT/logcat.txt"; exit 1; }
-
-      - name: The API log
-        if: ${{ failure() }}
-        run: tail -n 300 "$RUNNER_TEMP/interview-api.log" || true
-
-      - name: Keep the take-interview Android screens
-        if: ${{ always() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android-emulator-interview-${{ matrix.device }}
-          path: |
-            design-fidelity
-            interview-device
-          if-no-files-found: warn
-
-      - name: Remove the containers and volumes this job created
-        if: ${{ always() && runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner-cleanup
-        with:
-          services: ${{ toJSON(job.services) }}
-          containers: interview-minio

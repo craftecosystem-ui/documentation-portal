@@ -93,7 +93,8 @@ async def current_answer(client: Any, artisan_id: str, lineage_id: str) -> dict[
 
 async def answers_for(client: Any, *, artisan_ids: list[str] | None = None, session_id: str | None = None,
                       questionnaire_id: str | None = None) -> list[dict[str, Any]]:
-    where, params = [], []
+    where: list[str] = []
+    params: list[str | list[str]] = []
     if artisan_ids is not None:
         params.append(artisan_ids)
         where.append(f'a."artisanId" = ANY(${len(params)}::text[])')

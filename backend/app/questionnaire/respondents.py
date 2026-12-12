@@ -125,7 +125,7 @@ async def remove(session_id: str, respondent_id: str, user: Any, *, client: Any 
     await require(db, respondent_id, session_id)
     counts = await row_counts(db, respondent_id)
     if counts["answers"] or counts["takes"]:
-        fail("RESPONDENT_HAS_ROWS", **counts)
+        fail("RESPONDENT_HAS_ROWS", answers=counts["answers"], takes=counts["takes"])
     await db.execute_raw('DELETE FROM "QuestionnaireRespondent" WHERE "id" = $1', respondent_id)
 
 

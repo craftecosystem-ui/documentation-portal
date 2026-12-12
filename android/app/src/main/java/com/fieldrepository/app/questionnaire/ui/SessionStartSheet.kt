@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag as semanticsTag
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.Naming
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QArtisanOption
 import com.fieldrepository.app.questionnaire.data.QArtisanRef
 import com.fieldrepository.app.questionnaire.data.QFormOption
@@ -279,7 +280,7 @@ fun SessionStartSheet(
     LaunchedEffect(form.workshopId) {
         resolving = true
         val resolution = withTimeoutOrNull(4_000) {
-            runCatching {
+            attempt {
                 if (QuestionnairePortal.FILES_UNDER_DESIGN_WORKSHOP) v2.api.formFor(designWorkshopId = form.workshopId.ifBlank { null })
                 else v2.api.formFor(workshopId = form.workshopId.ifBlank { null })
             }.getOrNull()
@@ -291,14 +292,14 @@ fun SessionStartSheet(
     }
 
     LaunchedEffect(Unit) {
-        val names = withContext(Dispatchers.IO) { runCatching { v2.api.crafts().items.mapNotNull { (it.name ?: it.title)?.trim()?.ifBlank { null } } }.getOrDefault(emptyList()) }
+        val names = withContext(Dispatchers.IO) { attempt { v2.api.crafts().items.mapNotNull { (it.name ?: it.title)?.trim()?.ifBlank { null } } }.getOrDefault(emptyList()) }
         craftCatalog = names
     }
     LaunchedEffect(form.workshopId, showAll) {
         scopedLoading = true
         val id = form.workshopId.ifBlank { null }
         val key = if (QuestionnairePortal.FILES_UNDER_DESIGN_WORKSHOP) "designWorkshopId" else "workshopId"
-        val fetched = if (id == null) null else withContext(Dispatchers.IO) { runCatching {
+        val fetched = if (id == null) null else withContext(Dispatchers.IO) { attempt {
             val scope = if (showAll) emptyMap() else mapOf(key to id)
             val found = mutableListOf<QArtisanOption>()
             for (page in 1..ARTISAN_PAGES) {
@@ -343,7 +344,7 @@ fun SessionStartSheet(
             val locals = registered.filter { (id, _) -> id in form.artisanIds }.map { (id, a) ->
                 id to QuestionnairePortal.artisanCreateJson(a, form.workshopId)
             }
-            runCatching {
+            attempt {
                 v2.outbox.startSession(form.toCreate(key, meId, Instant.now()), meId, localArtisans = locals, guestIds = form.guests.map { it.localId })
             }
                 .onSuccess {
@@ -523,7 +524,7 @@ fun SessionStartSheet(
                             starting = true
                             scope.launch {
                                 val match = if (form.artisanIds.isEmpty()) null else withTimeoutOrNull(4_000) {
-                                    runCatching {
+                                    attempt {
                                         v2.api.openMatch(form.questionnaireId, form.workshopId.ifBlank { null }.takeUnless { QuestionnairePortal.FILES_UNDER_DESIGN_WORKSHOP }, form.artisanIds.joinToString(","), form.date.toString()).items.firstOrNull()
                                     }.getOrNull()
                                 }
@@ -555,7 +556,7 @@ fun SessionStartSheet(
 
     openMatch?.let { match ->
         val lead = match.researchers.firstOrNull()?.name?.let(QuestionnaireCopy::firstName).orEmpty()
-        val started = match.startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.now()
+        val started = match.startedAt?.let { attempt { Instant.parse(it) }.getOrNull() } ?: Instant.now()
         OpenMatchPrompt(
             body = QuestionnaireCopy.p1Body(lead, match.participants.map { QuestionnaireCopy.firstName(it.name) }, started),
             onNew = { openMatch = null; starting = true; create() },

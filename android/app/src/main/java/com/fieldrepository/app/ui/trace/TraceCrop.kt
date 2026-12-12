@@ -1,6 +1,7 @@
 package com.fieldrepository.app.ui.trace
 
 import androidx.compose.runtime.Immutable
+import com.fieldrepository.app.data.attempt
 
 @Immutable
 data class TraceCropRect(val x: Int, val y: Int, val width: Int, val height: Int)
@@ -145,7 +146,7 @@ fun traceCropRgba(
     if (traceIsWholeFrame(box, width, height)) return TraceCroppedPixels(src, box)
 
     val rowBytes = box.width * 4
-    val out = runCatching { ByteArray(rowBytes * box.height) }.getOrNull() ?: return null
+    val out = attempt { ByteArray(rowBytes * box.height) }.getOrNull() ?: return null
     for (row in 0 until box.height) {
         val from = ((box.y + row) * width + box.x) * 4
         System.arraycopy(src, from, out, row * rowBytes, rowBytes)

@@ -3,8 +3,9 @@ from __future__ import annotations
 import hashlib
 import json
 import pathlib
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Iterable, Literal
+from typing import Any, Literal
 
 from app.core.db import db
 from app.services.concurrency import gather_reads
@@ -187,7 +188,7 @@ def _missing_clause(kind: str, rule: dict[str, Any]) -> dict[str, Any]:
     raise ValueError(f"unknown completeness check {check!r}")
 
 
-_NOTHING = {"id": {"in": []}}
+_NOTHING: dict[str, dict[str, list[str]]] = {"id": {"in": []}}
 
 
 def missing_where(kind: str, mode: str) -> dict[str, Any]:

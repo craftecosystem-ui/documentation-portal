@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
-from typing import Any, Callable, Iterable
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from typing import Any
 
 from app.services import aadhaar_fingerprint
 from app.services.artisan_identity import mask_aadhaar
@@ -36,8 +37,8 @@ def money(value: Any) -> str | None:
 
 
 def dims(*parts: Any) -> str | None:
-    values = [num(p) for p in parts if p is not None]
-    values = [v for v in values if v]
+    numbers = [num(p) for p in parts if p is not None]
+    values = [v for v in numbers if v]
     return " x ".join(values) if values else None
 
 
@@ -475,20 +476,3 @@ def sheet_row(kind: str, record: Any, media: Iterable[Any] = ()) -> list[str]:
         *provenance_row(record),
         *media_row(media),
     ]
-
-
-def record_table(
-    kind: str,
-    records: Iterable[Any],
-    media_by_record: dict[str, list[Any]] | None = None,
-) -> dict[str, Any]:
-    spec = SPECS[kind]
-    lookup = media_by_record or {}
-    rows = [sheet_row(kind, record, lookup.get(record.id, [])) for record in records]
-    return {
-        "kind": kind,
-        "label": spec.plural,
-        "color": spec.color,
-        "columns": sheet_columns(kind),
-        "rows": rows,
-    }

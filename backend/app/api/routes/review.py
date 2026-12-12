@@ -6,11 +6,9 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from prisma import Json
 from pydantic import Field, ValidationError
 
 from app.core.db import db
-from app.questionnaire.live import live_media_where
 from app.core.deps import (
     ROLE_RANK,
     can_access_review,
@@ -21,14 +19,14 @@ from app.core.deps import (
     get_value,
     is_admin,
     is_master_admin,
-    role_rank,
     require_reviewer,
+    role_rank,
     values_match,
 )
+from app.questionnaire import review as v2_review, shims_fr as v2_shims
+from app.questionnaire.live import live_media_where
 from app.schemas.common import APIModel, ReviewAction
 from app.schemas.questionnaire import QuestionnaireInterviewUpdate
-from app.questionnaire import review as v2_review
-from app.questionnaire import shims_fr as v2_shims
 from app.schemas.records import (
     ArtisanUpdate,
     ProcessUpdate,
@@ -39,12 +37,22 @@ from app.schemas.records import (
 )
 from app.services import aadhaar_fingerprint, email_outbox, review_reasons
 from app.services.access import record_revision, record_workshop_id
-from app.services.records import clean_data, decimal_to_string, jsonify_metadata, merge_field_provenance
-from app.services.records import review_update
-from app.services.records import public_encode
-from app.services.review_reasons import reason_label
+from app.services.records import (
+    clean_data,
+    decimal_to_string,
+    jsonify_metadata,
+    merge_field_provenance,
+    public_encode,
+    review_update,
+)
 from app.services.review_queue import reviewable_creator_roles
-from app.services.workshop_access import edit_workshop_ids, record_needs_admin_approval, stamp_workshop_submission
+from app.services.review_reasons import reason_label
+from app.services.workshop_access import (
+    edit_workshop_ids,
+    record_needs_admin_approval,
+    stamp_workshop_submission,
+)
+from prisma import Json
 
 logger = logging.getLogger(__name__)
 
@@ -351,7 +359,6 @@ async def list_pending_reviews(
     order: str = Query(default="oldest", pattern="^(oldest|newest)$"),
     artisan_id: str | None = Query(default=None, alias="artisanId"),
 ) -> dict[str, Any]:
-    paged = page is not None
     types: tuple[str, ...] | None = None
     if record_type:
         wanted = {part.strip().lower() for part in record_type.split(",") if part.strip()}
@@ -364,7 +371,7 @@ async def list_pending_reviews(
         types = tuple(sorted(wanted))
     roles = _reviewable_creator_roles(reviewer)
     if roles is not None and not roles:
-        if paged:
+        if page is not None:
             return {"items": [], "total": 0, "page": page, "pageSize": page_size}
         return {"items": [], "total": 0, "truncated": False}
     filters = PendingFilters(
@@ -378,7 +385,7 @@ async def list_pending_reviews(
     sources = filters.sources()
     order_by = {"submittedAt": "desc" if filters.newest_first else "asc"}
 
-    if not paged:
+    if page is None:
         loaded: list[tuple[str, Any, tuple[str, ...]]] = []
         truncated = False
         for source_type, delegate, label_fields in sources:
@@ -1107,11 +1114,11 @@ async def send_record_for_revision(
             detail="Pick a reason from the list.",
         )
     notes = (payload.notes or "").strip()
-    if not notes and (reason is None or reason.needs_note):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Comments are required when sending a record back for revision",
-        )
     if not notes:
+        if reason is None or reason.needs_note:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Comments are required when sending a record back for revision",
+            )
         payload = ReviewAction(notes=reason.label, reason=reason.code)
     return await set_review_status(record_type, record_id, "NEEDS_REVISION", payload, reviewer)

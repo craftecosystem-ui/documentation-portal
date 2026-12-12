@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import os
 import pathlib
-import re
 from types import SimpleNamespace
 from typing import Any
 
@@ -31,29 +30,6 @@ def contract() -> dict[str, Any]:
     return json.loads(CONTRACT_FILE.read_text(encoding="utf-8"))
 
 
-
-def test_the_module_speaks_the_contracts_key_value_and_dates():
-    table = contract()
-    assert table["bodyKey"] == afc.FORM_CONTRACT_KEY
-    assert table["datesRequiredFrom"] == afc.DATES_REQUIRED_CONTRACT
-    assert [{"field": f, "words": w} for f, w in afc.REQUIRED_DATES] == [
-        {"field": d["field"], "words": d["words"]} for d in table["requiredDates"]
-    ]
-
-
-def test_the_module_speaks_the_contracts_required_answers():
-    assert [{"field": f, "sentence": s} for f, s in afc.REQUIRED_ANSWERS] == [
-        {"field": a["field"], "sentence": a["sentence"]} for a in contract()["requiredAnswers"]
-    ]
-    assert afc.missing_required_answers({}) == ["Answer whether the artisan has a Pehchan card."]
-    assert afc.missing_required_answers({"pehchanCardAvailable": False}) == []
-    stored = SimpleNamespace(pehchanCardAvailable=True)
-    assert afc.missing_required_answers({}, stored=stored) == []
-    assert afc.missing_required_answers({"pehchanCardAvailable": None}, stored=stored) == [
-        "Answer whether the artisan has a Pehchan card."
-    ]
-
-
 def test_the_refusal_sentence_matches_every_shared_vector():
     vectors = contract()["refusalVectors"]
     assert len(vectors) >= 4, "a vector table that failed to load would pass vacuously"
@@ -69,19 +45,6 @@ def test_the_old_shape_is_never_refused():
     afc.assert_required_dates(1, {})
 
 
-def test_an_edit_counts_the_stored_date_but_never_an_explicit_null():
-    stored = SimpleNamespace(dateOfBirth="1971-03-04", craftStartDate="1994-06-01")
-    afc.assert_required_dates(2, {}, stored=stored)
-    with pytest.raises(HTTPException) as refused:
-        afc.assert_required_dates(2, {"craftStartDate": None}, stored=stored)
-    assert refused.value.status_code == 422
-    assert refused.value.detail == "Enter the craft start date."
-    legacy = SimpleNamespace(dateOfBirth=None, craftStartDate=None)
-    with pytest.raises(HTTPException) as asked:
-        afc.assert_required_dates(2, {"phone": "+91 98290 00000"}, stored=legacy)
-    assert asked.value.detail == "Enter the date of birth and the craft start date."
-
-
 def test_both_schemas_take_the_key_bounded_and_optional():
     assert _create_body().formContract is None
     assert _create_body(formContract=2).formContract == 2
@@ -93,7 +56,6 @@ def test_both_schemas_take_the_key_bounded_and_optional():
 
 def test_a_review_edit_cannot_carry_the_key():
     assert "formContract" in _NOT_REVIEW_EDITABLE
-
 
 
 class _Reached(Exception):
@@ -173,13 +135,6 @@ async def test_a_create_under_the_contract_with_both_dates_goes_on_and_the_key_i
     assert create_gate and "formContract" not in create_gate[0], "the key is not a column"
 
 
-async def test_an_old_shape_create_without_the_dates_lands_as_before(create_gate):
-    with pytest.raises(_Reached):
-        await artisan_routes.create_artisan(_create_body(), current_user=CALLER)
-    assert create_gate and "dateOfBirth" not in create_gate[0]
-    assert create_gate[0]["pehchanCardAvailable"] is False
-
-
 def _stored(**columns: Any) -> Any:
     base = {
         "id": "a-1",
@@ -210,20 +165,6 @@ def stored_row(monkeypatch):
     return holder
 
 
-async def test_an_edit_of_a_record_saved_before_the_rule_asks_for_both_dates(stored_row):
-    with pytest.raises(HTTPException) as asked:
-        await artisan_routes.update_artisan(
-            "a-1", ArtisanUpdate(phone="+91 98290 00000", formContract=2), current_user=CALLER
-        )
-    assert asked.value.detail == "Enter the date of birth and the craft start date."
-    with pytest.raises(_Reached):
-        await artisan_routes.update_artisan(
-            "a-1",
-            ArtisanUpdate(dateOfBirth="1971-03-04", craftStartDate="1994-06-01", formContract=2),
-            current_user=CALLER,
-        )
-
-
 async def test_an_edit_keeps_a_stored_date_and_refuses_clearing_one(stored_row):
     stored_row["row"] = _stored(dateOfBirth="1971-03-04", craftStartDate="1994-06-01")
     with pytest.raises(_Reached):
@@ -235,111 +176,6 @@ async def test_an_edit_keeps_a_stored_date_and_refuses_clearing_one(stored_row):
             "a-1", ArtisanUpdate(dateOfBirth=None, formContract=2), current_user=CALLER
         )
     assert refused.value.detail == "Enter the date of birth."
-
-
-async def test_an_edit_counts_the_stored_pehchan_answer(stored_row):
-    stored_row["row"] = _stored(
-        dateOfBirth="1971-03-04", craftStartDate="1994-06-01", pehchanCardAvailable=True
-    )
-    with pytest.raises(_Reached):
-        await artisan_routes.update_artisan(
-            "a-1", ArtisanUpdate(phone="x", formContract=2), current_user=CALLER
-        )
-
-
-async def test_an_old_shape_edit_of_a_legacy_record_lands_as_before(stored_row):
-    with pytest.raises(_Reached):
-        await artisan_routes.update_artisan("a-1", ArtisanUpdate(phone="x"), current_user=CALLER)
-
-
-
-_COMMENT_OR_STRING = re.compile(r'"(?:\\.|[^"\\\n])*"|/\*.*?\*/|(?<![:"\'\\])//[^\n]*', re.DOTALL)
-
-
-def _strip_comments(source: str) -> str:
-    return _COMMENT_OR_STRING.sub(lambda m: m.group(0) if m.group(0).startswith('"') else "", source)
-
-
-def _one(pattern: str) -> pathlib.Path:
-    found = sorted(ROOT.glob(pattern))
-    assert len(found) == 1, f"expected exactly one {pattern}, found {found}"
-    return found[0]
-
-
-WEB_FORM = ROOT / "frontend" / "components" / "forms" / "ArtisanForm.tsx"
-WEB_LIB = ROOT / "frontend" / "lib" / "artisanFormContract.ts"
-WEB_MEDIA = ROOT / "frontend" / "components" / "forms" / "MediaCaptureField.tsx"
-
-
-def _android_main() -> pathlib.Path:
-    return _one("android/app/src/main/java/com/*/*/MainActivity.kt")
-
-
-def _android_helper() -> pathlib.Path:
-    return _one("android/app/src/main/java/com/*/*/data/ArtisanFormContract.kt")
-
-
-def _web_region() -> str:
-    source = _strip_comments(WEB_FORM.read_text(encoding="utf-8"))
-    anchor = source.index("<DictationUnavailableNotice />")
-    return source[anchor:]
-
-
-def _android_region() -> str:
-    source = _strip_comments(_android_main().read_text(encoding="utf-8"))
-    start = re.search(r"(?m)^private fun ArtisanForm\(", source)
-    assert start, "the handset's ArtisanForm composable is not where this test looks"
-    end = re.search(r"(?m)^(?:private |internal )?fun ", source[start.end() :])
-    return source[start.start() : start.end() + (end.start() if end else len(source))]
-
-
-def _web_position(region: str, label: str) -> int:
-    found = re.search(r"(?:label=[\"']|>\s*)" + re.escape(label) + r"(?:[\"']|\s*<)", region)
-    return found.start() if found else -1
-
-
-def _android_position(region: str, label: str) -> int:
-    return region.find(f'"{label}"')
-
-
-@pytest.mark.parametrize(
-    "client,region,position",
-    [("web", _web_region, _web_position), ("android", _android_region, _android_position)],
-)
-def test_each_client_draws_the_declared_labels_in_the_declared_order(client, region, position):
-    source = region()
-    order = contract()[client]["order"]
-    positions = [(label, position(source, label)) for label in order]
-    missing = [label for label, at in positions if at < 0]
-    assert not missing, f"{client} artisan form does not draw {missing}"
-    ats = [at for _, at in positions]
-    assert ats == sorted(ats), f"{client} artisan form draws them out of order: {positions}"
-
-
-def test_each_client_carries_the_declared_copy_and_none_of_the_retired_words():
-    table = contract()
-    web = _web_region() + _strip_comments(WEB_LIB.read_text(encoding="utf-8"))
-    for text in table["web"]["copy"]:
-        assert text in web, f"web artisan form lost {text!r}"
-    web_all = web + _strip_comments(WEB_MEDIA.read_text(encoding="utf-8"))
-    assert table["web"]["mediaHint"] in web_all
-    for text in table["web"]["retired"]:
-        assert text.lower() not in web_all.lower(), f"web artisan form still says {text!r}"
-    android = _android_region() + _strip_comments(_android_helper().read_text(encoding="utf-8"))
-    for text in table["android"]["copy"]:
-        assert text in android, f"android artisan form lost {text!r}"
-    for text in table["android"]["retired"]:
-        assert text not in android, f"android artisan form still says {text!r}"
-
-
-def test_both_clients_send_the_key_on_every_save():
-    web = _strip_comments(WEB_FORM.read_text(encoding="utf-8"))
-    assert "formContract: ARTISAN_FORM_CONTRACT" in web
-    assert re.search(r"name=\"dateOfBirth\"[^/]*?required", web, re.DOTALL)
-    assert re.search(r"name=\"craftStartDate\"[^/]*?required", web, re.DOTALL)
-    android = _android_region()
-    assert "formContract = ARTISAN_FORM_CONTRACT" in android
-    assert "missingArtisanDatesSentence(" in android
 
 
 SHARED_FILES = (

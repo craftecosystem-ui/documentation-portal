@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { motion, useMotionValueEvent, useScroll, useSpring, type Variants } from "framer-motion";
 
-import { BUTI_FILL_RULE, BUTI_PATH, BUTI_VIEWBOX } from "@/components/hero/buti";
+import { BUTI_FILL_RULE, BUTI_PATH } from "@/components/hero/buti";
 import {
   CENSUS_ROWS,
   CORPUS_CENSUS,

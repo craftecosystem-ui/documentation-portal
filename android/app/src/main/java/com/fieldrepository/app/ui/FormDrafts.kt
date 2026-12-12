@@ -6,7 +6,6 @@ import android.provider.OpenableColumns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +30,7 @@ import com.fieldrepository.app.data.DraftStore
 import com.fieldrepository.app.data.DraftValues
 import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.FormDraftFile
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.newDraftPrefix
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -97,10 +97,10 @@ class FormDraft internal constructor(
     }
 
     internal fun snapshot(): Map<String, JsonElement> =
-        bindings.mapNotNull { (key, binding) -> runCatching { binding.save() }.getOrNull()?.let { key to it } }.toMap()
+        bindings.mapNotNull { (key, binding) -> attempt { binding.save() }.getOrNull()?.let { key to it } }.toMap()
 
     internal fun restore(fields: Map<String, JsonElement>) {
-        fields.forEach { (key, value) -> bindings[key]?.let { val _ = runCatching { it.restore(value) } } }
+        fields.forEach { (key, value) -> bindings[key]?.let { val _ = attempt { it.restore(value) } } }
     }
 
     internal var onClear: (() -> Unit)? = null
@@ -113,7 +113,7 @@ class FormDraft internal constructor(
         fun encodeUris(uris: List<Uri>): JsonElement =
             JsonObject(mapOf("t" to JsonPrimitive("uris"), "v" to JsonArray(uris.map { JsonPrimitive(it.toString()) })))
 
-        fun decodeUris(element: JsonElement): List<Uri>? = runCatching {
+        fun decodeUris(element: JsonElement): List<Uri>? = attempt {
             val obj = element.jsonObject
             if (obj["t"]?.jsonPrimitive?.contentOrNull != "uris") return null
             obj["v"]!!.jsonArray.map { Uri.parse(it.jsonPrimitive.content) }
@@ -127,7 +127,7 @@ class FormDraft internal constructor(
                 )
             )
 
-        fun decodeUriMap(element: JsonElement): Map<String, List<Uri>>? = runCatching {
+        fun decodeUriMap(element: JsonElement): Map<String, List<Uri>>? = attempt {
             val obj = element.jsonObject
             if (obj["t"]?.jsonPrimitive?.contentOrNull != "urimap") return null
             obj["v"]!!.jsonObject.mapValues { (_, list) -> list.jsonArray.map { Uri.parse(it.jsonPrimitive.content) } }
@@ -157,11 +157,11 @@ fun rememberFormDraft(
         draft.copies.clear()
         if (draft.recordId == null) draft.recordKey = draft.newKey()
         com.fieldrepository.app.data.AppScope.io.launch {
-            val _ = runCatching { DraftStore.delete(context, account, kind, key) }
+            val _ = attempt { DraftStore.delete(context, account, kind, key) }
         }
     }
     LaunchedEffect(draft) {
-        val earlier = runCatching {
+        val earlier = attempt {
             if (recordId != null) DraftStore.read(context, account, kind, draft.recordKey)
             else DraftStore.latestNew(context, account, kind, parentId)
         }.getOrNull()
@@ -209,7 +209,7 @@ private fun keepFilesLocal(context: Context, draft: FormDraft, fields: Map<Strin
         val uri = Uri.parse(uriString)
         if (uri.authority == authority || uri.scheme == "file") return uriString
         draft.copies[uriString]?.let { path -> return FileProvider.getUriForFile(context, authority, File(path)).toString() }
-        return runCatching {
+        return attempt {
             val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (i >= 0 && c.moveToFirst()) c.getString(i) else null
@@ -247,7 +247,7 @@ fun DraftOfferCard(draft: FormDraft) {
     val offer = draft.offer ?: return
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    val savedAt = runCatching { OFFER_TIME.format(Instant.parse(offer.savedAt).atZone(ZoneId.systemDefault())) }.getOrDefault("")
+    val savedAt = attempt { OFFER_TIME.format(Instant.parse(offer.savedAt).atZone(ZoneId.systemDefault())) }.getOrDefault("")
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -275,7 +275,7 @@ fun DraftOfferCard(draft: FormDraft) {
             OutlinedButton(onClick = {
                 draft.offer = null
                 draft.decided = true
-                scope.launch { val _ = runCatching { DraftStore.delete(context, draft.account, draft.kind, offer.recordKey) } }
+                scope.launch { val _ = attempt { DraftStore.delete(context, draft.account, draft.kind, offer.recordKey) } }
             }) { Text("Discard") }
         }
     }

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -39,7 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -63,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.ManagedSecretDto
 import com.fieldrepository.app.data.apiErrorMessage
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -142,7 +141,7 @@ class ApiKeysState internal constructor(
     fun load() {
         scope.launch {
             error = null
-            runCatching { repository.managedSecrets() }
+            attempt { repository.managedSecrets() }
                 .onSuccess {
                     restricted = false
                     secrets = it
@@ -165,7 +164,7 @@ class ApiKeysState internal constructor(
         }
         begin(secret.key, ApiKeyAction.REVEAL)
         scope.launch {
-            runCatching { repository.revealSecret(secret.key) }
+            attempt { repository.revealSecret(secret.key) }
                 .onSuccess { result ->
                     val value = result.value
                     if (value.isNullOrEmpty()) {
@@ -208,7 +207,7 @@ class ApiKeysState internal constructor(
     fun test(secret: ManagedSecretDto) {
         begin(secret.key, ApiKeyAction.TEST)
         scope.launch {
-            runCatching { repository.testSecret(secret.key) }
+            attempt { repository.testSecret(secret.key) }
                 .onSuccess { row ->
                     replaceRow(row)
                     notice = if (row.lastStatus == "OK") {
@@ -242,7 +241,7 @@ class ApiKeysState internal constructor(
         if (value.isEmpty()) return
         begin(secret.key, ApiKeyAction.SAVE)
         scope.launch {
-            runCatching { repository.setSecret(secret.key, value) }
+            attempt { repository.setSecret(secret.key, value) }
                 .onSuccess { row ->
                     replaceRow(row)
                     hide(row.key)
@@ -267,7 +266,7 @@ class ApiKeysState internal constructor(
     fun clearOverride(secret: ManagedSecretDto) {
         begin(secret.key, ApiKeyAction.CLEAR)
         scope.launch {
-            runCatching { repository.clearSecret(secret.key) }
+            attempt { repository.clearSecret(secret.key) }
                 .onSuccess { row ->
                     replaceRow(row)
                     hide(row.key)
@@ -890,7 +889,7 @@ private fun apiKeySourceHelp(source: String): String = when (source) {
 }
 
 private fun copySecretToClipboard(context: Context, label: String, value: String): Boolean =
-    runCatching {
+    attempt {
         val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             ?: return false
         val clip = ClipData.newPlainText(label, value)
@@ -908,9 +907,9 @@ private val apiKeyStampFormatter: DateTimeFormatter =
 
 private fun formatApiKeyStamp(value: String?): String? {
     if (value.isNullOrBlank()) return null
-    val instant = runCatching { OffsetDateTime.parse(value).toInstant() }.getOrNull()
-        ?: runCatching { Instant.parse(value) }.getOrNull()
-        ?: runCatching { LocalDateTime.parse(value).toInstant(ZoneOffset.UTC) }.getOrNull()
+    val instant = attempt { OffsetDateTime.parse(value).toInstant() }.getOrNull()
+        ?: attempt { Instant.parse(value) }.getOrNull()
+        ?: attempt { LocalDateTime.parse(value).toInstant(ZoneOffset.UTC) }.getOrNull()
         ?: return null
-    return runCatching { apiKeyStampFormatter.format(instant.atZone(ZoneId.systemDefault())) }.getOrNull()
+    return attempt { apiKeyStampFormatter.format(instant.atZone(ZoneId.systemDefault())) }.getOrNull()
 }

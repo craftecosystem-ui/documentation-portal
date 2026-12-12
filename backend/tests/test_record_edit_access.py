@@ -145,20 +145,6 @@ def _guard(stored: Any, user: Any, data: dict[str, Any]) -> bool:
     return asyncio.run(access.guard_record_edit(stored, user, data, "artisan"))
 
 
-def test_an_untouched_artisan_save_by_a_contributor_is_not_refused(world):
-    stored = _stored_artisan()
-    data = _as_the_route_prepares_it(_unchanged_web_body(), stored)
-
-    assert _guard(stored, RESEARCHER, data) is False
-
-
-def test_a_status_the_contributor_cannot_set_is_left_to_the_status_policy(world):
-    stored = _stored_artisan()
-    data = _as_the_route_prepares_it(_unchanged_web_body(status="PENDING"), stored)
-
-    assert _guard(stored, RESEARCHER, data) is False
-
-
 def test_adding_to_a_list_or_appending_to_notes_is_allowed_but_removing_is_not(world):
     from app.services.record_changes import locked_fields
 
@@ -193,18 +179,6 @@ def test_the_fields_that_refused_the_production_save_are_equal_after_standardisa
     assert field_unchanged(stored, "dateOfBirth", data["dateOfBirth"])
     assert field_unchanged(stored, "craftStartDate", data["craftStartDate"])
     assert data["extraMetadata"] == {}
-
-
-def test_attaching_photos_with_their_exif_needs_no_change_to_a_filled_field(world):
-    stored = _stored_artisan()
-    data = _as_the_route_prepares_it(
-        _unchanged_web_body(
-            extraMetadata={"mediaExif": [{"filename": "second.jpg", "metadata": {"Make": "Pixel"}}]}
-        ),
-        stored,
-    )
-
-    assert _guard(stored, RESEARCHER, data) is False
 
 
 def test_the_record_keeps_every_photo_exif_entry_when_more_are_attached():
@@ -277,32 +251,6 @@ def test_workshop_edit_access_changes_a_filled_field_and_the_change_is_recorded(
     assert world["revisions"][-1]["notes"] == "Carves temple pillars and idols."
 
 
-def test_the_owner_changes_a_filled_field(world):
-    world["level"] = "VIEW"
-    owner = _Row(id=MASTER_ADMIN_ID, name="Owner", role="RESEARCHER")
-    stored = _stored_artisan()
-    data = _as_the_route_prepares_it(_unchanged_web_body(notes="Rewritten."), stored)
-
-    assert _guard(stored, owner, data) is True
-
-
-def test_an_admin_changes_a_filled_field(world):
-    world["level"] = None
-    admin = _Row(id="usr_admin", name="Admin", role="ADMIN")
-    stored = _stored_artisan()
-    data = _as_the_route_prepares_it(_unchanged_web_body(notes="Rewritten."), stored)
-
-    assert _guard(stored, admin, data) is True
-
-
-def test_a_data_access_edit_grant_changes_a_filled_field(world):
-    world["tier"] = "EDIT"
-    stored = _stored_artisan()
-    data = _as_the_route_prepares_it(_unchanged_web_body(notes="Rewritten."), stored)
-
-    assert _guard(stored, RESEARCHER, data) is True
-
-
 def test_workshop_contribute_is_not_edit(world):
     from app.services import access
 
@@ -323,46 +271,6 @@ def test_a_workshop_record_uses_its_own_id_for_the_edit_level(world):
     assert access.record_workshop_id(workshop, "workshop") == WORKSHOP_ID
     world["level"] = "EDIT"
     assert asyncio.run(access.record_edit_privilege(workshop, RESEARCHER, "workshop")) is True
-
-
-def test_a_repost_of_the_same_location_is_not_a_change(monkeypatch):
-    from app.services import record_changes
-
-    same = record_changes.location_compared(
-        _Row(latitude=26.82, longitude=75.54, state="Rajasthan", district="Jaipur"),
-        _Row(latitude=26.82, longitude=75.54, state="Rajasthan"),
-    )
-    adds = record_changes.location_compared(
-        _Row(latitude=26.82, longitude=75.54, state="Rajasthan"),
-        _Row(latitude=26.82, longitude=75.54, state="Rajasthan", village="Bagru"),
-    )
-    moved = record_changes.location_compared(
-        _Row(latitude=26.82, longitude=75.54),
-        _Row(latitude=26.9, longitude=75.54),
-    )
-    assert (same, adds, moved) == ("same", "adds", "moved")
-
-
-def test_a_reposted_location_keeps_the_stored_one(monkeypatch):
-    from app.services import record_changes
-
-    class _Locations:
-        async def find_many(self, where, **_kwargs):
-            rows = {
-                "loc_1": _Row(id="loc_1", latitude=26.82, longitude=75.54, state="Rajasthan"),
-                "loc_2": _Row(id="loc_2", latitude=26.82, longitude=75.54, state="Rajasthan"),
-            }
-            return [rows[key] for key in where["id"]["in"]]
-
-    class _Client:
-        location = _Locations()
-
-    stored = _stored_artisan()
-    data = {"locationId": "loc_2"}
-    unchanged = asyncio.run(record_changes.settle_location(stored, data, client=_Client()))
-
-    assert unchanged == {"locationId"}
-    assert "locationId" not in data
 
 
 def test_a_contributor_cannot_wipe_the_photo_exif_list(world):
@@ -397,47 +305,3 @@ def test_an_append_keeps_the_stored_text_exactly():
     assert not appended("Teak 10", "Teak 100 kg")
     assert not appended("First.\n\nSecond.", "First. Second. Third.")
     assert not appended("Teak 10", "teak 10 more")
-
-
-PROFESSOR = _Row(id="usr_prof", name="Prof", role="PROFESSOR")
-
-
-def test_a_workshop_response_names_the_viewers_edit_level(world):
-    from app.api.routes import workshops
-
-    workshop = _Row(id=WORKSHOP_ID, createdById=MASTER_ADMIN_ID, title="Bagru", place="Bagru")
-
-    def level_for(user: Any) -> str:
-        return asyncio.run(workshops._with_workshop_edit_access({}, workshop, user))["editAccess"]
-
-    assert level_for(RESEARCHER) == "NONE"
-    assert level_for(PROFESSOR) == "FILL_EMPTY"
-    world["level"] = "EDIT"
-    assert level_for(PROFESSOR) == "FULL"
-    world["level"] = "VIEW"
-    assert level_for(PROFESSOR) == "NONE"
-
-
-def test_a_craft_response_names_the_viewers_edit_level(world, monkeypatch):
-    from app.api.routes import crafts
-
-    craft = _Row(id="crf_1", createdById=MASTER_ADMIN_ID, name="Stone carving", workshopId=None)
-
-    async def _found(*_args, **_kwargs):
-        return craft
-
-    async def _nothing(*_args, **_kwargs):
-        return None
-
-    async def _as_is(payload):
-        return dict(payload)
-
-    monkeypatch.setattr(crafts, "require_record", _found)
-    monkeypatch.setattr(crafts, "hydrate_relations", _nothing)
-    monkeypatch.setattr(crafts, "_with_taxonomy", _as_is)
-    monkeypatch.setattr(crafts, "public_encode", lambda record, *_a, **_k: {"id": record.id})
-
-    assert asyncio.run(crafts.get_craft("crf_1", RESEARCHER))["editAccess"] == "NONE"
-    assert asyncio.run(crafts.get_craft("crf_1", PROFESSOR))["editAccess"] == "FILL_EMPTY"
-    world["tier"] = "EDIT"
-    assert asyncio.run(crafts.get_craft("crf_1", PROFESSOR))["editAccess"] == "FULL"

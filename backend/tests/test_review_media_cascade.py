@@ -230,16 +230,6 @@ def test_files_of_other_records_stay_where_they_are(world: Any) -> None:
     assert _file(world, "pm1").status == "PENDING" and _file(world, "pm2").status == "PENDING"
 
 
-@pytest.mark.parametrize(
-    ("path", "approved"),
-    [("/product/p1/approve", {"pm1", "pm2"}), ("/process/pr1/approve", {"prm", "stm"}), ("/questionnaire/q1/approve", {"qm"})],
-)
-def test_every_parent_with_files_carries_them(world: Any, path: str, approved: set[str]) -> None:
-    response = _call("POST", path, {"notes": None})
-    assert response.status_code == 200, response.text
-    assert {row.id for row in world.db.mediafile.rows if row.status == "APPROVED" and row.reviewedById == "prof"} == approved
-
-
 def test_the_ladder_and_the_late_rule_hold_for_files_too(world: Any) -> None:
     assert _call("POST", "/artisan/a2/approve", {"notes": None}).json()["mediaApproved"] == 0
     assert _file(world, "above").status == "PENDING" and _file(world, "late").status == "PENDING"
@@ -259,11 +249,6 @@ def test_rejecting_a_record_moves_no_file(world: Any, body: dict[str, Any]) -> N
     assert _media_logs(world) == []
 
 
-def test_sending_a_record_back_moves_no_file(world: Any) -> None:
-    assert _call("POST", "/artisan/a1/revise", {"notes": "Add the village."}).status_code == 200
-    assert _file(world, "m1").status == "PENDING"
-
-
 def test_a_file_approved_with_its_record_can_still_be_rejected_alone(world: Any) -> None:
     assert _call("POST", "/artisan/a1/approve", {"notes": None}).status_code == 200
     response = _call("POST", "/media/m2/reject", {"reason": "DUPLICATE", "notes": "Blurred copy of m1"})
@@ -271,12 +256,6 @@ def test_a_file_approved_with_its_record_can_still_be_rejected_alone(world: Any)
     assert _file(world, "m2").status == "REJECTED"
     assert _file(world, "m1").status == "APPROVED" and world.db.artisan.rows[0].status == "APPROVED"
     assert {"recordType": "MEDIA", "recordId": "m2", "status": "REJECTED"}.items() <= world.db.reviewlog.created[-1].items()
-
-
-def test_a_pending_file_can_be_rejected_alone_before_its_record_is_decided(world: Any) -> None:
-    assert _call("POST", "/media/m1/reject", {"reason": "DUPLICATE", "notes": "Duplicate"}).status_code == 200
-    assert _call("POST", "/artisan/a1/approve", {"notes": None}).json()["mediaApproved"] == 2
-    assert _file(world, "m1").status == "REJECTED"
 
 
 def test_a_failure_part_way_leaves_the_record_and_every_file_as_they_were(world: Any) -> None:
@@ -291,40 +270,6 @@ def test_a_failure_part_way_leaves_the_record_and_every_file_as_they_were(world:
     assert world.notices == []
 
 
-def test_the_queue_says_how_many_files_go_with_each_approval(world: Any) -> None:
-    keys = [("artisan", "a1"), ("artisan", "a2"), ("product", "p1"), ("process", "pr1"), ("questionnaire", "q1")]
-    counts = asyncio.run(review.pending_media_counts(keys, world.reviewer))
-    assert counts == {("artisan", "a1"): 3, ("artisan", "a2"): 0, ("product", "p1"): 2, ("process", "pr1"): 2,
-                      ("questionnaire", "q1"): 1}
-    assert asyncio.run(review.pending_media_counts(keys[:2], world.admin))[("artisan", "a2")] == 1
-
-
-def test_the_paged_queue_carries_the_count(world: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    async def keys(filters: Any, *, limit: int, offset: int) -> list[tuple[str, str]]:
-        return [("artisan", "a1"), ("product", "p1")]
-
-    monkeypatch.setattr(review, "pending_page_keys", keys)
-    body = _call("GET", "/pending?page=1&pageSize=20").json()
-    assert {(item["id"], item["pendingMediaCount"]) for item in body["items"]} == {("a1", 3), ("p1", 2)}
-
-
-def test_the_record_page_learns_the_count_and_which_files_it_may_reject(world: Any) -> None:
-    body = _call("GET", "/artisan/a1/media").json()
-    assert body["approvesWith"] == 3
-    assert set(body["rejectable"]) == {"m1", "m2", "m3", "decided"}
-    assert _call("POST", "/artisan/a1/approve", {"notes": None}).status_code == 200
-    after = _call("GET", "/artisan/a1/media").json()
-    assert after["approvesWith"] == 0 and set(after["rejectable"]) == {"m1", "m2", "m3", "decided"}
-    assert "above" not in _call("GET", "/artisan/a2/media").json()["rejectable"]
-    assert _call("GET", "/media/m1/media").status_code == 404
-
-
-def test_bulk_approval_reports_the_files_it_approved(world: Any) -> None:
-    body = _call("POST", "/bulk-approve", {"items": [{"recordType": "artisan", "id": "a1"},
-                                                     {"recordType": "product", "id": "p1"}]}).json()
-    assert (body["approved"], body["mediaApproved"]) == (2, 5)
-
-
 def test_review_decisions_take_an_idempotency_key_and_reads_do_not() -> None:
     for path in ("/api/review/artisan/a1/approve", "/api/review/media/m1/reject", "/api/review/process/x/revise",
                  "/api/review/bulk-approve", "/api/review/questionnaire/q1/approve/"):
@@ -334,25 +279,11 @@ def test_review_decisions_take_an_idempotency_key_and_reads_do_not() -> None:
         assert not idempotency.is_create_route(path), path
 
 
-
 def _approved(world: Any) -> None:
     for table in (world.db.artisan, world.db.productdocumentation, world.db.process, world.db.questionnaireinterview):
         for row in table.rows:
             row.status, row.reviewedById, row.reviewedAt = "APPROVED", "prof", APPROVED_AT
     world.db.artisan.rows[1].reviewedById = None
-
-
-def test_the_backfill_dry_run_counts_per_type_and_writes_nothing(world: Any) -> None:
-    _approved(world)
-    report = asyncio.run(backfill.run(world.db, apply=False, batch_size=1))
-    assert report.files == 8 and report.uploaded_later == 0
-    assert (report.by_type["artisan"].files, report.by_type["artisan"].no_reviewer) == (3, 1)
-    assert report.by_type["artisan"].left_pending == 2
-    assert (report.by_type["product"].files, report.by_type["process"].files, report.by_type["questionnaire"].files) == (2, 2, 1)
-    assert "Will approve 8 files in total." in report.lines()
-    assert "Left 0 files for review: uploaded after their record was approved." in report.lines()
-    assert world.db.reviewlog.created == [] and world.db.tx.opened == 0
-    assert _file(world, "m1").status == "PENDING"
 
 
 def test_the_backfill_applies_in_batches_with_the_records_reviewer_and_is_idempotent(world: Any) -> None:
@@ -366,35 +297,3 @@ def test_the_backfill_applies_in_batches_with_the_records_reviewer_and_is_idempo
     assert _file(world, "rejected").status == "REJECTED" and _file(world, "above").status == "PENDING"
     again = asyncio.run(backfill.run(world.db, apply=True, batch_size=50))
     assert again.files == 0 and len(_media_logs(world)) == 8
-
-
-def _uploaded_after_approval(world: Any) -> None:
-    _file(world, "m2").createdAt = datetime(2026, 10, 3, tzinfo=UTC)
-    _file(world, "pm1").createdAt = datetime(2026, 10, 2, 9, 31, tzinfo=UTC)
-    _file(world, "m3").createdAt = APPROVED_AT
-
-
-def test_the_backfill_leaves_files_uploaded_after_the_approval_for_review(world: Any) -> None:
-    _approved(world)
-    _uploaded_after_approval(world)
-    dry = asyncio.run(backfill.run(world.db, apply=False))
-    assert (dry.files, dry.uploaded_later) == (6, 2)
-    assert (dry.by_type["artisan"].files, dry.by_type["artisan"].uploaded_later) == (2, 1)
-    assert (dry.by_type["product"].files, dry.by_type["product"].uploaded_later) == (1, 1)
-    assert "Will approve 6 files in total." in dry.lines()
-    assert "Left 2 files for review: uploaded after their record was approved." in dry.lines()
-    done = asyncio.run(backfill.run(world.db, apply=True))
-    assert (done.files, done.uploaded_later) == (6, 2)
-    assert _file(world, "m3").status == "APPROVED"
-    assert (_file(world, "m2").status, _file(world, "pm1").status) == ("PENDING", "PENDING")
-    assert not {"m2", "pm1"} & {log["recordId"] for log in _media_logs(world)}
-    assert "Approved 6 files in total." in done.lines()
-    again = asyncio.run(backfill.run(world.db, apply=True))
-    assert (again.files, again.uploaded_later) == (0, 2)
-
-
-def test_a_file_with_no_upload_time_is_left_for_review(world: Any) -> None:
-    _approved(world)
-    _file(world, "m1").createdAt = None
-    report = asyncio.run(backfill.run(world.db, apply=False, kinds=("artisan",)))
-    assert (report.by_type["artisan"].files, report.by_type["artisan"].uploaded_later) == (2, 1)

@@ -21,8 +21,9 @@ _METHODS: dict[Capability, str] = {
     Capability.VECTORISATION: "vectorise",
 }
 
-_CONFIGURATION_CODES = frozenset({"disabled", "dependency_missing", "not_configured",
-                                  "unknown_provider"})
+_CONFIGURATION_CODES = frozenset(
+    {"disabled", "dependency_missing", "not_configured", "unknown_provider"}
+)
 
 
 def remove_background(

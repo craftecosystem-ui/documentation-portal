@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.flow.MutableStateFlow
 
 object FormBundleInbox {
@@ -26,7 +27,7 @@ object FormBundleInbox {
     }
 
     fun receive(context: Context, uri: Uri, name: String? = displayName(context, uri)): Received {
-        val bytes = runCatching {
+        val bytes = attempt {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 val out = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(64 * 1024)
@@ -45,7 +46,7 @@ object FormBundleInbox {
         }
     }
 
-    private fun displayName(context: Context, uri: Uri): String? = runCatching {
+    private fun displayName(context: Context, uri: Uri): String? = attempt {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         }

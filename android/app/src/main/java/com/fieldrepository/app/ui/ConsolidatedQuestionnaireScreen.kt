@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.ArtisanDto
 import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.apiErrorMessage
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -388,7 +389,7 @@ private fun ConsolidatedDocument(
     LaunchedEffect(picked.id, scope.settled, scope.requestKey) {
         if (!scope.settled) return@LaunchedEffect
         error = null
-        runCatching {
+        attempt {
             repository.consolidatedQuestionnaire(picked.id, workshopIds = scope.workshopIds)
         }
             .onSuccess { data = it; error = null }

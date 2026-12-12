@@ -33,6 +33,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.testTag
 import com.fieldrepository.app.data.ExportScale
 import com.fieldrepository.app.data.PhotoScaleMemory
+import com.fieldrepository.app.data.attempt
 import com.offlinetracer.export.PhotoScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -800,7 +801,7 @@ internal fun measuredPhotoScale(
 
 private suspend fun measuredPhotoSize(context: Context, photo: Uri): IntSize? = withContext(Dispatchers.IO) {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    val _ = runCatching {
+    val _ = attempt {
         context.contentResolver.openInputStream(photo)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     }
     if (bounds.outWidth > 0 && bounds.outHeight > 0) IntSize(bounds.outWidth, bounds.outHeight) else null

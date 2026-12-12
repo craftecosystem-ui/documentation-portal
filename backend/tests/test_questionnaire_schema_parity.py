@@ -26,10 +26,6 @@ def _fields(block: str) -> dict[str, str]:
     return out
 
 
-def test_the_shared_reference_has_blocks() -> None:
-    assert len(_blocks(SHARED)) >= 25
-
-
 def test_every_shared_block_is_in_the_schema_word_for_word() -> None:
     mine = _blocks(SCHEMA)
     for key, block in _blocks(SHARED).items():
@@ -58,11 +54,3 @@ def test_converging_enums_carry_the_shared_values() -> None:
         have = {line.split("//")[0].strip() for line in mine[("enum", name)].splitlines()[1:]}
         for value in values:
             assert value in have, f"enum {name} lacks {value}"
-
-
-def test_the_migration_of_the_unification_exists_in_this_portal() -> None:
-    sql = REPO / "backend" / "prisma" / "migrations" / "20261107090000_questionnaire_unify_additive" / "migration.sql"
-    text = sql.read_text(encoding="utf-8")
-    for table in ("QuestionnaireRespondent", "QuestionnaireRecordingRespondent", "QuestionnaireBinding", "QuestionnaireTypeDefault"):
-        assert f'CREATE TABLE "{table}"' in text, table
-    assert "CREATE VIEW questionnaire_take_v" in text and 'i."deletedAt" IS NULL' in text

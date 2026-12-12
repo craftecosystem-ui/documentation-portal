@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any
 
 PRICES_CHECKED_ON = "2026-08-16"
 
@@ -330,7 +332,7 @@ def gemini_models(model: str | None) -> tuple[str, ...]:
     return (first, GEMINI_FALLBACK_MODEL)
 
 
-def post_gemini(post, model: str | None, **kwargs) -> tuple[str, object]:
+def post_gemini[R](post: Callable[..., R], model: str | None, **kwargs: Any) -> tuple[str, R]:
     models = gemini_models(model)
     for index, candidate in enumerate(models):
         response = post(GEMINI_GENERATE_URL.format(model=candidate), **kwargs)

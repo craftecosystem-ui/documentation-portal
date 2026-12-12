@@ -53,7 +53,7 @@ class RedisBackend:
 
     async def get(self, key: str) -> bytes | None:
         value = await self._call("get", self._client.get(key))
-        return value if isinstance(value, (bytes, bytearray)) else None
+        return bytes(value) if isinstance(value, (bytes, bytearray)) else None
 
     async def set(self, key: str, payload: bytes, ttl_seconds: float) -> None:
         await self._call("set", self._client.set(key, payload, px=max(1, int(ttl_seconds * 1000))))

@@ -96,6 +96,7 @@ async def take_rows(
 
 
 def take_payload(row: dict[str, Any], *, session_id: str | None, user_id: str | None) -> dict[str, Any]:
+    session_date = as_date(row.get("sessionDate")) if row.get("sessionDate") else None
     return {
         "recordingId": str(row["recordingId"]),
         "position": int(row["position"]) if row.get("position") is not None else None,
@@ -105,7 +106,7 @@ def take_payload(row: dict[str, Any], *, session_id: str | None, user_id: str | 
         "recordedBy": {"id": str(row["recordedById"]), "name": row.get("recordedByName") or ""},
         "session": {
             "id": str(row["sessionId"]),
-            "date": (as_date(row.get("sessionDate")).isoformat() if row.get("sessionDate") else None),
+            "date": session_date.isoformat() if session_date else None,
             "rosterCount": int(row.get("rosterCount") or 0),
         },
         "sameSession": bool(session_id) and str(row["sessionId"]) == session_id,

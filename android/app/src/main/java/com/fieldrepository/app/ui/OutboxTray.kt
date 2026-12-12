@@ -38,6 +38,7 @@ import com.fieldrepository.app.data.OfflineOutbox
 import com.fieldrepository.app.data.PayloadField
 import com.fieldrepository.app.data.PendingEntry
 import com.fieldrepository.app.data.applyPayloadEdits
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.editablePayloadFields
 import com.fieldrepository.app.data.fixablePayload
 import com.fieldrepository.app.data.isFixable
@@ -70,7 +71,7 @@ fun OfflineOutboxTray(
     val revision by OfflineOutbox.revision.collectAsState()
 
     LaunchedEffect(reload, revision) {
-        val read = runCatching { entries() }
+        val read = attempt { entries() }
         (read.exceptionOrNull() as? CancellationException)?.let { throw it }
         refused = refusedAfterRead(refused, read)
     }
@@ -82,7 +83,7 @@ fun OfflineOutboxTray(
         busy = true
         note = null
         scope.launch {
-            runCatching { block() }
+            attempt { block() }
                 .onSuccess { message -> note = message; reload++; onChanged() }
                 .onFailure { error -> if (error !is CancellationException) note = error.userMessage("That didn't work. Try again.") }
             busy = false

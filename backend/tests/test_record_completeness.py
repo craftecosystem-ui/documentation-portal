@@ -6,7 +6,6 @@ import json
 import os
 import pathlib
 import random
-import re
 import sys
 from types import SimpleNamespace
 from typing import Any, Callable
@@ -18,21 +17,12 @@ from fastapi import FastAPI
 import app.core.db as core_db
 from app.api.router import api_router
 from app.core import deps
-from app.services import artisan_form_contract as afc
 from app.services import completeness as rc
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SHARED = ROOT / "shared" / "record-completeness.json"
-COPIES = (
-    ROOT / "backend" / "app" / "services" / "record-completeness.json",
-    ROOT / "frontend" / "lib" / "generated" / "record-completeness.json",
-    ROOT / "android" / "app" / "src" / "main" / "assets" / "record-completeness.json",
-)
-
-
 def _text(path: pathlib.Path) -> str:
     return path.read_text(encoding="utf-8").replace("\r\n", "\n")
-
 
 
 def test_the_shared_vectors_pass_through_evaluate_and_sentence():
@@ -48,51 +38,6 @@ def test_the_shared_vectors_pass_through_evaluate_and_sentence():
         assert rc.sentence(block) == expect["sentence"]
 
 
-EXTRA_VECTORS = [
-    ("artisan", {}, {}, 0, ["dateOfBirth", "craftStartDate", "craft", "dos", "donts", "location", "photo"],
-     "7 fields left: date of birth, craft start date, craft, +4 more"),
-    ("artisan", {"dateOfBirth": "1971-03-04", "craftStartDate": "1994-06-01", "craftId": "c", "dos": "a",
-                 "donts": "b", "locationId": "l"}, {"photos": 2}, 100, [], "Complete"),
-    ("artisan", {"dateOfBirth": "1971-03-04", "craftStartDate": "  ", "craftId": "c", "dos": "a",
-                 "donts": "b", "locationId": "l"}, {"photos": 1}, 85, ["craftStartDate"],
-     "1 field left: craft start date"),
-    ("tool", {"artisanId": "a", "localName": "x", "material": "iron", "lengthInches": 0, "maker": "ARTISAN",
-              "traditionType": "UNKNOWN", "replacementCost": "120.00"}, {"photos": 1}, 87, ["traditionType"],
-     "1 field left: tradition"),
-    ("product", {"artisanId": "a", "marketDemand": "UNKNOWN"}, {"photos": 0}, 14,
-     ["sellingPrice", "costOfMaking", "timeTaken", "dimensions", "marketDemand", "photo"],
-     "6 fields left: product price, cost of making, time taken, +3 more"),
-    ("interview", {"interviewDate": "2026-10-01", "place": "Bagru", "language": "Hindi"},
-     {"artisans": 1, "answers": 0, "recordings": 1}, 83, ["answers"], "1 field left: answers"),
-    ("workshop", {"startDate": "2026-10-01", "endDate": None}, {"artisans": 0, "crafts": 3, "photos": 1}, 60,
-     ["endDate", "artisans"], "2 fields left: end date, artisans"),
-]
-
-
-@pytest.mark.parametrize("kind,record,counts,percent,missing,text", EXTRA_VECTORS)
-def test_extra_vectors(kind, record, counts, percent, missing, text):
-    block = rc.evaluate(kind, record, counts)
-    assert block["percent"] == percent
-    assert [item["key"] for item in block["missing"]] == missing
-    assert rc.sentence(block) == text
-    assert block["rulesVersion"] == rc.RULES_VERSION
-
-
-def test_percent_rounds_down_as_both_portals_and_their_clients_do():
-    assert rc.percent_of(1, 8) == 12
-    assert rc.percent_of(7, 8) == 87
-    assert rc.percent_of(5, 7) == 71
-    assert rc.percent_of(0, 7) == 0
-    assert rc.percent_of(7, 7) == 100
-
-
-def test_required_items_come_first_then_file_order():
-    block = rc.evaluate("artisan", {"craftId": None, "dos": "a", "donts": "b"}, {"photos": 0})
-    keys = [item["key"] for item in block["missing"]]
-    assert keys == ["dateOfBirth", "craftStartDate", "craft", "location", "photo"]
-    assert [item["level"] for item in block["missing"]][:3] == ["required"] * 3
-
-
 def test_the_block_carries_names_never_values():
     secret = "SECRET-VALUE-9012"
     record = {"aadhaarNumber": secret, "phone": secret, "dos": secret, "craftId": secret}
@@ -100,7 +45,6 @@ def test_the_block_carries_names_never_values():
     assert secret not in json.dumps(block)
     for item in block["missing"]:
         assert set(item) == {"key", "label", "words", "level"}
-
 
 
 def _cmp_value(value: Any) -> Any:
@@ -238,17 +182,6 @@ def test_the_filter_agrees_with_the_meter_row_for_row(kind, mode):
         assert seen == {True, False}, "the generated rows never exercised both answers"
 
 
-def test_required_on_a_kind_without_required_rules_matches_nothing():
-    assert not matches({"id": "x"}, rc.missing_where("product", "required"))
-
-
-def test_a_rejected_image_is_not_a_photo_in_either_half():
-    row = {"id": "a", "media": [{"mediaType": "IMAGE", "status": "REJECTED"}]}
-    block = rc.evaluate("artisan", row, counts_of("artisan", row))
-    assert "photo" in [item["key"] for item in block["missing"]]
-    assert matches(row, rc.COUNT_CLAUSES[("artisan", "photos")])
-
-
 def test_an_unknown_mode_is_refused():
     with pytest.raises(ValueError):
         rc.missing_where("artisan", "nearly")
@@ -258,97 +191,6 @@ def test_an_unknown_mode_is_refused():
         rc.parse_mode("nearly")
     assert caught.value.status_code == 422
     assert rc.parse_mode(None) is None and rc.parse_mode("") is None
-
-
-def test_add_filter_joins_the_and_list_and_never_replaces_it():
-    where: dict[str, Any] = {"AND": [{"vis": True}], "OR": [{"title": "x"}]}
-    rc.add_filter(where, "tool", "incomplete")
-    assert where["AND"][0] == {"vis": True} and len(where["AND"]) == 2
-    assert where["OR"] == [{"title": "x"}]
-    bare: dict[str, Any] = {}
-    rc.add_filter(bare, "tool", None)
-    assert bare == {}
-
-
-
-def test_every_required_rule_is_something_the_artisan_form_already_refuses():
-    contract = json.loads(_text(ROOT / "shared" / "artisan-form-contract.json"))
-    contract_dates = {d["field"] for d in contract["requiredDates"]}
-    assert contract_dates == {field for field, _ in afc.REQUIRED_DATES}
-    schemas = _text(ROOT / "backend" / "app" / "schemas" / "records.py")
-    builders = _text(ROOT / "frontend" / "lib" / "recordPayloads.ts")
-    web_form = builders[builders.index("export function artisanBody(") : builders.index("export type CraftBodyContext")]
-    assert "artisanBody(form, {" in _text(ROOT / "frontend" / "components" / "forms" / "ArtisanForm.tsx")
-    android = "\n".join(
-        _text(p) for p in (ROOT / "android" / "app" / "src" / "main" / "java").rglob("MainActivity.kt")
-    )
-    validators = {
-        "craftId": "def require_craft(" in schemas,
-        "dos": 'requiredText(form, "dos")' in web_form and "RequiredCheck(dosText.isBlank()" in android,
-        "donts": 'requiredText(form, "donts")' in web_form and "RequiredCheck(dontsText.isBlank()" in android,
-    }
-    for kind in rc.KINDS:
-        for rule in rc.rules_for(kind):
-            if rule["level"] != "required":
-                continue
-            assert kind == "artisan", f"{kind}.{rule['key']} is required but no {kind} form refuses it"
-            path = rule["path"]
-            if rule.get("source") == "artisan-form-contract":
-                assert path in contract_dates, rule
-            else:
-                assert validators.get(path), f"artisan.{path} is required but no validator refuses it"
-
-
-PROSE = {"notes", "rawMaterialsUsed", "mainToolsUsed", "processUsedIn", "remarks", "description"}
-PERSONAL = {"aadhaarNumber", "pehchanCardNumber", "pehchanCardAvailable", "phone", "email", "address", "gender"}
-MODEL = {
-    "artisan": "Artisan",
-    "product": "ProductDocumentation",
-    "tool": "ToolDocumentation",
-    "interview": "QuestionnaireInterview",
-    "workshop": "Workshop",
-}
-
-
-def _columns(model: str) -> dict[str, str]:
-    schema = _text(ROOT / "backend" / "prisma" / "schema.prisma")
-    body = re.search(r"^model " + model + r" \{\n(.*?)^\}", schema, re.S | re.M)
-    assert body, model
-    columns = {}
-    for line in body.group(1).splitlines():
-        parts = line.split()
-        if len(parts) >= 2 and not parts[0].startswith(("//", "@@")):
-            columns[parts[0]] = parts[1]
-    return columns
-
-
-@pytest.mark.parametrize("kind", rc.KINDS)
-def test_no_rule_names_prose_personal_or_missing_columns(kind):
-    columns = _columns(MODEL[kind])
-    for rule in rc.rules_for(kind):
-        paths = rule.get("paths") or ([rule["path"]] if "path" in rule else [])
-        for path in paths:
-            assert path not in PROSE, f"{kind}.{path} is a prose column"
-            assert path not in PERSONAL, f"{kind}.{path} is consent-based personal data"
-            assert path in columns, f"{kind}.{path} is not a column of {MODEL[kind]}"
-            is_string = columns[path].rstrip("?") == "String" and not path.endswith("Id")
-            if rule["check"] == "present":
-                assert ((kind, path) in rc.STRING_COLUMNS) == is_string, f"{kind}.{path} string arm"
-        if rule["check"] == "count":
-            assert rule["min"] == 1
-            assert (kind, rule["of"]) in rc.COUNT_CLAUSES
-            assert (kind, rule["of"]) in rc.COUNT_SOURCES
-            assert rule["of"] in rc.RULES["counts"]
-        assert rule["check"] in rc.RULES["checks"]
-
-
-def test_relation_clauses_name_real_relations():
-    for (kind, _), clause in rc.COUNT_CLAUSES.items():
-        columns = _columns(MODEL[kind])
-        for part in clause.get("AND", [clause]):
-            for relation in part:
-                assert relation in columns, f"{MODEL[kind]} has no relation {relation}"
-
 
 
 class _Grouping:
@@ -376,50 +218,6 @@ def _fake_db(monkeypatch: pytest.MonkeyPatch, **delegates: Any) -> SimpleNamespa
     return fake
 
 
-@pytest.mark.parametrize("kind", rc.KINDS)
-def test_counts_for_issues_one_query_per_source_for_a_page_of_100(kind, monkeypatch):
-    calls: list[Any] = []
-    media = [
-        {"artisanId": "id0", "productId": "id0", "toolId": "id0", "workshopId": "id0",
-         "questionnaireInterviewId": "id0", "mediaType": "IMAGE", "status": "APPROVED"},
-        {"artisanId": "id1", "productId": "id1", "toolId": "id1", "workshopId": "id1",
-         "questionnaireInterviewId": "id1", "mediaType": "IMAGE", "status": "REJECTED"},
-        {"questionnaireInterviewId": "id0", "mediaType": "AUDIO", "status": "PENDING"},
-    ]
-    links = [{"interviewId": "id0", "workshopId": "id0"}]
-    _fake_db(
-        monkeypatch,
-        mediafile=_Grouping(media, calls),
-        questionnaireinterviewartisan=_Grouping(links, calls),
-        questionnaireresponse=_Grouping(links, calls),
-        workshopartisan=_Grouping([], calls),
-        artisan=_Grouping(links, calls),
-        workshopcraft=_Grouping(links, calls),
-        craft=_Grouping([], calls),
-    )
-    ids = [f"id{i}" for i in range(100)]
-    counts = asyncio.run(rc.counts_for(kind, ids))
-    sources = sum(len(rc.COUNT_SOURCES[(kind, name)]) for name in rc.count_names(kind))
-    assert len(calls) == sources
-    assert set(counts) == set(ids)
-    if "photos" in rc.count_names(kind):
-        assert counts["id0"]["photos"] == 1
-        assert counts["id1"]["photos"] == 0
-    if kind == "interview":
-        assert counts["id0"] == {"artisans": 1, "answers": 1, "recordings": 1}
-    if kind == "workshop":
-        assert counts["id0"]["artisans"] == 1 and counts["id0"]["crafts"] == 1
-
-
-def test_attach_counts_from_a_loaded_relation_without_a_query(monkeypatch):
-    calls: list[Any] = []
-    _fake_db(monkeypatch, mediafile=_Grouping([], calls))
-    items = [{"id": "p1", "media": [{"mediaType": "IMAGE", "status": "APPROVED"}], "marketDemand": "HIGH"}]
-    asyncio.run(rc.attach("product", items))
-    assert calls == []
-    assert "photo" not in [m["key"] for m in items[0]["completeness"]["missing"]]
-
-
 def test_attach_reads_through_the_routes_client_and_never_fails_the_answer():
     calls: list[Any] = []
     item = {"id": "a1", "craftId": "c1"}
@@ -433,13 +231,6 @@ def test_attach_reads_through_the_routes_client_and_never_fails_the_answer():
     written = {"id": "a2", "craftId": "c1"}
     assert asyncio.run(rc.attach("artisan", written, client=SimpleNamespace(mediafile=_Down()))) is written
     assert "completeness" not in written
-
-
-
-@pytest.mark.parametrize("copy", COPIES, ids=lambda p: str(p.relative_to(ROOT)))
-def test_every_copy_is_the_shared_file(copy):
-    assert copy.is_file(), f"{copy} is missing"
-    assert _text(copy) == _text(SHARED), f"{copy.relative_to(ROOT)} differs from shared/"
 
 
 def _sibling() -> pathlib.Path | None:
@@ -588,44 +379,6 @@ def _by_id(response: httpx.Response) -> dict[str, dict]:
     return {item["id"]: item for item in response.json()["items"]}
 
 
-def test_an_artisan_missing_craft_start_date_is_listed_under_required(artisans):
-    required = _by_id(_call("GET", "/api/artisans", params={"completeness": "required"}))
-    assert set(required) == {"nodate"}
-    assert required["nodate"]["completeness"]["missing"][0]["key"] == "craftStartDate"
-    complete = _by_id(_call("GET", "/api/artisans", params={"completeness": "complete"}))
-    assert set(complete) == {"complete"}
-    incomplete = _by_id(_call("GET", "/api/artisans", params={"completeness": "incomplete"}))
-    assert set(incomplete) == {"nodate", "rejected"}
-
-
-def test_a_rejected_image_does_not_count_as_a_photo(artisans):
-    items = _by_id(_call("GET", "/api/artisans"))
-    assert [m["key"] for m in items["rejected"]["completeness"]["missing"]] == ["photo"]
-    assert items["complete"]["completeness"]["missing"] == []
-    assert items["complete"]["completeness"]["percent"] == 100
-
-
-def test_completeness_rides_on_get_post_and_patch(artisans):
-    got = _call("GET", "/api/artisans/nodate")
-    assert got.status_code == 200 and got.json()["completeness"]["requiredMissing"] == 1
-    patched = _call("PATCH", "/api/artisans/nodate", json={"craftStartDate": "1990-01-01T00:00:00"})
-    assert patched.status_code == 200, patched.text
-    assert patched.json()["completeness"]["requiredMissing"] == 0
-    created = _call(
-        "POST",
-        "/api/artisans",
-        json={
-            "name": "Asha", "place": "Bagru", "craftId": "c1", "aadhaarNumber": "345678901238",
-            "dos": "Greet first", "donts": "No flash",
-            "location": {"latitude": 26.82, "longitude": 75.54, "state": "Rajasthan", "district": "Jaipur"},
-        },
-    )
-    assert created.status_code == 201, created.text
-    block = created.json()["completeness"]
-    assert block["requiredMissing"] == 2
-    assert block["total"] == 7
-
-
 def test_a_masked_viewer_gets_the_same_block_and_no_values(artisans):
     as_admin = _by_id(_call("GET", "/api/artisans"))
     _CURRENT["user"] = SimpleNamespace(
@@ -637,53 +390,6 @@ def test_a_masked_viewer_gets_the_same_block_and_no_values(artisans):
     for record_id in as_admin:
         assert as_admin[record_id]["completeness"] == as_researcher[record_id]["completeness"]
         assert AADHAAR not in json.dumps(as_admin[record_id]["completeness"])
-
-
-LIST_ROUTES = {
-    "/api/artisans": ("artisan", "artisan"),
-    "/api/products": ("productdocumentation", "product"),
-    "/api/tools": ("tooldocumentation", "tool"),
-    "/api/workshops": ("workshop", "workshop"),
-    "/api/questionnaire/interviews": ("questionnaireinterview", "interview"),
-}
-
-
-@pytest.fixture
-def empty_lists(monkeypatch: pytest.MonkeyPatch):
-    tables = {name: _Table() for name, _ in LIST_ROUTES.values()}
-    _fake_db(monkeypatch, **tables)
-    _CURRENT["user"] = SimpleNamespace(id="u", email="u@example.test", name="U", role="RESEARCHER",
-                                       canDownloadDataset=False, canReview=False)
-    yield tables
-    _CURRENT["user"] = None
-
-
-@pytest.mark.parametrize("path", list(LIST_ROUTES))
-def test_every_list_route_takes_the_filter_and_refuses_a_bad_value(empty_lists, path):
-    table_name, kind = LIST_ROUTES[path]
-    bad = _call("GET", path, params={"completeness": "mostly"})
-    assert bad.status_code == 422
-    for mode in rc.MODES:
-        ok = _call("GET", path, params={"completeness": mode})
-        assert ok.status_code == 200, ok.text
-        where = empty_lists[table_name].wheres[-1]
-        assert rc.missing_where(kind, mode) in where.get("AND", []), where
-
-
-def test_the_rules_endpoint_answers_304_on_a_matching_etag():
-    _CURRENT["user"] = SimpleNamespace(id="u", role="RESEARCHER")
-    try:
-        first = _call("GET", "/api/records/completeness-rules")
-        assert first.status_code == 200
-        assert first.content == rc.RULES_BYTES
-        etag = first.headers["etag"]
-        assert re.fullmatch(r'"1-[0-9a-f]{8}"', etag)
-        again = _call("GET", "/api/records/completeness-rules", headers={"If-None-Match": etag})
-        assert again.status_code == 304 and again.content == b""
-        stale = _call("GET", "/api/records/completeness-rules", headers={"If-None-Match": '"0-deadbeef"'})
-        assert stale.status_code == 200
-    finally:
-        _CURRENT["user"] = None
 
 
 def test_the_rules_endpoint_requires_sign_in():

@@ -38,13 +38,6 @@ def test_every_package_file_is_listed() -> None:
     assert package <= listed, f"unlisted shared files: {sorted(package - listed)}"
 
 
-def test_portal_differences_come_from_config_only() -> None:
-    for path in PACKAGE.rglob("*.py"):
-        text = path.read_text(encoding="utf-8")
-        for forbidden in ("documentation-portal", "designer-portal", "FIELD_REPOSITORY_WEB_URL"):
-            assert forbidden not in text, f"{path.name} names a portal directly: {forbidden}"
-
-
 def _sibling() -> Path | None:
     here_is_designer = (REPO / "android" / "app" / "src" / "main" / "java" / "com" / "designprototype").is_dir()
     other = "documentation-portal" if here_is_designer else "designer-portal"

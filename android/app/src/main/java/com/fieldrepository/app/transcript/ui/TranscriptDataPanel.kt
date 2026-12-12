@@ -37,6 +37,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.AppScope
 import com.fieldrepository.app.data.Naming
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.transcript.data.CopyTrack
 import com.fieldrepository.app.transcript.data.DataRecording
 import com.fieldrepository.app.transcript.data.DataTranscriptFile
@@ -83,7 +84,7 @@ fun TranscriptDataPanel(
     LaunchedEffect(query) {
         if (q.isNotBlank() || speaker.isNotBlank()) delay(350)
         loading = true; failed = false
-        runCatching { server.dataPage(query, null) }
+        attempt { server.dataPage(query, null) }
             .onSuccess { rows = it.items; cursor = it.nextCursor }
             .onFailure { if (it is CancellationException) throw it; rows = emptyList(); cursor = null; failed = true }
         loading = false
@@ -92,7 +93,7 @@ fun TranscriptDataPanel(
     fun download(kind: String, fmt: String) {
         preparing = kind
         AppScope.io.launch {
-            val result = runCatching {
+            val result = attempt {
                 val tmp = File(shareDir(context), "dataset-$kind.$fmt.part")
                 val name = server.dataFile(kind, fmt, query, tmp)
                     ?: Naming.fileName(entity = "Dataset", what = DATASET_WHAT.getValue(kind), ext = fmt, date = LocalDate.now().toString())
@@ -164,7 +165,7 @@ fun TranscriptDataPanel(
             Button(onClick = {
                 val at = cursor ?: return@Button
                 scope.launch {
-                    runCatching { server.dataPage(query, at) }
+                    attempt { server.dataPage(query, at) }
                         .onSuccess { next -> rows = rows + next.items.filter { n -> rows.none { it.mediaId == n.mediaId } }; cursor = next.nextCursor }
                         .onFailure { if (it is CancellationException) throw it; onMessage(TranscriptUiText.couldNotLoad) }
                 }
@@ -236,7 +237,7 @@ fun TranscriptFileChips(mediaId: String, files: List<DataTranscriptFile>, modifi
                 onClick = {
                     busy = key
                     AppScope.io.launch {
-                        val result = runCatching {
+                        val result = attempt {
                             val got = server.download(mediaId, f.format, DataTranscriptFilters.trackOf(f), f.timestamps)
                             File(shareDir(context), got.name ?: f.name.ifBlank { TranscriptNames.fileName(TranscriptNames.whatFor(f.format), f.format) }).also { it.writeBytes(got.bytes) }
                         }

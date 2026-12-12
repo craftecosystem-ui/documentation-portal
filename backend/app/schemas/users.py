@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Literal, overload
 
 from pydantic import EmailStr, Field, field_validator, model_validator
 
@@ -6,6 +6,10 @@ from app.core.security import BCRYPT_MAX_PASSWORD_BYTES, password_storage_proble
 from app.schemas.common import APIModel
 
 
+@overload
+def _storable_password(value: str) -> str: ...
+@overload
+def _storable_password(value: None) -> None: ...
 def _storable_password(value: str | None) -> str | None:
     if value is None:
         return value
@@ -39,7 +43,7 @@ class UserCreate(APIModel):
         return _storable_password(value)
 
     @model_validator(mode="after")
-    def one_way_to_sign_in(self) -> "UserCreate":
+    def one_way_to_sign_in(self) -> UserCreate:
         if self.passwordMode is None:
             if self.password is None:
                 raise ValueError("Choose how they will sign in: a password, a temporary password, or Google, Microsoft or Yahoo")

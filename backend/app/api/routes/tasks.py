@@ -22,6 +22,7 @@ from app.core.deps import (
     role_value,
 )
 from app.schemas.tasks import TaskBatchCreate, TaskCreate, TaskUpdate
+from app.services.concurrency import gather_reads
 from app.services.email_outbox import notify_task_change
 from app.services.pagination import normalize_pagination, page_payload
 from app.services.questionnaire_instruments import (
@@ -29,7 +30,6 @@ from app.services.questionnaire_instruments import (
     require_questionnaire,
 )
 from app.services.record_filters import artisan_workshop_clause
-from app.services.concurrency import gather_reads
 from app.services.records import clean_data, public_encode
 from app.services.task_status import LIVE_STATUSES, SUBMITTED
 

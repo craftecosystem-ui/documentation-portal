@@ -7,7 +7,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -71,6 +70,7 @@ import com.fieldrepository.app.data.TwoFactorStatusDto
 import com.fieldrepository.app.data.TwoStepSwitch
 import com.fieldrepository.app.data.UserDto
 import com.fieldrepository.app.data.apiFailure
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.recoveryCodesShareText
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -105,7 +105,7 @@ fun TwoStepChallengeForm(
         scope.launch {
             busy = true
             error = null
-            runCatching { repository.verifyTwoFactor(challengeToken, value) }
+            attempt { repository.verifyTwoFactor(challengeToken, value) }
                 .onSuccess(onSignedIn)
                 .onFailure {
                     code = ""
@@ -183,14 +183,14 @@ private sealed interface TwoStepStep {
 }
 
 private fun twoStepDate(iso: String): String {
-    val instant = runCatching { OffsetDateTime.parse(iso).toInstant() }.getOrNull()
-        ?: runCatching { Instant.parse(iso) }.getOrNull()
+    val instant = attempt { OffsetDateTime.parse(iso).toInstant() }.getOrNull()
+        ?: attempt { Instant.parse(iso) }.getOrNull()
         ?: return iso.take(10)
     return DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).format(instant.atZone(ZoneId.systemDefault()))
 }
 
 private fun discardSetup(repository: FieldRepository) {
-    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { val _ = runCatching { repository.cancelTwoFactorSetup() } }
+    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { val _ = attempt { repository.cancelTwoFactorSetup() } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -219,7 +219,7 @@ fun TwoStepVerificationScreen(
     val settingUpNow by rememberUpdatedState(settingUp)
 
     suspend fun reload() {
-        runCatching { repository.twoFactorStatus() }
+        attempt { repository.twoFactorStatus() }
             .onSuccess { status = it }
             .onFailure { error = it.apiFailure("Couldn't load this setting. Try again.").message }
     }
@@ -233,10 +233,10 @@ fun TwoStepVerificationScreen(
     }
 
     LaunchedEffect(Unit) {
-        runCatching { repository.twoFactorStatus() }
+        attempt { repository.twoFactorStatus() }
             .onSuccess { answer ->
                 status = if (!answer.enabled && answer.pending) {
-                    val _ = runCatching { repository.cancelTwoFactorSetup() }
+                    val _ = attempt { repository.cancelTwoFactorSetup() }
                     answer.copy(pending = false)
                 } else {
                     answer
@@ -275,7 +275,7 @@ fun TwoStepVerificationScreen(
             busy = true
             error = null
             notice = null
-            runCatching { work() }.onFailure {
+            attempt { work() }.onFailure {
                 code = ""
                 errorNonce += 1
                 error = it.apiFailure("Couldn't connect. Check your connection and try again.").message
@@ -291,7 +291,7 @@ fun TwoStepVerificationScreen(
     fun cancelSetup() {
         go(TwoStepStep.Idle)
         scope.launch {
-            val _ = runCatching { repository.cancelTwoFactorSetup() }
+            val _ = attempt { repository.cancelTwoFactorSetup() }
             reload()
         }
     }
