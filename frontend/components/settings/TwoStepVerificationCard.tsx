@@ -6,6 +6,8 @@ import { Copy, Download, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { ButtonRow } from "@/components/ui/ButtonRow";
 import { OtpCodeInput } from "@/components/ui/OtpCodeInput";
+import { ToggleRowSkeleton } from "@/components/settings/ToggleRowSkeleton";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { Toggle } from "@/components/ui/Toggle";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError } from "@/lib/api";
@@ -302,7 +304,12 @@ export function TwoStepVerificationCard() {
       </div>
 
       {status === null ? (
-        error ? null : <p className="mt-3 text-sm text-ink-500">Loading…</p>
+        error ? null : (
+          <div className="mt-3 sm:max-w-xl" aria-busy="true">
+            <span className="sr-only">Loading…</span>
+            <ToggleRowSkeleton label="Two-step verification" description={<Skeleton className="h-5 w-48 max-w-full" />} />
+          </div>
+        )
       ) : (
         <div className="mt-3 sm:max-w-xl">
           <Toggle
