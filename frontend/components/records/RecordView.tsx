@@ -152,25 +152,23 @@ export function RecordView({ type, id }: { type: RecordViewType; id: string }) {
         description={`Read-only view of this ${noun}.`}
         icon={<Icon className="h-5 w-5" aria-hidden />}
         actions={
-          record ? (
-            <>
-              {canCreateRecords(user) ? (
-                <Link
-                  className="field-button-secondary"
-                  href={`/media?linkedType=${encodeURIComponent(type)}&linkedId=${encodeURIComponent(record.id)}`}
-                >
-                  <ImagePlus className="h-4 w-4" aria-hidden />
-                  Add media
-                </Link>
-              ) : null}
-              {updateHref && canUpdateRecord(user, type) ? (
-                <Link className="field-button" href={updateHref}>
-                  <Pencil className="h-4 w-4" aria-hidden />
-                  Update
-                </Link>
-              ) : null}
-            </>
-          ) : null
+          <>
+            {canCreateRecords(user) ? (
+              <Link
+                className={record ? "field-button-secondary" : "field-button-secondary invisible"}
+                href={`/media?linkedType=${encodeURIComponent(type)}&linkedId=${encodeURIComponent(record?.id ?? id)}`}
+              >
+                <ImagePlus className="h-4 w-4" aria-hidden />
+                Add media
+              </Link>
+            ) : null}
+            {updateHref && canUpdateRecord(user, type) ? (
+              <Link className={record ? "field-button" : "field-button invisible"} href={updateHref}>
+                <Pencil className="h-4 w-4" aria-hidden />
+                Update
+              </Link>
+            ) : null}
+          </>
         }
       />
       {type === "artisan" && record && isAdmin(user) ? <ArtisanDuplicateBanner artisanId={record.id} /> : null}
