@@ -181,6 +181,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
           LIMIT: ${{ inputs.limit }}
           DRIVE_API_KEY: ${{ secrets.DRIVE_API_KEY }}
+          DRIVE_SA_JSON: ${{ secrets.DRIVE_SA_JSON }}
         run: |
           set -euo pipefail
           if [ -f "$RUNNER_TEMP/sealed/ids.json.enc" ]; then
