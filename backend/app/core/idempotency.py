@@ -265,10 +265,7 @@ class IdempotencyMiddleware:
                 await send({"type": "http.response.start", "status": existing.status_code, "headers": headers})
                 await send({"type": "http.response.body", "body": existing.body or b""})
                 return
-            elif datetime.now(UTC) - existing.created_at < STALE_PENDING:
-                await self._in_progress(send)
-                return
-            elif not await self.store.take_over(user_id, key, fingerprint, existing.created_at):
+            elif datetime.now(UTC) - existing.created_at < STALE_PENDING or not await self.store.take_over(user_id, key, fingerprint, existing.created_at):
                 await self._in_progress(send)
                 return
 
@@ -307,7 +304,7 @@ class IdempotencyMiddleware:
         if 200 <= status_code < 300 and not too_large:
             try:
                 await self.store.complete(user_id, key, status_code, b"".join(captured), content_type)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.exception("Could not store the answer for an Idempotency-Key")
         else:
             await self._release_quietly(user_id, key)
@@ -315,7 +312,7 @@ class IdempotencyMiddleware:
     async def _release_quietly(self, user_id: str, key: str) -> None:
         try:
             await self.store.release(user_id, key)
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception("Could not release an Idempotency-Key")
 
     @staticmethod

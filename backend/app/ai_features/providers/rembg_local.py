@@ -18,11 +18,6 @@ _SESSIONS: dict[str, Any] = {}
 _SESSION_LOCK = threading.Lock()
 
 
-def reset_session_cache() -> None:
-    with _SESSION_LOCK:
-        _SESSIONS.clear()
-
-
 class RembgLocalProvider(BackgroundRemovalProvider, ForegroundSeparationProvider):
     provider_id = "rembg_local"
 
@@ -63,7 +58,7 @@ class RembgLocalProvider(BackgroundRemovalProvider, ForegroundSeparationProvider
         )
 
     def _run_rembg(self, image: ImagePayload, capability: Capability, *, only_mask: bool) -> bytes:
-        from rembg import remove  # noqa: PLC0415
+        from rembg import remove
 
         session = self._session(capability)
         try:
@@ -107,7 +102,7 @@ class RembgLocalProvider(BackgroundRemovalProvider, ForegroundSeparationProvider
                 os.environ.setdefault("U2NET_HOME", self.settings.local_model_dir)
 
             try:
-                from rembg import new_session  # noqa: PLC0415
+                from rembg import new_session
             except ImportError as exc:
                 raise DependencyMissing(
                     f"rembg is not installed: {exc}",

@@ -11,7 +11,7 @@ def jsonable_encoder(obj: Any, *args: Any, **kwargs: Any) -> Any:
     return encode(obj, *args, **kwargs)
 
 
-def HTTPException(  # noqa: N802
+def HTTPException(
     status_code: int, detail: Any = None, headers: dict[str, str] | None = None
 ) -> Exception:
     from fastapi import HTTPException as FastAPIHTTPException

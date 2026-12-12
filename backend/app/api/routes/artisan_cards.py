@@ -11,8 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.config import get_settings
 from app.core.db import db
 from app.core.deps import get_current_user, get_value
-from app.services import artisan_card, cross_portal, naming
-from app.services import artisan_card_store as store
+from app.services import artisan_card, artisan_card_store as store, cross_portal, naming
 from app.services.access import record_edit_privilege
 from app.services.records import media_url_allows, media_url_owners
 

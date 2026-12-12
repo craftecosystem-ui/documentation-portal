@@ -24,14 +24,15 @@ from app.services.measurement_provenance import (
 )
 from app.services.transcription_store import PrismaTranscriptionStore
 from app.services.user_ai_keys import AiCredential
-from app.transcription import audio as transcription_audio
-from app.transcription import service as transcription_service
+from app.transcription import audio as transcription_audio, service as transcription_service
 from app.transcription.chain import ChainHooks, ChainState, run_chain
 from app.transcription.contract import DISABLED_BY_DEFAULT, ApiKey, AudioInput, SttOptions
-from app.transcription.format import diarized_markdown, speaker_count, speaker_turns
-from app.transcription.providers import ADAPTERS
-from app.transcription.providers import deepgram as deepgram_adapter
-from app.transcription.providers import elevenlabs as elevenlabs_adapter
+from app.transcription.format import diarized_markdown
+from app.transcription.providers import (
+    ADAPTERS,
+    deepgram as deepgram_adapter,
+    elevenlabs as elevenlabs_adapter,
+)
 from app.transcription.store import StoreHooks
 
 logger = logging.getLogger(__name__)
@@ -125,15 +126,6 @@ def craft_keyterms() -> tuple[str, ...]:
 
 def _deepgram_keyterms() -> list[str]:
     return deepgram_adapter.keyterms_within_budget(craft_keyterms())
-
-
-
-def _speaker_turns(fragments: list[tuple[Any, str]]) -> list[tuple[Any, str]]:
-    return speaker_turns(fragments)
-
-
-def _speaker_count(turns: list[tuple[Any, str]]) -> int:
-    return speaker_count(turns)
 
 
 def _diarized_markdown(turns: list[tuple[Any, str]]) -> str | None:
@@ -276,14 +268,6 @@ def _elevenlabs_model(settings: Settings | None) -> str:
     )
 
 
-def _elevenlabs_fields(settings: Settings | None, *, conservative: bool) -> list[tuple[str, str]]:
-    return ADAPTERS["elevenlabs"].fields(_stt_options(settings), conservative=conservative)
-
-
-def _elevenlabs_text(payload: dict[str, Any]) -> tuple[str, int]:
-    return elevenlabs_adapter.parse_text(payload)
-
-
 def _post_elevenlabs_transcription(
     content: bytes | None,
     filename: str,
@@ -302,10 +286,6 @@ def _post_elevenlabs_transcription(
 
 def _deepgram_params(settings: Settings | None, *, conservative: bool) -> dict[str, Any]:
     return ADAPTERS["deepgram"].params(_stt_options(settings), conservative=conservative)
-
-
-def _deepgram_text(payload: dict[str, Any]) -> tuple[str, int]:
-    return deepgram_adapter.parse_text(payload)
 
 
 def _post_deepgram_transcription(
@@ -411,25 +391,6 @@ _PROVIDER_CALLS = {
 
 _AUTH_STATUSES = {401, 403}
 _DEFER_STATUSES = {429, 503}
-
-
-def _rate_limited_result(provider: str, response: Any, code: int) -> dict[str, Any]:
-    retry_after = None
-    if response is not None:
-        try:
-            header = response.headers.get("Retry-After")
-            retry_after = float(header) if header else None
-        except (TypeError, ValueError):
-            retry_after = None
-    return {
-        "available": True,
-        "status": "RATE_LIMITED",
-        "text": None,
-        "formattedTranscript": None,
-        "retryAfter": retry_after,
-        "provider": provider,
-        "message": "Transcription is busy; it will retry automatically.",
-    }
 
 
 def _transcribe_sync(

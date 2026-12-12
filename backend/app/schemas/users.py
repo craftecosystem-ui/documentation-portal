@@ -39,7 +39,7 @@ class UserCreate(APIModel):
         return _storable_password(value)
 
     @model_validator(mode="after")
-    def one_way_to_sign_in(self) -> "UserCreate":
+    def one_way_to_sign_in(self) -> UserCreate:
         if self.passwordMode is None:
             if self.password is None:
                 raise ValueError("Choose how they will sign in: a password, a temporary password, or Google, Microsoft or Yahoo")

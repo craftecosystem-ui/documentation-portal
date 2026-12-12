@@ -7,7 +7,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { LIST_PAGE_CEILING, listCut, mergeById, type ListCut } from "@/components/data/cappedList";
 import { CappedListNotice } from "@/components/data/CappedListNotice";
 import { OnDeviceDictationButton } from "@/components/dictation/OnDeviceDictationButton";
-import { Field, Select, TextInput } from "@/components/FormControls";
+import { Field, Select } from "@/components/FormControls";
 import { FieldProvenance } from "@/components/FieldProvenance";
 import { CarryContextBanner, carryScope, useCarryContext, type CarryScopeState } from "@/components/forms/CarryContextBanner";
 import { MediaCaptureField } from "@/components/forms/MediaCaptureField";
@@ -193,6 +193,7 @@ function MultiNoteInput({ label, value, onChange }: { label: string; value: stri
             <textarea
               className="field-input min-h-16 flex-1"
               rows={2}
+              aria-label={rows.length > 1 ? `Note ${index + 1}` : "Note"}
               placeholder={rows.length > 1 ? `Note ${index + 1}` : "Note"}
               value={note}
               onChange={(event) => emit(rows.map((n, i) => (i === index ? event.target.value : n)))}

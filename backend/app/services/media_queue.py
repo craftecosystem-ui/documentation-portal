@@ -18,9 +18,9 @@ from app.services import (
     transcribe_choice,
     transcript_insights,
     transcript_pipeline,
+    transcription_enqueue as transcription,
     transcription_jobs,
 )
-from app.services import transcription_enqueue as transcription
 from app.services.ai import (
     analyze_measurement_image_bytes,
     redact_secrets,

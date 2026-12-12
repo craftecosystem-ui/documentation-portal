@@ -3,17 +3,16 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, NamedTuple
 
-from app.core.fastapi_lazy import HTTPException, jsonable_encoder, status
-from prisma import Json
-
 from app.core.db import db
+from app.core.fastapi_lazy import HTTPException, jsonable_encoder, status
 from app.core.user_fields import SECRET_USER_FIELDS
 from app.services import aadhaar_fingerprint
-from app.services.media_derivation import derived_origin
 from app.services.artisan_identity import mask_aadhaar
 from app.services.concurrency import gather_reads
 from app.services.measurement_provenance import MARKER_BODY_KEY, method_stamps
+from app.services.media_derivation import derived_origin
 from app.services.text_format import title_case_fields
+from prisma import Json
 
 _SENSITIVE_KEYS = frozenset(SECRET_USER_FIELDS)
 
@@ -203,10 +202,6 @@ class TranscriptScope(NamedTuple):
     def sql(self, alias: str, bind: Any) -> str:
         owners = bind(sorted(self.owners))
         return f'{alias}."uploadedById" = ANY({owners}::text[])'
-
-
-def transcript_withheld(node: Any, scope: TranscriptScope | None) -> bool:
-    return False
 
 
 async def transcript_scope(viewer: Any) -> TranscriptScope | None:
@@ -424,7 +419,7 @@ async def owned_or_granted_where(user: Any, owner_field: str = "createdById") ->
     if has_rank(user, "PROFESSOR"):
         return {}
     uid = get_value(user, "id")
-    owner_relation = owner_field[:-2] if owner_field.endswith("Id") else owner_field
+    owner_relation = owner_field.removesuffix("Id")
     branches: list[dict[str, Any]] = [
         {owner_field: uid},
         {
@@ -762,10 +757,6 @@ def review_update(status_value: str, notes: str | None, reviewer_id: str) -> dic
         "reviewedById": reviewer_id,
         "reviewedAt": datetime.now(UTC),
     }
-
-
-def relation_filter(field: str, value: str | None) -> dict[str, Any]:
-    return {field: value} if value else {}
 
 
 def media_relation_data(record_type: str | None, record_id: str | None) -> dict[str, Any]:

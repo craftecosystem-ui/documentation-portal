@@ -65,5 +65,5 @@ Portal_Entity_Date[_Time]_Place_Craft_Subject_What[_Sequence][_n].ext
 ## How to apply
 
 1. Never format a name inline. Call the runtime's single helper: Python `app/services/naming.py`, web `frontend/lib/naming.ts`, Android `data/Naming.kt`. If the helper does not exist yet, add it rather than hand-building the string.
-2. Add a golden test row for every new kind of name: questionnaire titles, recordings and exports in `shared/session-title.json` (the frozen contract), everything else in `shared/naming-golden.json`. All three runtimes run both tables, and both repositories carry the same bytes.
+2. Add one row to the golden table for every new kind of name, and no test file (the tables are the contract the existing parity runs read; see `testing-practices`): questionnaire titles, recordings and exports in `shared/session-title.json` (the frozen contract), everything else in `shared/naming-golden.json`. All three runtimes run both tables, and both repositories carry the same bytes.
 3. Exempt: Android private storage directories, scratch temp files, and parts inside a docx. These are not data names.
