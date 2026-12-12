@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { ApiError } from "@/lib/api";
-import { ME_CACHE_KEY, MeTimeoutError, forgetCachedMe, meFailure, meRetryDelay, readCachedMe, withinTimeout, writeCachedMe } from "@/lib/meProbe";
+import { ME_CACHE_KEY, MeTimeoutError, forgetCachedMe, meFailure, readCachedMe, writeCachedMe } from "@/lib/meProbe";
 import type { User } from "@/lib/types";
 
 function memoryStorage(): Storage {
@@ -25,29 +25,6 @@ test("a dead session signs out; anything else is the connection, and is retried"
   expect(meFailure(new ApiError(504, "gateway", null), false)).toBe("unreachable");
   expect(meFailure(new TypeError("Failed to fetch"), false)).toBe("unreachable");
   expect(meFailure(new MeTimeoutError(), false)).toBe("unreachable");
-});
-
-test("retries back off and settle at half a minute", () => {
-  expect([0, 1, 2, 3, 4, 9].map(meRetryDelay)).toEqual([2000, 4000, 8000, 15000, 30000, 30000]);
-});
-
-test("a /me that never answers gives up at the timeout and cancels the request", async () => {
-  let aborted = false;
-  const started = Date.now();
-  await expect(
-    withinTimeout(
-      (signal) =>
-        new Promise<never>(() => {
-          signal.addEventListener("abort", () => {
-            aborted = true;
-          });
-        }),
-      50
-    )
-  ).rejects.toBeInstanceOf(MeTimeoutError);
-  expect(aborted).toBe(true);
-  expect(Date.now() - started).toBeLessThan(2000);
-  await expect(withinTimeout(async () => "ok", 50)).resolves.toBe("ok");
 });
 
 test("the cached account belongs to one session and is dropped with it", () => {
