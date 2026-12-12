@@ -21,6 +21,11 @@ VALID_AADHAAR = "234123412346"
 LOCATION = {"latitude": 26.8, "longitude": 75.5, "state": "Rajasthan", "district": "Jaipur"}
 
 
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
 def test_transcript_answer_text_runs_the_shared_vectors():
     table = json.loads((ROOT / "shared" / "transcript-answer-vectors.json").read_text(encoding="utf-8"))
     assert len(table["vectors"]) >= 5

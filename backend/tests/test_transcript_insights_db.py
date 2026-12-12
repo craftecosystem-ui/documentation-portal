@@ -15,6 +15,11 @@ pytestmark = [
 ]
 
 
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
 @pytest.fixture
 async def client(monkeypatch):
     url = os.environ.get("DATABASE_URL", "")

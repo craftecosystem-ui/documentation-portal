@@ -13,6 +13,11 @@ from app.services.ai_providers import AiProvider, AiTask
 pytestmark = pytest.mark.anyio
 
 
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
 @dataclass
 class _Row:
     id: str

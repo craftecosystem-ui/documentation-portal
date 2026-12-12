@@ -19,6 +19,11 @@ KEY = "k" * 40
 URL = "https://api.designer.example/api"
 
 
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
 def _settings(**over: Any) -> SimpleNamespace:
     base = {
         "unified_search_enabled": True,

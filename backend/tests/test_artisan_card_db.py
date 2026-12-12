@@ -24,6 +24,11 @@ SETTINGS = SimpleNamespace(
 )
 
 
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
 @pytest.fixture
 async def client():
     url = os.environ.get("DATABASE_URL", "")

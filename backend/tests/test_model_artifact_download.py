@@ -18,6 +18,11 @@ pytestmark = pytest.mark.anyio
 IMAGE_BYTES = bytes(range(256)) * 12 + b"\x42\x07"
 
 
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
 def _sha(payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()
 

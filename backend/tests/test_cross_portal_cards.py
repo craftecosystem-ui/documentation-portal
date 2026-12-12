@@ -23,6 +23,11 @@ KEY = json.loads((ROOT / "shared" / "artisan-card-vectors.json").read_text(encod
 TOKEN = "t" * 40
 NONCE = "n" * 32
 DESIGNER_CODE = "7K3QM9XA2F"
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
 def _settings(**over):
     base = {
         "cross_portal_identity_enabled": True,

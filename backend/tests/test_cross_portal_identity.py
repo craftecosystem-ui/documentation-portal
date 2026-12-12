@@ -19,6 +19,11 @@ AADHAAR = "234123412346"
 FP_ONLY_AADHAAR = "345634563452"
 
 
+@pytest.fixture(scope="module")
+def anyio_backend():
+    return "asyncio"
+
+
 def _match(row: dict[str, Any], where: dict[str, Any]) -> bool:
     for key, want in where.items():
         have = row.get(key)
