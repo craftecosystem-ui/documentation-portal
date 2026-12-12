@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.UserDto
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.launch
 
 object RecordDangerZone {
@@ -88,7 +89,7 @@ fun RecordDangerZoneCard(
                     onClick = {
                         scope.launch {
                             deleting = true
-                            runCatching { delete() }
+                            attempt { delete() }
                                 .onSuccess { confirm = false; deleting = false; onDeleted() }
                                 .onFailure { deleting = false; onError(it) }
                         }

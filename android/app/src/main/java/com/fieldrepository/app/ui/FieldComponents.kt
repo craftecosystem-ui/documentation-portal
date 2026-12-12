@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.leafletCameraScript
 import com.fieldrepository.app.data.cameraForPlace
 import androidx.compose.ui.Alignment
@@ -409,7 +410,7 @@ fun ArtisanQuestionnairePanel(answers: List<ArtisanAnswerDto>, loading: Boolean,
                     if (wanted != null) {
                         LaunchedEffect(wanted, answers.size) {
                             kotlinx.coroutines.delay(150)
-                            val _ = runCatching { focus.bringIntoView() }
+                            val _ = attempt { focus.bringIntoView() }
                         }
                     }
                 }

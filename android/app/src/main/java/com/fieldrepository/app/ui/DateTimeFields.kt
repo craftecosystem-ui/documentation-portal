@@ -70,6 +70,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.fieldrepository.app.data.attempt
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -95,7 +96,7 @@ fun parseFieldDate(text: String): LocalDate? {
             Triple(iso.groupValues[1].toInt(), iso.groupValues[2].toInt(), iso.groupValues[3].toInt())
         }
     }
-    return runCatching { LocalDate.of(year, month, day) }.getOrNull()
+    return attempt { LocalDate.of(year, month, day) }.getOrNull()
 }
 
 private fun LocalDate.toPickerMillis(): Long = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()

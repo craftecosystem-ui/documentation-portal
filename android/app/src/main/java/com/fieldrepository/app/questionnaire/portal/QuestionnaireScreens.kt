@@ -1,5 +1,6 @@
 package com.fieldrepository.app.questionnaire.portal
 
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.ui.LocationFieldsSection
 import com.fieldrepository.app.questionnaire.ui.SessionLocationCard
 import com.fieldrepository.app.questionnaire.data.QSessionLocation
@@ -52,7 +53,7 @@ fun FieldQuestionnaireHome(
     val context = LocalContext.current
     val v2 = remember { QuestionnaireV2.get(context) }
     val config by v2.config.collectAsState()
-    LaunchedEffect(Unit) { val _ = runCatching { v2.refreshConfig() } }
+    LaunchedEffect(Unit) { val _ = attempt { v2.refreshConfig() } }
     val contentAdmin = FieldPermissions.isContentAdmin(user)
     if (config?.v2Enabled != true) {
         androidx.compose.foundation.layout.Column(modifier.verticalScroll(rememberScrollState())) { FormsTab(user, null, onError) }

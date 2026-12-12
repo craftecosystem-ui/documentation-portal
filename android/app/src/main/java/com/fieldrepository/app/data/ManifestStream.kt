@@ -30,7 +30,7 @@ internal class ManifestLines<T>(
 
     fun entries(): Sequence<T> = reader.buffered().lineSequence().mapNotNull { line ->
         if (line.isBlank()) return@mapNotNull null
-        val entry = runCatching { json.decodeFromString(deserializer, line) }.getOrNull()
+        val entry = attempt { json.decodeFromString(deserializer, line) }.getOrNull()
         if (entry == null) unreadable++
         entry
     }

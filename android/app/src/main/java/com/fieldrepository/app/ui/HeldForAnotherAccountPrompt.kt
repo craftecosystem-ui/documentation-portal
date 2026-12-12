@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
 import kotlinx.coroutines.launch
 
@@ -30,7 +31,7 @@ fun HeldForAnotherAccountPrompt(signedInUserId: String?) {
     LaunchedEffect(signedInUserId) {
         held = 0
         if (signedInUserId.isNullOrBlank()) return@LaunchedEffect
-        held = runCatching { QuestionnaireV2.get(app).consentsHeldForAnotherAccount() }.getOrDefault(0)
+        held = attempt { QuestionnaireV2.get(app).consentsHeldForAnotherAccount() }.getOrDefault(0)
     }
     if (held <= 0) return
     AlertDialog(
@@ -43,7 +44,7 @@ fun HeldForAnotherAccountPrompt(signedInUserId: String?) {
                 onClick = {
                     held = 0
                     scope.launch {
-                        val _ = runCatching { QuestionnaireV2.get(app).discardConsentsHeldForAnotherAccount() }
+                        val _ = attempt { QuestionnaireV2.get(app).discardConsentsHeldForAnotherAccount() }
                     }
                 }
             ) { Text("Discard") }
