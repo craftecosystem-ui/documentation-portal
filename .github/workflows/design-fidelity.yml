@@ -14,16 +14,14 @@ concurrency:
 jobs:
   changes:
     name: Changed areas
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read
     outputs:
       android: ${{ steps.diff.outputs.android }}
       interview: ${{ steps.diff.outputs.interview }}
-      runner: ${{ steps.pick.outputs.runner }}
-      claimant: ${{ steps.pick.outputs.claimant }}
+      routes: ${{ steps.pick.outputs.routes }}
     steps:
       - name: Checkout
         if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/') }}
@@ -64,54 +62,43 @@ jobs:
           echo "android=${verdict}" >> "$GITHUB_OUTPUT"
           echo "interview=${interview}" >> "$GITHUB_OUTPUT"
 
-      - name: Give the owner's runner to one emulator job when it is online and idle
+      - name: Give the owner's idle runners to the heaviest jobs of this run
         id: pick
         env:
-          CLAIMANT: ${{ steps.diff.outputs.android != 'false' && 'android' || '' }}
+          CANDIDATES: ${{ steps.diff.outputs.android != 'false' && 'android interview-android:phone interview-android:tablet' || '' }}
           LABEL: ${{ vars.EMULATOR_RUNNER }}
-          HOSTED: ubuntu-26.04
           EVENT: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           RUNNERS_TOKEN: ${{ secrets.GH_RUNNER_ADMIN_PAT }}
-          GH_TOKEN: ${{ github.token }}
-          REPOS: designer-portal documentation-portal
-          WORKFLOWS: android-emulator.yml design-fidelity.yml
         run: |
           set -uo pipefail
-          pick() {
-            echo "runner=$1" >> "$GITHUB_OUTPUT"
-            echo "claimant=$CLAIMANT" >> "$GITHUB_OUTPUT"
-            echo "${CLAIMANT:-No emulator job} runs on $1: $2" | tee -a "$GITHUB_STEP_SUMMARY"
+          route() {
+            echo "routes=$1" >> "$GITHUB_OUTPUT"
+            echo "$2" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           }
-          [ -n "$CLAIMANT" ] || pick "$HOSTED" "no emulator job runs in this run"
-          [ -n "$LABEL" ] || pick "$HOSTED" "EMULATOR_RUNNER is unset"
+          read -r -a jobs <<< "$CANDIDATES"
+          [ "${#jobs[@]}" -gt 0 ] || route '{}' "No job of this run can use the owner's runners."
+          [ -n "$LABEL" ] || route '{}' "EMULATOR_RUNNER is unset, so every job runs on GitHub's runners."
           if [ "$EVENT" = pull_request ] && [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
-            pick "$HOSTED" "a pull request from a fork stays on GitHub's runners"
+            route '{}' "A pull request from a fork runs every job on GitHub's runners."
           fi
-          [ -n "$RUNNERS_TOKEN" ] || pick "$HOSTED" "GH_RUNNER_ADMIN_PAT is not available to this run"
+          [ -n "$RUNNERS_TOKEN" ] || route '{}' "GH_RUNNER_ADMIN_PAT is not available to this run, so every job runs on GitHub's runners."
           runners="$(curl -fsS --retry 2 --max-time 20 -H "Authorization: Bearer $RUNNERS_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/orgs/$GITHUB_REPOSITORY_OWNER/actions/runners?per_page=100")" \
-            || pick "$HOSTED" "the organisation's runners did not answer"
-          idle="$(jq -r --arg l "$LABEL" '[.runners[] | select(.status == "online" and (.busy | not) and any(.labels[]; .name == $l)) | .name] | join(", ")' <<< "$runners")" \
-            || pick "$HOSTED" "the list of the organisation's runners could not be read"
-          [ -n "$idle" ] || pick "$HOSTED" "no runner labelled $LABEL is online and idle"
-          for repo in $REPOS; do
-            for wf in $WORKFLOWS; do
-              runs="$(gh api "repos/$GITHUB_REPOSITORY_OWNER/$repo/actions/workflows/$wf/runs?status=in_progress&per_page=100" --jq '.workflow_runs[].id')" \
-                || pick "$HOSTED" "the running $wf runs of $repo could not be listed"
-              for id in $runs; do
-                [ "$id" != "$GITHUB_RUN_ID" ] || continue
-                waiting="$(gh api "repos/$GITHUB_REPOSITORY_OWNER/$repo/actions/runs/$id/jobs?filter=latest&per_page=100" --jq "[.jobs[] | select(.status == \"queued\" and any(.labels[]; . == \"$LABEL\"))] | length")" \
-                  || pick "$HOSTED" "the jobs of $repo run $id could not be listed"
-                [ "$waiting" = 0 ] || pick "$HOSTED" "a job of $repo run $id already waits for $LABEL"
-              done
-            done
-          done
-          pick "$LABEL" "$idle is online and idle, and no other job waits for it"
+            || route '{}' "The organisation's runners did not answer, so every job runs on GitHub's runners."
+          idle="$(jq -r --arg l "$LABEL" '[.runners[] | select(.status == "online" and (.busy | not) and any(.labels[]; .name == $l))] | length' <<< "$runners")" \
+            || route '{}' "The list of the organisation's runners could not be read, so every job runs on GitHub's runners."
+          if ! [[ "$idle" =~ ^[0-9]+$ ]] || [ "$idle" -eq 0 ]; then
+            route '{}' "No runner labelled $LABEL is online and idle, so every job runs on GitHub's runners."
+          fi
+          taken=("${jobs[@]:0:idle}")
+          routes="$(jq -cn --arg l "$LABEL" '[$ARGS.positional[] | {key: ., value: $l}] | from_entries' --args "${taken[@]}")" \
+            || route '{}' "The routes could not be written, so every job runs on GitHub's runners."
+          route "$routes" "$idle runner(s) labelled $LABEL online and idle. On $LABEL: ${taken[*]}. Every other job runs on GitHub's runners."
 
   web:
     name: Boards and the web build at board size
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 40
     defaults:
       run:
@@ -119,12 +106,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Prepare the self-hosted runner
-        if: ${{ runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner
-        with:
-          fonts: "true"
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -176,17 +157,11 @@ jobs:
           path: design-fidelity
           if-no-files-found: error
 
-      - name: Remove the containers and volumes this job created
-        if: ${{ always() && runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner-cleanup
-        with:
-          services: ${{ toJSON(job.services) }}
-
   android:
     name: Android screens at board size
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.android != 'false' }}
-    runs-on: ${{ needs.changes.outputs.claimant == 'android' && needs.changes.outputs.runner || 'ubuntu-26.04' }}
+    runs-on: ${{ fromJSON(needs.changes.outputs.routes || '{}')['android'] || 'ubuntu-26.04' }}
     timeout-minutes: 60
     defaults:
       run:
@@ -373,7 +348,7 @@ jobs:
     name: Take-interview screens on the web at 360, 768 and 1280
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.interview != 'false' }}
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     services:
       postgres:
@@ -409,12 +384,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Prepare the self-hosted runner
-        if: ${{ runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner
-        with:
-          fonts: "true"
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -484,18 +453,11 @@ jobs:
             frontend/test-results
           if-no-files-found: warn
 
-      - name: Remove the containers and volumes this job created
-        if: ${{ always() && runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner-cleanup
-        with:
-          services: ${{ toJSON(job.services) }}
-          containers: interview-minio
-
   interview-android:
     name: Take-interview screens on an Android ${{ matrix.device }}
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.android != 'false' }}
-    runs-on: ${{ needs.changes.outputs.claimant == format('interview-android:{0}', matrix.device) && needs.changes.outputs.runner || 'ubuntu-26.04' }}
+    runs-on: ${{ fromJSON(needs.changes.outputs.routes || '{}')[format('interview-android:{0}', matrix.device)] || 'ubuntu-26.04' }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
@@ -672,7 +634,7 @@ jobs:
     name: Board and build side by side
     needs: [web, android, interview-web, interview-android]
     if: always()
-    runs-on: ${{ (vars.HEAVY_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.HEAVY_RUNNER || 'ubuntu-26.04' }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     defaults:
       run:
@@ -680,12 +642,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Prepare the self-hosted runner
-        if: ${{ runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner
-        with:
-          fonts: "true"
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -748,9 +704,3 @@ jobs:
           name: design-fidelity
           path: design-fidelity
           if-no-files-found: error
-
-      - name: Remove the containers and volumes this job created
-        if: ${{ always() && runner.environment == 'self-hosted' }}
-        uses: ./.github/actions/bare-runner-cleanup
-        with:
-          services: ${{ toJSON(job.services) }}

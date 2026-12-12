@@ -14,7 +14,7 @@ concurrency:
 jobs:
   android:
     name: Compile the app and run the record-save, refusal and language unit tests
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     defaults:
       run:
@@ -65,7 +65,7 @@ jobs:
     name: Every client request body validates against its backend model, and the server-side tests for this release
     needs: android
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
@@ -118,7 +118,7 @@ jobs:
 
   web:
     name: Web types, lint and the unit specs for this release
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
