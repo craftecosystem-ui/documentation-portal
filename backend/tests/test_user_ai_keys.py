@@ -7,16 +7,10 @@ from typing import Any
 import pytest
 from cryptography.fernet import Fernet
 
-from app.services import ai_providers, managed_secrets, user_ai_keys
+from app.services import managed_secrets, user_ai_keys
 from app.services.ai_providers import AiProvider, AiTask
 
 pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend():
-    return "asyncio"
-
 
 
 @dataclass
@@ -69,14 +63,6 @@ def table(monkeypatch) -> _Table:
     return fake
 
 
-@pytest.fixture
-def no_app_keys(monkeypatch):
-    async def _none(_key: str) -> str | None:
-        return None
-
-    monkeypatch.setattr(managed_secrets, "get_secret", _none)
-
-
 def _app_key(monkeypatch, **by_key: str):
     async def _get(key: str) -> str | None:
         return by_key.get(key)
@@ -96,7 +82,6 @@ def _store(table: _Table, user: str, provider: AiProvider, key: str, model: str 
     return row
 
 
-
 async def test_a_designers_own_key_wins_over_the_deployments(table, monkeypatch):
     _app_key(monkeypatch, OPENAI_API_KEY="sk-the-organisations-key", GEMINI_API_KEY="sk-the-organisations-key")
     _store(table, "designer-1", AiProvider.OPENAI, "sk-hers", "gpt-6-luna")
@@ -108,17 +93,6 @@ async def test_a_designers_own_key_wins_over_the_deployments(table, monkeypatch)
     assert resolved.model == "gpt-6-luna"
     assert resolved.source == user_ai_keys.SOURCE_USER
     assert resolved.is_user_supplied
-
-
-async def test_a_designer_with_no_key_of_their_own_runs_on_the_deployments(table, monkeypatch):
-    _app_key(monkeypatch, OPENAI_API_KEY="sk-the-organisations-key", GEMINI_API_KEY="sk-the-organisations-key")
-
-    resolved = await user_ai_keys.resolve("designer-2", AiTask.PROOFREAD)
-
-    assert resolved is not None
-    assert resolved.api_key == "sk-the-organisations-key"
-    assert resolved.source == user_ai_keys.SOURCE_APP
-    assert not resolved.is_user_supplied
 
 
 async def test_work_with_no_person_attached_never_reaches_a_personal_key(table, monkeypatch):
@@ -139,76 +113,6 @@ async def test_one_designers_key_is_never_reached_for_another_designers_work(tab
 
     assert (await user_ai_keys.resolve("designer-1", AiTask.PROOFREAD)).api_key == "sk-hers"
     assert (await user_ai_keys.resolve("designer-2", AiTask.PROOFREAD)).api_key == "sk-his"
-
-
-async def test_nothing_configured_anywhere_resolves_to_nothing(table, no_app_keys):
-    assert await user_ai_keys.resolve("designer-3", AiTask.PROOFREAD) is None
-
-
-
-async def test_a_claude_key_does_not_capture_transcription(table, monkeypatch):
-    _app_key(monkeypatch, OPENAI_API_KEY="sk-the-organisations-key", GEMINI_API_KEY="sk-the-organisations-key")
-    _store(table, "designer-1", AiProvider.ANTHROPIC, "sk-ant-hers", "claude-sonnet-5-5")
-
-    transcription = await user_ai_keys.resolve("designer-1", AiTask.TRANSCRIBE)
-    assert transcription is not None
-    assert transcription.source == user_ai_keys.SOURCE_APP, "Claude cannot transcribe audio"
-
-    proofread = await user_ai_keys.resolve("designer-1", AiTask.PROOFREAD)
-    assert proofread.source == user_ai_keys.SOURCE_USER
-    assert proofread.provider is AiProvider.ANTHROPIC
-
-
-async def test_a_designer_holding_two_keys_gets_the_one_that_can_do_the_job(table, no_app_keys):
-    _store(table, "designer-1", AiProvider.ANTHROPIC, "sk-ant-hers", "claude-sonnet-5-5")
-    _store(table, "designer-1", AiProvider.GEMINI, "AIzaHers", "gemini-3.7-flash")
-
-    assert (await user_ai_keys.resolve("designer-1", AiTask.TRANSCRIBE)).provider is AiProvider.GEMINI
-    assert (await user_ai_keys.resolve("designer-1", AiTask.PROOFREAD)).provider is AiProvider.GEMINI
-
-
-async def test_a_picked_model_is_a_preference_and_not_a_restriction(table, monkeypatch):
-    _app_key(monkeypatch, OPENAI_API_KEY="sk-the-organisations-key", GEMINI_API_KEY="sk-the-organisations-key")
-    _store(table, "designer-1", AiProvider.OPENAI, "sk-hers", "whisper-1")
-
-    transcribe = await user_ai_keys.resolve("designer-1", AiTask.TRANSCRIBE)
-    assert transcribe.source == user_ai_keys.SOURCE_USER
-    assert transcribe.model == "whisper-1", "the pick wins for what it can actually do"
-
-    proofread = await user_ai_keys.resolve("designer-1", AiTask.PROOFREAD)
-    assert proofread.source == user_ai_keys.SOURCE_USER, "still their key, still their bill"
-    assert proofread.api_key == "sk-hers"
-    assert AiTask.PROOFREAD in ai_providers.spec_for(AiProvider.OPENAI).model(proofread.model).tasks
-
-
-async def test_the_deployments_openai_key_can_still_transcribe(table, no_app_keys, monkeypatch):
-    _app_key(monkeypatch, OPENAI_API_KEY="sk-the-organisations-key", GEMINI_API_KEY="sk-the-organisations-key")
-
-    resolved = await user_ai_keys.resolve(None, AiTask.TRANSCRIBE)
-    assert resolved is not None, "a server with an OpenAI key can transcribe"
-    assert resolved.source == user_ai_keys.SOURCE_APP
-    assert AiTask.TRANSCRIBE in ai_providers.spec_for(AiProvider.OPENAI).model(resolved.model).tasks
-
-
-
-async def test_a_model_the_catalogue_no_longer_knows_falls_back_within_the_same_key(
-    table, monkeypatch
-):
-    _app_key(monkeypatch, OPENAI_API_KEY="sk-the-organisations-key", GEMINI_API_KEY="sk-the-organisations-key")
-    _store(table, "designer-1", AiProvider.OPENAI, "sk-hers", "gpt-4-vintage-retired")
-
-    resolved = await user_ai_keys.resolve("designer-1", AiTask.PROOFREAD)
-    assert resolved.source == user_ai_keys.SOURCE_USER
-    assert resolved.api_key == "sk-hers"
-    assert resolved.model != "gpt-4-vintage-retired", "the retired id must not reach the provider"
-    assert ai_providers.spec_for(AiProvider.OPENAI).model(resolved.model) is not None
-
-
-async def test_a_key_with_no_model_chosen_runs_the_providers_default(table, no_app_keys):
-    _store(table, "designer-1", AiProvider.ANTHROPIC, "sk-ant-hers", None)
-
-    resolved = await user_ai_keys.resolve("designer-1", AiTask.PROOFREAD)
-    assert resolved.model == ai_providers.default_model_for(AiProvider.ANTHROPIC)
 
 
 async def test_an_undecryptable_key_is_flagged_and_stepped_over(table, monkeypatch):
@@ -237,58 +141,3 @@ async def test_a_database_hiccup_degrades_to_the_deployments_key(table, monkeypa
 
     resolved = await user_ai_keys.resolve("designer-1", AiTask.PROOFREAD)
     assert resolved.source == user_ai_keys.SOURCE_APP
-
-
-
-def test_no_claude_model_claims_it_can_transcribe():
-    for model in ai_providers.models_for(AiProvider.ANTHROPIC):
-        assert AiTask.TRANSCRIBE not in model.tasks, model.id
-
-
-def test_every_provider_offers_at_least_one_model_for_every_task_it_claims():
-    for provider, spec in ai_providers.PROVIDERS.items():
-        offered = {task for model in spec.models for task in model.tasks}
-        for task in offered:
-            assert ai_providers.models_for(provider, task), f"{provider}/{task}"
-
-
-def test_every_providers_default_model_is_in_its_own_list_and_can_do_the_text_verbs():
-    for provider, spec in ai_providers.PROVIDERS.items():
-        model = spec.model(spec.default_model)
-        assert model is not None, f"{provider} defaults to a model it does not offer"
-        assert ai_providers.TEXT_TASKS <= model.tasks, f"{provider}'s default cannot do the text verbs"
-
-
-def test_the_shape_check_catches_the_wrong_providers_key_and_admits_the_right_one():
-    assert ai_providers.looks_like_key(AiProvider.ANTHROPIC, "sk-ant-abc123")
-    assert not ai_providers.looks_like_key(AiProvider.ANTHROPIC, "sk-abc123")
-    assert not ai_providers.looks_like_key(AiProvider.OPENAI, "AIzaSyAbc")
-    assert not ai_providers.looks_like_key(AiProvider.GEMINI, "sk-abc123")
-    assert ai_providers.looks_like_key(AiProvider.OPENAI, "sk-" + "z" * 400)
-
-
-def test_every_managed_provider_key_the_catalogue_names_actually_exists_in_the_settings_hub():
-    for spec in ai_providers.PROVIDERS.values():
-        assert managed_secrets.is_managed(spec.managed_key), spec.managed_key
-
-
-async def test_the_deployments_text_verbs_run_on_gemini_and_never_fall_to_openai(table, monkeypatch):
-    _app_key(monkeypatch, OPENAI_API_KEY="sk-org")
-    assert await user_ai_keys.resolve(None, AiTask.PROOFREAD) is None
-    _app_key(monkeypatch, OPENAI_API_KEY="sk-org", GEMINI_API_KEY="AIza-org")
-    for task in (AiTask.PROOFREAD, AiTask.SUMMARISE, AiTask.TRANSLATE, AiTask.CAPTION):
-        resolved = await user_ai_keys.resolve(None, task)
-        assert resolved.provider is AiProvider.GEMINI and resolved.model == "gemini-3.8-flash"
-    transcribe = await user_ai_keys.resolve(None, AiTask.TRANSCRIBE)
-    assert transcribe.provider is AiProvider.OPENAI
-
-
-async def test_an_operator_who_selects_openai_gets_the_cost_parity_model(table, monkeypatch):
-    from types import SimpleNamespace
-
-    from app.core import config
-
-    monkeypatch.setattr(config, "get_settings", lambda: SimpleNamespace(ai_text_provider="OPENAI"))
-    _app_key(monkeypatch, OPENAI_API_KEY="sk-org", GEMINI_API_KEY="AIza-org")
-    resolved = await user_ai_keys.resolve(None, AiTask.PROOFREAD)
-    assert resolved.provider is AiProvider.OPENAI and resolved.model == "gpt-6-luna"

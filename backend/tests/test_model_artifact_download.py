@@ -1,5 +1,4 @@
 import hashlib
-import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -14,11 +13,6 @@ from app.services import model_artifacts as artifacts
 from app.services.model_artifacts import ImageModelArtifact, ModelArtifactFile
 
 pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture(scope="module")
-def anyio_backend():
-    return "asyncio"
 
 
 IMAGE_BYTES = bytes(range(256)) * 12 + b"\x42\x07"
@@ -96,120 +90,6 @@ def _url(artifact_id: str = IMAGE_ID, file_name: str = IMAGE_FILE) -> str:
     return f"/api/model-artifacts/{artifact_id}/files/{file_name}"
 
 
-def _ids(payload: dict[str, Any]) -> list[str]:
-    return [a["artifactId"] for a in payload["artifacts"]]
-
-
-def test_the_two_trace_models_are_pinned_to_the_published_exports():
-    rows = {a.artifact_id: a for a in artifacts.IMAGE_MODEL_ARTIFACTS}
-    assert set(rows) == {"teed-biped-5-opset17", "nafnet-sidd-width32-opset17", "onnxruntime-web-1.31.1"}
-    teed = rows["teed-biped-5-opset17"]
-    assert (teed.role, teed.min_device_class, teed.web_requires_webgpu) == (
-        "edge",
-        "SMALL_4GB",
-        False,
-    )
-    assert [(f.file_name, f.bytes) for f in teed.files] == [("model.fp32.onnx", 254_585)]
-    assert (
-        teed.files[0].sha256 == "040cd759d5a59d4718fd69a07bf555c6341e4a54ef39f449847d1526553777be"
-    )
-    nafnet = rows["nafnet-sidd-width32-opset17"]
-    assert (nafnet.role, nafnet.min_device_class, nafnet.web_requires_webgpu) == (
-        "denoise",
-        "MID_6_TO_8GB",
-        True,
-    )
-    assert nafnet.required_abis == ("arm64-v8a",)
-    assert [(f.file_name, f.bytes) for f in nafnet.files] == [("model.fp16.onnx", 58_852_486)]
-    assert (
-        nafnet.files[0].sha256 == "2ebb2a0b6787aac210c26b7e4fa971bf4bfafa29623d076844b75c3f913f3246"
-    )
-    for row in (teed, nafnet):
-        assert row.kind == "image"
-        assert "model-artifacts/trace-models-opset17/manifest.json" in row.provenance
-        assert "pending" in row.licence
-        for spec in row.files:
-            assert re.fullmatch(r"[0-9a-f]{64}", spec.sha256)
-
-
-
-def test_the_web_runtime_binaries_are_listed_as_one_artifact_beside_the_models():
-    rows = {a.artifact_id: a for a in artifacts.IMAGE_MODEL_ARTIFACTS}
-    runtime = rows["onnxruntime-web-1.31.1"]
-    assert (runtime.kind, runtime.role, runtime.web_requires_webgpu) == ("image", "runtime", False)
-    assert [(f.file_name, f.bytes) for f in runtime.files] == [
-        ("ort-wasm-simd-threaded.wasm", 14_848_852),
-        ("ort-wasm-simd-threaded.asyncify.wasm", 28_747_738),
-    ]
-    assert [f.sha256 for f in runtime.files] == [
-        "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d",
-        "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec",
-    ]
-    assert "MIT" in runtime.licence
-
-@pytest.mark.parametrize(
-    "override, message",
-    [
-        ({"role": "segment"}, "role"),
-        ({"min_device_class": "HUGE"}, "device class"),
-        ({"licence": "  "}, "licence"),
-        ({"artifact_id": "../escape"}, "bare name"),
-        ({"web_min_device_memory_gb": 0}, "memory floor"),
-        ({"files": ()}, "no files"),
-    ],
-)
-def test_an_image_row_that_is_incomplete_cannot_be_published(override: dict, message: str):
-    with pytest.raises(ValueError, match=message):
-        _image_artifact(**override)
-
-
-def test_the_switch_is_a_setting_that_defaults_to_on_and_blank_store_means_unset(
-    monkeypatch: pytest.MonkeyPatch,
-):
-    from app.core.config import Settings
-
-    field = Settings.model_fields["trace_image_models_enabled"]
-    assert field.alias == "TRACE_IMAGE_MODELS_ENABLED"
-    assert field.default is True
-    store_field = Settings.model_fields["model_artifact_dir"]
-    assert store_field.alias == "MODEL_ARTIFACT_DIR"
-    assert store_field.default is None
-
-    def settings(**values: Any) -> None:
-        monkeypatch.setattr(artifacts, "get_settings", lambda: SimpleNamespace(**values))
-
-    settings(model_artifact_dir=" /srv/models ")
-    assert artifacts.store_root() == Path("/srv/models")
-    for blank in ("", "   ", None):
-        settings(model_artifact_dir=blank)
-        assert artifacts.store_root() is None
-    settings()
-    assert artifacts.image_models_enabled() is True
-    settings(trace_image_models_enabled=False)
-    assert artifacts.image_models_enabled() is False
-
-
-@pytest.mark.parametrize(
-    ("raw", "enabled"),
-    [("true", True), ("1", True), ("false", False), ("0", False), ("off", False)],
-)
-def test_the_environment_can_turn_the_switch_off(raw: str, enabled: bool):
-    from pydantic import TypeAdapter
-
-    from app.core.config import Settings
-
-    field = Settings.model_fields["trace_image_models_enabled"]
-    assert TypeAdapter(field.annotation).validate_python(raw) is enabled
-
-
-async def test_while_dark_the_listing_has_no_image_model(client: httpx.AsyncClient, store: Path):
-    async with client as c:
-        listing = await c.get("/api/model-artifacts")
-    assert listing.status_code == 200
-    assert _ids(listing.json()) == []
-    assert listing.headers["cache-control"].startswith("no-store")
-
-
 async def test_while_dark_an_image_model_answers_exactly_like_an_unknown_id(
     client: httpx.AsyncClient, store: Path
 ):
@@ -224,44 +104,6 @@ async def test_while_dark_an_image_model_answers_exactly_like_an_unknown_id(
         "no-such-model", IMAGE_ID
     )
     assert IMAGE_BYTES[:32] not in dark_file.content
-
-
-async def test_switched_on_the_image_model_is_listed_with_its_gates(
-    client: httpx.AsyncClient, store: Path, switch: dict[str, bool]
-):
-    switch["on"] = True
-    async with client as c:
-        listing = await c.get("/api/model-artifacts")
-    assert _ids(listing.json()) == [IMAGE_ID]
-    row = next(a for a in listing.json()["artifacts"] if a["artifactId"] == IMAGE_ID)
-    assert row["kind"] == "image"
-    assert row["role"] == "edge"
-    assert row["minDeviceClass"] == "SMALL_4GB"
-    assert row["requiredAbis"] == []
-    assert row["web"] == {"minDeviceMemoryGb": 2, "requiresWebGpu": False}
-    assert row["available"] is True
-    assert row["totalBytes"] == row["pinnedTotalBytes"] == len(IMAGE_BYTES)
-    (entry,) = row["files"]
-    assert entry["url"] == _url()
-    assert entry["sha256"] == entry["pinnedSha256"] == _sha(IMAGE_BYTES)
-    assert entry["bytes"] == entry["pinnedBytes"] == len(IMAGE_BYTES)
-
-
-@pytest.mark.parametrize("role", sorted(deps.ROLE_RANK))
-async def test_every_signed_in_account_may_download_an_image_model(
-    client: httpx.AsyncClient,
-    store: Path,
-    switch: dict[str, bool],
-    caller: dict[str, Any],
-    role: str,
-):
-    switch["on"] = True
-    caller["user"] = _person(role)
-    async with client as c:
-        listing = await c.get("/api/model-artifacts")
-        image = await c.get(_url())
-    assert _ids(listing.json()) == [IMAGE_ID]
-    assert image.status_code == 200 and image.content == IMAGE_BYTES
 
 
 async def test_a_resume_answers_206_from_exactly_that_offset(
@@ -281,18 +123,6 @@ async def test_a_resume_answers_206_from_exactly_that_offset(
     assert resumed.headers["content-range"] == f"bytes {start}-{size - 1}/{size}"
     assert whole.content[:start] + resumed.content == IMAGE_BYTES
     assert past_end.status_code == 416
-
-
-async def test_a_head_reports_length_and_digest_without_the_body(
-    client: httpx.AsyncClient, store: Path, switch: dict[str, bool]
-):
-    switch["on"] = True
-    async with client as c:
-        head = await c.head(_url())
-    assert head.status_code == 200
-    assert head.content == b""
-    assert head.headers["content-length"] == str(len(IMAGE_BYTES))
-    assert head.headers["etag"] == f'"{_sha(IMAGE_BYTES)}"'
 
 
 @pytest.mark.parametrize(

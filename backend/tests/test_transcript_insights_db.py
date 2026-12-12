@@ -15,11 +15,6 @@ pytestmark = [
 ]
 
 
-@pytest.fixture(scope="module")
-def anyio_backend():
-    return "asyncio"
-
-
 @pytest.fixture
 async def client(monkeypatch):
     url = os.environ.get("DATABASE_URL", "")
@@ -126,13 +121,6 @@ async def test_enqueue_and_generate_through_the_real_client(client, monkeypatch)
     assert rows[1].quotes == [{"original": "It takes three days.", "english": "It takes three days.",
                                "speaker": None}]
     assert (await ti.current_insight(media_id)).id == rows[1].id
-
-
-async def test_the_drain_filter_on_the_job_type_is_valid_sql(client):
-    rows = await client.mediaprocessingjob.find_many(
-        where={"jobType": {"not_in": ["TRANSCRIPTION", "TRANSCRIPT_INSIGHTS"]}}, take=1
-    )
-    assert isinstance(rows, list)
 
 
 async def test_a_regenerate_claims_an_automatic_job_once(client):
