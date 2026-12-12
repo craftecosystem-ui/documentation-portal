@@ -24,7 +24,7 @@ concurrency:
 jobs:
   measure:
     name: Release APK before and after
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - name: Checkout
