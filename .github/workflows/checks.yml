@@ -327,55 +327,12 @@ jobs:
       - name: Unit specs
         run: npm run test:unit
 
-  web-build:
-    name: Web build for the browser jobs
+  browser:
+    name: Browser specs
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: frontend/package.json
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install npm 12
-        run: npm install --global npm@12 && npm --version
-
-      - name: Install
-        run: npm ci
-
-      - name: Build
-        env:
-          NEXT_PUBLIC_API_URL: http://localhost:8000
-          NEXT_PUBLIC_APP_URL: http://localhost:3000
-          NEXT_TELEMETRY_DISABLED: "1"
-        run: npm run build
-
-      - name: Pack the build
-        run: tar -cf "$RUNNER_TEMP/next-build.tar" --exclude=.next/cache .next
-
-      - name: Keep the build for the browser jobs
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: web-build
-          path: ${{ runner.temp }}/next-build.tar
-          retention-days: 1
-          compression-level: 1
-
-  map-coverage:
-    name: Map coverage view in a browser
-    needs: [changes, web-build]
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
-    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: frontend
@@ -399,14 +356,12 @@ jobs:
       - name: Install Chromium
         uses: ./.github/actions/playwright-chromium
 
-      - name: Download the shared web build
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: web-build
-          path: ${{ runner.temp }}/web-build
-
-      - name: Unpack the shared web build
-        run: tar -xf "$RUNNER_TEMP/web-build/next-build.tar"
+      - name: Build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
 
       - name: Measure the static payload a deploy uploads
         run: |
@@ -418,267 +373,117 @@ jobs:
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Run the spec against the built site
-        env:
-          NEXT_PUBLIC_API_URL: http://localhost:8000
-          E2E_SHOT_DIR: test-results/map-coverage
+      - name: Serve the build
+        id: serve
         run: |
           set -euo pipefail
           npx next start --port 3000 > next.log 2>&1 &
+          echo $! > "$RUNNER_TEMP/next.pid"
           for _ in $(seq 1 60); do
             if curl -fsS -o /dev/null http://localhost:3000/login; then break; fi
             sleep 2
           done
           curl -fsS -o /dev/null http://localhost:3000/login || { cat next.log; exit 1; }
-          npx playwright test e2e/map-coverage.spec.ts
 
-      - name: Keep the screenshots
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: map-coverage
-          path: frontend/test-results
-          if-no-files-found: ignore
+      - name: Map coverage view in a browser
+        if: ${{ !cancelled() && steps.serve.outcome == 'success' }}
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000
+          E2E_SHOT_DIR: test-results/map-coverage
+        run: |
+          set -uo pipefail
+          status=0
+          npx playwright test e2e/map-coverage.spec.ts || status=$?
+          mkdir -p "$RUNNER_TEMP/browser-results"
+          if [ -d test-results ]; then mv test-results "$RUNNER_TEMP/browser-results/map-coverage"; fi
+          exit "$status"
 
+      - name: Transcript viewer in a browser
+        if: ${{ !cancelled() && steps.serve.outcome == 'success' }}
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000
+          E2E_SHOT_DIR: test-results/transcript-web
+        run: |
+          set -uo pipefail
+          mkdir -p "$E2E_SHOT_DIR"
+          status=0
+          npx playwright test e2e/transcript-web.spec.ts || status=$?
+          mkdir -p "$RUNNER_TEMP/browser-results"
+          if [ -d test-results ]; then mv test-results "$RUNNER_TEMP/browser-results/transcript-web"; fi
+          exit "$status"
 
-  questionnaire-web:
-    name: Questionnaire screens in a browser
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Data explorer in a browser
+        if: ${{ !cancelled() && steps.serve.outcome == 'success' }}
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000
+          E2E_SHOT_DIR: test-results/data-explorer
+        run: |
+          set -uo pipefail
+          mkdir -p "$E2E_SHOT_DIR"
+          status=0
+          npx playwright test e2e/data-explorer.spec.ts e2e/data-explorer-sort.spec.ts e2e/data-explorer-filters.spec.ts e2e/data-explorer-ticks.spec.ts || status=$?
+          mkdir -p "$RUNNER_TEMP/browser-results"
+          if [ -d test-results ]; then mv test-results "$RUNNER_TEMP/browser-results/data-explorer"; fi
+          exit "$status"
 
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: frontend/package.json
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+      - name: Back to the list in a browser
+        if: ${{ !cancelled() && steps.serve.outcome == 'success' }}
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000
+          E2E_SHOT_DIR: test-results/list-back-nav
+        run: |
+          set -uo pipefail
+          mkdir -p "$E2E_SHOT_DIR"
+          status=0
+          npx playwright test e2e/list-back-nav.spec.ts e2e/page-width.spec.ts e2e/artisan-card-qr.spec.ts e2e/record-edit-refusal.spec.ts e2e/record-photo-measure-scale.spec.ts || status=$?
+          mkdir -p "$RUNNER_TEMP/browser-results"
+          if [ -d test-results ]; then mv test-results "$RUNNER_TEMP/browser-results/list-back-nav"; fi
+          exit "$status"
 
-      - name: Install npm 12
-        run: npm install --global npm@12 && npm --version
-
-      - name: Install
-        run: npm ci
-
-      - name: Install Chromium
-        uses: ./.github/actions/playwright-chromium
-
-      - name: Build
+      - name: Stop the server and build again with the place-search key
+        if: ${{ !cancelled() }}
         env:
           NEXT_PUBLIC_API_URL: http://localhost:8000
           NEXT_PUBLIC_APP_URL: http://localhost:3000
           NEXT_PUBLIC_MAPTILER_API_KEY: e2e-place-search
           NEXT_TELEMETRY_DISABLED: "1"
-        run: npm run build
+        run: |
+          set -euo pipefail
+          kill "$(cat "$RUNNER_TEMP/next.pid")" 2>/dev/null || true
+          npm run build
 
-      - name: Run the spec against the built site
+      - name: Serve the place-search build
+        id: serve_place
+        run: |
+          set -euo pipefail
+          npx next start --port 3000 > next.log 2>&1 &
+          echo $! > "$RUNNER_TEMP/next.pid"
+          for _ in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://localhost:3000/login; then break; fi
+            sleep 2
+          done
+          curl -fsS -o /dev/null http://localhost:3000/login || { cat next.log; exit 1; }
+
+      - name: Questionnaire screens in a browser
+        if: ${{ !cancelled() && steps.serve_place.outcome == 'success' }}
         env:
           NEXT_PUBLIC_API_URL: http://localhost:8000
           E2E_SHOT_DIR: test-results/questionnaire-fr-web
         run: |
-          set -euo pipefail
+          set -uo pipefail
           mkdir -p "$E2E_SHOT_DIR"
-          npx next start --port 3000 > next.log 2>&1 &
-          for _ in $(seq 1 60); do
-            if curl -fsS -o /dev/null http://localhost:3000/login; then break; fi
-            sleep 2
-          done
-          curl -fsS -o /dev/null http://localhost:3000/login || { cat next.log; exit 1; }
-          npx playwright test e2e/questionnaire-fr-web.spec.ts e2e/questionnaire-r006-web.spec.ts e2e/questionnaire-session-place.spec.ts e2e/questionnaire-bottom-actions.spec.ts
-
-      - name: Keep the screenshots
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: questionnaire-fr-web
-          path: frontend/test-results
-          if-no-files-found: ignore
-
-  transcript-web:
-    name: Transcript viewer in a browser
-    needs: [changes, web-build]
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: frontend/package.json
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install npm 12
-        run: npm install --global npm@12 && npm --version
-
-      - name: Install
-        run: npm ci
-
-      - name: Install Chromium
-        uses: ./.github/actions/playwright-chromium
-
-      - name: Download the shared web build
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: web-build
-          path: ${{ runner.temp }}/web-build
-
-      - name: Unpack the shared web build
-        run: tar -xf "$RUNNER_TEMP/web-build/next-build.tar"
-
-      - name: Run the spec against the built site
-        env:
-          NEXT_PUBLIC_API_URL: http://localhost:8000
-          E2E_SHOT_DIR: test-results/transcript-web
-        run: |
-          set -euo pipefail
-          mkdir -p "$E2E_SHOT_DIR"
-          npx next start --port 3000 > next.log 2>&1 &
-          for _ in $(seq 1 60); do
-            if curl -fsS -o /dev/null http://localhost:3000/login; then break; fi
-            sleep 2
-          done
-          curl -fsS -o /dev/null http://localhost:3000/login || { cat next.log; exit 1; }
-          npx playwright test e2e/transcript-web.spec.ts
-
-      - name: Keep the screenshots
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: transcript-web
-          path: frontend/test-results
-          if-no-files-found: ignore
-
-  data-explorer:
-    name: Data explorer in a browser
-    needs: [changes, web-build]
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: frontend/package.json
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install npm 12
-        run: npm install --global npm@12 && npm --version
-
-      - name: Install
-        run: npm ci
-
-      - name: Install Chromium
-        uses: ./.github/actions/playwright-chromium
-
-      - name: Download the shared web build
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: web-build
-          path: ${{ runner.temp }}/web-build
-
-      - name: Unpack the shared web build
-        run: tar -xf "$RUNNER_TEMP/web-build/next-build.tar"
-
-      - name: Run the spec against the built site
-        env:
-          NEXT_PUBLIC_API_URL: http://localhost:8000
-          E2E_SHOT_DIR: test-results/data-explorer
-        run: |
-          set -euo pipefail
-          mkdir -p "$E2E_SHOT_DIR"
-          npx next start --port 3000 > next.log 2>&1 &
-          for _ in $(seq 1 60); do
-            if curl -fsS -o /dev/null http://localhost:3000/login; then break; fi
-            sleep 2
-          done
-          curl -fsS -o /dev/null http://localhost:3000/login || { cat next.log; exit 1; }
-          npx playwright test e2e/data-explorer.spec.ts e2e/data-explorer-sort.spec.ts e2e/data-explorer-filters.spec.ts e2e/data-explorer-ticks.spec.ts
-
-      - name: Keep the screenshots
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: data-explorer
-          path: frontend/test-results
-          if-no-files-found: ignore
-
-  list-back-nav:
-    name: Back to the list in a browser
-    needs: [changes, web-build]
-    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: frontend/package.json
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install npm 12
-        run: npm install --global npm@12 && npm --version
-
-      - name: Install
-        run: npm ci
-
-      - name: Install Chromium
-        uses: ./.github/actions/playwright-chromium
-
-      - name: Download the shared web build
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: web-build
-          path: ${{ runner.temp }}/web-build
-
-      - name: Unpack the shared web build
-        run: tar -xf "$RUNNER_TEMP/web-build/next-build.tar"
-
-      - name: Run the spec against the built site
-        env:
-          NEXT_PUBLIC_API_URL: http://localhost:8000
-          E2E_SHOT_DIR: test-results/list-back-nav
-        run: |
-          set -euo pipefail
-          mkdir -p "$E2E_SHOT_DIR"
-          npx next start --port 3000 > next.log 2>&1 &
-          for _ in $(seq 1 60); do
-            if curl -fsS -o /dev/null http://localhost:3000/login; then break; fi
-            sleep 2
-          done
-          curl -fsS -o /dev/null http://localhost:3000/login || { cat next.log; exit 1; }
-          npx playwright test e2e/list-back-nav.spec.ts e2e/page-width.spec.ts e2e/artisan-card-qr.spec.ts e2e/record-edit-refusal.spec.ts e2e/record-photo-measure-scale.spec.ts
+          status=0
+          npx playwright test e2e/questionnaire-fr-web.spec.ts e2e/questionnaire-r006-web.spec.ts e2e/questionnaire-session-place.spec.ts e2e/questionnaire-bottom-actions.spec.ts || status=$?
+          mkdir -p "$RUNNER_TEMP/browser-results"
+          if [ -d test-results ]; then mv test-results "$RUNNER_TEMP/browser-results/questionnaire-web"; fi
+          exit "$status"
 
       - name: Keep the screenshots and traces
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: list-back-nav
-          path: frontend/test-results
+          name: browser-specs
+          path: ${{ runner.temp }}/browser-results
           if-no-files-found: ignore
 
   docs:
@@ -1586,7 +1391,7 @@ jobs:
 
   gate:
     name: Checks gate
-    needs: [changes, backend, web, map-coverage, questionnaire-web, transcript-web, data-explorer, list-back-nav, docs, backend-db, failing-first, web-v2-stack, questionnaire-unify-backfill, deploy-scripts, report-budget, shared-manifests, comment-stripper, request-contract, commit-identity, conflict-markers, web-build]
+    needs: [changes, browser, backend, web, docs, backend-db, failing-first, web-v2-stack, questionnaire-unify-backfill, deploy-scripts, report-budget, shared-manifests, comment-stripper, request-contract, commit-identity, conflict-markers]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
