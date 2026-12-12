@@ -39,7 +39,7 @@ import { RichTextField } from "@/components/richtext/RichTextField";
 import { UnsavedChangesDialog } from "@/components/UnsavedChangesDialog";
 import { statusLabel } from "@/components/StatusBadge";
 import { useLeaveGuard } from "@/components/UnsavedChangesGuard";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import {
   locationFromForm,
   recordedAtFromForm,
@@ -56,7 +56,6 @@ import { canManageCrafts, hasRank } from "@/lib/permissions";
 import type { Artisan, ProductDocumentation, RecordStatus } from "@/lib/types";
 import { marketDemandOptions, productTypes } from "@/lib/types";
 import { ButtonRow } from "@/components/ui/ButtonRow";
-import { countNoun } from "@/lib/format";
 
 
 const FILLED_PRODUCT_FIELDS = ["place", "artisanName", "productName", "localName", "productType", "timeTakenToCompleteProduct", "size", "costOfMaking", "sellingPrice", "marketDemand"] as const;
