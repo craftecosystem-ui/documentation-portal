@@ -1,11 +1,17 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NotRequired, TypedDict
 
 from app.questionnaire.common import fail
 
 
-async def approve_blockers(client: Any, session_id: str) -> list[dict[str, Any]]:
+class Blocker(TypedDict):
+    code: str
+    message: str
+    count: NotRequired[int]
+
+
+async def approve_blockers(client: Any, session_id: str) -> list[Blocker]:
     rows = await client.query_raw(
         'SELECT (SELECT count(*) FROM "QuestionnaireInterviewArtisan" WHERE "interviewId" = $1) AS participants, '
         '(SELECT count(*) FROM "MediaFile" m WHERE m."questionnaireInterviewId" = $1 AND m."removedAt" IS NULL) AS media, '
@@ -16,7 +22,7 @@ async def approve_blockers(client: Any, session_id: str) -> list[dict[str, Any]]
         session_id,
     )
     r = rows[0]
-    reasons = []
+    reasons: list[Blocker] = []
     if int(r["participants"]) == 0:
         reasons.append({"code": "NO_PARTICIPANTS", "message": "Add who was there first."})
     if int(r["media"]) == 0 and int(r["answers"]) == 0 and int(r["responses"]) == 0:
