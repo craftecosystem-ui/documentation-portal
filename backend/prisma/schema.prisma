@@ -3726,10 +3726,7 @@ model FieldVoiceCopyRelease {
 }
 
 model FieldVoiceChange {
-  id  BigInt @id @default(autoincrement())
-  xid BigInt @default(dbgenerated("(pg_current_xact_id())::text::bigint"))
-
-  @@index([xid])
+  xid BigInt @id @default(dbgenerated("(pg_current_xact_id())::text::bigint"))
 }
 
 model FieldVoiceGoneMark {
