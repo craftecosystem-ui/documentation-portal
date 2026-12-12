@@ -22,6 +22,7 @@ object NoiseSpec {
     const val DESPECKLE_REFERENCE_EDGE = 1024.0
     const val DESPECKLE_NOISE_KNEE = 4.0
     const val DESPECKLE_NOISE_SPAN = 8.0
+    const val DESPECKLE_LINE_SIDES = 4.0
     const val CLEAN_BAND_ROWS = 256
     const val CLEAN_JPEG_QUALITY = 92
     const val CLEAN_BYTES_PER_PIXEL = 25

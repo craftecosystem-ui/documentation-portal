@@ -2342,6 +2342,7 @@ export const NOISE = {
   "despeckleReferenceEdge": 1024,
   "despeckleNoiseKnee": 4,
   "despeckleNoiseSpan": 8,
+  "despeckleLineSides": 4,
   "cleanBandRows": 256,
   "cleanJpegQuality": 92,
   "cleanBytesPerPixel": 25,
