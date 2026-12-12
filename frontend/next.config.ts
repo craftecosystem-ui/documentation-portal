@@ -76,10 +76,7 @@ const nextConfig: NextConfig = {
     proxyTimeout: 300_000
   },
   turbopack: {
-    root: __dirname,
-    resolveAlias: {
-      "@/lib/asciiFold": { browser: "./lib/asciiFoldBrowser.ts" }
-    }
+    root: __dirname
   },
   images: {
     remotePatterns

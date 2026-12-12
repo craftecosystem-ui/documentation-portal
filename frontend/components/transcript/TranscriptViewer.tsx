@@ -22,7 +22,6 @@ import { locate } from "@/lib/transcript/karaoke";
 import { languageSentence, languageUncertain, retranscribe } from "@/lib/transcript/spokenLanguage";
 import { copyAll, copySelected, copySingle } from "@/lib/transcript/markdown";
 import { downloadWhat, nameForView } from "@/lib/transcript/names";
-import { whenNamingReady } from "@/lib/naming";
 import { inFlight, statusAction, statusLabel, statusNote, statusTone } from "@/lib/transcript/status";
 import { ts } from "@/lib/transcript/strings";
 
@@ -207,7 +206,6 @@ export function TranscriptViewer({ mediaId, audioUrl, fallback = null, questionn
     setActionError(null);
     try {
       const track = (format === "srt" || format === "vtt") && tabTrack(tab) === "both" ? "original" : tabTrack(tab);
-      await whenNamingReady();
       const file = await fetchTranscriptFile(
         TRANSCRIPT_ROUTES.download(mediaId, format, track, timestamps),
         nameForView(transcript.title, downloadWhat(format, track), format)
