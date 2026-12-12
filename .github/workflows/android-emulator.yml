@@ -46,7 +46,7 @@ jobs:
   targeted:
     name: Targeted tests on an API ${{ inputs.api-level || '37.0' }} emulator
     if: ${{ inputs.unit-tests != '' || inputs.device-tests != '' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     defaults:
       run:
@@ -137,7 +137,7 @@ jobs:
   smoke:
     if: ${{ inputs.unit-tests == '' && inputs.device-tests == '' && inputs.parts != 'stack' && inputs.parts != 'interview' }}
     name: Debug APK on an API ${{ inputs.api-level || '37.0' }} emulator (${{ inputs.target || 'google_apis' }}, ${{ matrix.part }})
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -307,7 +307,7 @@ jobs:
   stack:
     if: ${{ inputs.unit-tests == '' && inputs.device-tests == '' && inputs.parts != 'interview' }}
     name: Record saves on an emulator against a CI backend
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
       postgres:
@@ -471,7 +471,7 @@ jobs:
   interview:
     name: Take-interview flow on a ${{ matrix.device }} against a CI backend
     if: ${{ inputs.unit-tests == '' && inputs.device-tests == '' && inputs.parts != 'stack' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 75
     strategy:
       fail-fast: false
