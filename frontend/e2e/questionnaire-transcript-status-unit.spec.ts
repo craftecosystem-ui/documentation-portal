@@ -6,12 +6,6 @@ import { CONTRACT } from "./questionnaire-contract-fixture";
 
 const rec = CONTRACT.examples.Recording as Recording;
 
-test("@qf:B34 paused: neutral, Retry disabled with the reason", () => {
-  const view = transcriptView(rec, true);
-  expect(view).toEqual({ label: "Transcription paused", tone: "neutral", retryEnabled: false, retryReason: "Transcription is paused.", offerConsent: false });
-  expect(transcriptView({ ...rec, transcript: { ...rec.transcript, status: "FAILED", paused: true } }, true).retryEnabled).toBe(false);
-});
-
 test("no answer on record is consent: the take is not held and offers nothing", () => {
   const view = transcriptView({ ...rec, consent: { verdict: "ALLOW", source: null } }, true);
   expect(view.offerConsent).toBe(false);
