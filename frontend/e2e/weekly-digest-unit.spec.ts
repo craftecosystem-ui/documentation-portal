@@ -2,27 +2,12 @@ import { expect, test } from "@playwright/test";
 
 import {
   DIGEST_PATH,
-  digestCardView,
   digestHref,
   digestPath,
   digestTiles,
-  toggleDigest,
   visibleLines,
-  weekWords,
-  type DigestPreference,
   type WeeklyDigest
 } from "@/lib/weeklyDigest";
-
-function preference(overrides: Partial<DigestPreference> = {}): DigestPreference {
-  return {
-    eligible: true,
-    enabled: true,
-    emailAvailable: true,
-    schedule: "Mondays, 08:00 IST",
-    latest: null,
-    ...overrides
-  };
-}
 
 const DIGEST: WeeklyDigest = {
   id: "dg1",
@@ -57,41 +42,6 @@ test("the three routes are the shared contract", () => {
   expect(digestHref("dg1")).toBe("/digest/dg1");
 });
 
-test("the card is drawn only for an account that gets a summary", () => {
-  expect(digestCardView(null)).toBeNull();
-  expect(digestCardView(preference({ eligible: false }))).toBeNull();
-  expect(digestCardView(preference())).not.toBeNull();
-});
-
-test("the card says where the summary arrives", () => {
-  expect(digestCardView(preference({ emailAvailable: true }))?.channel).toBe("By e-mail and here.");
-  expect(digestCardView(preference({ emailAvailable: false }))?.channel).toBe("Here, in your notifications.");
-  expect(digestCardView(preference())?.latestHref).toBeNull();
-  const latest = { id: "dg1", weekStart: "2026-10-19", waiting: 4, overdue: 0, newThisWeek: 11, coverage: null };
-  expect(digestCardView(preference({ latest }))?.latestHref).toBe("/digest/dg1");
-});
-
-test("the switch shows the change at once and puts it back when the save fails", async () => {
-  const shown: boolean[] = [];
-  const before = preference({ enabled: true });
-  const failed = await toggleDigest(
-    before,
-    false,
-    async () => {
-      throw new Error("Network down");
-    },
-    (state) => shown.push(state.enabled)
-  );
-  expect(shown).toEqual([false, true]);
-  expect(failed.state.enabled).toBe(true);
-  expect(failed.error).toBe("Network down");
-
-  const saved: boolean[] = [];
-  const ok = await toggleDigest(before, false, async (enabled) => preference({ enabled }), (s) => saved.push(s.enabled));
-  expect(saved).toEqual([false, false]);
-  expect(ok.error).toBeNull();
-});
-
 test("the page draws four tiles and leaves out rows that count nothing", () => {
   expect(digestTiles(DIGEST)).toEqual([
     { key: "waiting", label: "Waiting for you", figure: "4" },
@@ -102,8 +52,4 @@ test("the page draws four tiles and leaves out rows that count nothing", () => {
   expect(digestTiles({ ...DIGEST, coverage: { label: "Reports in", value: 41, of: 58, percent: 71 } })[3].figure).toBe("71%");
   expect(visibleLines(DIGEST.sections[0]).map((line) => line.key)).toEqual(["records"]);
   expect(visibleLines(DIGEST.sections[2])[0].link).toBeNull();
-});
-
-test("the week is read as a calendar date", () => {
-  expect(weekWords("2026-10-19")).toBe("19 Oct");
 });

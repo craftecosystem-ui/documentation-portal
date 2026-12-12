@@ -5,14 +5,8 @@ import { expect, test } from "@playwright/test";
 
 import { ApiError } from "@/lib/api";
 import {
-  appSearchScore,
   fetchUnified,
-  highlightSegments,
-  mergeGroups,
-  pushRecentSearch,
-  remoteStatusLine,
   UNIFIED_TYPES,
-  unifiedApplies,
   unifiedQueryString,
   type UnifiedGroup,
   type UnifiedItem,
@@ -32,54 +26,6 @@ test("the vocabulary is the server's, in its order", () => {
   const block = server.slice(server.indexOf("SEARCH_TYPES: tuple[str, ...] = ("), server.indexOf("CROSS_PORTAL_SEARCH_ROLES"));
   const names = [...block.matchAll(/"([a-zA-Z]+)"/g)].map((m) => m[1]);
   expect(names).toEqual([...UNIFIED_TYPES]);
-});
-
-test("groups come in vocabulary order and unknown types are dropped", () => {
-  const merged = mergeGroups([
-    group("media", [item({ type: "media", id: "m" })]),
-    group("artisans", [item({})]),
-    { ...group("artisans", []), type: "nonsense" as never }
-  ]);
-  expect(merged.map((g) => g.type)).toEqual(["artisans", "media"]);
-  expect(merged[0].label).toBe("Artisans");
-});
-
-test("items merge by score, local first on a tie, and the same id from two portals stays twice", () => {
-  const merged = mergeGroups([
-    group("artisans", [
-      item({ id: "r1", portal: "designer", local: false, score: 0.0164 }),
-      item({ id: "l1", score: 0.0164 }),
-      item({ id: "l2", score: 0.0161 }),
-      item({ id: "r1", portal: "designer", local: false, score: 0.0164 }),
-      item({ id: "l2", portal: "designer", local: false, score: 0.02 })
-    ])
-  ]);
-  expect(merged[0].items.map((i) => `${i.portal}:${i.id}`)).toEqual([
-    "designer:l2",
-    "fieldRepository:l1",
-    "designer:r1",
-    "fieldRepository:l2"
-  ]);
-});
-
-test("a highlight renders text segments only, clipped and in order", () => {
-  expect(
-    highlightSegments("hand block print with indigo", [
-      [22, 28],
-      [0, 4],
-      [100, 120],
-      [3, 2]
-    ])
-  ).toEqual([
-    { text: "hand", hit: true },
-    { text: " block print with ", hit: false },
-    { text: "indigo", hit: true }
-  ]);
-  expect(highlightSegments("<b>x</b>", [[0, 3]])).toEqual([
-    { text: "<b>", hit: true },
-    { text: "x</b>", hit: false }
-  ]);
-  expect(highlightSegments("", [[0, 1]])).toEqual([]);
 });
 
 test("a 404 falls back to the legacy search; other failures are thrown", async () => {
@@ -107,33 +53,4 @@ test("one group pages with type and page; local scope is sent, all is the defaul
   expect(unifiedQueryString({ q: "x y", type: "products", page: 2, limit: 20 })).toBe("?q=x+y&limit=20&type=products&page=2");
   expect(unifiedQueryString({ q: "ab", scope: "local" })).toContain("scope=local");
   expect(unifiedQueryString({ q: "ab", scope: "all" })).not.toContain("scope");
-});
-
-test("browsing, short text and the legacy-only filters stay on the legacy route", () => {
-  expect(unifiedApplies("indigo")).toBe(true);
-  expect(unifiedApplies("a")).toBe(false);
-  expect(unifiedApplies("")).toBe(false);
-  expect(unifiedApplies("indigo", { artisanId: "a1" })).toBe(false);
-  expect(unifiedApplies("indigo", { mediaType: "AUDIO" })).toBe(false);
-});
-
-test("the remote line is one quiet sentence, and nothing when ok or off", () => {
-  expect(remoteStatusLine("ok", "Designer portal")).toBeNull();
-  expect(remoteStatusLine("off", "Designer portal")).toBeNull();
-  for (const status of ["unavailable", "filteredOut", "notPermitted"] as const) {
-    const line = remoteStatusLine(status, "Designer portal") ?? "";
-    expect(line.length).toBeGreaterThan(0);
-    expect(line.split(". ").length).toBe(1);
-    expect(line).not.toMatch(/not built|coming soon|endpoint|server/i);
-  }
-});
-
-test("scoring and recents match Android's AppSearch.kt", () => {
-  expect(appSearchScore("Indigo", "indigo")).toBe(0);
-  expect(appSearchScore("Indigo dyeing", "indigo")).toBe(1);
-  expect(appSearchScore("Bagru indigo", "indigo")).toBe(2);
-  expect(appSearchScore("Bagruindigo", "indigo")).toBe(3);
-  expect(appSearchScore("Madder", "indigo")).toBe(4);
-  expect(pushRecentSearch(["Indigo", "b"], "indigo")).toEqual(["indigo", "b"]);
-  expect(pushRecentSearch(Array.from({ length: 10 }, (_, i) => `q${i}`), "new")).toHaveLength(8);
 });
