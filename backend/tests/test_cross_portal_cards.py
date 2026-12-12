@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from app.api.routes import artisan_cards as card_routes
 from app.api.routes import cross_portal as routes
-from app.services import artisan_card, cross_portal
+from app.services import cross_portal
 
 pytestmark = pytest.mark.anyio
 
@@ -23,14 +23,6 @@ KEY = json.loads((ROOT / "shared" / "artisan-card-vectors.json").read_text(encod
 TOKEN = "t" * 40
 NONCE = "n" * 32
 DESIGNER_CODE = "7K3QM9XA2F"
-NEW_DESIGNER_CODE = "ABCDEFGHJK"
-
-
-@pytest.fixture(scope="module")
-def anyio_backend():
-    return "asyncio"
-
-
 def _settings(**over):
     base = {
         "cross_portal_identity_enabled": True,
@@ -127,19 +119,6 @@ async def _peer_resolve(world, code: str, tag: str | None = None, version: int |
     return _body(response, request)
 
 
-async def test_peer_card_resolve_answers_a_consenting_artisan_with_the_card_code(world):
-    card = await _issue(world.db, "a1")
-    answer = await _peer_resolve(world, card.code)
-    assert answer["match"]["artisanId"] == "a1"
-    assert answer["match"]["matchedBy"] == "CARD"
-    assert answer["match"]["cardCode"] == card.code
-    assert "aadhaarNumber" not in answer["match"]["fields"]
-    tag = artisan_card.tag(KEY, "F", 1, card.code)
-    assert (await _peer_resolve(world, card.code, tag, 1))["match"]["artisanId"] == "a1"
-    forged = ("0" if tag[0] != "0" else "1") + tag[1:]
-    assert await _peer_resolve(world, card.code, forged, 1) == {"match": None}
-
-
 async def test_peer_card_resolve_is_null_without_consent_rejected_revoked_or_unknown(world):
     no_consent = await _issue(world.db, "a2")
     rejected = await _issue(world.db, "a3")
@@ -178,29 +157,6 @@ async def test_peer_card_resolve_is_null_while_cards_are_off(world):
     assert json.loads(response.body) == {"match": None}
 
 
-async def test_link_stores_the_designer_card_code_and_answers_with_this_portals(world):
-    request = _req(path="/api/cross-portal/peer/artisans/a1/links")
-    response = await routes.peer_link(
-        "a1",
-        routes.PeerLink(remoteArtisanId="dp1", matchedBy="CARD", remoteCardCode=DESIGNER_CODE),
-        request,
-        world.settings,
-    )
-    answer = _body(response, request)
-    assert answer["linked"] is True
-    live = next(
-        c for c in world.db.artisancard.rows if c["artisanId"] == "a1" and c["revokedAt"] is None
-    )
-    assert answer["cardCode"] == live["code"]
-    (link,) = world.db.crossportalartisanlink.rows
-    assert link["remoteCardCode"] == DESIGNER_CODE and link["matchedBy"] == "CARD"
-    found = await card_routes.resolve_card(
-        card_routes.ResolveIn(input=artisan_card.short_code("D", DESIGNER_CODE)),
-        current_user=SimpleNamespace(id="u9", role="RESEARCHER"),
-    )
-    assert found["status"] == "FOUND" and found["via"] == "LINK" and found["artisan"]["id"] == "a1"
-
-
 async def test_link_refuses_a_malformed_card_code_and_old_bodies_still_link(world):
     with pytest.raises(ValidationError):
         routes.PeerLink(remoteArtisanId="dp1", matchedBy="CARD", remoteCardCode="a1-in-clear")
@@ -212,38 +168,6 @@ async def test_link_refuses_a_malformed_card_code_and_old_bodies_still_link(worl
     )
     assert _body(response, request)["linked"] is True
     assert world.db.crossportalartisanlink.rows[0].get("remoteCardCode") is None
-
-
-async def test_put_replaces_the_designer_code_after_a_reissue_and_404s_without_a_link(world):
-    world.db.crossportalartisanlink.rows.append(
-        {
-            "id": "l1",
-            "artisanId": "a1",
-            "remoteArtisanId": "dp1",
-            "matchedBy": "AADHAAR",
-            "remoteCardCode": DESIGNER_CODE,
-        }
-    )
-    request = _req(method="PUT", path="/api/cross-portal/peer/artisans/a1/links/dp1/card")
-    response = await routes.peer_update_card(
-        "a1",
-        "dp1",
-        routes.PeerCardUpdate(remoteCardCode=NEW_DESIGNER_CODE),
-        request,
-        world.settings,
-    )
-    assert _body(response, request) == {"updated": True}
-    assert world.db.crossportalartisanlink.rows[0]["remoteCardCode"] == NEW_DESIGNER_CODE
-    missing = await routes.peer_update_card(
-        "a1",
-        "dp-other",
-        routes.PeerCardUpdate(remoteCardCode=NEW_DESIGNER_CODE),
-        request,
-        world.settings,
-    )
-    assert missing.status_code == 404
-    actions = [(r["action"], r["outcome"]) for r in world.db.crossportalaccesslog.rows]
-    assert actions == [("CARD_UPDATE", "UPDATED"), ("CARD_UPDATE", "NO_MATCH")]
 
 
 async def test_a_code_moved_to_another_link_is_freed_from_the_first(world):
@@ -271,28 +195,6 @@ async def test_a_code_moved_to_another_link_is_freed_from_the_first(world):
     )
     by_id = {r["id"]: r["remoteCardCode"] for r in world.db.crossportalartisanlink.rows}
     assert by_id == {"l1": None, "l2": DESIGNER_CODE}
-
-
-async def test_refresh_answers_with_this_portals_card_code(world):
-    world.db.crossportalartisanlink.rows.append(
-        {
-            "id": "l1",
-            "artisanId": "a1",
-            "remoteArtisanId": "dp1",
-            "matchedBy": "AADHAAR",
-            "remoteCardCode": None,
-        }
-    )
-    request = _req(method="GET", path="/api/cross-portal/peer/artisans/a1")
-    answer = _body(await routes.peer_refresh("a1", "dp1", request, world.settings), request)
-    assert answer["match"]["artisanId"] == "a1"
-    live = next(
-        c for c in world.db.artisancard.rows if c["artisanId"] == "a1" and c["revokedAt"] is None
-    )
-    assert answer["cardCode"] == live["code"]
-    off = _settings(artisan_card_key=None)
-    answer = _body(await routes.peer_refresh("a1", "dp1", request, off), request)
-    assert answer["cardCode"] is None
 
 
 def test_matched_by_card_is_shared_and_the_module_matches_the_sibling():

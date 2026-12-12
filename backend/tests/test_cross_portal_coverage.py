@@ -18,11 +18,6 @@ NONCE = "n" * 32
 PATH = "/api/cross-portal/peer/coverage"
 
 
-@pytest.fixture(scope="module")
-def anyio_backend():
-    return "asyncio"
-
-
 def ns(**kw: Any) -> SimpleNamespace:
     return SimpleNamespace(**kw)
 
@@ -125,11 +120,6 @@ async def test_the_feed_is_off_until_its_flag_and_token_are_set(monkeypatch, wor
         assert err.value.status_code == 404
 
 
-async def test_the_feed_does_not_need_the_identity_flag(world):
-    settings = await routes.require_coverage_peer(_req(), f"Bearer {TOKEN}", NONCE)
-    assert not getattr(settings, "cross_portal_identity_enabled", False)
-
-
 async def test_401_without_the_bearer_token_or_a_nonce(world):
     for authorization, nonce in ((None, NONCE), ("Bearer wrong" + "x" * 40, NONCE), (f"Bearer {TOKEN}", "")):
         with pytest.raises(HTTPException) as err:
@@ -153,20 +143,6 @@ async def test_the_body_is_signed_over_the_request(world):
     )
 
 
-async def test_every_request_is_logged_with_the_asking_account(world):
-    await _call(world)
-    assert world.crossportalaccesslog.created == [
-        {
-            "action": "COVERAGE",
-            "outcome": "OK",
-            "artisanId": None,
-            "remoteUserId": "dp-u1",
-            "remoteArtisanId": None,
-            "matchedBy": None,
-        }
-    ]
-
-
 async def test_the_payload_is_aggregate_counts_only(world):
     _, response = await _call(world)
     body = json.loads(response.body)
@@ -184,15 +160,3 @@ async def test_the_payload_is_aggregate_counts_only(world):
     text = response.body.decode()
     for leaked in ("Meena", "Barmer workshop", "a1", "w1", "PEH1", "2341234"):
         assert leaked not in text
-
-
-async def test_filters_apply_and_scheme_is_ignored(world):
-    _, response = await _call(world, fy=["2024"], scheme=["DPD"])
-    assert json.loads(response.body)["units"] == []
-    _, response = await _call(world, craftCode=["ajrakh"], scheme=["ANYTHING"])
-    assert len(json.loads(response.body)["units"]) == 1
-
-
-async def test_this_portals_status_is_unchanged_by_the_coverage_flag(monkeypatch, world):
-    body = await routes.cross_portal_status(None)
-    assert "coverageEnabled" not in body

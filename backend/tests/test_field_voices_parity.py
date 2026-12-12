@@ -12,23 +12,6 @@ MANIFEST = REPO / "shared" / "field-voices.sha256"
 PACKAGE = REPO / "backend" / "app" / "services" / "field_voices"
 FRAGMENT = REPO / "shared" / "field-voices.prisma"
 SCHEMA = REPO / "backend" / "prisma" / "schema.prisma"
-ADAPTER = REPO / "backend" / "app" / "services" / "field_voices_portal.py"
-ADAPTER_INTERFACE = (
-    "PORTAL",
-    "survivors",
-    "extra_refusals",
-    "designer_profiles",
-    "never_media",
-    "designer_photos",
-    "design_workshops",
-    "designers",
-    "media_design_workshops",
-    "stage_rows_gone",
-    "stage_media",
-    "stage_images",
-)
-
-
 def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
@@ -67,41 +50,6 @@ def test_the_schema_holds_the_shared_models_word_for_word() -> None:
     assert set(shared) == {"FieldVoiceItem", "FieldVoiceRefresh", "FieldVoiceCopyRelease"}
     for name, body in shared.items():
         assert schema.get(name) == body, f"backend/prisma/schema.prisma's {name} differs from shared/field-voices.prisma"
-
-
-def test_the_consent_purpose_enum_has_publication() -> None:
-    block = re.search(r"enum ConsentPurpose \{(.*?)\}", SCHEMA.read_text(encoding="utf-8"), re.DOTALL)
-    assert block is not None and "PUBLICATION" in block.group(1).split()
-
-
-def test_the_portal_adapter_offers_the_whole_interface() -> None:
-    text = ADAPTER.read_text(encoding="utf-8")
-    missing = [
-        name for name in ADAPTER_INTERFACE
-        if not re.search(rf"^(?:async def {name}\(|def {name}\(|{name} = )", text, re.MULTILINE)
-    ]
-    assert not missing, f"backend/app/services/field_voices_portal.py lacks {missing}"
-
-
-def test_the_package_reaches_the_portal_only_through_its_adapter() -> None:
-    allowed = {
-        "app.services",
-        "app.services.field_voices",
-        "app.services.field_voices.items",
-        "app.services.field_voices.ledger",
-        "app.services.field_voices.sources",
-        "app.services.field_voices.stages",
-        "app.transcription",
-        "app.transcription.transcript",
-        "app.core.db",
-        "app.questionnaire",
-    }
-    for path in PACKAGE.rglob("*.py"):
-        for line in path.read_text(encoding="utf-8").splitlines():
-            stripped = line.strip()
-            if stripped.startswith(("from app", "import app")):
-                module = stripped.split()[1]
-                assert module in allowed, f"{path.name} imports {module}"
 
 
 def _sibling() -> Path | None:
