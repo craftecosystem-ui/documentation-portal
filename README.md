@@ -229,8 +229,8 @@ The backfill switch stays off in production until the owner has seen the dry run
 Questionnaire v2 runs on one engine shared with the designer portal: the backend package
 `backend/app/questionnaire/`, its Android tree, and the web screens are copied from designer-portal
 and pinned by `shared/questionnaire.sha256` and `shared/android-questionnaire.sha256`. Every
-feature is registered in `shared/questionnaire-features.json` and tagged by a test on all four
-clients (two webs, two apps).
+feature is registered in `shared/questionnaire-features.json` and tagged by at least one test on
+any of the four clients (two webs, two apps).
 
 ```mermaid
 %%{init: {"theme":"base","fontFamily":"Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif","themeVariables":{"fontSize":"15px","primaryColor":"#F2E9FE","primaryTextColor":"#1E1B2E","primaryBorderColor":"#9148D2","lineColor":"#AA69E9","textColor":"#857F9E","attributeBackgroundColorOdd":"#FFFFFF","attributeBackgroundColorEven":"#F9F5FF","relationColor":"#AA69E9","relationLabelBackground":"#F9F5FF","relationLabelColor":"#1E1B2E"}}}%%
@@ -488,7 +488,7 @@ this file is the one to fix.
 | The words inside the SVGs | `docs/readme-kit/kit.json`; never hand-edit `docs/readme-kit/assets/` |
 | Counts that change with the code | not stated here; [REPO_FACTS.md](docs/REPO_FACTS.md) is generated |
 | The transcript features and models | [TRANSCRIPT_PIPELINE.md](docs/TRANSCRIPT_PIPELINE.md) and `shared/transcript-contract.json`, checked by `backend/tests/test_transcript_contract.py` |
-| The questionnaire features | `shared/questionnaire-features.json`, checked on all four clients |
+| The questionnaire features | `shared/questionnaire-features.json`, at least one tagged test per feature on any client |
 | The release table | `android/app/build.gradle.kts` (`appVersionName`, `appVersionCode`) and the `v*` tags |
 | Server sizes and memory | read from `infra/terraform/main.tf` and the box on the dates given; re-measure after a resize |
 
