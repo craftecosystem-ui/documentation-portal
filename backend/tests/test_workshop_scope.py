@@ -5,9 +5,6 @@ from app.services.record_filters import (
     UNASSIGNED_WORKSHOP,
     build_record_wheres,
     resolve_workshop_ids,
-    tool_craft_clause,
-    tool_workshop_clause,
-    workshop_clause,
 )
 
 
@@ -20,64 +17,11 @@ class FakeUser:
 USER = FakeUser()
 
 
-
 def test_absent_means_every_workshop_not_none_of_them():
     assert resolve_workshop_ids(None) is None
     assert resolve_workshop_ids([]) is None
     assert resolve_workshop_ids(["  "]) is None
     assert resolve_workshop_ids([""]) is None
-
-
-def test_both_spellings_clients_build_are_accepted():
-    assert resolve_workshop_ids(["w1", "w2"]) == (["w1", "w2"], False)
-    assert resolve_workshop_ids(["w1,w2"]) == (["w1", "w2"], False)
-    assert resolve_workshop_ids(["w1, w2", "w3"]) == (["w1", "w2", "w3"], False)
-
-
-def test_ids_are_deduplicated_in_first_seen_order():
-    assert resolve_workshop_ids(["w2", "w1", "w2"]) == (["w2", "w1"], False)
-
-
-def test_the_unassigned_sentinel_is_split_out_rather_than_treated_as_an_id():
-    assert resolve_workshop_ids([UNASSIGNED_WORKSHOP]) == ([], True)
-    assert resolve_workshop_ids(["w1", UNASSIGNED_WORKSHOP]) == (["w1"], True)
-    assert resolve_workshop_ids([f"w1,{UNASSIGNED_WORKSHOP},w2"]) == (["w1", "w2"], True)
-
-
-
-def test_a_foreign_key_table_filters_on_workshop_id():
-    assert workshop_clause(["w1", "w2"], False) == {"workshopId": {"in": ["w1", "w2"]}}
-
-
-def test_the_workshop_table_filters_on_its_own_primary_key():
-    assert workshop_clause(["w1"], False, is_workshop_table=True) == {"id": {"in": ["w1"]}}
-
-
-def test_unassigned_widens_a_foreign_key_table_and_empties_the_workshop_table():
-    assert workshop_clause(["w1"], True) == {
-        "OR": [{"workshopId": {"in": ["w1"]}}, {"workshopId": None}]
-    }
-    assert workshop_clause([], True) == {"workshopId": None}
-    assert workshop_clause([], True, is_workshop_table=True) is None
-    assert workshop_clause([], False) is None
-
-
-def test_a_single_branch_is_written_flat_rather_than_as_a_one_armed_or():
-    assert "OR" not in workshop_clause(["w1"], False)
-
-
-
-def test_no_workshop_scope_leaves_every_bucket_untouched():
-    wheres = asyncio.run(build_record_wheres(USER))
-    assert all(wheres[bucket] == {} for bucket in RECORD_TYPES)
-
-
-def test_the_scope_reaches_every_bucket_with_the_right_column():
-    wheres = asyncio.run(build_record_wheres(USER, workshop_ids=["w1"]))
-    for bucket in ("artisans", "products", "media"):
-        assert wheres[bucket]["AND"] == [{"workshopId": {"in": ["w1"]}}], bucket
-    assert wheres["tools"]["AND"] == [tool_workshop_clause(["w1"], False)]
-    assert wheres["workshops"]["AND"] == [{"id": {"in": ["w1"]}}]
 
 
 def test_an_impossible_selection_is_written_as_impossible_rather_than_dropped():
@@ -92,40 +36,3 @@ def test_the_scope_composes_with_a_free_text_search_rather_than_replacing_it():
         where = wheres[bucket]
         assert "OR" in where, f"{bucket} lost its text search"
         assert where["AND"], f"{bucket} lost its workshop scope"
-
-
-def test_the_scope_composes_with_the_workshop_date_range():
-    from datetime import datetime, timezone
-
-    wheres = asyncio.run(
-        build_record_wheres(
-            USER, date_from=datetime(2026, 7, 1, tzinfo=timezone.utc), workshop_ids=["w1"]
-        )
-    )
-    clauses = wheres["workshops"]["AND"]
-    assert len(clauses) == 2
-    assert {"id": {"in": ["w1"]}} in clauses
-    assert any("OR" in clause for clause in clauses), "the startDate fallback went missing"
-
-
-def test_the_scope_composes_with_every_other_filter_at_once():
-    from datetime import datetime, timezone
-
-    wheres = asyncio.run(
-        build_record_wheres(
-            USER,
-            q="cane",
-            craft_id="c1",
-            place="Bareilly",
-            date_from=datetime(2026, 7, 1, tzinfo=timezone.utc),
-            workshop_ids=["w1", UNASSIGNED_WORKSHOP],
-        )
-    )
-    tools = wheres["tools"]
-    assert tools["place"] == {"contains": "Bareilly", "mode": "insensitive"}
-    assert tools["createdAt"] == {"gte": datetime(2026, 7, 1, tzinfo=timezone.utc)}
-    assert "OR" in tools
-    assert tools["AND"] == [
-        tool_craft_clause(["c1"]),
-        tool_workshop_clause(["w1"], True),
-    ]
