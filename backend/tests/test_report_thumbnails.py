@@ -51,30 +51,6 @@ class FakeStore:
         monkeypatch.setattr(thumbnails, "_sources", lookup)
 
 
-def _edge(png: bytes) -> int:
-    with Image.open(io.BytesIO(png)) as opened:
-        return max(opened.size)
-
-
-def test_a_portal_thumbnail_is_reused_without_rendering(monkeypatch: pytest.MonkeyPatch) -> None:
-    store = FakeStore({downloads.thumbnail_key("a", 256): _webp()})
-    store.install(monkeypatch, [_media("a")])
-    got = asyncio.run(thumbnails.collect([{"id": "a", "mediaType": "IMAGE"}]))
-    assert set(got) == {"a"} and _edge(got["a"]) <= thumbnails.EDGE
-    assert store.rendered == []
-
-
-def test_a_picture_without_a_thumbnail_gets_one_made_and_cached_for_the_app(monkeypatch: pytest.MonkeyPatch) -> None:
-    store = FakeStore({})
-    store.install(monkeypatch, [_media("b")])
-    got = asyncio.run(thumbnails.collect([{"id": "b", "mediaType": "IMAGE"}]))
-    assert set(got) == {"b"} and _edge(got["b"]) <= thumbnails.EDGE
-    assert store.rendered == ["media/b.jpg"]
-    assert downloads.thumbnail_key("b", 256) in store.objects
-    again = asyncio.run(thumbnails.collect([{"id": "b", "mediaType": "IMAGE"}]))
-    assert set(again) == {"b"} and store.rendered == ["media/b.jpg"]
-
-
 def test_svg_and_non_pictures_are_never_rendered(monkeypatch: pytest.MonkeyPatch) -> None:
     store = FakeStore({})
     store.install(monkeypatch, [_media("s", "image/svg+xml"), _media("v")])

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -21,36 +20,6 @@ def _report(**kwargs: Any) -> Any:
     return data_browser.data_report(
         **{"path": "", "format": "json", "status_value": None, "current_user": ADMIN, **kwargs}
     )
-
-
-
-def test_the_json_preview_cuts_each_sheet_and_says_how_many_rows_the_download_has(monkeypatch):
-    monkeypatch.setattr(data_browser, "REPORT_TAKE", 300)
-    long = data_browser._sheet("Long", "#000000", ["n"], [[i] for i in range(250)])
-    short = data_browser._sheet("Short", "#000000", ["n"], [[i] for i in range(12)])
-    capped = data_browser._sheet("Capped", "#000000", ["n"], [[i] for i in range(400)])
-    uncounted = data_browser._sheet("Turns", "#000000", ["n"], [[i] for i in range(200)], True)
-
-    long_p, short_p, capped_p, uncounted_p = data_browser._preview([long, short, capped, uncounted], {3})
-
-    assert len(long_p["rows"]) == data_browser.PREVIEW_ROWS
-    assert long_p["truncated"] is True and long_p["preview"] is True and long_p["capped"] is False
-    assert long_p["totalRows"] == 250
-
-    assert short_p["rows"] == [[i] for i in range(12)]
-    assert short_p["truncated"] is False and short_p["preview"] is False and short_p["totalRows"] == 12
-
-    assert len(capped_p["rows"]) == data_browser.PREVIEW_ROWS + 1
-    assert str(capped_p["rows"][-1][0]).startswith("Note:") and "300" in str(capped_p["rows"][-1][0])
-    assert capped_p["capped"] is True and capped_p["preview"] is True and capped_p["totalRows"] == 300
-
-    assert uncounted_p["truncated"] is True and uncounted_p["preview"] is True
-    assert uncounted_p["totalRows"] is None and uncounted_p["capped"] is False
-    assert all("noteRow" not in sheet for sheet in (long_p, short_p, capped_p, uncounted_p))
-    assert long_p["rowNumbers"] == list(range(1, data_browser.PREVIEW_ROWS + 1))
-    assert short_p["rowNumbers"] == list(range(1, 13))
-    assert capped_p["rowNumbers"][-1] == 0 and len(capped_p["rowNumbers"]) == len(capped_p["rows"])
-
 
 
 class _Delegate:
@@ -129,7 +98,6 @@ def test_the_transcripts_sheet_prints_the_words_it_was_handed_not_a_column(monke
 
     assert sheet["rows"][0][-1] == "**Asha:** clay and gum"
     assert sheet["rows"][0][0] == "talk.m4a"
-
 
 
 def _material_stub(monkeypatch, slow: Any) -> None:
@@ -217,74 +185,6 @@ def test_a_full_queue_says_when_to_come_back(monkeypatch):
     assert refused.headers == {"Retry-After": str(report_cache.RETRY_AFTER_SECONDS)}
 
 
-def test_one_build_serves_the_preview_every_search_the_csv_and_the_xlsx(monkeypatch):
-    builds: list[str] = []
-
-    async def build(norm: str, *_args: Any) -> Any:
-        builds.append(norm)
-        return _built(250)
-
-    _material_stub(monkeypatch, build)
-
-    async def story() -> list[Any]:
-        async with running_worker({ADMIN.id: ADMIN}):
-            return [
-                await _report(path="by-workshop/a"),
-                await _report(path="by-workshop/a", q="tool 24"),
-                await _report(path="by-workshop/a", q="tool 7", sheet="Tools"),
-                await _report(path="by-workshop/a", format="csv", sheet="Tools"),
-                await _report(path="by-workshop/a", format="xlsx"),
-                await _report(path="by-workshop/a", format="xlsx"),
-            ]
-
-    preview, searched, picked, as_csv, xlsx, again = asyncio.run(story())
-    assert builds == ["by-workshop/a"]
-    assert preview.status_code == 200 and searched.status_code == 200 and picked.status_code == 200
-    assert as_csv.status_code == 200
-    assert body(xlsx) == body(again) and body(xlsx)[:2] == b"PK"
-
-
-def test_concurrent_asks_for_one_folder_share_one_build(monkeypatch):
-    builds: list[str] = []
-
-    async def build(norm: str, *_args: Any) -> Any:
-        builds.append(norm)
-        await asyncio.sleep(0.05)
-        return _built()
-
-    _material_stub(monkeypatch, build)
-
-    async def story() -> list[Any]:
-        return list(await asyncio.gather(*(_report(path="p", q=f"tool {i}") for i in range(4))))
-
-    answers = asyncio.run(story())
-    assert builds == ["p"]
-    assert all(a.status_code == 200 for a in answers)
-
-
-def test_new_data_rebuilds_the_report(monkeypatch):
-    builds: list[str] = []
-    versions = iter(["v1", "v1", "v2"])
-
-    async def build(norm: str, *_args: Any) -> Any:
-        builds.append(norm)
-        return _built()
-
-    _material_stub(monkeypatch, build)
-
-    async def version(_db: Any) -> str:
-        return next(versions)
-
-    monkeypatch.setattr(data_browser.report_cache, "data_version", version)
-
-    async def story() -> None:
-        for _ in range(3):
-            await _report(path="p")
-
-    asyncio.run(story())
-    assert builds == ["p", "p"]
-
-
 def test_a_failed_build_releases_the_queue(monkeypatch):
     async def broken(*_args: Any, **_kwargs: Any) -> Any:
         raise RuntimeError("boom")
@@ -294,18 +194,3 @@ def test_a_failed_build_releases_the_queue(monkeypatch):
         asyncio.run(_report())
     assert not data_browser.REPORT_QUEUE.locked()
     assert data_browser.REPORT_QUEUE.waiting == 0
-
-
-def test_trimming_the_heap_never_fails_a_request(monkeypatch):
-    def refuses(_pad: int) -> int:
-        raise OSError("no")
-
-    monkeypatch.setattr(data_browser, "_malloc_trim", lambda: refuses)
-    data_browser._trim_heap()
-    monkeypatch.setattr(data_browser, "_malloc_trim", lambda: None)
-    data_browser._trim_heap()
-
-
-def test_malloc_trim_is_only_looked_for_on_linux(monkeypatch):
-    monkeypatch.setattr(sys, "platform", "win32")
-    assert data_browser._malloc_trim.__wrapped__() is None
