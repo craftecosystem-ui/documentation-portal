@@ -17,6 +17,11 @@ const VIEW = CONTRACT.examples.TranscriptView as Transcript;
 const COPY = CONTRACT.fixtures.copy as Record<string, string>;
 const turn = (id: string) => VIEW.turns.find((entry) => entry.id === id) as TranscriptTurn;
 
+test("the web's strings are the shared file, byte for byte", () => {
+  const lf = (path: string) => readFileSync(path, "utf8").split("\r\n").join("\n");
+  expect(lf(join(REPO, "frontend", "lib", "transcript", "strings.json"))).toBe(lf(join(REPO, "shared", "strings", "transcript.json")));
+});
+
 test("the example carries every field the viewer reads", () => {
   const keys: (keyof Transcript)[] = [
     "mediaId", "title", "status", "queueReason", "statusMessage", "version", "languages", "durationMs", "speakerCount", "badges",
