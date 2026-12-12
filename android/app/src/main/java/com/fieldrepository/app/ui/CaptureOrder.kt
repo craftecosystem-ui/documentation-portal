@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import com.fieldrepository.app.data.attempt
 
 fun captureTimeMillis(dateTakenMs: Long?, lastModifiedMs: Long?, dateModifiedSec: Long?): Long? =
     dateTakenMs?.takeIf { it > 0 }
@@ -15,7 +16,7 @@ fun captureOrder(times: List<Long?>): List<Int> =
         .sortedWith(compareBy<IndexedValue<Long?>>({ it.value ?: Long.MAX_VALUE }, { it.index }))
         .map { it.index }
 
-private fun Context.longColumn(uri: Uri, column: String): Long? = runCatching {
+private fun Context.longColumn(uri: Uri, column: String): Long? = attempt {
     contentResolver.query(uri, arrayOf(column), null, null, null)?.use { cursor ->
         val at = cursor.getColumnIndex(column)
         if (at >= 0 && cursor.moveToFirst() && !cursor.isNull(at)) cursor.getLong(at) else null

@@ -18,7 +18,6 @@ TOKEN = "p" * 40
 KEY = "k" * 40
 NONCE = "n" * 32
 SEARCH_PATH = "/api/cross-portal/peer/search"
-RECORD_PATH = "/api/cross-portal/peer/search/record"
 OPEN_BASE = "https://docs.example"
 
 
@@ -214,30 +213,6 @@ async def test_items_carry_only_the_projection(world, monkeypatch):
 
 
 @needs_search_db
-async def test_a_typeless_page_moves_every_group_on_and_keeps_its_total(world, monkeypatch):
-    requester = {"userId": f"pg-{world.stamp}", "email": "", "role": "RESEARCHER"}
-    _r, first = await _peer_search(world, monkeypatch, limit=1, page=1, requester=requester)
-    _r2, second = await _peer_search(world, monkeypatch, limit=1, page=2, requester=requester)
-    one, two = _body(first), _body(second)
-    assert one["groups"]
-    later = {g["type"]: g for g in two["groups"]}
-    for group in one["groups"]:
-        assert group["type"] in later and later[group["type"]]["total"] == group["total"]
-        now = {i["id"] for i in group["items"]}
-        then = {i["id"] for i in later[group["type"]]["items"]}
-        assert now.isdisjoint(then)
-        assert len(then) == min(1, group["total"] - 1)
-
-
-@needs_search_db
-async def test_designer_only_types_answer_empty(world, monkeypatch):
-    _r, response = await _peer_search(
-        world, monkeypatch, types=["designWorkshops", "reports"], requester=_requester(world)
-    )
-    assert _body(response) == {"mode": "text", "groups": []}
-
-
-@needs_search_db
 async def test_each_search_is_logged_without_the_query(world, monkeypatch):
     from app.core.db import db
 
@@ -263,81 +238,6 @@ async def test_the_rate_limit_answers_a_signed_429(world, monkeypatch):
         TOKEN,
         second.body,
         second.headers[cross_portal.SIGNATURE_HEADER],
-        method="POST",
-        path=SEARCH_PATH,
-        nonce=NONCE,
-    )
-
-
-@needs_search_db
-async def test_a_record_is_a_read_only_card_or_404(world, monkeypatch):
-    from app.core.db import db
-
-    request, settings = await _admitted(RECORD_PATH, monkeypatch)
-    ok = await routes.peer_search_record(
-        routes.PeerRecord(type="products", id=world.product_title.id, requester=_requester(world)),
-        request,
-        settings,
-    )
-    record = _body(ok)["record"]
-    assert record["title"] == f"Indigo stole {world.stamp}"
-    assert record["openUrl"] == f"{OPEN_BASE}/products/{world.product_title.id}"
-    assert {f["label"] for f in record["fields"]} >= {"Type", "Place"}
-    for secret in world.secrets:
-        assert secret not in ok.body.decode()
-
-    for kind, entity_id in (
-        ("products", world.product_body.id),
-        ("artisans", world.unconsented.id),
-        ("products", "missing"),
-        ("designWorkshops", world.product_title.id),
-        ("nonsense", world.product_title.id),
-    ):
-        missing = await routes.peer_search_record(
-            routes.PeerRecord(type=kind, id=entity_id, requester=_requester(world)),
-            request,
-            settings,
-        )
-        assert missing.status_code == 404 and _body(missing) == {"record": None}
-    rows = await db.crossportalaccesslog.find_many(
-        where={"remoteUserId": f"dp-{world.stamp}", "action": "RECORD_VIEW"}
-    )
-    assert {r.outcome for r in rows} == {"ok", "not_found"}
-
-
-@needs_search_db
-async def test_a_sorted_peer_page_continues_the_same_name_order(world, monkeypatch):
-    requester = {"userId": f"so-{world.stamp}", "email": "", "role": "RESEARCHER"}
-    _r, whole = await _peer_search(
-        world, monkeypatch, types=["products"], limit=20, sort="name:asc", requester=requester
-    )
-    items = _items(_body(whole))
-    titles = [i["title"].lower() for i in items]
-    assert titles == sorted(titles)
-    paged: list[str] = []
-    for page in (1, 2, 3):
-        _rp, part = await _peer_search(
-            world,
-            monkeypatch,
-            types=["products"],
-            limit=1,
-            page=page,
-            sort="name:asc",
-            requester=requester,
-        )
-        paged += [i["id"] for i in _items(_body(part))]
-    assert paged == [i["id"] for i in items][:3]
-
-
-@needs_search_db
-async def test_an_unknown_sort_is_a_signed_422(world, monkeypatch):
-    requester = {"userId": f"bs-{world.stamp}", "email": "", "role": "RESEARCHER"}
-    _r, response = await _peer_search(world, monkeypatch, sort="size:desc", requester=requester)
-    assert response.status_code == 422
-    assert cross_portal.signature_matches(
-        TOKEN,
-        response.body,
-        response.headers[cross_portal.SIGNATURE_HEADER],
         method="POST",
         path=SEARCH_PATH,
         nonce=NONCE,

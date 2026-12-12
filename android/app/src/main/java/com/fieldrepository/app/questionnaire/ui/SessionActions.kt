@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.Naming
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QContinueRequest
 import com.fieldrepository.app.questionnaire.data.QProposal
 import com.fieldrepository.app.questionnaire.data.QSession
@@ -71,7 +72,7 @@ data class SessionEdit(
     )
 
     fun applyTo(create: QSessionCreate): QSessionCreate = create.copy(
-        sessionDate = (date ?: runCatching { LocalDate.parse(create.sessionDate) }.getOrNull())?.toString() ?: create.sessionDate,
+        sessionDate = (date ?: attempt { LocalDate.parse(create.sessionDate) }.getOrNull())?.toString() ?: create.sessionDate,
         purpose = purpose,
         place = place.trim().ifBlank { null },
         languageCode = languageCode.ifBlank { null },
@@ -89,7 +90,7 @@ data class SessionEdit(
             location: QSessionLocation? = null, crafts: List<String> = emptyList(), craftsByHand: List<String> = emptyList(),
             recordBy: String? = null
         ) = SessionEdit(
-            date = date?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() },
+            date = date?.let { attempt { LocalDate.parse(it.take(10)) }.getOrNull() },
             purpose = purpose ?: SessionPurpose.FIRST_SITTING.wire,
             place = place.orEmpty(), languageCode = languageCode.orEmpty(), languageOther = languageOther.orEmpty(), note = note.orEmpty(),
             location = location, crafts = crafts, craftsByHand = craftsByHand,
@@ -166,7 +167,7 @@ object SessionStaleRetry {
                     SessionEditResult.Saved
                 } catch (second: Exception) {
                     if (second is kotlinx.coroutines.CancellationException || !isStale(second)) throw second
-                    val latest = runCatching { fetch().second }.getOrDefault(server)
+                    val latest = attempt { fetch().second }.getOrDefault(server)
                     val fields = changed(mine, initial).ifEmpty { SessionEditField.entries.toSet() }
                     SessionEditResult.Conflict(diff(fields, mine, latest).filter { it.mine != it.theirs })
                 }
@@ -189,8 +190,8 @@ fun SessionEdit.valueOf(field: SessionEditField): String = when (field) {
 fun Throwable.isStaleVersion(): Boolean {
     val http = this as? retrofit2.HttpException ?: return false
     if (http.code() != 409) return false
-    val body = runCatching { http.response()?.errorBody()?.string() }.getOrNull().orEmpty()
-    return runCatching {
+    val body = attempt { http.response()?.errorBody()?.string() }.getOrNull().orEmpty()
+    return attempt {
         com.fieldrepository.app.questionnaire.portal.QuestionnairePortal.json.decodeFromString(com.fieldrepository.app.questionnaire.data.QErrorBody.serializer(), body).detail?.code
     }.getOrNull() == com.fieldrepository.app.questionnaire.data.QErrorCodes.STALE_VERSION
 }
@@ -272,7 +273,7 @@ fun MergeSessionDialog(v2: QuestionnaireV2, sessionId: String, questionnaireId: 
     var options by remember { mutableStateOf<List<QSession>?>(null) }
     var target by remember { mutableStateOf("") }
     LaunchedEffect(sessionId) {
-        options = runCatching { v2.everySession(questionnaireId).filter { it.id != sessionId } }.getOrDefault(emptyList())
+        options = attempt { v2.everySession(questionnaireId).filter { it.id != sessionId } }.getOrDefault(emptyList())
     }
     QuestionnairePromptContent(
         title = QuestionnaireCopy.s("session.merge"),
@@ -338,7 +339,7 @@ fun ContinueWithDialog(
                 if (ids.isEmpty() || busy) return@PromptButton
                 busy = true
                 scope.launch {
-                    runCatching {
+                    attempt {
                         v2.api.continueSessions(key, QContinueRequest.of(fromSessionId, ids.toList(), split, day.toString(), clientKey = key))
                     }.onSuccess { out ->
                         out.sessions.firstOrNull()?.let(onOpened) ?: onDismiss()

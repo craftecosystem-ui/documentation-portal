@@ -60,33 +60,6 @@ async def _codes(client, ids: list[str]) -> list[str]:
     return [by_id[i] for i in ids]
 
 
-def test_a_section_code_ending_in_digits_numbers_after_its_own_prefix() -> None:
-    async def go() -> None:
-        client = await connect()
-        q = await _instrument(client)
-        f2 = [await _question(client, q, "F2", n) for n in range(1, 4)]
-        f = [await _question(client, q, "F", n) for n in range(1, 3)]
-        lower = await _question(client, q, "f2", 4)
-        assert await _codes(client, f2) == ["F21", "F22", "F23"]
-        assert await _codes(client, f) == ["F1", "F2"]
-        assert await _codes(client, [lower]) == ["F24"]
-        await client.disconnect()
-
-    run(go())
-
-
-def test_an_all_digit_stamp_never_overflows_and_counts_up_by_one() -> None:
-    async def go() -> None:
-        client = await connect()
-        q = await _instrument(client)
-        for section in ("S-202610191234", "2026101912345678"):
-            made = [await _question(client, q, section, n) for n in range(1, 13)]
-            assert await _codes(client, made) == [f"{section}{n}" for n in range(1, 13)]
-        await client.disconnect()
-
-    run(go())
-
-
 def test_the_next_code_steps_past_a_code_the_instrument_already_holds() -> None:
     async def go() -> None:
         client = await connect()

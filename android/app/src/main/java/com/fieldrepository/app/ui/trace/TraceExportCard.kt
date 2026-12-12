@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import com.fieldrepository.app.data.ExportScale
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.ui.FieldCircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -233,7 +234,7 @@ fun TraceExportCard(
                         saved = null
                         savedNote = ""
                         scope.launch {
-                            runCatching {
+                            attempt {
                                 traceWriteExport(
                                     context = context,
                                     exporter = exporter,
@@ -322,7 +323,7 @@ fun TraceExportCard(
                         TraceSecondaryButton(
                             onClick = {
                                 val send = traceExportShareIntent(file) ?: return@TraceSecondaryButton
-                                runCatching {
+                                attempt {
                                     context.startActivity(
                                         Intent.createChooser(send, "Send the drawing")
                                     )

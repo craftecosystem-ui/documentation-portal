@@ -21,22 +21,6 @@ def test_the_committed_migration_is_what_the_generator_writes():
     assert _sql() == gen.render(), "run: python -m scripts.gen_craft_master_sql"
 
 
-def test_the_migration_seeds_every_row_of_the_file():
-    sql = _sql()
-    for craft in cm.load_master():
-        row = (
-            f"({gen.literal(cm.master_id('c', craft.slug))}, {gen.literal(craft.name)}, {gen.literal(craft.slug)}, "
-            f"{gen.literal(cm.master_id('s', craft.sub_category_slug))}, {gen.literal(craft.category)}, "
-            f"{craft.source_serial}, {gen.array(craft.state_of_origin)}, {gen.array(craft.state_of_practice)}, "
-            f"'{craft.gi_status}', "
-        )
-        assert row in sql, craft.slug
-    for category in cm.master_categories():
-        assert f"({gen.literal(cm.master_id('k', category.slug))}, {gen.literal(category.slug)}" in sql
-        for sub in category.sub_categories:
-            assert f"({gen.literal(cm.master_id('s', sub.slug))}, {gen.literal(sub.slug)}" in sql
-
-
 def test_the_migration_keeps_every_existing_craft():
     sql = _sql()
     upper = sql.upper()

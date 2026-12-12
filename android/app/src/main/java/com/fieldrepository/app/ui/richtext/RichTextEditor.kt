@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.ui.RecordDictationButton
 import com.fieldrepository.app.ui.Text
 import com.fieldrepository.app.ui.rememberRecordDictationAvailable
@@ -308,7 +309,7 @@ fun RichTextEditor(
         val target = pendingFocus ?: return@LaunchedEffect
         val requester = focusRequesters[target.block] ?: return@LaunchedEffect
         pendingFocus = null
-        val _ = runCatching { requester.requestFocus() }
+        val _ = attempt { requester.requestFocus() }
         fields[target.block]?.show(
             doc.blocks.getOrNull(target.block)?.toAnnotatedString() ?: AnnotatedString(""),
             target.offset,
@@ -604,7 +605,7 @@ private fun InlinePhotograph(
     var imageUrl by remember(block.media) { mutableStateOf<String?>(null) }
     LaunchedEffect(block.media) {
         val id = block.media
-        imageUrl = if (resolve != null && !id.isNullOrBlank()) runCatching { resolve(id) }.getOrNull() else null
+        imageUrl = if (resolve != null && !id.isNullOrBlank()) attempt { resolve(id) }.getOrNull() else null
     }
 
     Column(

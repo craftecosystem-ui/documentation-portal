@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import com.fieldrepository.app.data.attempt
 
 internal object TracePlates {
 
@@ -18,7 +19,7 @@ internal object TracePlates {
         if (width < 1 || height < 1 || plateWidth < 1 || plateHeight < 1) return null
         if (rgba.size.toLong() < width.toLong() * height.toLong() * 4L) return null
 
-        val bitmap = runCatching {
+        val bitmap = attempt {
             Bitmap.createBitmap(plateWidth, plateHeight, Bitmap.Config.ARGB_8888)
         }.getOrNull() ?: return null
 
@@ -36,7 +37,7 @@ internal object TracePlates {
         if (width < 1 || height < 1) return null
         if (trace.width != width || trace.height != height) return null
 
-        val bitmap = runCatching {
+        val bitmap = attempt {
             Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         }.getOrNull() ?: return null
 
@@ -62,7 +63,7 @@ internal object TracePlates {
     ): Bitmap? {
         if (documentWidth < 1 || documentHeight < 1 || plateWidth < 1 || plateHeight < 1) return null
 
-        val bitmap = runCatching {
+        val bitmap = attempt {
             Bitmap.createBitmap(plateWidth, plateHeight, Bitmap.Config.ARGB_8888)
         }.getOrNull() ?: return null
 
@@ -168,7 +169,7 @@ internal object TracePlates {
         val width = bitmap.width
         val height = bitmap.height
         if (width < 1 || height < 1) return null
-        val out = runCatching { ByteArray(width * height * 4) }.getOrNull() ?: return null
+        val out = attempt { ByteArray(width * height * 4) }.getOrNull() ?: return null
         val row = IntArray(width)
         for (y in 0 until height) {
             bitmap.getPixels(row, 0, width, 0, y, width, 1)

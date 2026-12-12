@@ -1,6 +1,7 @@
 package com.fieldrepository.app.questionnaire.data
 
 import com.fieldrepository.app.data.TOO_LARGE_SENTENCE
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.httpRefusalSentence
 import com.fieldrepository.app.questionnaire.portal.QuestionnairePortal
 import kotlinx.coroutines.Dispatchers
@@ -35,8 +36,8 @@ class QuestionnaireTransport(
         block()
     } catch (http: HttpException) {
         val code = http.code()
-        val raw = if (code in 400..499) runCatching { http.response()?.errorBody()?.string() }.getOrNull() else null
-        val detail = raw?.let { runCatching { QuestionnairePortal.json.decodeFromString(QErrorBody.serializer(), it).detail }.getOrNull() }
+        val raw = if (code in 400..499) attempt { http.response()?.errorBody()?.string() }.getOrNull() else null
+        val detail = raw?.let { attempt { QuestionnairePortal.json.decodeFromString(QErrorBody.serializer(), it).detail }.getOrNull() }
         if (detail != null && detail.reason == UploadMissing.REASON) throw UploadMissing(detail.message.ifBlank { "The upload is missing from storage." })
         if (code == 404 && v2SwitchedOff()) throw IOException("Questionnaire v2 is switched off on the server", http)
         if (code in 400..499 && code != 408 && code != 429) {

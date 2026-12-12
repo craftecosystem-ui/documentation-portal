@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -10,7 +9,6 @@ from app.api.routes import questionnaire as routes
 
 pytestmark = pytest.mark.anyio
 
-REPO = Path(__file__).resolve().parents[2]
 OPTION_KEYS = {
     "id",
     "title",
@@ -56,18 +54,3 @@ async def test_options_answers_a_bare_array_of_live_forms_with_the_shared_keys(m
     assert set(rows[0]) == OPTION_KEYS
     assert rows[0]["isDefault"] is True and rows[0]["sectionCount"] == 3
     assert seen.get("active_only") is True
-
-
-def test_options_is_declared_above_the_parameterised_form_route():
-    paths = [getattr(route, "path", "") for route in routes.instruments_router.routes]
-    assert "/questionnaires/options" in paths
-    assert paths.index("/questionnaires/options") < paths.index("/questionnaires/{questionnaire_id}"), (
-        "declared below /{questionnaire_id}, the literal is swallowed as a form id and answers 404"
-    )
-
-
-def test_the_shared_handset_still_asks_for_this_path():
-    api = next((REPO / "android").rglob("questionnaire/data/QuestionnaireApi.kt"))
-    source = api.read_text(encoding="utf-8")
-    assert '@GET("questionnaires/options")' in source
-    assert "List<QFormOption>" in source

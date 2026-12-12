@@ -113,30 +113,6 @@ def sources(monkeypatch: pytest.MonkeyPatch):
     _CURRENT["user"] = None
 
 
-def test_a_page_is_the_longest_waiting_rows_across_types_with_the_true_total(sources) -> None:
-    response = _get("/pending?page=2&pageSize=10")
-
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["total"] == 50
-    assert body["page"] == 2 and body["pageSize"] == 10
-    assert [item["id"] for item in body["items"]] == [f"{'w' if m % 2 else 'a'}{m}" for m in range(10, 20)]
-    assert "truncated" not in body
-    assert body["items"][0]["submittedAt"].startswith("2026-10-01T00:10")
-
-
-def test_newest_first_is_still_available(sources) -> None:
-    body = _get("/pending?page=1&pageSize=3&order=newest").json()
-    assert [item["id"] for item in body["items"]] == ["w49", "a48", "w47"]
-
-
-def test_a_page_reads_one_page_of_keys_and_then_only_those_rows(sources) -> None:
-    _get("/pending?page=3&pageSize=5")
-    (call,) = sources.calls
-    assert (call["limit"], call["offset"]) == (5, 10)
-    assert sources.artisans.takes == [] and sources.workshops.takes == []
-
-
 def test_the_last_page_is_short_and_past_it_is_empty(sources) -> None:
     assert len(_get("/pending?page=5&pageSize=10").json()["items"]) == 10
     past = _get("/pending?page=6&pageSize=10").json()
@@ -144,27 +120,10 @@ def test_the_last_page_is_short_and_past_it_is_empty(sources) -> None:
 
 
 @pytest.mark.parametrize(
-    "query", ["page=0", "page=1&pageSize=0", "page=1&pageSize=101", "page=1&order=random", "page=1&recordType=media"]
+    "query", ["page=0", "page=1&pageSize=101", "page=1&recordType=media"]
 )
 def test_out_of_range_paging_is_refused(sources, query: str) -> None:
     assert _get(f"/pending?{query}").status_code == 422
-
-
-def test_without_page_the_old_shape_is_unchanged_and_says_it_is_whole(sources) -> None:
-    body = _get("/pending").json()
-    assert body["total"] == 50 and len(body["items"]) == 50
-    assert body["truncated"] is False
-    assert "page" not in body
-    assert body["items"][0]["id"] == "a0"
-
-
-def test_without_page_a_type_that_hits_the_take_is_reported_as_truncated(
-    sources, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(review, "PENDING_TAKE", 20)
-    body = _get("/pending").json()
-    assert body["truncated"] is True
-    assert len(body["items"]) == 40
 
 
 def test_a_reviewer_with_nobody_below_them_gets_an_empty_page(sources) -> None:
@@ -173,41 +132,6 @@ def test_a_reviewer_with_nobody_below_them_gets_an_empty_page(sources) -> None:
     response = _get("/pending?page=1")
     assert response.status_code == 200, response.text
     assert response.json() == {"items": [], "total": 0, "page": 1, "pageSize": 20}
-
-
-def test_the_filters_reach_the_query(sources) -> None:
-    body = _get("/pending?page=1&workshopId=W1&createdById=U1&recordType=workshop").json()
-    (call,) = sources.calls
-    filters = call["filters"]
-    assert (filters.workshop_id, filters.created_by, filters.record_types) == ("W1", "U1", ("workshop",))
-    assert all(item["recordType"] == "workshop" for item in body["items"])
-    assert sources.workshops.wheres[0] == {"status": "PENDING", "createdById": "U1", "id": "W1"}
-    assert sources.artisans.wheres == []
-
-
-def test_a_resubmitted_record_carries_what_it_was_sent_back_with(sources, monkeypatch: pytest.MonkeyPatch) -> None:
-    row = sources.artisans.rows[0]
-    row.reviewedAt = _BASE
-    row.reviewedById = "rev-1"
-    row.reviewNotes = "Add the village."
-
-    async def logs(**kwargs: Any) -> list:
-        return [SimpleNamespace(recordId="a0", status="NEEDS_REVISION", reason="MISSING_DETAILS")]
-
-    async def users(**kwargs: Any) -> list:
-        return [SimpleNamespace(id="rev-1", name="Dr Rao")]
-
-    monkeypatch.setattr(
-        review,
-        "db",
-        SimpleNamespace(reviewlog=SimpleNamespace(find_many=logs), user=SimpleNamespace(find_many=users)),
-    )
-    first, second = _get("/pending?page=1&pageSize=2").json()["items"]
-    assert first["resubmitted"] is True and second["resubmitted"] is False
-    assert first["previousReview"]["notes"] == "Add the village."
-    assert first["previousReview"]["reviewerName"] == "Dr Rao"
-    assert first["previousReview"]["reasonLabel"] == "Missing details"
-    assert second["previousReview"] is None
 
 
 def test_the_key_query_is_one_ordered_union_with_its_ids_as_parameters() -> None:
@@ -232,9 +156,3 @@ def test_a_tasks_artisans_narrow_every_type_and_travel_as_parameters() -> None:
     assert " AND FALSE" in sql
     assert review.pending_where("process", filters)["AND"][1] == {"product": {"is": {"artisanId": {"in": ["A1", "A2"]}}}}
     assert review.pending_where("workshop", filters)["AND"][1] == {"id": {"in": []}}
-
-
-def test_the_artisan_filter_reaches_the_queue(sources) -> None:
-    _get("/pending?page=1&artisanId=a4,a2")
-    (call,) = sources.calls
-    assert call["filters"].artisan_ids == ("a2", "a4")

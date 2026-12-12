@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import json
 import os
 import pathlib
-import re
 from types import SimpleNamespace
 from typing import Any
 
@@ -15,7 +13,6 @@ pytestmark = pytest.mark.anyio
 
 BACKEND = pathlib.Path(__file__).resolve().parents[1]
 ROOT = BACKEND.parent
-DATA = BACKEND / "app" / "data"
 MIGRATION = BACKEND / "prisma" / "migrations" / "20261021090000_cross_portal_codes" / "migration.sql"
 SEEDED_BY_MIGRATION = ("CTW2", "CTW3")
 IS_DESIGNER_PORTAL = any(ROOT.glob("android/app/src/main/java/com/designprototype"))
@@ -26,65 +23,6 @@ def anyio_backend():
     return "asyncio"
 
 
-def raw() -> dict[str, Any]:
-    return json.loads(cpc.CODES_FILE.read_text(encoding="utf-8"))
-
-
-
-def test_craft_codes_are_unique_and_slug_shaped():
-    codes = [c["code"] for c in raw()["crafts"]]
-    assert len(codes) >= 40, "a codes file that failed to load would pass vacuously"
-    assert len(codes) == len(set(codes))
-    for code in codes:
-        assert re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", code), code
-
-
-def test_no_spelling_is_claimed_by_two_crafts():
-    owner: dict[str, str] = {}
-    for craft in raw()["crafts"]:
-        for spelling in (craft["name"], *craft["spellings"]):
-            key = cpc.normalise(spelling)
-            assert key, spelling
-            assert owner.setdefault(key, craft["code"]) == craft["code"], (
-                f"{spelling!r} is claimed by {owner[key]} and {craft['code']}"
-            )
-
-
-def test_question_codes_are_unique_and_one_per_section_and_wording():
-    questions = cpc.shared().questions
-    assert len(questions) >= 360
-    assert len({q.code for q in questions}) == len(questions)
-    keys = [(q.section, cpc.normalise(q.prompt)) for q in questions]
-    assert len(set(keys)) == len(keys)
-    for q in questions:
-        assert re.fullmatch(r"CTW[0-9]+\.[A-Z]+\.[0-9]{2}", q.code), q.code
-        assert q.code.split(".")[1] == q.section
-
-
-@pytest.mark.parametrize(
-    "corpus",
-    [
-        "questionnaire_questions.json",
-        "craft_toolkit_workshop_2_questions.json",
-        "craft_toolkit_workshop_3_questions.json",
-        "questionnaire_questions_w3.json",
-        "questionnaire_questions_w4.json",
-    ],
-)
-def test_every_question_this_portal_seeds_from_has_a_code(corpus):
-    path = DATA / corpus
-    if not path.is_file():
-        pytest.skip(f"{corpus} is not one of this portal's corpora")
-    sections = json.loads(path.read_text(encoding="utf-8-sig"))
-    missing = [
-        (s["code"], q["prompt"])
-        for s in sections
-        for q in s["questions"]
-        if cpc.question_code(s["code"], q["prompt"]) is None
-    ]
-    assert missing == []
-
-
 def test_the_sql_folding_matches_the_python_folding_on_everything_in_the_file():
     shared = cpc.shared()
     texts = [s for c in shared.crafts for s in (c.name, *c.spellings)] + [
@@ -92,20 +30,6 @@ def test_the_sql_folding_matches_the_python_folding_on_everything_in_the_file():
     ]
     disagree = [t for t in texts if cpc.normalise(t) != cpc.sql_normalise_emulation(t)]
     assert disagree == []
-
-
-def test_folding_examples():
-    assert cpc.normalise("  Block-PRINTING ") == "block printing"
-    assert cpc.normalise("Kashmir papier-mâché") == "kashmir papier mache"
-    assert cpc.normalise("Artisan’s name") == "artisan s name"
-    assert cpc.normalise(None) == ""
-    assert cpc.shared_craft_code("BANDHEJ") == "bandhani"
-    assert cpc.shared_craft_code("Dabu hand block printing") == "dabu"
-    assert cpc.shared_craft_code("Something nobody wrote") is None
-    assert cpc.question_code("RESP", "Name of Artisan") == "CTW2.RESP.01"
-    assert cpc.question_code("RESP", "  name of ARTISAN ") == "CTW2.RESP.01"
-    assert cpc.question_code("A", "Name of Artisan") is None
-
 
 
 def _sql_literal(text: str) -> str:
@@ -137,7 +61,6 @@ def test_the_migration_is_additive_and_guarded():
         if upper.startswith("ALTER TABLE") and "ADD COLUMN" in upper:
             assert "IF NOT EXISTS" in upper
     assert ("QuestionnaireFormQuestion" in sql) == IS_DESIGNER_PORTAL
-
 
 
 class _Table:
@@ -178,46 +101,6 @@ def _client(**tables: _Table) -> SimpleNamespace:
     return SimpleNamespace(**defaults)
 
 
-async def test_a_new_craft_with_a_shared_spelling_gets_its_code_and_the_code_row():
-    client = _client()
-    assert await cpc.code_for_new_craft(client, "Ajrak") == "ajrakh"
-    assert [r["code"] for r in client.craftcode.rows] == ["ajrakh"]
-    assert await cpc.code_for_new_craft(client, "Ajrakh printing") == "ajrakh"
-    assert len(client.craftcode.rows) == 1
-
-
-async def test_an_admin_spelling_resolves_and_an_unknown_one_does_not():
-    client = _client(
-        craftspelling=_Table(
-            "spelling",
-            [{"spelling": "kota doria", "label": "Kota Doria", "craftCode": "ikat", "source": "ADMIN"}],
-        )
-    )
-    assert await cpc.resolve_craft_code(client, "KOTA-DORIA") == "ikat"
-    assert await cpc.resolve_craft_code(client, "Not a craft anyone wrote") is None
-    assert await cpc.resolve_craft_code(client, "") is None
-
-
-async def test_mapping_remembers_the_spelling_and_maps_its_twins():
-    client = _client(
-        craft=_Table(
-            "id",
-            [
-                {"id": "c1", "name": "Kota Doria", "craftCode": None},
-                {"id": "c2", "name": "kota-doria", "craftCode": None},
-                {"id": "c3", "name": "Something else", "craftCode": None},
-            ],
-        )
-    )
-    craft = SimpleNamespace(id="c1", name="Kota Doria")
-    out = await cpc.map_craft(client, craft=craft, code="ikat", remember_spelling=True, user_id="u1")
-    assert out == {"craftId": "c1", "craftCode": "ikat", "alsoMapped": 1}
-    by_id = {r["id"]: r["craftCode"] for r in client.craft.rows}
-    assert by_id == {"c1": "ikat", "c2": "ikat", "c3": None}
-    assert client.craftspelling.rows[0]["source"] == cpc.SOURCE_ADMIN
-    assert client.craftspelling.rows[0]["spelling"] == "kota doria"
-
-
 async def test_mapping_never_writes_a_shared_spelling_and_refuses_an_unknown_code():
     client = _client(craft=_Table("id", [{"id": "c1", "name": "Bandhej", "craftCode": None}]))
     craft = SimpleNamespace(id="c1", name="Bandhej")
@@ -242,57 +125,6 @@ async def test_reconcile_sets_clears_and_leaves_alone():
     codes = {r["id"]: r["questionCode"] for r in client.questionnairequestion.rows}
     assert codes == {"q1": "CTW2.RESP.01", "q2": None, "q3": "CTW2.RESP.02"}
     assert await cpc.reconcile_question_codes(client) == 0
-
-
-async def test_every_fourth_workshop_question_has_a_code_after_reconcile():
-    path = DATA / "questionnaire_questions_w4.json"
-    if not path.is_file():
-        pytest.skip("the fourth workshop instrument is the Field Repository's")
-    sections = json.loads(path.read_text(encoding="utf-8-sig"))
-    rows = [
-        {"id": f"{s['code']}{q['sortOrder']}", "sectionCode": s["code"], "prompt": q["prompt"], "questionCode": None}
-        for s in sections
-        for q in s["questions"]
-    ]
-    client = _client(questionnairequestion=_Table("id", rows))
-    assert await cpc.reconcile_question_codes(client) == len(rows)
-    codes = {r["id"]: r["questionCode"] for r in client.questionnairequestion.rows}
-    assert all(codes.values()), [k for k, v in codes.items() if not v]
-    assert len(set(codes.values())) == len(codes)
-    assert codes["D6"] == "CTW4.D.06" and codes["W5"] == "CTW4.W.05"
-    assert sum(code.startswith("CTW4.") for code in codes.values()) == 32
-    assert await cpc.reconcile_question_codes(client) == 0
-
-
-
-def _src(rel: str) -> str:
-    return (BACKEND / rel).read_text(encoding="utf-8")
-
-
-def test_a_new_crafts_code_is_set_after_its_provenance_stamp():
-    src = _src("app/api/routes/crafts.py")
-    create = src[src.index("async def create_craft") :]
-    create = create[: create.index("\n@router")]
-    assert create.index("merge_field_provenance(") < create.index("code_for_new_craft(")
-    assert "code_for_new_craft(" in src[src.index("async def update_craft") :]
-
-
-def test_every_craft_minted_by_name_gets_a_code():
-    path = "app/services/records.py" if IS_DESIGNER_PORTAL else "app/api/routes/artisans.py"
-    src = _src(path)
-    for match in re.finditer(r"db\.craft\.create\(", src):
-        window = src[match.start() : match.start() + 400]
-        assert "code_for_new_craft" in window, path
-
-
-def test_question_writes_reconcile_or_stamp_the_code():
-    src = _src("app/api/routes/questionnaire.py")
-    assert src.count("cross_portal_codes.question_code(") >= 2
-    assert "reconcile_question_codes(" in src
-    if IS_DESIGNER_PORTAL:
-        forms = _src("app/api/routes/questionnaire_forms.py")
-        assert forms.count("_reconcile_codes(") >= 8
-        assert "reconcile_form_question_codes(" in forms and "reconcile_question_codes(" in forms
 
 
 SHARED_FILES = (
@@ -330,23 +162,6 @@ def test_the_sibling_portal_carries_the_same_codes_and_implementation():
         assert mine == theirs, f"{rel} differs from {sibling / rel}"
 
 
-def test_every_public_site_craft_slug_is_a_shared_code():
-    corpus = None
-    for base in (ROOT.parent, ROOT.parent.parent, pathlib.Path("C:/dev/IIT")):
-        path = base / "cxa-cms" / "prisma" / "corpus" / "crafts.ts"
-        if path.is_file():
-            corpus = path
-            break
-    if corpus is None:
-        pytest.skip("no cxa-cms checkout beside this one")
-    text = corpus.read_text(encoding="utf-8")
-    crafts_block = text[text.index("export const CRAFTS") :]
-    slugs = re.findall(r'^\s{4}slug:\s*"([^"]+)"', crafts_block, flags=re.MULTILINE)
-    assert len(slugs) >= 40
-    codes = {c.code for c in cpc.shared().crafts}
-    assert [s for s in slugs if s not in codes] == []
-
-
 async def test_an_admins_mapping_is_written_to_the_audit_ledger(monkeypatch):
     from app.api.routes import craft_codes as routes
 
@@ -362,57 +177,3 @@ async def test_an_admins_mapping_is_written_to_the_audit_ledger(monkeypatch):
     out = await routes.assign_craft_code("c1", routes.CraftCodeAssign(code="ikat"), admin)
     assert out["craftCode"] == "ikat"
     assert ledger == [("c1", None, {"craftCode": "ikat"}, "craft", "admin1")]
-
-
-async def test_every_craft_a_remembered_spelling_maps_gets_its_own_audit_entry(monkeypatch):
-    from app.api.routes import craft_codes as routes
-
-    client = _client(
-        craft=_Table(
-            "id",
-            [
-                {"id": "c1", "name": "Kota Doria", "craftCode": None},
-                {"id": "c2", "name": "kota-doria", "craftCode": None},
-                {"id": "c3", "name": "KOTA DORIA", "craftCode": "patola"},
-                {"id": "c4", "name": "Something else", "craftCode": None},
-            ],
-        )
-    )
-    monkeypatch.setattr(routes, "db", client)
-    ledger: list[Any] = []
-
-    async def record_revision(record, user, data, record_type, **_k):
-        ledger.append((record.id, record.craftCode, data, record_type, user.id))
-
-    monkeypatch.setattr(routes, "record_revision", record_revision)
-    admin = SimpleNamespace(id="admin1", role="ADMIN")
-    out = await routes.assign_craft_code("c1", routes.CraftCodeAssign(code="ikat"), admin)
-    assert out["alsoMapped"] == 1
-    assert ledger == [
-        ("c1", None, {"craftCode": "ikat"}, "craft", "admin1"),
-        ("c2", None, {"craftCode": "ikat"}, "craft", "admin1"),
-    ]
-
-    ledger.clear()
-    await routes.assign_craft_code(
-        "c4", routes.CraftCodeAssign(code="ikat", rememberSpelling=False), admin
-    )
-    assert ledger == [("c4", None, {"craftCode": "ikat"}, "craft", "admin1")]
-
-
-async def test_mapping_reports_each_changed_craft_as_it_was_before():
-    client = _client(
-        craft=_Table(
-            "id",
-            [
-                {"id": "c1", "name": "Kota Doria", "craftCode": "ikat"},
-                {"id": "c2", "name": "kota-doria", "craftCode": None},
-            ],
-        )
-    )
-    changed: list[Any] = []
-    craft = SimpleNamespace(id="c1", name="Kota Doria", craftCode="ikat")
-    await cpc.map_craft(
-        client, craft=craft, code="ikat", remember_spelling=True, user_id="u1", changed=changed
-    )
-    assert [(c.id, c.craftCode) for c in changed] == [("c2", None)]

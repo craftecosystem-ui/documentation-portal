@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.BuildConfig
 import com.fieldrepository.app.data.Naming
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.ChipFilter
 import com.fieldrepository.app.questionnaire.data.FilterStore
 import com.fieldrepository.app.questionnaire.data.QArtisanOption
@@ -137,11 +138,11 @@ enum class SessionStatus { ALL, OPEN, FINISHED }
 
 data class ContinueAt(val sectionId: String?, val code: String?)
 
-private fun parseDay(value: String?): LocalDate? = value?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+private fun parseDay(value: String?): LocalDate? = value?.let { attempt { LocalDate.parse(it.take(10)) }.getOrNull() }
 
 internal fun localRow(unit: SessionUnit, names: Map<String, String>): SessionListRow? {
     val body = unit.steps.firstOrNull { it.kind == StepKind.SESSION }?.bodyJson
-        ?.let { runCatching { outboxJson.decodeFromString(QSessionCreate.serializer(), it) }.getOrNull() } ?: return null
+        ?.let { attempt { outboxJson.decodeFromString(QSessionCreate.serializer(), it) }.getOrNull() } ?: return null
     val ids = body.participants.map { it.artisanId }
     val day = parseDay(body.sessionDate)
     val title = Naming.sessionTitle(
@@ -235,7 +236,7 @@ internal fun openToday(rows: List<SessionListRow>, today: LocalDate): SessionLis
     rows.firstOrNull { !it.finished && it.sessionDate == today }
 
 internal fun lastTarget(worked: List<Pair<String?, String>>): String? =
-    worked.mapNotNull { (at, key) -> at?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { it to key } }
+    worked.mapNotNull { (at, key) -> at?.let { attempt { Instant.parse(it) }.getOrNull() }?.let { it to key } }
         .maxByOrNull { it.first }?.second
 
 internal fun continueAt(target: String?, instrument: Instrument?, progress: QSessionProgress?): ContinueAt? {
@@ -335,7 +336,7 @@ fun QuestionnaireHome(
     val fabClearance = homeFabClearance(with(density) { fabHeightPx.toDp() })
 
     LaunchedEffect(Unit) {
-        val _ = runCatching { v2.refreshConfig() }
+        val _ = attempt { v2.refreshConfig() }
         forms = v2.formOptions()
         workshops = v2.workshops()
         defaultWorkshop = v2.defaultWorkshopId()
@@ -363,7 +364,7 @@ fun QuestionnaireHome(
         val localAll = if (!filters.without("q").isEmpty) emptyList() else units.filter { it.sessionId == null }.mapNotNull { localRow(it, names) }
             .filter { search.isBlank() || it.title.contains(search, ignoreCase = true) || it.note.orEmpty().contains(search, ignoreCase = true) }
         val local = listedLocal(localAll, status)
-        val result = runCatching { page(null) }.getOrNull()
+        val result = attempt { page(null) }.getOrNull()
         kept = ListPaging.arrive(kept, filters, appendPage(local, result?.items.orEmpty()), result?.nextCursor) { it.key }
         totals = result?.totals
         localOpen = localAll.size
@@ -371,7 +372,7 @@ fun QuestionnaireHome(
         unsent = units.filter { it.failedSteps.isNotEmpty() }.map { it.clientKey }
         loading = false
         if (status == SessionStatus.FINISHED) {
-            inboxCount = runCatching { v2.api.inbox().counts.total }.getOrDefault(0)
+            inboxCount = attempt { v2.api.inbox().counts.total }.getOrDefault(0)
             return@LaunchedEffect
         }
         val card = openToday(kept.rows, LocalDate.now(Naming.IST))
@@ -383,7 +384,7 @@ fun QuestionnaireHome(
             val unit = units.firstOrNull { it.clientKey == card.key }
             todayUploading = unit?.pendingClips?.size ?: 0
             val qid = card.questionnaireId ?: unit?.questionnaireId
-            val form = qid?.let { id -> withTimeoutOrNull(4_000) { runCatching { loadInstrument(id) }.getOrNull() } }
+            val form = qid?.let { id -> withTimeoutOrNull(4_000) { attempt { loadInstrument(id) }.getOrNull() } }
             val workshopKey = (card.workshopId ?: unit?.workshopId).takeUnless { QuestionnairePortal.FILES_UNDER_DESIGN_WORKSHOP }
             val mine = unit?.steps.orEmpty().mapNotNull { st -> st.clip?.let { c -> c.recording.targets.map { st.deviceTime to it.targetKey } } }.flatten()
             val sessionId = card.session?.id ?: unit?.sessionId
@@ -392,7 +393,7 @@ fun QuestionnaireHome(
             todayAt = continueAt(lastTarget(mine + theirs), form, card.session?.progress)
             todaySections = form?.sections?.size ?: card.session?.progress?.sections?.size ?: 0
         }
-        inboxCount = runCatching { v2.api.inbox().counts.total }.getOrDefault(0)
+        inboxCount = attempt { v2.api.inbox().counts.total }.getOrDefault(0)
     }
 
     fun noteOrigin() = origin.note(route, tab, inSession = route is QRoute.Workspace || route is QRoute.ReadView)
@@ -433,7 +434,7 @@ fun QuestionnaireHome(
     }
 
     suspend fun openServerId(sessionId: String) {
-        runCatching { v2.api.sessionSummary(sessionId) }
+        attempt { v2.api.sessionSummary(sessionId) }
             .onSuccess { openServer(it) }
             .onFailure { if (it !is CancellationException) onError(QuestionnaireCopy.s("record.error")) }
     }
@@ -576,7 +577,7 @@ fun QuestionnaireHome(
                                 var next: String? = cursor
                                 while (next != null) {
                                     val after = next
-                                    val got = runCatching { page(after) }
+                                    val got = attempt { page(after) }
                                         .onSuccess { more -> kept = ListPaging.more(kept, more.items.map(::serverRow), more.nextCursor) { it.key } }
                                         .onFailure { onError(QuestionnaireCopy.s("error.needsSignal")) }
                                     next = got.getOrNull()?.nextCursor
@@ -674,7 +675,7 @@ fun QuestionnaireHome(
             onKeep = {
                 recovered = null
                 scope.launch {
-                    runCatching { v2.queueTake(draft) }.onFailure { onError(QuestionnaireCopy.s("error.recover")) }
+                    attempt { v2.queueTake(draft) }.onFailure { onError(QuestionnaireCopy.s("error.recover")) }
                     v2.requestSync()
                 }
             }
@@ -830,7 +831,7 @@ private fun markBatteryAsked(context: Context) {
 
 @SuppressLint("BatteryLife")
 private fun requestBatteryExemption(context: Context) {
-    val _ = runCatching {
+    val _ = attempt {
         val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
         context.startActivity(if (context is android.app.Activity) ask else ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
@@ -856,5 +857,5 @@ object QuestionnaireV2Nav {
 
 fun openAppDownloadPage(context: Context) {
     val site = QuestionnairePortal.apiBaseUrl.substringBefore("/api")
-    val _ = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(site)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    val _ = attempt { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(site)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }

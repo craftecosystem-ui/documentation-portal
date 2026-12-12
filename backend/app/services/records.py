@@ -496,6 +496,16 @@ async def require_record(delegate: Any, record_id: str) -> Any:
     return record
 
 
+async def require_live_interview(delegate: Any, interview_id: str, reader: Any = None) -> Any:
+    from app.core.deps import get_value, is_content_admin
+
+    interview = await require_record(delegate, interview_id)
+    gone = get_value(interview, "deletedAt") is not None or get_value(interview, "mergedIntoId") is not None
+    if gone and not (reader is not None and is_content_admin(reader)):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
+    return interview
+
+
 
 class Relation(NamedTuple):
     field: str

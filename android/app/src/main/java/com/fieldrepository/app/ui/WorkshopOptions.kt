@@ -2,6 +2,7 @@ package com.fieldrepository.app.ui
 
 import com.fieldrepository.app.data.WorkshopDetailDto
 import com.fieldrepository.app.data.WorkshopSubmissionCheckDto
+import com.fieldrepository.app.data.attempt
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -21,9 +22,9 @@ enum class WorkshopWindowState { NOT_STARTED, IN_WINDOW, ENDED }
 fun workshopBoundaryDay(raw: String?): LocalDate? {
     if (raw.isNullOrBlank()) return null
     val trimmed = raw.trim()
-    return runCatching { OffsetDateTime.parse(trimmed).toLocalDate() }.getOrNull()
-        ?: runCatching { Instant.parse(trimmed).atOffset(ZoneOffset.UTC).toLocalDate() }.getOrNull()
-        ?: runCatching { LocalDate.parse(trimmed.take(10)) }.getOrNull()
+    return attempt { OffsetDateTime.parse(trimmed).toLocalDate() }.getOrNull()
+        ?: attempt { Instant.parse(trimmed).atOffset(ZoneOffset.UTC).toLocalDate() }.getOrNull()
+        ?: attempt { LocalDate.parse(trimmed.take(10)) }.getOrNull()
 }
 
 fun mostRecentRecordableWorkshop(list: List<WorkshopDetailDto>, today: LocalDate = workshopToday()): WorkshopDetailDto? =
@@ -39,7 +40,7 @@ fun mostRecentRecordableWorkshop(list: List<WorkshopDetailDto>, today: LocalDate
 fun workshopToday(now: Instant = Instant.now()): LocalDate = now.atOffset(WORKSHOP_OFFSET).toLocalDate()
 
 fun formatWorkshopDay(raw: String?): String? =
-    workshopBoundaryDay(raw)?.let { runCatching { it.format(WORKSHOP_DAY_FORMAT) }.getOrNull() }
+    workshopBoundaryDay(raw)?.let { attempt { it.format(WORKSHOP_DAY_FORMAT) }.getOrNull() }
 
 fun workshopWindowState(
     check: WorkshopSubmissionCheckDto?,

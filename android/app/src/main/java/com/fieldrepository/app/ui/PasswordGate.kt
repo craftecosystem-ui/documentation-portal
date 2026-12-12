@@ -46,6 +46,7 @@ import com.fieldrepository.app.data.IssuedPasswordLinkDto
 import com.fieldrepository.app.data.UserDto
 import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.apiErrorMessage
+import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
@@ -155,7 +156,7 @@ fun PasswordGateScreen(
                         scope.launch {
                             saving = true
                             error = null
-                            runCatching { repository.changeOwnPassword(current, next) }
+                            attempt { repository.changeOwnPassword(current, next) }
                                 .onSuccess {
                                     val refreshed = repository.cachedUser()
                                     onSatisfied(
@@ -221,7 +222,7 @@ fun SetPasswordLinkScreen(
         purpose = null
         if (token.isBlank()) return@LaunchedEffect
         checking = true
-        runCatching { repository.checkPasswordLink(token) }
+        attempt { repository.checkPasswordLink(token) }
             .onSuccess { verdict ->
                 purpose = verdict.purpose
                 refusal = if (verdict.valid) null else passwordLinkRefusal(verdict.reason)
@@ -355,7 +356,7 @@ fun SetPasswordLinkScreen(
                             scope.launch {
                                 saving = true
                                 error = null
-                                runCatching { repository.setPasswordWithLink(token, next) }
+                                attempt { repository.setPasswordWithLink(token, next) }
                                     .onSuccess { done = true }
                                     .onFailure { failure ->
                                         error = failure.apiErrorMessage(
@@ -430,7 +431,7 @@ fun IssuedPasswordLinkPanel(
             ActionRow {
                 Button(
                     onClick = {
-                        copied = runCatching {
+                        copied = attempt {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("Password link", link.link))
                         }.isSuccess

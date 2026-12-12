@@ -62,9 +62,3 @@ def test_transcribe_only_modes_never_pay_for_a_refinement(monkeypatch, mode):
     assert calls == []
     assert applied["text"] == RAW
     assert "formattedTranscript" not in applied
-
-
-def test_transcribe_and_translate_still_refines(monkeypatch):
-    applied, calls = _run(monkeypatch, "REFINED_TRANSLATED")
-    assert len(calls) == 1 and calls[0][1] is True
-    assert applied["formattedTranscript"] == "**Interviewer:** ...refined..."

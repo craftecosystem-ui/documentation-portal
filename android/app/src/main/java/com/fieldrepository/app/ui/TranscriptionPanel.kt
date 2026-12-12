@@ -1,5 +1,6 @@
 package com.fieldrepository.app.ui
 
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.explorer.ui.ExplorerIdentity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,7 +67,7 @@ class TranscriptionPanelState internal constructor(
 
     fun load() {
         scope.launch {
-            runCatching { api.transcriptionSettings() }
+            attempt { api.transcriptionSettings() }
                 .onSuccess { state = it; error = null }
                 .onFailure { error = it.apiErrorMessage("Couldn't load transcription settings.") }
         }
@@ -75,7 +76,7 @@ class TranscriptionPanelState internal constructor(
     private fun save(key: String, body: JsonObject) {
         scope.launch {
             saving = key
-            runCatching { api.updateTranscriptionSettings(body) }
+            attempt { api.updateTranscriptionSettings(body) }
                 .onSuccess { state = it; error = null }
                 .onFailure { error = it.apiErrorMessage("Couldn't save.") }
             saving = null
@@ -124,7 +125,7 @@ class TranscriptionPanelState internal constructor(
     fun checkRetry() {
         scope.launch {
             saving = "retry"
-            runCatching { api.checkFailedTranscriptions(TranscriptionRetryBody(dryRun = true)) }
+            attempt { api.checkFailedTranscriptions(TranscriptionRetryBody(dryRun = true)) }
                 .onSuccess { retry = it; error = null }
                 .onFailure { error = it.apiErrorMessage("Couldn't check failed transcriptions.") }
             saving = null
@@ -275,9 +276,9 @@ fun TranscriptionPanel(
 private val transcriptionStampFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
 
 fun transcriptionStamp(value: String): String {
-    val instant = runCatching { OffsetDateTime.parse(value).toInstant() }.getOrNull()
-        ?: runCatching { Instant.parse(value) }.getOrNull()
-        ?: runCatching { LocalDateTime.parse(value).toInstant(ZoneOffset.UTC) }.getOrNull()
+    val instant = attempt { OffsetDateTime.parse(value).toInstant() }.getOrNull()
+        ?: attempt { Instant.parse(value) }.getOrNull()
+        ?: attempt { LocalDateTime.parse(value).toInstant(ZoneOffset.UTC) }.getOrNull()
         ?: return value
-    return runCatching { transcriptionStampFormatter.format(instant.atZone(ZoneId.systemDefault())) }.getOrDefault(value)
+    return attempt { transcriptionStampFormatter.format(instant.atZone(ZoneId.systemDefault())) }.getOrDefault(value)
 }

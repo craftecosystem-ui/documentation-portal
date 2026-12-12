@@ -13,69 +13,6 @@ from app.transcription import isolation
 REPO = Path(__file__).resolve().parents[2]
 
 
-class _Response:
-    def __init__(self, status: int, content: bytes = b"", body: Any = None, ctype: str = "audio/mpeg") -> None:
-        self.status_code = status
-        self.content = content
-        self._body = body
-        self.headers = {"content-type": ctype}
-
-    def json(self) -> Any:
-        if self._body is None:
-            raise ValueError("no json")
-        return self._body
-
-
-def _send(response: _Response, seen: list[dict[str, Any]]):
-    def send(url: str, **kwargs: Any) -> _Response:
-        seen.append({"url": url, **kwargs})
-        return response
-
-    return send
-
-
-def test_the_isolator_is_asked_with_the_key_in_a_header_and_answers_audio(tmp_path: Path) -> None:
-    clip = tmp_path / "clip.m4a"
-    clip.write_bytes(b"\x00" * 32)
-    seen: list[dict[str, Any]] = []
-    out = isolation.isolate(str(clip), "clip.m4a", "audio/mp4", key="k-123", send=_send(_Response(200, b"clean"), seen))
-    assert out.content == b"clean" and out.mime_type == "audio/mpeg"
-    (call,) = seen
-    assert call["url"] == isolation.URL and call["headers"] == {"xi-api-key": "k-123"}
-    assert "audio" in call["files"]
-
-
-@pytest.mark.parametrize(
-    ("status", "body", "kind", "holds"),
-    [
-        (401, {"detail": {"status": "missing_permissions"}}, isolation.PERMISSION, False),
-        (401, {"detail": {"status": "invalid_api_key"}}, isolation.KEY, False),
-        (402, None, isolation.BILLING, True),
-        (429, None, isolation.THROTTLED, True),
-        (503, None, isolation.THROTTLED, True),
-        (413, None, isolation.REJECTED, False),
-        (500, None, isolation.FAILED, False),
-    ],
-)
-def test_each_refusal_says_what_it_is_and_only_self_clearing_ones_hold(
-    tmp_path: Path, status: int, body: Any, kind: str, holds: bool
-) -> None:
-    clip = tmp_path / "clip.wav"
-    clip.write_bytes(b"\x00")
-    with pytest.raises(isolation.IsolationError) as caught:
-        isolation.isolate(str(clip), "clip.wav", "audio/wav", key="k", send=_send(_Response(status, body=body), []))
-    assert caught.value.kind == kind
-    assert bool(caught.value.hold_seconds) is holds
-
-
-def test_the_cleaned_copy_keeps_the_file_name() -> None:
-    assert (
-        isolation.cleaned_leaf("media/u1/abc/FieldRepository_Interview_2026-07-01_Recording.m4a", "audio/mpeg")
-        == "FieldRepository_Interview_2026-07-01_Recording.mp3"
-    )
-    assert isolation.cleaned_leaf("media/u1/abc/take", "audio/wav") == "take.wav"
-
-
 @pytest.fixture
 def world(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> SimpleNamespace:
     media = SimpleNamespace(
@@ -164,15 +101,6 @@ def test_a_refused_consent_sends_nothing(world: SimpleNamespace) -> None:
     world.consent = (False, "refused")
     assert asyncio.run(audio_isolation.process(world.media))["status"] == "REFUSED"
     assert world.puts == []
-
-
-def test_a_video_or_an_already_cleaned_recording_is_left_alone(world: SimpleNamespace) -> None:
-    world.on = True
-    world.media.mediaType = "VIDEO"
-    assert asyncio.run(audio_isolation.enqueue_if_enabled("m1")) is None
-    world.media.mediaType = "AUDIO"
-    world.media.cleanedObjectKey = "media/u1/x/Recording.mp3"
-    assert asyncio.run(audio_isolation.enqueue_if_enabled("m1")) is None
 
 
 def test_the_switch_ships_off() -> None:

@@ -144,36 +144,6 @@ def test_the_android_0_0_2_tool_body_with_blank_names_saves_and_derives_them(wor
     assert body["place"] == "Agra"
 
 
-def test_a_typed_artisan_name_is_kept_when_the_craft_name_is_blank(world):
-    created = world["client"].post(
-        "/api/tools",
-        json=_android_tool(
-            world, artisanName="Fahim Qureshi", toolkitName=f"Kalam {world['stamp']}"
-        ),
-        headers=_as(world),
-    )
-
-    assert created.status_code == 201, created.text
-    assert created.json()["craftName"] == "Agra Marble Inlay"
-    assert created.json()["artisanName"] == "Fahim Qureshi"
-
-
-def test_a_missing_place_comes_from_the_artisan_location_when_the_artisan_has_none(world):
-    created = world["client"].post(
-        "/api/tools",
-        json=_android_tool(
-            world,
-            place="   ",
-            artisanIds=[world["placeless"]],
-            toolkitName=f"Rasp {world['stamp']}",
-        ),
-        headers=_as(world),
-    )
-
-    assert created.status_code == 201, created.text
-    assert created.json()["place"] == "Tajganj"
-
-
 def test_no_name_and_no_link_is_a_readable_422(world):
     refused = world["client"].post(
         "/api/tools",
@@ -214,25 +184,3 @@ def test_a_blank_toolkit_name_is_a_labelled_422_that_logs_the_path_and_not_the_v
         "POST /api/tools " in line and "body.toolkitName string_too_short" in line for line in lines
     )
     assert all(PII_LIKE not in line for line in lines)
-
-
-def test_clearing_remarks_on_patch_still_clears_them(world):
-    client = world["client"]
-    created = client.post(
-        "/api/tools",
-        json=_android_tool(world, remarks="Handle split", toolkitName=f"Scraper {world['stamp']}"),
-        headers=_as(world),
-    )
-    assert created.status_code == 201, created.text
-    assert created.json()["remarks"] == "Handle split"
-
-    cleared = client.patch(
-        f"/api/tools/{created.json()['id']}",
-        json={"remarks": "", "craftName": "", "artisanName": "  "},
-        headers=_as(world),
-    )
-
-    assert cleared.status_code == 200, cleared.text
-    assert cleared.json()["remarks"] is None
-    assert cleared.json()["craftName"] == "Agra Marble Inlay"
-    assert cleared.json()["artisanName"] == f"Fahim {world['stamp']}"

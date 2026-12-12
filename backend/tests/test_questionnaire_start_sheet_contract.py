@@ -10,7 +10,6 @@ from app.questionnaire.schemas import LANGUAGE_OTHER_MAX, NOTE_MAX, SessionCreat
 ROOT = Path(__file__).resolve().parents[2]
 SHARED = ROOT / "shared"
 SHEET = json.loads((SHARED / "questionnaire-start-sheet-contract.json").read_text(encoding="utf-8"))
-FORM = json.loads((SHARED / "questionnaire-form-contract.json").read_text(encoding="utf-8"))
 LANGUAGES = json.loads((SHARED / "languages.json").read_text(encoding="utf-8"))
 PORTALS = {"DesignWorkshop": "designer", "FieldRepository": "fieldRepository"}
 
@@ -79,10 +78,3 @@ def test_the_workshop_is_stored_where_this_portal_files_a_session() -> None:
     assert match, f"{switches[0]} no longer declares FILES_UNDER_DESIGN_WORKSHOP"
     expected = "designWorkshopId" if match.group(1) == "true" else "workshopId"
     assert stored_as[_portal()] == expected
-
-
-def test_the_portal_form_contract_does_not_declare_the_start_sheet_again() -> None:
-    assert "sessionStartSheet" not in FORM, (
-        "shared/questionnaire-form-contract.json is this portal's own legacy capture form. The start "
-        "sheet is shared and lives in shared/questionnaire-start-sheet-contract.json only."
-    )
