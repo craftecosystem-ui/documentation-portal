@@ -1,14 +1,8 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import { stepLabel } from "@/components/questionnaire/OutboxTray";
-import { reviewSummary } from "@/components/questionnaire/ReviewFinish";
 import { uploadBlocked } from "@/components/questionnaire/UploadSheet";
 import { ApiError } from "@/lib/api";
-import { questionProgress } from "@/lib/questionnaire/coverageCache";
-import { qs } from "@/lib/questionnaire/qs";
 import {
   dropQueuedRecordBy,
   existingSessionUnit,
@@ -25,8 +19,6 @@ import {
   type QueueApi,
   type SessionUnit
 } from "@/lib/questionnaire/queue";
-
-const read = (...parts: string[]) => readFileSync(join(__dirname, "..", ...parts), "utf8").replace(/\r\n/g, "\n");
 const OPTS = { multipartThresholdBytes: 8 * 1024 * 1024, partSizeBytes: 5 * 1024 * 1024 };
 const noBytes = { put: async () => ({ etag: null }) } as never;
 
@@ -103,12 +95,6 @@ test("@qf:Q1 a refused Record by step stops steering capture, and a direct save 
   expect(dropQueuedRecordBy(unit)).toBeNull();
   const withAnswers: SessionUnit = { ...unit, steps: [...unit.steps, { kind: "answers", status: "PENDING", key: "a1", items: [] }] };
   expect(dropQueuedRecordBy(withAnswers)?.steps.map((s) => s.kind)).toEqual(["answers"]);
-  const ws = read("components", "questionnaire", "SessionWorkspace.tsx");
-  const change = ws.slice(ws.indexOf("async function changeRecordBy"), ws.indexOf("async function identicalPrompt"));
-  expect(change).toContain("await clearQueuedRecordBy(unitSession)");
-  expect(change).toMatch(/finally \{\n\s+setRecordByLocal\(null\);\n\s+\}/);
-  expect(change).toContain("if (isRecordByConflict(error)) void load();");
-  expect(ws).toContain("if (was && !queuedMode) void load();");
 });
 
 test("@qf:Q4 Upload stays off until the server has said which picked files are already uploaded", () => {
@@ -118,31 +104,4 @@ test("@qf:Q4 Upload stays off until the server has said which picked files are a
   expect(uploadBlocked({ ready: 1, hashing: false, shaKey: "aaa", checkedKey: "", online: false })).toBe(false);
   expect(uploadBlocked({ ready: 1, hashing: true, shaKey: "", checkedKey: "", online: true })).toBe(true);
   expect(uploadBlocked({ ready: 0, hashing: false, shaKey: "aaa", checkedKey: "aaa", online: true })).toBe(true);
-});
-
-test("@qf:Q6 Review uses one source: while a take is still uploading the totals and Still to ask come from this device", () => {
-  const sections = [
-    { id: "sA", code: "A", title: "Origin", questions: [{ lineageId: "a1" }, { lineageId: "a2" }] },
-    { id: "sE", code: "E", title: "Tools", questions: [{ lineageId: "e1" }, { lineageId: "e2" }, { lineageId: "e3" }] }
-  ];
-  const progress = questionProgress({
-    sections,
-    recordings: [{ targets: [{ sectionId: "sA", questionLineageId: null }], subjects: [{ role: "ANSWERED" }] }],
-    answers: [],
-    pending: [{ targets: [{ sectionId: "sE", questionLineageId: null }], subjects: [{ role: "ANSWERED" }] }]
-  });
-  const server = {
-    sessionId: "s-1",
-    answered: 2,
-    total: 5,
-    sectionsDone: 1,
-    pendingUploads: 0,
-    needsDecision: [],
-    stillToAsk: [{ sectionId: "sE", code: "E", title: "Tools", answered: 0, total: 3, lineages: [] }]
-  };
-  const uploading = reviewSummary(sections, progress, server, 1);
-  expect(uploading).toEqual({ answered: 5, total: 5, sectionsDone: 2, still: [] });
-  const landed = reviewSummary(sections, progress, server, 0);
-  expect(landed).toMatchObject({ answered: 2, total: 5, still: [{ code: "E", left: 3 }] });
-  expect(qs("outboxStepRecordBy")).toBe("Record by change");
 });

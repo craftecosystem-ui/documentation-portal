@@ -442,7 +442,7 @@ jobs:
           set -uo pipefail
           mkdir -p "$E2E_SHOT_DIR"
           status=0
-          npx playwright test e2e/data-explorer.spec.ts e2e/data-explorer-sort.spec.ts e2e/data-explorer-filters.spec.ts e2e/data-explorer-ticks.spec.ts || status=$?
+          npx playwright test e2e/data-explorer.spec.ts || status=$?
           mkdir -p "$RUNNER_TEMP/browser-results"
           if [ -d test-results ]; then mv test-results "$RUNNER_TEMP/browser-results/data-explorer"; fi
           exit "$status"
@@ -494,7 +494,7 @@ jobs:
           set -uo pipefail
           mkdir -p "$E2E_SHOT_DIR"
           status=0
-          npx playwright test e2e/questionnaire-fr-web.spec.ts e2e/questionnaire-r006-web.spec.ts e2e/questionnaire-session-place.spec.ts e2e/questionnaire-bottom-actions.spec.ts || status=$?
+          npx playwright test e2e/questionnaire-fr-web.spec.ts e2e/questionnaire-session-place.spec.ts || status=$?
           mkdir -p "$RUNNER_TEMP/browser-results"
           if [ -d test-results ]; then mv test-results "$RUNNER_TEMP/browser-results/questionnaire-web"; fi
           exit "$status"

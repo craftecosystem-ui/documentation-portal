@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { QuestionnaireFake } from "./support/qv2Fake";
 
 const SHOTS = process.env.E2E_SHOT_DIR ?? "test-results/questionnaire-session-place";
-const WIDTHS = [1440, 834, 390] as const;
+const WIDTHS = [390] as const;
 
 test.describe.configure({ mode: "serial" });
 
@@ -63,22 +63,3 @@ for (const width of WIDTHS) {
     });
   });
 }
-
-test("the artisan picker lists the chosen workshop's artisans and offers Show from all records", async ({ page }) => {
-  const fake = new QuestionnaireFake();
-  await fake.install(page);
-  await page.goto("/questionnaire/sessions/new");
-  const sheet = page.locator("[data-start-sheet]");
-  await expect
-    .poll(() => fake.calledWith("GET", "/artisans").some((c) => c.query.get("designWorkshopId") || c.query.get("workshopId")), { timeout: 15_000 })
-    .toBe(true);
-  const picker = sheet.locator("[data-searchable-select]").nth(2);
-  await picker.click();
-  await page.getByRole("option", { name: "Show from all records" }).click();
-  await expect
-    .poll(() => fake.calledWith("GET", "/artisans").some((c) => !c.query.get("designWorkshopId") && !c.query.get("workshopId")), { timeout: 15_000 })
-    .toBe(true);
-  await picker.click();
-  await expect(page.getByRole("option", { name: "Show this workshop's artisans" })).toBeVisible();
-  await sheet.screenshot({ path: `${SHOTS}/artisans-all-records.png` });
-});

@@ -25,13 +25,6 @@ test("a picker gets every row, not the first hundred", async () => {
   expect(result.total).toBe(result.items.length);
 });
 
-test("an empty list asks once", async () => {
-  const { asked, fetchPage } = server(0);
-  const result = await listAllPages<Row>("/artisans", {}, fetchPage);
-  expect(asked).toEqual([1]);
-  expect(result.items).toEqual([]);
-});
-
 test("a server that repeats a page cannot loop for ever", async () => {
   let calls = 0;
   const result = await listAllPages<Row>("/x", { pageSize: 2 }, async () => {

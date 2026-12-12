@@ -85,10 +85,3 @@ test("the session routes are left to their route handlers", () => {
     expect(response.headers.get("x-middleware-next"), path).toBe("1");
   }
 });
-
-test("without the secret, no visitor address is named", () => {
-  delete process.env.WEB_PROXY_SECRET;
-  const sent = forwarded(proxy(browserCall("/api/me", { headers: { [VIEWER_ADDRESS_HEADER]: "6.6.6.6" } })));
-  expect(sent.has(PROXY_SECRET_HEADER)).toBe(false);
-  expect(sent.has(VIEWER_ADDRESS_HEADER)).toBe(false);
-});

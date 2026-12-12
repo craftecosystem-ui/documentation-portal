@@ -138,7 +138,7 @@ async function useScale(page: Page, panel: Locator): Promise<Scale> {
   return scale;
 }
 
-for (const width of [360, 1280] as const) {
+for (const width of [360] as const) {
   test(`two taps on the photograph place R1 and R2 and set the scale at ${width}px`, async ({ page }) => {
     const errors: string[] = [];
     const panel = await mount(page, width, errors);

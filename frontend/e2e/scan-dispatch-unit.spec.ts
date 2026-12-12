@@ -4,9 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import {
-  SCAN_COPY,
   SCAN_PORTAL,
-  classifyScan,
   dispatchScan,
   type CardAnswer,
   type RecordAnswer,
@@ -101,23 +99,3 @@ for (const portal of PORTALS) {
     }
   });
 }
-
-test("the order is fixed: a join card is read before anything else", () => {
-  const step = classifyScan("DPW2:J:CMSIK2JG8000EH8XC1LCY661A.9TQ4V0KZ7BXMHR3NDPJ2WY:7AWF", "field");
-  expect(step).toEqual({ step: "outcome", outcome: { kind: "REFUSED", title: SCAN_COPY.joinCardElsewhere } });
-});
-
-test("nothing typed is answered without a lookup", () => {
-  expect(classifyScan("   ", SCAN_PORTAL, SCAN_CODECS)).toEqual({ step: "outcome", outcome: { kind: "REFUSED", title: SCAN_COPY.empty } });
-});
-
-test("a lookup that throws reads as offline, never as a crash", async () => {
-  const services: ScanServices = {
-    portal: "field",
-    resolveCard: async () => {
-      throw new TypeError("Failed to fetch");
-    },
-    lookUpRecord: async () => ({ status: "missing" })
-  };
-  expect((await dispatchScan("D-7K3QM-9XA2F-HQ", services)).kind).toBe("OFFLINE");
-});

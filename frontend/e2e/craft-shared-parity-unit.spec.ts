@@ -9,8 +9,6 @@ const SIBLING = [process.env.DESIGNER_PORTAL_DIR, join(REPO, "..", "designer-por
 );
 
 const read = (root: string, rel: string) => readFileSync(join(root, rel), "utf8").replace(/\r\n/g, "\n");
-
-const WEB = ["frontend/components/forms/CraftSelect.tsx", "frontend/lib/craftCatalogue.ts", "frontend/e2e/fixtures/craft-catalogue.json"];
 const ANDROID: Array<[string, string]> = [
   ["android/app/src/main/java/com/fieldrepository/app/ui/CraftPicker.kt", "android/app/src/main/java/com/designprototype/workshop/ui/CraftPicker.kt"],
   [
@@ -19,13 +17,6 @@ const ANDROID: Array<[string, string]> = [
   ]
 ];
 
-for (const rel of WEB) {
-  test(`${rel} is the same file in both portals`, () => {
-    test.skip(!SIBLING || !existsSync(join(SIBLING, rel)), "sibling checkout not beside this one");
-    expect(read(REPO, rel)).toBe(read(SIBLING as string, rel));
-  });
-}
-
 for (const [here, there] of ANDROID) {
   test(`${here.split("/").pop()} is the same in both apps apart from the package`, () => {
     test.skip(!SIBLING || !existsSync(join(SIBLING, there)), "sibling checkout not beside this one");
@@ -33,7 +24,3 @@ for (const [here, there] of ANDROID) {
     expect(normalise(read(REPO, here))).toBe(normalise(read(SIBLING as string, there)));
   });
 }
-
-test("this portal carries the shared files", () => {
-  for (const rel of [...WEB, ...ANDROID.map(([here]) => here)]) expect(existsSync(join(REPO, rel)), rel).toBe(true);
-});

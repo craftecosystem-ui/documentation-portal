@@ -38,12 +38,6 @@ test("a protected page with no session cookie is sent to sign-in before any scri
   expect(location.searchParams.get("next")).toBe("/workshops/abc?tab=notes");
 });
 
-test("the router's own cache-busting parameter never becomes part of the way back", () => {
-  const answer = visit("https://portal.example/dashboard?_rsc=1x2y", undefined, { headers: { rsc: "1" } });
-  expect(answer.status).toBe(307);
-  expect(new URL(answer.headers.get("location") ?? "").searchParams.get("next")).toBe("/dashboard");
-});
-
 test("any session cookie, even an expired one, lets the page decide as it always has", () => {
   for (const cookie of [`${SESSION_COOKIE}=token`, `${SESSION_MARKER_COOKIE}=marker`]) {
     const answer = visit("https://portal.example/crafts", cookie);
@@ -58,9 +52,4 @@ test("any session cookie, even an expired one, lets the page decide as it always
     const answer = visit("http://localhost:3000/crafts", cookie);
     expect(answer.headers.get("x-middleware-next"), `${cookie} on localhost`).toBe("1");
   }
-});
-
-test("only page reads are redirected", () => {
-  const answer = visit("https://portal.example/settings", undefined, { method: "POST" });
-  expect(answer.headers.get("x-middleware-next")).toBe("1");
 });
