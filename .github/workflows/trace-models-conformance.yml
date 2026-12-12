@@ -21,7 +21,7 @@ concurrency:
 jobs:
   conformance:
     name: TEED and NAFNet on the JVM and on onnxruntime-web against PyTorch, and the learned models bench
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
       AWS_ACCESS_KEY_ID: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_ACCESS_KEY_ID }}
