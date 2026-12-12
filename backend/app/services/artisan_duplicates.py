@@ -385,13 +385,6 @@ def score_pair(a: Profile, b: Profile) -> Score | None:
     return Score(total, band, tuple(reasons))
 
 
-def score_or_floor(a: Profile, b: Profile) -> tuple[float, list[dict[str, str]]]:
-    result = score_pair(a, b)
-    if result is not None:
-        return result.score, result.reasons_payload()
-    return 0.0, []
-
-
 _PROFILE_SELECT = """
 SELECT a."id", a."name", a."localName", a."gender", a."phone", a."dateOfBirth", a."place",
        a."craftId", a."aadhaarFingerprint", a."pehchanCardNumber", a."createdAt",
