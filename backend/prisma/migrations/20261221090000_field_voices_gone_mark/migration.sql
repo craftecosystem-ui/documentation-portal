@@ -1,11 +1,8 @@
 CREATE TABLE "FieldVoiceChange" (
-    "id" BIGSERIAL NOT NULL,
     "xid" BIGINT NOT NULL DEFAULT (pg_current_xact_id())::text::bigint,
 
-    CONSTRAINT "FieldVoiceChange_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "FieldVoiceChange_pkey" PRIMARY KEY ("xid")
 );
-
-CREATE INDEX "FieldVoiceChange_xid_idx" ON "FieldVoiceChange"("xid");
 
 CREATE TABLE "FieldVoiceGoneMark" (
     "id" INTEGER NOT NULL DEFAULT 1,
@@ -17,7 +14,7 @@ CREATE TABLE "FieldVoiceGoneMark" (
 
 CREATE OR REPLACE FUNCTION field_voice_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    INSERT INTO "FieldVoiceChange" DEFAULT VALUES;
+    INSERT INTO "FieldVoiceChange" DEFAULT VALUES ON CONFLICT ("xid") DO NOTHING;
     RETURN NULL;
 END;
 $$;

@@ -120,8 +120,10 @@ deletion is a tombstone before KalaVigyan reads: each live row keeps, outside it
 media item, artisan, workshop and account whose refusal withholds it, and the gone pass checks
 all of them, the payload's people, the session, the design workshop and stage rows, and, for an
 image, whether any record it belongs to is left. The pass is skipped only when nothing it reads can
-have changed: every table it reads has a statement trigger that adds a row to `FieldVoiceChange`
-stamped with the writing transaction's id (on the busy tables, only for the columns the pass reads).
+have changed: every table it reads has a statement trigger that adds the writing transaction's id
+to `FieldVoiceChange`, once per transaction (on the busy tables, only for the columns the pass
+reads). A whole pass deletes the ids below its mark; while the switch is off nothing runs the pass,
+so the table keeps one small row per writing transaction until it is switched on again.
 A whole pass stores in `FieldVoiceGoneMark` the oldest transaction still running when it started, so
 any write it could not see carries an id at or above that mark. The next state call takes the
 ledger lock, and runs the whole pass again if such a row exists, if the mark is missing or ahead of
