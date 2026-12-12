@@ -28,7 +28,7 @@ env:
 jobs:
   gate:
     name: Real-data checks against production, read-only
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     if: ${{ github.ref == 'refs/heads/main' }}
     environment: android-release
     timeout-minutes: 120
