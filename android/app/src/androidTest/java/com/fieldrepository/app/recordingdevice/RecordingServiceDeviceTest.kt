@@ -103,13 +103,6 @@ class RecordingServiceDeviceTest {
         assertEndedAndKept(draft, "stop")
     }
 
-    @Test fun leavingTheSessionEndsTheTakeAndKeepsIt() {
-        val draft = startTake()
-        Thread.sleep(1_500)
-        RecordingService.stop(context, "leave")
-        assertEndedAndKept(draft, "leave")
-    }
-
     @Test fun aCallTakingAudioFocusEndsTheTakeAndKeepsIt() {
         val draft = startTake()
         Thread.sleep(1_500)

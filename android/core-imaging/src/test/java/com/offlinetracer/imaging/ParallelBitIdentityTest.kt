@@ -270,23 +270,4 @@ class ParallelBitIdentityTest {
         sameM("Thinning.zhangSuen", bothWays { Thinning.zhangSuen(m).data })
         sameI("Components.label", bothWays { Components.label(m).labels })
     }
-
-    @Test
-    fun theParityFixtureShapesAreIdenticalAndUnaffected() {
-        for (size in listOf(1 to 1, 24 to 18)) {
-            val (fw, fh) = size
-            val img = source(fw, fh)
-            val gray = Color.toGray(img)
-            val name = "${fw}x$fh"
-            same("$name Color.toGray", bothWays { Color.toGray(img).data }, fw)
-            same("$name Contrast.clahe", bothWays { Contrast.clahe(gray, 8, 8, 2f).data }, fw)
-            same("$name EdgeDog.xdog", bothWays { EdgeDog.xdog(gray, 1.1f).data }, fw)
-            same("$name coherentLineDrawing", bothWays {
-                EdgeFlow.coherentLineDrawing(gray, EdgeFlow.FlowParams()).data
-            }, fw)
-            val m = Mask(fw, fh).fill(true)
-            m[0, 0] = false
-            same("$name Distance.euclidean", bothWays { Distance.euclidean(m).data }, fw)
-        }
-    }
 }

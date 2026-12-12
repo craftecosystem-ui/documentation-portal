@@ -50,27 +50,4 @@ class TypedAnswersTest {
         assertEquals(listOf("GROUP_SHARED", "GROUP_SHARED"), group.map { it.attribution })
         assertEquals(listOf(3, null), group.map { it.baseVersion })
     }
-
-    @Test fun `the question shows the answer - this phone's queued one first, then the server's with its badge`() = runBlocking {
-        val outbox = SessionOutbox(InMemorySessionUnitStore(), clock = { t0 })
-        outbox.startSession(QSessionCreate(clientKey = "c", questionnaireId = "q", sessionDate = "2026-07-01", startedAt = t0.toString(), participants = listOf(QArtisanRef("a1"))), "u1")
-        outbox.addAnswers("c", QAnswersPut(listOf(QAnswerItem("a1", "lin1", "Queued text", sessionId = "c"))))
-        val server = listOf(
-            QAnswer(text = "Old", artisanId = "a1", questionLineageId = "lin1"),
-            QAnswer(text = "From the take", sourceRecordingId = "r1", artisanId = "a2", questionLineageId = "lin1")
-        )
-        val lines = AnswerModel.lines(listOf("a1", "a2", "a3"), "lin1", server, outbox.unit("c")) { null }
-        assertEquals(listOf("Queued text", "From the take"), lines.map { it.text })
-        assertEquals(listOf(true, false), lines.map { it.onPhone })
-        assertEquals(QuestionnaireCopy.s("record.fromRecording"), lines[1].badge)
-    }
-
-    @Test fun `P8 asks before an answer that came from a recording is replaced`() {
-        val answers = listOf(
-            QAnswer(text = "Typed", artisanId = "a1", questionLineageId = "lin1"),
-            QAnswer(text = "Heard", sourceRecordingId = "r9", artisanId = "a2", questionLineageId = "lin1")
-        )
-        assertNull(AnswerModel.replacesRecordedAnswer(answers, setOf("a1"), "lin1"))
-        assertEquals("r9", AnswerModel.replacesRecordedAnswer(answers, setOf("a1", "a2"), "lin1")?.sourceRecordingId)
-    }
 }

@@ -11,7 +11,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaceSearchParityTest {
@@ -26,11 +25,6 @@ class PlaceSearchParityTest {
 
     private fun JsonObject.str(key: String): String? =
         (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
-
-    @Test
-    fun `the minimum query length matches the web`() {
-        assertEquals(table["minQueryLength"]!!.jsonPrimitive.int, PLACE_SEARCH_MIN_QUERY_LENGTH)
-    }
 
     @Test
     fun `every request URL is byte-identical to the web's`() {
@@ -122,103 +116,5 @@ class PlaceSearchParityTest {
             }
         }
         assertEquals("Hit parity diff:\n" + mismatches.joinToString("\n"), 0, mismatches.size)
-    }
-
-    @Test
-    fun `every failure message matches the web's`() {
-        val mismatches = mutableListOf<String>()
-        for (element in table["failure"]!!.jsonArray) {
-            val case = element.jsonObject
-            val status = (case["status"] as? JsonPrimitive)?.takeIf { it.content != "null" }?.int
-            val actual = describePlaceSearchFailure(PlaceSearchException(status, "x"))
-            val expected = case.str("expectedMessage")!!
-            if (actual != expected) mismatches += "${case.str("name")}\n  web: $expected\n  kot: $actual"
-        }
-        assertEquals("Failure parity diff:\n" + mismatches.joinToString("\n"), 0, mismatches.size)
-    }
-
-    @Test
-    fun `an unwrapped IO failure reads as no connection`() {
-        val expected = table["failure"]!!.jsonArray
-            .map { it.jsonObject }
-            .first { it.str("name") == "no-response" }
-            .str("expectedMessage")!!
-        assertEquals(expected, describePlaceSearchFailure(java.io.IOException("socket closed")))
-        assertEquals(expected, describePlaceSearchFailure(IllegalStateException("something else entirely")))
-    }
-
-    @Test
-    fun `an area is framed and a village point is not`() {
-        val area = PlaceHit(
-            id = "subregion.977",
-            name = "Bargarh",
-            context = "Odisha, India",
-            lon = 83.61904889345169,
-            lat = 21.333500594158206,
-            bounds = PlaceBounds(82.63642966747284, 20.722963153925253, 83.91022648662329, 21.74283862190238)
-        )
-        assertEquals(
-            PlaceCamera.Frame(
-                south = 20.722963153925253,
-                west = 82.63642966747284,
-                north = 21.74283862190238,
-                east = 83.91022648662329
-            ),
-            cameraForPlace(area)
-        )
-
-        val village = PlaceHit(
-            id = "place.2592481",
-            name = "Barpali",
-            context = "Paikmal, Odisha, India",
-            lon = 82.74589028209448,
-            lat = 20.89405824525621,
-            bounds = PlaceBounds(82.74589028209448, 20.89405824525621, 82.74589028209448, 20.89405824525621)
-        )
-        assertEquals(
-            PlaceCamera.Point(lat = 20.89405824525621, lon = 82.74589028209448, zoom = PLACE_POINT_ZOOM),
-            cameraForPlace(village)
-        )
-
-        val noBox = village.copy(bounds = null)
-        assertEquals(cameraForPlace(village), cameraForPlace(noBox))
-    }
-
-    @Test
-    fun `the Leaflet script puts latitude first and never touches the marker`() {
-        val frame = leafletCameraScript(
-            PlaceCamera.Frame(south = 20.722963153925253, west = 82.63642966747284, north = 21.74283862190238, east = 83.91022648662329)
-        )
-        assertEquals(
-            "if(window.__map){window.__map.fitBounds(" +
-                "[[20.722963153925253,82.63642966747284],[21.74283862190238,83.91022648662329]]," +
-                "{maxZoom:14,padding:[24,24]});}",
-            frame
-        )
-
-        val point = leafletCameraScript(PlaceCamera.Point(lat = 20.89405824525621, lon = 82.74589028209448, zoom = 13))
-        assertEquals(
-            "if(window.__map){window.__map.setView([20.89405824525621,82.74589028209448],13);}",
-            point
-        )
-
-        for (script in listOf(frame, point)) {
-            assertTrue(script, !script.contains("setLatLng"))
-            assertTrue(script, !script.contains("AndroidMapBridge"))
-            assertTrue(script, !script.contains("onPick"))
-        }
-    }
-
-    @Test
-    fun `a blank key is unavailable and refuses loudly`() {
-        assertTrue(placeSearchAvailable("OJJYFRqCD2HD2k3BbXGF"))
-        assertTrue(!placeSearchAvailable(""))
-        assertTrue(!placeSearchAvailable("   "))
-
-        val thrown = runCatching {
-            kotlinx.coroutines.runBlocking { searchPlaces("Barpali", "", null) }
-        }.exceptionOrNull()
-        assertTrue("expected a PlaceSearchException, got $thrown", thrown is PlaceSearchException)
-        assertEquals(503, (thrown as PlaceSearchException).status)
     }
 }

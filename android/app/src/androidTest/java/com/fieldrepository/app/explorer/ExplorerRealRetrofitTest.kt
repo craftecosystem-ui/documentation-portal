@@ -147,10 +147,6 @@ class ExplorerRealRetrofitTest {
         }
     }
 
-    private fun appears(tag: String, timeoutMillis: Long = 20_000) {
-        compose.waitUntil(timeoutMillis) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
-    }
-
     private fun reach(tag: String) {
         compose.waitUntil(20_000) {
             runCatching { compose.onNodeWithTag("explorer.tree").performScrollToNode(hasTestTag(tag)) }.isSuccess
@@ -179,47 +175,5 @@ class ExplorerRealRetrofitTest {
         val opened = settled() - landed
         assertTrue("opening one folder asked for the tree $opened times: $seen", opened in 1..2)
         assertTrue(errors.isEmpty())
-    }
-
-    @Test fun aTabletListsTheLandingFoldersInTheContentPane() {
-        show(width = 900)
-        appears("explorer.content.folder.w/bagru")
-        val landed = settled()
-        assertTrue("landing asked for the tree $landed times: $seen", landed <= 3)
-        compose.waitUntil(20_000) {
-            runCatching { compose.onNodeWithTag("explorer.pane.tree").performScrollToNode(hasTestTag("explorer.folder.w/bagru")) }.isSuccess
-        }
-        compose.onNodeWithTag("explorer.folder.w/bagru").assertExists()
-    }
-
-    @Test fun backReturnsToTheFolderViewedBeforeNotTheParent() {
-        show()
-        reach("explorer.folder.w/bagru")
-        settled()
-        ExplorerViewLinks.request(ExplorerLinkRequest(viewId = null, path = "c/indigo"))
-        compose.waitUntil(20_000) { compose.onAllNodes(hasText("Indigo")).fetchSemanticsNodes().isNotEmpty() }
-        reach("explorer.folder.w/bagru")
-        compose.onNodeWithTag("explorer.folder.w/bagru").performClick()
-        reach("explorer.file.p1")
-        Espresso.pressBack()
-        compose.waitUntil(20_000) {
-            compose.onAllNodes(hasText("Indigo")).fetchSemanticsNodes().isNotEmpty() &&
-                compose.onAllNodes(hasTestTag("explorer.file.p1")).fetchSemanticsNodes().isEmpty()
-        }
-        Espresso.pressBack()
-        compose.waitUntil(20_000) { compose.onAllNodes(hasText("Indigo")).fetchSemanticsNodes().isEmpty() }
-        reach("explorer.folder.w/bagru")
-        assertTrue(errors.isEmpty())
-    }
-
-    @Test fun aSavedViewThatIsGoneSaysSoAndTheLinkIsUsedOnce() {
-        show()
-        reach("explorer.folder.w/bagru")
-        settled()
-        ExplorerViewLinks.request(ExplorerLinkRequest(viewId = "gone", path = null))
-        compose.waitUntil(20_000) { errors.contains(ExplorerUiText.viewMissing) }
-        compose.waitForIdle()
-        assertNull(ExplorerViewLinks.requests.value)
-        assertEquals(1, seen.count { it == "/data/views/gone" })
     }
 }

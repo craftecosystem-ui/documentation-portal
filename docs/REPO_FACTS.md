@@ -135,8 +135,8 @@ no key is skipped wherever it sits.
 |---|---|---|---|
 | Backend unit (`backend/tests/`) | 279 | 1546 `def test_` | `python -m pytest -q` from `backend/` |
 | Web end-to-end (`frontend/e2e/`) | 162 | 590 `test(` | Playwright, `frontend/playwright.config.ts` |
-| Android unit (`android/app/src/test/`) | 255 | 1907 `@Test` | `./gradlew :app:testDebugUnitTest` from `android/` |
-| Android instrumented | 78 | 353 `@Test` | not run in CI |
+| Android unit (`android/app/src/test/`) | 185 | 548 `@Test` | `./gradlew :app:testDebugUnitTest` from `android/` |
+| Android instrumented | 43 | 97 `@Test` | not run in CI |
 
 The backend case count is `def test_` occurrences; pytest reports a larger number because
 parametrised cases expand. Neither the backend suite nor the e2e suite is a CI gate today — see

@@ -310,12 +310,11 @@ one is the thing to argue about in review.
 - **No Android job.** `android-build.yml` already compiles Kotlin and runs `:app:testDebugUnitTest`
   on a pull request, and a second Gradle job would spend five more minutes to learn the same thing.
   **What is missing is two lines in that file, not a job here:** its `pull_request` trigger is
-  filtered to `android/**` (`android-build.yml:8-10`), and the Android suite reads the *web* tree —
-  `android/app/src/test/java/com/fieldrepository/app/ui/WalkthroughStepsTest.kt:222` names
-  `frontend/components/guide/steps.ts` and asserts the Kotlin and web walkthroughs declare the same
-  steps in the same order; `RecordPickersTest.kt` and `AccessRosterTest.kt` name their own web twins
-  the same way. So a frontend-only pull request can break an Android test that nothing will run.
-  Adding `frontend/**` to that filter closes it.
+  filtered to `android/**` (`android-build.yml:8-10`). Until the Android test prune of 2026-12-13
+  the Kotlin suite also read the *web* tree (`WalkthroughStepsTest.kt` held the two walkthroughs
+  equal step for step), so a frontend-only pull request could break an Android test nothing ran.
+  The prune deleted those source-reading tests; the filter is still worth widening for the shared
+  contract files the Kotlin suite reads.
 - **No `ruff`.** It is installed (it is in the `dev` extra, and so in the lock) but `[tool.ruff]` in
   `backend/pyproject.toml` sets only `line-length` and `target-version` — there is no rule selection,
   so a lint job today would gate on whatever the default rule set happens to be rather than on
@@ -930,11 +929,10 @@ because a `.env` that is quietly pointed at a real database is a much worse way 
   moved CI and the box to Python 3.14 (3.15.2 since 0.0.7) and rebuilt the box's venv from the lock, which retired the
   June-vintage versions production had been running.
 - **The Android tests cannot see the change that breaks them.** `android-build.yml`'s `pull_request`
-  trigger is filtered to `android/**` (`android-build.yml:8-10`), and the Kotlin suite reads the web
-  tree: `WalkthroughStepsTest.kt:222` names `frontend/components/guide/steps.ts` and asserts both
-  walkthroughs declare the same steps in the same order, and `RecordPickersTest.kt` and
-  `AccessRosterTest.kt` name their own web twins. Add `frontend/**` to that filter — a two-line
-  change in a file `checks.yml` deliberately does not duplicate.
+  trigger is filtered to `android/**` (`android-build.yml:8-10`), and the Kotlin suite reads
+  `shared/` contract files that a web-only change can edit. (`WalkthroughStepsTest.kt`, which read
+  the web walkthrough's source, was deleted in the 2026-12-13 test prune.) Add `frontend/**` and
+  `shared/**` to that filter — a two-line change in a file `checks.yml` deliberately does not duplicate.
 - ~~**Most actions are still on mutable tags.**~~ **DONE on 2026-10-09, in every workflow.** A tag
   (`actions/checkout@v4`) lets whoever controls that repository decide what runs; a commit SHA does
   not. This bullet asked for the Dependabot config and the pins together, because a hand-pinned SHA

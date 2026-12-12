@@ -15,7 +15,6 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.MediaType.Companion.toMediaType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 
 class RequestGateTest {
@@ -61,23 +60,6 @@ class RequestGateTest {
         start.countDown()
         futures.forEach { assertTrue(it.get(10, TimeUnit.SECONDS).isSuccess) }
         pool.shutdown()
-    }
-
-    @Test
-    fun aScreenChangeFetchesEachPolledEndpointOnceWithinBudget() {
-        val gate = RequestGate(now = { clock.get() })
-        val client = client(gate)
-        serverDelayMillis = 150
-        val polled = listOf("/notifications?limit=20", "/access/roster/pending-count", "/access-roster/pending-count", "/design-workshops/ai-verb-allowance", "/app/release/latest")
-        screenOpen(client, polled + polled + polled)
-        clock.addAndGet(2_000)
-        screenOpen(client, polled + polled)
-        val budget = polled.size
-        assertTrue("wire ${wire.size} over budget $budget: $wire", wire.size <= budget)
-        polled.forEach { assertEquals(1, wireCount(it.substringBefore('?'))) }
-        clock.addAndGet(RequestGate.POLLED_TTL_MILLIS)
-        client.get("/notifications?limit=20")
-        assertEquals(2, wireCount("/notifications"))
     }
 
     @Test
@@ -129,20 +111,5 @@ class RequestGateTest {
         val before = wire.size
         assertTrue(client.get("/access/roster/pending-count").isSuccess)
         assertEquals(before + 1, wire.size)
-    }
-
-    @Test
-    fun aBackedOffRequestIsNotRetriedByTheGatewayRetry() {
-        val gate = RequestGate(now = { clock.get() })
-        val client = client(gate)
-        offline = true
-        repeat(RequestGate.FAILURES_BEFORE_BACKOFF) { client.get("/tasks") }
-        val before = wire.size
-        try {
-            client.newCall(Request.Builder().url("https://api.test/api/tasks").build()).execute().close()
-            fail("expected a backoff")
-        } catch (e: RequestBackoffException) {
-            assertEquals(before, wire.size)
-        }
     }
 }

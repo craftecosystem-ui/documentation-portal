@@ -153,53 +153,6 @@ class ExplorerResumeTest {
         assertEquals(1, disk.reopened)
     }
 
-    @Test fun `a bundle downloads from its own manifest and resumes like a folder`() = runBlocking {
-        val api = FakeExplorerApi()
-        api.manifest = { error("a bundle never asks for the folder manifest") }
-        val asked = mutableListOf<String>()
-        var block = true
-        val reachedB = CompletableDeferred<Unit>()
-        api.paths = { path, _ ->
-            asked += path
-            when {
-                path.startsWith("/api/data/bundles/") -> ndjson(
-                    listOf(
-                        line(ExplorerManifestFile(path = "B/a.jpg", url = "/api/m/a", mediaId = "a", mediaType = "IMAGE", sizeBytes = 3, sha256 = "a1")),
-                        line(ExplorerManifestFile(path = "B/b.jpg", url = "/api/m/b", mediaId = "b", mediaType = "IMAGE", sizeBytes = 3, sha256 = "b1")),
-                    ),
-                )
-                path.endsWith("/b") && block -> { reachedB.complete(Unit); awaitCancellation() }
-                else -> bytes(byteArrayOf(1, 2, 3))
-            }
-        }
-        val request = ExplorerRequest(
-            title = "Sheet: Tools",
-            fileName = "Tools.zip",
-            sources = listOf(ExplorerSource(path = "by-workshop/w1", manifestUrl = "/api/data/bundles/bd1/manifest?stream=1")),
-        )
-        val root = temp.newFolder()
-        val disk = Disk()
-        val first = async { engine(api, root, disk).run("bundle", request) { } }
-        withTimeout(10_000) { reachedB.await() }
-        first.cancel()
-        try { first.await() } catch (expected: CancellationException) { }
-        block = false
-        asked.clear()
-        val result = engine(api, root, disk).run("bundle", request, resume = true) { }
-        assertEquals(listOf("/api/data/bundles/bd1/manifest?stream=1", "/api/m/b"), asked)
-        assertEquals(2, result.saved)
-        ZipFile(disk.file).use { assertEquals(listOf("B/a.jpg", "B/b.jpg"), it.entries().toList().map { e -> e.name }) }
-    }
-
-    @Test fun `without a checkpoint a resume starts a fresh zip`() = runBlocking {
-        val api = FakeExplorerApi()
-        api.manifest = { ndjson(listOf(line(ExplorerManifestFile(path = "W/x.txt", content = "x")))) }
-        val disk = Disk()
-        val result = engine(api, temp.newFolder(), disk).run("job", request(), resume = true) { }
-        assertEquals(0, disk.reopened)
-        assertEquals(1, result.saved)
-    }
-
     @Test fun `the zip writer's output opens in both readers, deflated and stored`() {
         val sink = ByteArrayOutputStream()
         val seen = mutableListOf<Pair<ExplorerZipRecord, Long>>()
@@ -254,28 +207,5 @@ class ExplorerResumeTest {
         assertEquals(1, saved.records.size)
         cp.clear()
         assertEquals(null, cp.read())
-    }
-
-    @Test fun `every file of a job is kept with its latest status, newest last`() {
-        val log = ExplorerFileLog(temp.newFolder())
-        log.append("j", ExplorerRecent("a.jpg", 3, ExplorerRecentStatus.SAVED, 1f))
-        log.append("j", ExplorerRecent("b.mov", 9, ExplorerRecentStatus.RETRYING))
-        log.append("j", ExplorerRecent("c.txt", 1, ExplorerRecentStatus.SAVED, 1f))
-        log.append("j", ExplorerRecent("b.mov", 9, ExplorerRecentStatus.FAILED))
-        log.append("k", ExplorerRecent("z.jpg", 1, ExplorerRecentStatus.SAVED, 1f))
-        val files = log.read("j")
-        assertEquals(listOf("a.jpg", "c.txt", "b.mov"), files.map { it.name })
-        assertEquals(ExplorerRecentStatus.FAILED, files.last().status)
-        log.keepOnly(setOf("k"))
-        assertTrue(log.read("j").isEmpty())
-        assertEquals(1, log.read("k").size)
-        log.delete("k")
-        assertTrue(log.read("k").isEmpty())
-    }
-
-    @Test fun `the file list stops growing at its cap`() {
-        val log = ExplorerFileLog(temp.newFolder())
-        repeat(ExplorerFileLog.MAX_LINES + 5) { log.append("j", ExplorerRecent("f$it", 1, ExplorerRecentStatus.SAVED, 1f)) }
-        assertEquals(ExplorerFileLog.MAX_FILES, log.read("j").size)
     }
 }

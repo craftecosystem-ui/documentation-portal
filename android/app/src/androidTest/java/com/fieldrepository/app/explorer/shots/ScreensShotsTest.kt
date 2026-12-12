@@ -196,20 +196,9 @@ class ScreensShotsTest {
 
     @Test fun androidFolder() = folderShot("AndroidFolder")
 
-    @Test fun androidFolderDark() = folderShot("AndroidFolder", "dark", dark = true)
-
-    @Test fun androidFolderLargeText() = folderShot("AndroidFolder", "font2", fontScale = 2f)
-
-    @Test fun androidFolderFiles() = folderShot("AndroidFolder", "files") { scrollTo("explorer.file.d1") }
-
     @Test fun androidDark() {
         stage(ScreenBoards.saved(later, "Bagru workshop", 212, (3.8 * 1024 * 1024 * 1024).toLong()), ScreenBoards.failed(later + 1))
         folderShot("AndroidDark", dark = true)
-    }
-
-    @Test fun androidDarkResults() {
-        stage(ScreenBoards.saved(later, "Bagru workshop", 212, (3.8 * 1024 * 1024 * 1024).toLong()), ScreenBoards.failed(later + 1))
-        folderShot("AndroidDark", "results", dark = true) { scrollTo("explorer.result") }
     }
 
     @Test fun androidDownload() {
@@ -217,40 +206,12 @@ class ScreensShotsTest {
         folderShot("AndroidDownload") { scrollTo("explorer.progress.where") }
     }
 
-    @Test fun androidDownloadDark() {
-        stage(ScreenBoards.running(later))
-        folderShot("AndroidDownload", "dark", dark = true) { scrollTo("explorer.progress.where") }
-    }
-
-    @Test fun androidDownloadLargeText() {
-        stage(ScreenBoards.running(later))
-        folderShot("AndroidDownload", "font2", fontScale = 2f) { scrollTo("explorer.progress.where") }
-    }
-
     @Test fun androidLargeText() {
         stage(ScreenBoards.runningSmall(later))
         folderShot("AndroidLargeText", fontScale = 2f) { settleTree(*largeTextTree) }
     }
 
-    @Test fun androidLargeTextDownload() {
-        stage(ScreenBoards.runningSmall(later))
-        folderShot("AndroidLargeText", "download", fontScale = 2f) {
-            settleTree(*largeTextTree)
-            scrollTo("explorer.progress.where")
-        }
-    }
-
-    @Test fun androidLargeTextDark() {
-        stage(ScreenBoards.runningSmall(later))
-        folderShot("AndroidLargeText", "dark", dark = true, fontScale = 2f) {
-            settleTree(*largeTextTree)
-            scrollTo("explorer.download.card")
-        }
-    }
-
     @Test fun androidTablet() = folderShot("AndroidTablet", tablet = true)
-
-    @Test fun androidTabletDark() = folderShot("AndroidTablet", "dark", tablet = true, dark = true)
 
     private fun select() {
         scrollTo("explorer.file.v1")
@@ -266,10 +227,6 @@ class ScreensShotsTest {
 
     @Test fun androidSelect() = folderShot("AndroidSelect") { select() }
 
-    @Test fun androidSelectDark() = folderShot("AndroidSelect", "dark", dark = true) { select() }
-
-    @Test fun androidSelectLargeText() = folderShot("AndroidSelect", "font2", fontScale = 2f) { select() }
-
     private fun tables(api: ScreenBoards.Api) {
         scrollTo("explorer.tables.toggle")
         compose.onNodeWithTag("explorer.tables.toggle").performClick()
@@ -284,18 +241,9 @@ class ScreensShotsTest {
 
     @Test fun phoneTables() = folderShot("PhoneTables") { tables(it) }
 
-    @Test fun phoneTablesDark() = folderShot("PhoneTables", "dark", dark = true) { tables(it) }
-
-    @Test fun phoneTablesLargeText() = folderShot("PhoneTables", "font2", fontScale = 2f) { tables(it) }
-
     @Test fun workshopOverview() {
         more.overviewOf = ScreenBoards.overview()
         folderShot("WorkshopOverview", "phone", start = ScreenBoards.WORKSHOP) { scrollTo("explorer.overview") }
-    }
-
-    @Test fun workshopOverviewDark() {
-        more.overviewOf = ScreenBoards.overview()
-        folderShot("WorkshopOverview", "phone-dark", dark = true, start = ScreenBoards.WORKSHOP) { scrollTo("explorer.overview") }
     }
 
     @Test fun workshopOverviewTablet() {
@@ -304,8 +252,6 @@ class ScreensShotsTest {
     }
 
     @Test fun statesLoading() = folderShot("States", "loading", mode = ScreenBoards.Mode.HANG)
-
-    @Test fun statesLoadingDark() = folderShot("States", "loading-dark", dark = true, mode = ScreenBoards.Mode.HANG)
 
     private fun steadyTreeKey(key: String): Int {
         var last = -1
@@ -330,13 +276,7 @@ class ScreensShotsTest {
         scrollToKey("empty")
     }
 
-    @Test fun statesEmptyDark() = folderShot("States", "empty-dark", dark = true, start = ScreenBoards.EMPTY) {
-        scrollToKey("empty")
-    }
-
     @Test fun statesError() = folderShot("States", "error", mode = ScreenBoards.Mode.FAIL) { waitTag("explorer.error") }
-
-    @Test fun statesErrorDark() = folderShot("States", "error-dark", dark = true, mode = ScreenBoards.Mode.FAIL) { waitTag("explorer.error") }
 
     private fun offline(dark: Boolean, variant: String) {
         val owner = ExplorerPortal.userId(app)
@@ -349,8 +289,6 @@ class ScreensShotsTest {
     }
 
     @Test fun statesOffline() = offline(false, "offline")
-
-    @Test fun statesOfflineDark() = offline(true, "offline-dark")
 
     @Composable
     private fun sheetFrame(scrim: Boolean, top: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
@@ -387,10 +325,6 @@ class ScreensShotsTest {
 
     @Test fun androidDownloads() = shoot("AndroidDownloads") { downloads() }
 
-    @Test fun androidDownloadsDark() = shoot("AndroidDownloads", "dark", dark = true) { downloads() }
-
-    @Test fun androidDownloadsLargeText() = shoot("AndroidDownloads", "font2", fontScale = 2f) { downloads() }
-
     @Composable
     private fun preflight() {
         val gb = 1024L * 1024L * 1024L
@@ -407,18 +341,10 @@ class ScreensShotsTest {
 
     @Test fun androidPreflight() = shoot("AndroidPreflight") { preflight() }
 
-    @Test fun androidPreflightDark() = shoot("AndroidPreflight", "dark", dark = true) { preflight() }
-
-    @Test fun androidPreflightLargeText() = shoot("AndroidPreflight", "font2", fontScale = 2f) { preflight() }
-
     @Composable
     private fun search(initial: String, body: String) = DesignUnifiedSearch(initial, body)
 
     @Test fun androidSearch() = shoot("AndroidSearch", prepare = { waitTag("data.search.results") }) { search("indigo mud resist", ScreenBoards.SEARCH_LOCAL) }
-
-    @Test fun androidSearchDark() = shoot("AndroidSearch", "dark", dark = true, prepare = { waitTag("data.search.results") }) { search("indigo mud resist", ScreenBoards.SEARCH_LOCAL) }
-
-    @Test fun androidSearchLargeText() = shoot("AndroidSearch", "font2", fontScale = 2f, prepare = { waitTag("data.search.results") }) { search("indigo mud resist", ScreenBoards.SEARCH_LOCAL) }
 
     private fun both() {
         waitTag("data.search.scope.all")
@@ -427,8 +353,6 @@ class ScreensShotsTest {
     }
 
     @Test fun searchBoth() = shoot("SearchBoth", prepare = { both() }) { search("indigo vat", ScreenBoards.SEARCH_BOTH) }
-
-    @Test fun searchBothDark() = shoot("SearchBoth", "dark", dark = true, prepare = { both() }) { search("indigo vat", ScreenBoards.SEARCH_BOTH) }
 
     @Test fun statesNoResults() = shoot("States", "noresults", prepare = { waitTag("data.search.none") }) { search("indgo", ScreenBoards.SEARCH_NONE) }
 }

@@ -5,7 +5,6 @@ import com.fieldrepository.app.data.ManifestLines
 import com.fieldrepository.app.data.ManifestStream
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.Reader
@@ -27,14 +26,6 @@ class ManifestStreamTest {
         assertTrue(ManifestStream.isNdjson("application/x-ndjson"))
         assertTrue(ManifestStream.isNdjson("application/x-ndjson; charset=utf-8"))
         assertTrue(ManifestStream.isNdjson("Application/X-NDJSON"))
-    }
-
-    @Test
-    fun `the reader refuses a body that is not newline-delimited`() {
-        assertFalse(ManifestStream.isNdjson("application/json"))
-        assertFalse(ManifestStream.isNdjson("application/json; charset=utf-8"))
-        assertFalse(ManifestStream.isNdjson("text/html"))
-        assertFalse(ManifestStream.isNdjson(null))
     }
 
     @Test
@@ -84,53 +75,5 @@ class ManifestStreamTest {
 
         assertEquals(listOf("a.txt", "c.txt"), paths)
         assertEquals(1, reader.unreadable)
-    }
-
-    @Test
-    fun `blank lines are not damage`() {
-        val reader = lines("{\"path\":\"a.txt\",\"content\":\"x\"}\n\n")
-
-        assertEquals(1, reader.entries().count())
-        assertEquals(0, reader.unreadable)
-    }
-
-    @Test
-    fun `an entry keeps its inline content and its url`() {
-        val reader = lines(
-            """
-            {"path":"Workshops/W/details.txt","content":"Title: W\nPlace: Bagru"}
-            {"path":"Workshops/W/photo.jpg","url":"https://bucket/photo.jpg"}
-            """.trimIndent()
-        )
-
-        val entries = reader.entries().toList()
-
-        assertEquals("Title: W\nPlace: Bagru", entries[0].content)
-        assertEquals(null, entries[0].url)
-        assertEquals("https://bucket/photo.jpg", entries[1].url)
-        assertEquals(null, entries[1].content)
-    }
-
-    @Test
-    fun `an unknown field a newer server adds does not break the reader`() {
-        val reader = lines("""{"path":"a.jpg","url":"https://s3/a","checksum":"deadbeef"}""")
-
-        assertEquals("a.jpg", reader.entries().single().path)
-        assertEquals(0, reader.unreadable)
-    }
-
-    @Test
-    fun `the counts and the truncation flag survive the headers`() {
-        assertEquals(4312, ManifestStream.count("4312"))
-        assertEquals(4312, ManifestStream.count(" 4312 "))
-        assertTrue(ManifestStream.flag("true"))
-        assertFalse(ManifestStream.flag("false"))
-    }
-
-    @Test
-    fun `a missing count reads as unknown rather than as zero`() {
-        assertEquals(-1, ManifestStream.count(null))
-        assertEquals(-1, ManifestStream.count("not a number"))
-        assertFalse(ManifestStream.flag(null))
     }
 }

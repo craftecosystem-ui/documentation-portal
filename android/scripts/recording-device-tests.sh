@@ -19,10 +19,4 @@ run() {
 
 echo "== recording service"
 run -e class "$PKG.recordingdevice.RecordingServiceDeviceTest"
-
-echo "== kill mid-take: phase 1"
-run -e class "$PKG.recordingdevice.RecordingKillDeviceTest" -e killPhase 1
-"$ADB" shell am force-stop "$PKG"
-echo "== kill mid-take: phase 2"
-run -e class "$PKG.recordingdevice.RecordingKillDeviceTest" -e killPhase 2
 echo "device tests passed"

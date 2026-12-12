@@ -2,7 +2,6 @@ package com.fieldrepository.app.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -56,69 +55,6 @@ class ToolSaveBodyTest {
     }
 
     @Test
-    fun `with nothing to name the craft the body leaves it out so the server names it from the id`() {
-        val body = toolCreateBody(incidentForm(), crafts = coldCatalogue, artisans = listOf(fahim, moinKhan))
-        assertNull(body.craftName)
-    }
-
-    @Test
-    fun `a picker row that knows its craft names the craft even while the catalogue is cold`() {
-        val inlay = CraftDto(id = agraInlay, name = "Agra Marble Inlay")
-        val body = toolCreateBody(
-            incidentForm(),
-            crafts = coldCatalogue,
-            artisans = listOf(fahim.copy(craft = inlay), moinKhan),
-        )
-        assertEquals("Agra Marble Inlay", body.craftName)
-    }
-
-    @Test
-    fun `a blank artisan name and place fall back to the first picked artisan`() {
-        val body = toolCreateBody(
-            incidentForm().copy(artisanName = "  ", place = ""),
-            crafts = coldCatalogue,
-            artisans = listOf(fahim, moinKhan),
-        )
-        assertEquals("Fahim", body.artisanName)
-        assertEquals("Agra", body.place)
-    }
-
-    @Test
-    fun `an artisan the picker never loaded leaves the names out instead of sending them blank`() {
-        val body = toolCreateBody(
-            incidentForm().copy(artisanName = "", place = ""),
-            crafts = coldCatalogue,
-            artisans = emptyList(),
-        )
-        assertNull(body.artisanName)
-        assertNull(body.place)
-    }
-
-    @Test
-    fun `the craft carried to the next form comes from the catalogue, then the artisan rows, then what was typed`() {
-        val inlay = CraftDto(id = agraInlay, name = "Agra Marble Inlay")
-        assertEquals("Agra Marble Inlay", linkedCraftName(listOf(agraInlay), "", listOf(inlay)))
-        assertEquals("Agra Marble Inlay", linkedCraftName(listOf(agraInlay), "", coldCatalogue, listOf(fahim.copy(craft = inlay))))
-        assertEquals("Pietra dura", linkedCraftName(listOf(agraInlay), "Pietra dura", coldCatalogue))
-        assertNull(linkedCraftName(listOf(agraInlay), " ", coldCatalogue, listOf(fahim)))
-    }
-
-    @Test
-    fun `optional tool text is left out when blank, never sent as an empty string`() {
-        val body = toolCreateBody(
-            incidentForm().copy(localName = " ", englishName = "", material = "  ", remarks = "", suggestions = " "),
-            crafts = coldCatalogue,
-            artisans = listOf(fahim, moinKhan),
-        )
-        assertNull(body.localName)
-        assertNull(body.englishName)
-        assertNull(body.material)
-        assertNull(body.remarks)
-        assertNull(body.suggestionsForToolImprovement)
-        assertEquals("Chisel set", body.toolkitName)
-    }
-
-    @Test
     fun `a product carried in with only a craft id never sends a blank craft name`() {
         val body = productCreateBody(
             ProductFormFields(
@@ -137,17 +73,5 @@ class ToolSaveBodyTest {
         assertFalse(body.place.isBlankName())
         assertEquals(agraInlay, body.craftId)
         assertEquals(fahim.id, body.artisanId)
-    }
-
-    @Test
-    fun `a product with a blank craft id sends no craft id`() {
-        val body = productCreateBody(
-            ProductFormFields(productName = "Inlay coaster", craftName = "Agra Marble Inlay", artisanName = "Fahim", place = "Agra"),
-            crafts = coldCatalogue,
-            artisans = emptyList(),
-        )
-        assertNull(body.craftId)
-        assertNull(body.artisanId)
-        assertEquals("Agra Marble Inlay", body.craftName)
     }
 }

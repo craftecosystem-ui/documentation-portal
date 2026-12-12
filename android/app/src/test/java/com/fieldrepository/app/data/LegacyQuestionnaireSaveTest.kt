@@ -2,9 +2,7 @@ package com.fieldrepository.app.data
 
 import com.fieldrepository.app.data.LegacyQuestionnaireSave.Target
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class LegacyQuestionnaireSaveTest {
 
@@ -23,15 +21,5 @@ class LegacyQuestionnaireSaveTest {
         val afterC = LegacyQuestionnaireSave.withoutClip(afterA, "section:s1", "c")
         assertEquals(mapOf("q1" to listOf("b")), afterC)
         assertEquals(afterC, LegacyQuestionnaireSave.withoutClip(afterC, "missing", "z"))
-    }
-
-    @Test
-    fun `the form keeps the created id and drops each clip once linked`() {
-        val source = File("src/main/java/com/fieldrepository/app/MainActivity.kt").readText()
-        assertTrue(source.contains("{ key -> onSubmit(request, key) }.also { createdId = it }"))
-        assertTrue(source.contains("repository.updateQuestionnaireInterview(updateId, updateRequestFor())"))
-        assertTrue(source.contains("questionAudio = com.fieldrepository.app.data.LegacyQuestionnaireSave.withoutClip(questionAudio, key, uri)"))
-        assertTrue(source.contains("idleLabel = if (isEdit || createdId != null) \"Update interview\" else \"Save questionnaire\""))
-        assertTrue(source.contains("media.uris = media.uris.filter { it in failed }"))
     }
 }

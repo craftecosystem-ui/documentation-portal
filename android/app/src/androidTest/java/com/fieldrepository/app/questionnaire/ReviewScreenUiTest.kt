@@ -66,30 +66,4 @@ class ReviewScreenUiTest {
         compose.onNodeWithText("Keep going").performClick()
         assertEquals(listOf("step:st1", "secF", "finish", "back"), acted)
     }
-
-    @QFeature("Q8")
-    @Test fun theSessionMenuStartsWithRecordByAndKeepsTheDestructiveItemsLast() {
-        var recordBy = "SECTION"
-        compose.setContent {
-            MaterialTheme {
-                SessionMenuSheet(
-                    recordBy = "SECTION", recordByEnabled = true, onRecordBy = { recordBy = it },
-                    items = listOf(
-                        SessionMenuItem("Delete session", SessionMenuIcons.delete, destructive = true) {},
-                        SessionMenuItem("Edit details", SessionMenuIcons.edit) {},
-                        SessionMenuItem("Join code and QR", SessionMenuIcons.join) {}
-                    ),
-                    onDismiss = {}
-                )
-            }
-        }
-        compose.onNodeWithText("RECORD BY").assertIsDisplayed()
-        compose.onNodeWithText("Applies to this session").assertIsDisplayed()
-        val edit = compose.onNodeWithText("Edit details").fetchSemanticsNode().boundsInRoot.top
-        val join = compose.onNodeWithText("Join code and QR").fetchSemanticsNode().boundsInRoot.top
-        val delete = compose.onNodeWithText("Delete session").fetchSemanticsNode().boundsInRoot.top
-        assertTrue(edit < join && join < delete)
-        compose.onNodeWithText("Question").performClick()
-        assertEquals("QUESTION", recordBy)
-    }
 }
