@@ -552,8 +552,8 @@ the release that adds it: delete it once that release is on `main`.
 ### 1.8 Two tiers: fast on every pull request, full before a release (2026-12-12)
 
 Every push to every pull request used to run about 25 jobs per portal, whatever changed. On
-2026-12-12 that queued 446 jobs. Since then CI has two tiers. This section supersedes what §1.7 says
-about cancellation. The rules for who merges, cancels and reruns are in
+2026-12-12 that queued 446 jobs. Since then CI has two tiers. This section supersedes any earlier
+statement in this file about cancellation or about which jobs a run starts. The rules for who merges, cancels and reruns are in
 [WAY_OF_WORKING.md](WAY_OF_WORKING.md).
 
 **Cancellation.** Every workflow with a concurrency key uses
