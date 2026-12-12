@@ -67,7 +67,7 @@ class ArtisanCreate(APIModel):
     _location_required = model_validator(mode="after")(require_location)
 
     @model_validator(mode="after")
-    def require_aadhaar_unless_not_shared(self) -> "ArtisanCreate":
+    def require_aadhaar_unless_not_shared(self) -> ArtisanCreate:
         has_number = bool((self.aadhaarNumber or "").strip())
         if self.aadhaarNotShared and not has_number:
             self.aadhaarNumber = None
@@ -78,13 +78,13 @@ class ArtisanCreate(APIModel):
     _clean_pehchan = field_validator("pehchanCardNumber")(lambda cls, v: validate_pehchan(v))
 
     @model_validator(mode="after")
-    def require_craft(self) -> "ArtisanCreate":
+    def require_craft(self) -> ArtisanCreate:
         if not self.craftId and not self.craftName:
             raise ValueError(CRAFT_NAME_REQUIRED)
         return self
 
     @model_validator(mode="after")
-    def reconcile_pehchan(self) -> "ArtisanCreate":
+    def reconcile_pehchan(self) -> ArtisanCreate:
         if self.pehchanCardAvailable is None:
             if self.formContract is None or self.formContract < 2:
                 self.pehchanCardAvailable = bool(self.pehchanCardNumber)
@@ -140,7 +140,7 @@ class ArtisanUpdate(APIModel):
     )
 
     @model_validator(mode="after")
-    def reconcile_pehchan(self) -> "ArtisanUpdate":
+    def reconcile_pehchan(self) -> ArtisanUpdate:
         if self.pehchanCardAvailable is False:
             self.pehchanCardNumber = None
         return self
@@ -227,13 +227,13 @@ class WorkshopCreate(APIModel):
     _location_required = model_validator(mode="after")(require_location)
 
     @model_validator(mode="after")
-    def _known_workshop_type(self) -> "WorkshopCreate":
+    def _known_workshop_type(self) -> WorkshopCreate:
         if self.workshopType not in WORKSHOP_TYPES:
             raise ValueError(f"workshopType must be one of {', '.join(sorted(WORKSHOP_TYPES))}")
         return self
 
     @model_validator(mode="after")
-    def _has_a_date(self) -> "WorkshopCreate":
+    def _has_a_date(self) -> WorkshopCreate:
         if self.date is None and self.startDate is None:
             raise ValueError("date or startDate is required")
         return self
@@ -260,14 +260,14 @@ class WorkshopUpdate(APIModel):
     _location_kept = model_validator(mode="after")(forbid_clearing_location)
 
     @model_validator(mode="after")
-    def _known_workshop_type(self) -> "WorkshopUpdate":
+    def _known_workshop_type(self) -> WorkshopUpdate:
         if self.workshopType is not None and self.workshopType not in WORKSHOP_TYPES:
             raise ValueError(f"workshopType must be one of {', '.join(sorted(WORKSHOP_TYPES))}")
         return self
 
 
 
-def validate_measurement_methods(model):
+def validate_measurement_methods(model: Any) -> Any:
     markers = getattr(model, MARKER_BODY_KEY, None)
     if markers is None:
         return model
@@ -320,7 +320,7 @@ class ProductCreate(APIModel):
 
 
     @model_validator(mode="after")
-    def require_names_unless_linked(self) -> "ProductCreate":
+    def require_names_unless_linked(self) -> ProductCreate:
         missing = []
         if not self.artisanId:
             if not (self.artisanName or "").strip():

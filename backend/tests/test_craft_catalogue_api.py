@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import random
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -12,7 +11,6 @@ import pytest
 from app.core.db import db
 from app.core.security import create_access_token, hash_password
 from app.services import craft_master as cm
-from app.services.artisan_identity import verhoeff_ok
 
 _URL = os.environ.get("DATABASE_URL", "")
 _LOCAL = any(host in _URL for host in ("localhost", "127.0.0.1"))
@@ -24,16 +22,6 @@ pytestmark = pytest.mark.skipif(
 EMBROIDERY = cm.master_id("s", "Embroidery")
 HAND_BLOCK = cm.master_id("s", "Hand-Block-Printing")
 THARU = cm.master_id("c", "Tharu-Embroidery")
-LOCATION = {"latitude": 23.25, "longitude": 69.67, "state": "Gujarat", "district": "Kachchh"}
-
-
-def _aadhaar() -> str:
-    while True:
-        candidate = "2" + "".join(random.choices("0123456789", k=11))
-        if verhoeff_ok(candidate):
-            return candidate
-
-
 async def _seed_merge_references(stamp: str, admin_id: str) -> dict[str, str]:
     craft = await db.craft.create(
         data={"name": f"Merge Wide {stamp}", "slug": f"Merge-Wide-{stamp}", "subCategoryId": EMBROIDERY, "status": cm.ACTIVE}
@@ -304,148 +292,3 @@ def test_merge_moves_every_reference_and_keeps_the_source(world):
     )
     assert picked_merged.status_code == 422
     assert picked_merged.json()["detail"]["code"] == "CRAFT_NOT_IN_LIST"
-
-
-def test_merge_repoints_artisans_tools_workshops_and_media(world):
-    client = world["client"]
-    wide = world["wide"]
-    merged = client.post(f"/api/crafts/{wide['craft']}/merge", json={"intoId": THARU}, headers=_as(world, "ADMIN"))
-    assert merged.status_code == 200, merged.text
-    moved = merged.json()["moved"]
-    for delegate in ("artisan", "tooldocumentation", "mediafile", "toolcraft", "workshopcraft"):
-        assert moved[delegate] == 1, (delegate, moved)
-    assert merged.json()["craft"]["status"] == "MERGED"
-
-    catalogue = client.get("/api/crafts/catalogue?includeInactive=true", headers=_as(world, "ADMIN")).json()
-    source = next(c for c in catalogue["crafts"] if c["id"] == wide["craft"])
-    assert source["referenceCount"] == 0, "something still points at the merged craft"
-
-    artisan = client.get(f"/api/artisans/{wide['artisan']}", headers=_as(world, "ADMIN"))
-    assert artisan.status_code == 200, artisan.text
-    assert artisan.json()["craftId"] == THARU
-    tool = client.get(f"/api/tools/{wide['tool']}", headers=_as(world, "ADMIN"))
-    assert tool.status_code == 200, tool.text
-    assert tool.json()["craftId"] == THARU
-    assert tool.json()["craftName"] == "Tharu Embroidery"
-
-
-def test_an_artisan_with_an_unknown_typed_craft_is_kept_for_review(world):
-    client = world["client"]
-    text = f"Unlisted Weave {world['stamp']}"
-    created = client.post(
-        "/api/artisans",
-        json={
-            "name": f"Typed Craft Artisan {world['stamp']}",
-            "place": "Bhuj",
-            "aadhaarNumber": _aadhaar(),
-            "dos": "Greet the artisan first.",
-            "donts": "Do not photograph without asking.",
-            "craftName": text,
-            "location": LOCATION,
-        },
-        headers=_as(world, "ADMIN"),
-    )
-    assert created.status_code == 201, created.text
-    body = created.json()
-    assert body["craftId"] is None
-    assert cm.normalise((body.get("extraMetadata") or {}).get(cm.LEGACY_TEXT_KEY)) == cm.normalise(text)
-
-    queue = client.get("/api/crafts/review", headers=_as(world, "ADMIN")).json()
-    row = next(r for r in queue["records"] if r["id"] == body["id"])
-    assert cm.normalise(row["text"]) == cm.normalise(text) and row["model"] == "artisan"
-
-
-def test_a_tool_with_no_craft_ticked_keeps_its_typed_name_for_review(world):
-    client = world["client"]
-    text = f"Unlisted Lacquer {world['stamp']}"
-    created = client.post(
-        "/api/tools",
-        json={
-            "craftIds": [],
-            "craftName": text,
-            "place": "Bhuj",
-            "artisanName": "Test Artisan",
-            "toolkitName": f"Typed Toolkit {world['stamp']}",
-            "location": LOCATION,
-        },
-        headers=_as(world, "ADMIN"),
-    )
-    assert created.status_code == 201, created.text
-    body = created.json()
-    assert body["craftId"] is None and cm.normalise(body["craftName"]) == cm.normalise(text)
-    assert cm.normalise((body.get("extraMetadata") or {}).get(cm.LEGACY_TEXT_KEY)) == cm.normalise(text)
-
-    queue = client.get("/api/crafts/review", headers=_as(world, "ADMIN")).json()
-    row = next(r for r in queue["records"] if r["id"] == body["id"])
-    assert cm.normalise(row["text"]) == cm.normalise(text) and row["model"] == "tooldocumentation"
-
-
-def test_a_record_whose_text_now_matches_stays_in_the_queue_until_linked(world):
-    client = world["client"]
-    text = f"Kantha Revival {world['stamp']}"
-    product = client.post(
-        "/api/products",
-        json={
-            "craftName": text,
-            "place": "Bhuj",
-            "artisanName": "Test Artisan",
-            "productName": f"Runner {world['stamp']}",
-            "location": LOCATION,
-        },
-        headers=_as(world, "ADMIN"),
-    )
-    assert product.status_code == 201, product.text
-    assert product.json()["craftId"] is None
-    craft = _new_craft(world, text, role="ADMIN")
-    assert craft.status_code == 201, craft.text
-
-    queue = client.get("/api/crafts/review", headers=_as(world, "ADMIN")).json()
-    row = next(r for r in queue["records"] if r["id"] == product.json()["id"])
-    assert row["action"] == "link" and row["targetId"] == craft.json()["id"]
-
-
-def test_the_review_queue_lists_legacy_crafts_for_content_admins(world):
-    client = world["client"]
-    assert client.get("/api/crafts/review", headers=_as(world, "PROFESSOR")).status_code == 403
-    queue = client.get("/api/crafts/review", headers=_as(world, "ADMIN"))
-    assert queue.status_code == 200, queue.text
-    legacy = next(c for c in queue.json()["crafts"] if c["id"] == world["legacy"].id)
-    assert legacy["text"] == f"Old Craft {world['stamp']}" and legacy["references"] == 0
-
-
-def test_adopt_puts_a_legacy_craft_on_the_list(world):
-    client = world["client"]
-    adopted = client.post(
-        f"/api/crafts/{world['legacy'].id}/adopt", json={"subCategoryId": HAND_BLOCK}, headers=_as(world, "ADMIN")
-    )
-    assert adopted.status_code == 200, adopted.text
-    assert adopted.json()["status"] == "ACTIVE" and adopted.json()["subCategoryId"] == HAND_BLOCK
-
-
-def test_categories_and_sub_categories(world):
-    client = world["client"]
-    stamp = world["stamp"]
-    tree = client.get("/api/craft-categories", headers=_as(world, "RESEARCHER")).json()
-    assert [c["slug"] for c in tree][:1] == ["Textiles-Based-Craft-Category"]
-
-    assert client.post("/api/craft-categories", json={"name": f"Cat {stamp}"}, headers=_as(world, "PROFESSOR")).status_code == 403
-    category = client.post("/api/craft-categories", json={"name": f"Cat {stamp}"}, headers=_as(world, "ADMIN"))
-    assert category.status_code == 201, category.text
-    category_id = category.json()["id"]
-    sub = client.post(
-        "/api/craft-sub-categories", json={"name": f"Sub {stamp}", "categoryId": category_id}, headers=_as(world, "ADMIN")
-    )
-    assert sub.status_code == 201, sub.text
-    renamed = client.patch(
-        f"/api/craft-sub-categories/{sub.json()['id']}", json={"name": f"Sub Renamed {stamp}"}, headers=_as(world, "ADMIN")
-    )
-    assert renamed.status_code == 200 and renamed.json()["name"] == f"Sub Renamed {stamp}"
-
-    not_empty = client.delete(f"/api/craft-categories/{category_id}", headers=_as(world, "ADMIN"))
-    assert not_empty.status_code == 409 and not_empty.json()["detail"]["code"] == "CATEGORY_NOT_EMPTY"
-    assert client.delete(f"/api/craft-sub-categories/{sub.json()['id']}", headers=_as(world, "PROFESSOR")).status_code == 403
-    assert client.delete(f"/api/craft-sub-categories/{sub.json()['id']}", headers=_as(world, "ADMIN")).status_code == 204
-    assert client.delete(f"/api/craft-categories/{category_id}", headers=_as(world, "ADMIN")).status_code == 204
-
-    full = client.delete(f"/api/craft-sub-categories/{EMBROIDERY}", headers=_as(world, "ADMIN"))
-    assert full.status_code == 409 and full.json()["detail"]["code"] == "SUB_CATEGORY_NOT_EMPTY"

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, TypeGuard
 
 ODIA_CODES = frozenset({"or", "ori", "ory"})
 DANDA = "।"
@@ -125,7 +125,7 @@ def is_odia(code: Any) -> bool:
     return value in ODIA_CODES
 
 
-def has_devanagari(text: Any) -> bool:
+def has_devanagari(text: Any) -> TypeGuard[str]:
     return isinstance(text, str) and DEVANAGARI.search(text) is not None
 
 

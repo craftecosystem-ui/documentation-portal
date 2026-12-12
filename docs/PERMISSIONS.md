@@ -270,6 +270,8 @@ grant and cancelling one's own staged upload are neither, and are unchanged.
 | Craft codes mapping, unmapped records, duplicates and merges, completion override, place-name aliases | content admins | content admins |
 | Tasks | content admins create; the creator edits | content admins, any task |
 
+Reading comments (`GET /data-access/comments`) takes exactly the record's own read rule, written down on 2026-12-13. Every signed-in account reads artisans, crafts, workshops, products, tools, processes and media rows, and contributors edit others' records, so their comments are open to every signed-in account too. An interview is read through `records.require_live_interview`, so the comments on a deleted or merged interview are a 404 to everyone but content admins, as the interview is. Adding a comment still needs the COMMENT tier or reviewing the owner.
+
 Clients: Delete controls — list rows, a record page's closing "Danger zone" card, files, comments,
 sessions, takes, questionnaire sections and questions — are drawn for the content admins WHETHER OR
 NOT admin view is on (owner, 2026-10-21): `canDeleteRecords` on the web, `mayDelete` /

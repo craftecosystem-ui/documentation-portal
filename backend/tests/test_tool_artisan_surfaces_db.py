@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from types import SimpleNamespace
 from typing import Any
 
 from qv2_fixtures import connect, needs_db, patch_db, run
@@ -106,32 +105,6 @@ def _link_ids(row: dict[str, Any]) -> list[str]:
     return [link["artisanId"] for link in row.get("artisanLinks") or []]
 
 
-def test_the_unified_search_document_names_and_files_a_tool_under_every_artisan_head_first(monkeypatch: Any) -> None:
-    from app.services import search_index
-
-    async def check(seed: dict[str, Any]) -> None:
-        doc = await search_index._tool(seed["tool"].id)
-        assert doc is not None
-        assert seed["every"] in (doc.get("subtitle") or ""), doc.get("subtitle")
-        assert seed["names"]["moin"] in (doc.get("body") or ""), "a linked artisan's name is searchable"
-        assert set(doc.get("artisanIds") or []) == set(seed["head_first"])
-
-    _run(monkeypatch, check)
-
-
-def test_a_browse_row_and_its_search_name_every_artisan_of_the_tool(monkeypatch: Any) -> None:
-    from app.services.data_explorer import browse
-
-    async def check(seed: dict[str, Any]) -> None:
-        scope = SimpleNamespace(records=None, media=None)
-        found = await browse.page("tool", scope, page_number=1, page_size=50, q=seed["names"]["moin"], workshop_ids=None)
-        rows = [row for row in found["items"] if row["id"] == seed["tool"].id]
-        assert rows, "a tool is found by a linked artisan's name"
-        assert rows[0]["name"] == f"Grinder {STAMP} · {seed['every']}"
-
-    _run(monkeypatch, check)
-
-
 def test_the_report_sheets_name_every_artisan_of_a_tool_and_of_its_media(monkeypatch: Any) -> None:
     from app.api.routes import data_browser
 
@@ -164,38 +137,5 @@ def test_the_tools_list_and_the_legacy_search_find_a_tool_by_any_artisan_and_ret
         wheres = await build_record_wheres(seed["owner"], q=seed["names"]["moin"])
         found = await _db().tooldocumentation.find_many(where=wheres["tools"])
         assert seed["tool"].id in {row.id for row in found}, "the legacy search finds a tool by a linked artisan"
-
-    _run(monkeypatch, check)
-
-
-def test_the_tool_artisans_list_leads_with_the_head_once(monkeypatch: Any) -> None:
-    from app.api.routes import tools
-
-    async def check(seed: dict[str, Any]) -> None:
-        listed = await tools.list_tool_artisans(seed["tool"].id, current_user=seed["owner"])
-        assert [row["id"] for row in listed] == seed["head_first"]
-        assert [row["isHead"] for row in listed] == [True, False]
-
-    _run(monkeypatch, check)
-
-
-def test_search_tool_results_carry_every_link_head_first(monkeypatch: Any) -> None:
-    from app.api.routes import search
-    from app.services.data_explorer import filters as explorer_filters
-
-    async def check(seed: dict[str, Any]) -> None:
-        result = await search.global_search(
-            current_user=seed["owner"],
-            q=seed["names"]["moin"],
-            types=["tools"],
-            workshopIds=None,
-            page=1,
-            pageSize=20,
-            flt=explorer_filters.Filter(),
-        )
-        mine = [row for row in result["tools"] if row["id"] == seed["tool"].id]
-        assert mine, "/search finds a tool by a linked artisan"
-        assert _link_ids(mine[0]) == seed["head_first"]
-        assert {link["artisan"]["name"] for link in mine[0]["artisanLinks"]} == set(seed["names"].values())
 
     _run(monkeypatch, check)

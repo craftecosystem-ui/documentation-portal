@@ -33,9 +33,8 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts import qv2_guard  # noqa: E402
-
-from app.services import naming  # noqa: E402
+from app.services import naming
+from scripts import qv2_guard
 
 CANDIDATES_SQL = (
     'SELECT r."id" AS "recordingId", m."id" AS "mediaFileId", m."status"::text AS status, r."decisionKind", '

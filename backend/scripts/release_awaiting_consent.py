@@ -32,9 +32,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts import qv2_guard  # noqa: E402
-
-from app.services import naming  # noqa: E402
+from app.services import naming
+from scripts import qv2_guard
 
 REASON = "consent assumed by default"
 ROWS_SQL = (

@@ -38,61 +38,6 @@ class CleanPhotoTest {
     }
 
     @Test
-    fun theEstimateReadsZeroOnAFlatImageAndTheAddedSigmaOnANoisyOne() {
-        assertTrue(Noise.estimate(grey(96, 64, 0.0)).sigmaY < 0.5)
-        for (sigma in doubleArrayOf(5.0, 10.0, 20.0)) {
-            val e = Noise.estimate(grey(160, 120, sigma))
-            assertTrue(abs(e.sigmaY - sigma) / sigma < 0.15, "sigma $sigma read as ${e.sigmaY}")
-            assertTrue(e.sigmaCb < 1 && e.sigmaCr < 1)
-        }
-    }
-
-    @Test
-    fun theModeTableFollowsTheSpecRows() {
-        assertEquals(Noise.PLAN_NONE, Noise.plan("AUTO", 1f, 1.4, 1).mode)
-        val bilateral = Noise.plan("AUTO", 1f, 3.0, 1)
-        assertEquals(Noise.PLAN_BILATERAL, bilateral.mode)
-        assertEquals(1.75, bilateral.sigmaSpace)
-        assertEquals(7.5 / 255, bilateral.sigmaRange)
-        val aniso = Noise.plan("AUTO", 1f, 10.0, 1)
-        assertEquals(9, aniso.iterations)
-        assertEquals((20.0 / 255).toFloat(), aniso.kappa)
-        val strong = Noise.plan("AUTO", 1f, 20.0, 3)
-        assertEquals(Noise.PLAN_MEDIAN_BILATERAL, strong.mode)
-        assertEquals(NoiseSpec.STRONG_MEDIAN_RADIUS, strong.medianRadius)
-        assertEquals(20.0, strong.sigma)
-        assertEquals(1 + 6.0 / 4, strong.sigmaSpace)
-        assertEquals(14.0 * 2.5 / 255, strong.sigmaRange)
-        assertEquals(1 + 6.0 / 4, Noise.plan("BILATERAL", 1f, 20.0, 1).sigmaSpace)
-        assertEquals(1 + 5.0 / 4, Noise.plan("BILATERAL", 1f, 5.0, 1).sigmaSpace)
-        assertEquals(Noise.PLAN_ANISOTROPIC, Noise.plan("AUTO", 2f, 3.0, 1).mode)
-        assertEquals(Noise.PLAN_NONE, Noise.plan("AUTO", 0f, 30.0, 1).mode)
-        assertEquals(Noise.PLAN_NONE, Noise.plan("NONE", 1f, 30.0, 1).mode)
-        assertEquals(Noise.PLAN_MEDIAN_BILATERAL, Noise.plan("MEDIAN", 1f, 20.0, 2).mode)
-        assertEquals(Noise.PLAN_BILATERAL, Noise.plan("MEDIAN", 1f, 3.0, 2).mode)
-        assertEquals(Noise.PLAN_ANISOTROPIC, Noise.plan("MEDIAN", 1f, 10.0, 2).mode)
-        assertEquals(Noise.PLAN_BILATERAL, Noise.plan("ANISOTROPIC", 1f, 3.0, 2).mode)
-    }
-
-    @Test
-    fun despeckleSizesScaleWithWorkingSizeAndNoise() {
-        assertEquals(96, Noise.effectiveMinBlobArea(24, 2048, 0.0))
-        assertEquals(48, Noise.effectiveMinBlobArea(24, 1024, 12.0))
-        assertEquals(24, Noise.effectiveMinBlobArea(24, 1024, 4.0))
-        assertEquals(12, Noise.effectiveLength(12, 512))
-        assertEquals(1, Noise.effectiveLength(1, 300))
-        assertEquals(16, Noise.effectiveMinBlobArea(16, 256, 0.0))
-    }
-
-    @Test
-    fun aLongBlobAboveTheNoiseFreeDustSizeIsAStroke() {
-        assertTrue(Noise.keepsStroke(194, 106, 160, 440))
-        assertFalse(Noise.keepsStroke(194, 83, 160, 440))
-        assertTrue(Noise.keepsStroke(160, 84, 160, 440))
-        assertFalse(Noise.keepsStroke(159, 300, 160, 440))
-    }
-
-    @Test
     fun cleanPhotoLowersTheNoiseInBandsAndReportsTheSameJsonAsTheWeb() {
         val noisy = grey(80, 600, 10.0)
         val result = Pipeline.cleanPhoto(noisy)

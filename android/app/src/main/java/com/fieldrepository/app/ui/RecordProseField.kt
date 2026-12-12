@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,6 +49,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.fieldrepository.app.data.ConnectivityObserver
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.ui.richtext.RichTextEditor
 import com.fieldrepository.app.ui.richtext.fromJson
 import com.fieldrepository.app.ui.richtext.toJson
@@ -81,11 +81,11 @@ private object RecordSpeechServices {
     }
 
     fun networkEngine(context: Context): Boolean =
-        runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
+        attempt { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
 
     fun onDeviceEngine(context: Context): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
+            attempt { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
 }
 
 private object RecordEngineRefusals {
@@ -129,8 +129,8 @@ internal fun RecordDictationButton(
     )
 
     fun release() {
-        val _ = runCatching { recognizer?.stopListening() }
-        val _ = runCatching { recognizer?.destroy() }
+        val _ = attempt { recognizer?.stopListening() }
+        val _ = attempt { recognizer?.destroy() }
         recognizer = null
         state = RecordDictationState.IDLE
     }
@@ -154,7 +154,7 @@ internal fun RecordDictationButton(
         onNetworkFailure: () -> Unit,
         onLanguageUnavailable: () -> Unit,
     ): SpeechRecognizer? {
-        val created = runCatching {
+        val created = attempt {
             if (onDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
             } else {
@@ -248,7 +248,7 @@ internal fun RecordDictationButton(
         }
         recognizer = built
         state = RecordDictationState.WORKING
-        runCatching { built.startListening(intentFor()) }.onFailure {
+        attempt { built.startListening(intentFor()) }.onFailure {
             release()
             currentError("Speech recognition didn't start.")
         }
@@ -285,8 +285,8 @@ internal fun RecordDictationButton(
 
     DisposableEffect(Unit) {
         onDispose {
-            val _ = runCatching { recognizer?.cancel() }
-            val _ = runCatching { recognizer?.destroy() }
+            val _ = attempt { recognizer?.cancel() }
+            val _ = attempt { recognizer?.destroy() }
         }
     }
 
@@ -296,7 +296,7 @@ internal fun RecordDictationButton(
             onClick = {
                 when (state) {
                     RecordDictationState.LISTENING, RecordDictationState.WORKING -> {
-                        val _ = runCatching { recognizer?.stopListening() }
+                        val _ = attempt { recognizer?.stopListening() }
                     }
                     RecordDictationState.IDLE -> {
                         if (hasPermission(context, Manifest.permission.RECORD_AUDIO)) {

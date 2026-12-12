@@ -152,7 +152,7 @@ object RecordCompletenessStore {
     private val memory = AtomicReference<CompletenessRules?>(null)
 
     fun decode(text: String): CompletenessRules? =
-        runCatching { json.decodeFromString(CompletenessRules.serializer(), text) }.getOrNull()
+        attempt { json.decodeFromString(CompletenessRules.serializer(), text) }.getOrNull()
             ?.takeIf { it.contract == "record-completeness" && it.kinds.isNotEmpty() }
 
     fun peek(): CompletenessRules? = memory.get()
@@ -168,17 +168,17 @@ object RecordCompletenessStore {
 
     suspend fun refresh(context: Context, fetch: suspend () -> String): CompletenessRules {
         val current = load(context)
-        val fetched = runCatching { fetch() }.getOrNull()?.let(::decode)
+        val fetched = attempt { fetch() }.getOrNull()?.let(::decode)
         val chosen = pickCompletenessRules(current, fetched)
         if (chosen !== current) {
-            withContext(Dispatchers.IO) { runCatching { File(context.filesDir, FILE).writeText(json.encodeToString(CompletenessRules.serializer(), chosen)) } }
+            withContext(Dispatchers.IO) { attempt { File(context.filesDir, FILE).writeText(json.encodeToString(CompletenessRules.serializer(), chosen)) } }
             memory.set(chosen)
         }
         return chosen
     }
 
     internal fun readFile(file: File): CompletenessRules? =
-        if (file.isFile) decode(runCatching { file.readText() }.getOrDefault("")) else null
+        if (file.isFile) decode(attempt { file.readText() }.getOrDefault("")) else null
 }
 
 fun ArtisanDetailDto.completenessValues(): Map<String, Any?> = mapOf(

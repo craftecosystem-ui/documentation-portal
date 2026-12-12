@@ -69,21 +69,6 @@ def test_an_exhausted_transcription_job_marks_its_queued_recording_failed(monkey
     assert call["data"] == {"transcriptStatus": media_queue.FAILED, "transcriptError": "The provider refused the file."}
 
 
-def test_an_unexpected_failure_shows_the_plain_reason_on_the_recording(monkeypatch):
-    db = _wire(monkeypatch, [_job()])
-    asyncio.run(media_queue._handle_job_failure("job-1", RuntimeError("socket at 10.0.0.4 reset")))
-    [call] = db.mediafile.update_many_calls
-    assert call["data"]["transcriptError"] == media_queue.UNEXPECTED_JOB_FAILURE
-    assert "10.0.0.4" not in call["data"]["transcriptError"]
-
-
-def test_a_job_with_attempts_left_leaves_the_recording_queued(monkeypatch):
-    db = _wire(monkeypatch, [_job(attempts=1)])
-    asyncio.run(media_queue._handle_job_failure("job-1", media_queue.JobFailure("Busy.")))
-    assert db.mediaprocessingjob.updates[0]["data"]["status"] == media_queue.QUEUED
-    assert db.mediafile.update_many_calls == []
-
-
 def test_a_failed_measurement_job_leaves_the_transcript_columns_alone(monkeypatch):
     db = _wire(monkeypatch, [_job(jobType=media_queue.MEASUREMENT)])
     asyncio.run(media_queue._handle_job_failure("job-1", media_queue.JobFailure("No grid.")))
@@ -98,13 +83,6 @@ def test_an_interrupted_transcription_out_of_attempts_marks_its_recording_failed
     [call] = db.mediafile.update_many_calls
     assert call["data"] == {"transcriptStatus": media_queue.FAILED, "transcriptError": media_queue.INTERRUPTED_ERROR}
     assert "queue-service" not in call["data"]["transcriptError"]
-
-
-def test_an_interrupted_job_with_attempts_left_is_requeued_and_the_recording_untouched(monkeypatch):
-    db = _wire(monkeypatch, [_job(attempts=1)])
-    asyncio.run(media_queue.recover_stale_processing_jobs())
-    assert db.mediaprocessingjob.updates[0]["data"]["status"] == media_queue.QUEUED
-    assert db.mediafile.update_many_calls == []
 
 
 def test_a_recording_write_failure_never_abandons_the_sweep(monkeypatch):

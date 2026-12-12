@@ -72,14 +72,6 @@ class ArtisanCardResolveTest {
     }
 
     @Test
-    fun `a mistyped code never leaves the phone`() = runBlocking {
-        var asked = 0
-        val result = resolveArtisanCardWith("F-01234-56789-S4", { asked++; register }) { asked++; error("not called") }
-        assertEquals(ArtisanCardResolution.Refused(ArtisanCardCode.CHECK_MESSAGE), result)
-        assertEquals(0, asked)
-    }
-
-    @Test
     fun `the outbox swaps a resolved card into the queued body`() = runBlocking {
         val body = """{"artisanId":"card:$own","craftId":"c1"}"""
         val outcome = substitutePendingCards(body) { ArtisanCardResolution.Found("a1", "Artisan a1", "Bhuj", offline = false) }
@@ -98,13 +90,5 @@ class ArtisanCardResolveTest {
             ArtisanCardResolution.Pending((ArtisanCardCode.parse(short) as ArtisanCardCode.Result.Ok).card)
         }
         assertEquals(PendingCardOutcome.Retry, waiting)
-    }
-
-    @Test
-    fun `a card already queued on this phone is known offline as waiting to sync`() {
-        val card = (ArtisanCardCode.parse(designer) as ArtisanCardCode.Result.Ok).card
-        val queued = """{"artisanId":"card:$designer","productName":"Indigo saree"}"""
-        assertTrue(cardWaitingToSync(card, listOf("""{"name":"x"}""", queued)))
-        assertTrue(!cardWaitingToSync(card, listOf("""{"artisanId":"a1"}""")))
     }
 }

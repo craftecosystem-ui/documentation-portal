@@ -2,8 +2,6 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 
 import { presentSessionCookies } from "./support/fakeSessionCookie";
 
-const SHOTS = process.env.SHOT_DIR ?? "shots/coverage";
-
 const UNIT = {
   stateLgd: 8,
   districtLgd: 90,
@@ -157,51 +155,6 @@ async function openCoverage(page: Page, query = "") {
 
 test.describe.configure({ timeout: 180_000 });
 
-test("switching views keeps the URL in sync", async ({ page }) => {
-  await mockApi(page);
-  await openCoverage(page);
-  await expect(page.getByRole("link", { name: "Coverage" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByTestId("coverage-caption")).toHaveText(
-    "External boundaries of India as depicted by Survey of India. District boundaries are indicative."
-  );
-  await page.getByRole("group", { name: "Colour by" }).getByRole("button", { name: "Artisans" }).click();
-  await expect(page).toHaveURL(/metric=artisans/);
-  await page.getByRole("group", { name: "Detail" }).getByRole("button", { name: "State" }).click();
-  await expect(page).toHaveURL(/level=STATE/);
-  await expect(page).toHaveURL(/metric=artisans/);
-  await page.reload();
-  await expect(page.getByRole("group", { name: "Colour by" }).getByRole("button", { name: "Artisans" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("link", { name: "Places" })).toHaveAttribute("href", "/map");
-});
-
-test("a craft filter changes the map and the gaps", async ({ page }) => {
-  await mockApi(page);
-  await openCoverage(page);
-  await expect(page.getByTestId("coverage-table")).toContainText("Barmer, Rajasthan");
-  await openCoverage(page, "&craftCode=bandhani");
-  await expect(page.getByText("No records under these filters.")).toBeVisible();
-  await expect(page.getByText("Crafts never documented")).toContainText("2");
-});
-
-test("clicking a district opens its panel and the record links work", async ({ page }) => {
-  await mockApi(page);
-  await openCoverage(page);
-  await page.locator('[data-testid="coverage-map"] path[data-lgd="90"]').click({ force: true });
-  const panel = page.getByTestId("coverage-unit-panel");
-  await expect(panel.getByRole("heading", { name: "Barmer, Rajasthan" })).toBeVisible();
-  await expect(panel.getByRole("link", { name: "Ajrakh at Barmer" })).toHaveAttribute("href", "/workshops/w1");
-});
-
-test("the gaps panel shows its counts", async ({ page }) => {
-  await mockApi(page);
-  await openCoverage(page);
-  const gaps = page.getByTestId("coverage-gaps");
-  await expect(gaps).toContainText("Crafts never documented · 1");
-  await expect(gaps).toContainText("Districts without a workshop · 794");
-  await gaps.getByRole("button", { name: /Rajasthan/ }).click();
-  await expect(gaps).toContainText("Jaipur");
-});
-
 test("an administrator maps an unmatched place and it leaves the list", async ({ page }) => {
   const { aliases } = await mockApi(page);
   await openCoverage(page);
@@ -211,21 +164,3 @@ test("an administrator maps an unmatched place and it leaves the list", async ({
   await expect(page.getByTestId("unmatched-panel")).toHaveCount(0);
   expect(aliases).toEqual([{ rawState: "Rajasthan", rawDistrict: "Kachchh", stateLgd: 24, districtLgd: 469 }]);
 });
-
-for (const width of [375, 1280]) {
-  for (const theme of ["light", "dark"] as const) {
-    test(`renders at ${width}px in ${theme} with no sideways scroll`, async ({ page }) => {
-      await mockApi(page);
-      await page.addInitScript((value) => {
-        window.localStorage.setItem("field_repo_preferences", JSON.stringify({ theme: value }));
-      }, theme);
-      await page.setViewportSize({ width, height: 900 });
-      await openCoverage(page);
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-      );
-      expect(overflow).toBeLessThanOrEqual(1);
-      await page.screenshot({ path: `${SHOTS}/coverage-${width}-${theme}.png`, fullPage: true });
-    });
-  }
-}

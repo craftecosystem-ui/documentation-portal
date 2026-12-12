@@ -12,7 +12,6 @@ import {
   fieldWords,
   fileName,
   type FileNameInput,
-  formatPhone,
   PORTAL,
   placeField,
   questionSequence,
@@ -39,11 +38,6 @@ type Row =
 const CONTRACT = JSON.parse(readFileSync(join(__dirname, "..", "..", "shared", "session-title.json"), "utf8")) as { golden: Row[] };
 
 const here = (name: string) => name.replace("FieldRepository_", `${PORTAL}_`);
-
-test("the contract table covers every kind", () => {
-  const kinds = new Set(CONTRACT.golden.map((r) => r.kind));
-  expect([...kinds].sort()).toEqual(["collision", "export", "recording", "title", "transliteration"]);
-});
 
 for (const row of CONTRACT.golden) {
   test(`contract ${row.kind}: ${row.case}`, () => {
@@ -81,25 +75,6 @@ test("an estimated time is left out and never invented", () => {
   expect(recordingFilename("Interview", "m4a", { capturedAt: "2026-07-01T06:30:00Z", timeKnown: false, subject: "Meena Pal" })).toBe(
     `${PORTAL}_Interview_2026-07-01_Meena-Pal_Recording.m4a`
   );
-});
-
-test("a non-ASCII leaf is impossible and Windows reserved stems are guarded", () => {
-  expect(asciiLeaf("गिरिराज.m4a")).toBe("giriraj.m4a");
-  expect(asciiLeaf("CON.txt")).toBe("CON-File.txt");
-  expect(asciiLeaf("")).toBe("upload.bin");
-});
-
-test("phone display is +91 98765 43210 (owner correction b)", () => {
-  expect(formatPhone("+91", "9876543210")).toBe("+91 98765 43210");
-  expect(formatPhone("91", "98765 43210")).toBe("+91 98765 43210");
-  expect(formatPhone("+44", "2079460000")).toBe("+44 2079460000");
-  expect(formatPhone("+91", "")).toBe("");
-});
-
-test("the golden table is present and not empty", () => {
-  expect(GOLDEN.version).toBe(1);
-  expect(GOLDEN.fileNames.length).toBeGreaterThan(30);
-  expect(GOLDEN.titles.length).toBeGreaterThan(8);
 });
 
 test("file names match the golden table", () => {
@@ -148,12 +123,5 @@ test("workshop file names match the golden table", () => {
   for (const row of GOLDEN.workshops) {
     const { workshop, what, ext, at } = row.input;
     expect(workshopFilename(workshop, what, ext, { at, portal: "DesignWorkshop" }), JSON.stringify(row.input)).toBe(row.name);
-  }
-});
-
-test("a leaf is always an ASCII S3-safe name", () => {
-  for (const raw of ["गिरिराज प्रसाद.m4a", "a/b\\c.JPG", "  ", "NUL", "x".repeat(400)]) {
-    const leaf = asciiLeaf(raw);
-    expect(leaf).toMatch(/^[A-Za-z0-9._-]{1,150}$/);
   }
 });

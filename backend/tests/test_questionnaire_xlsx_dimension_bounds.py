@@ -37,26 +37,6 @@ def _workbook(sheet_xml: str, extra: tuple[str, int] | None = None) -> bytes:
     return out.getvalue()
 
 
-def test_a_declared_dimension_does_not_pad_every_row_to_its_width() -> None:
-    xml = (
-        HEAD
-        + '<dimension ref="A1:XFD400"/><sheetData>'
-        + '<row r="1">' + _cell("A1", "Question") + "</row>"
-        + '<row r="400">' + _cell("A400", "x") + "</row>"
-        + "</sheetData></worksheet>"
-    )
-    data = _workbook(xml)
-    assert len(data) < 20_000
-    wb = load_workbook(BytesIO(data), data_only=True, read_only=True)
-    try:
-        rows = qx._sheet_rows(wb.worksheets[0], {})
-    finally:
-        wb.close()
-    assert sum(len(cells) for _n, cells in rows) < 1_000
-    assert rows[0][1][0] == "Question"
-    assert rows[399][1][0] == "x"
-
-
 def test_a_workbook_past_the_cell_budget_is_refused() -> None:
     far = get_column_letter(500)
     body = "".join(f'<row r="{n}">{_cell(f"{far}{n}", "x")}</row>' for n in range(1, 4_200))

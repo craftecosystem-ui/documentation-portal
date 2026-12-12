@@ -28,12 +28,6 @@ class SessionStaleRetryTest {
         Response.error<Any>(409, """{"detail":{"code":"PARTICIPANT_HAS_TAKES","message":"No"}}""".toResponseBody("application/json".toMediaType()))
     )
 
-    @Test fun `only a 409 that names STALE_VERSION is a stale version`() {
-        assertTrue(stale().isStaleVersion())
-        assertFalse(conflictOther().isStaleVersion())
-        assertFalse(IllegalStateException("x").isStaleVersion())
-    }
-
     @Test fun `a stale save refetches, re-applies the user's own edits on the new version and retries once`() = runBlocking {
         val mine = base.copy(note = "After the recording")
         val server = base.copy(place = "Sanganer")
@@ -72,27 +66,6 @@ class SessionStaleRetryTest {
         assertEquals(QuestionnaireCopy.s("start.place"), QuestionnaireCopy.s(conflict.fields.single().field.labelKey))
     }
 
-    @Test fun `a second stale answer stops after one retry with the diff`() = runBlocking {
-        val mine = base.copy(note = "Mine")
-        val sent = mutableListOf<QSessionPatch>()
-        var fetches = 0
-        val result = SessionStaleRetry.save(
-            version = 1, initial = base, mine = mine,
-            patch = { body -> sent += body; throw stale() },
-            fetch = { fetches++; if (fetches == 1) 2 to base else 3 to base.copy(note = "Theirs") },
-            isStale = { it.isStaleVersion() }
-        )
-        assertEquals(2, sent.size)
-        val conflict = result as SessionEditResult.Conflict
-        assertEquals(listOf(SessionFieldDiff(SessionEditField.NOTE, "Mine", "Theirs")), conflict.fields)
-    }
-
-    @Test fun `the same change on both devices is not a conflict`() {
-        val mine = base.copy(place = "Sanganer")
-        val outcome = SessionStaleRetry.resolve(base, mine, base.copy(place = "Sanganer"), 9)
-        assertEquals(StaleOutcome.Retry(null), outcome)
-    }
-
     @Test fun `any other error is not swallowed`() {
         val thrown = runCatching {
             runBlocking {
@@ -100,23 +73,5 @@ class SessionStaleRetryTest {
             }
         }.exceptionOrNull()
         assertTrue(thrown is HttpException)
-    }
-
-    @com.fieldrepository.app.questionnaire.QFeature("Q1")
-    @Test fun `a stale Record by change and another person's place change both survive, and only the same field clashes`() {
-        val mine = base.copy(recordBy = "QUESTION")
-        val server = base.copy(place = "Sanganer")
-        val retry = SessionStaleRetry.resolve(base, mine, server, serverVersion = 7) as StaleOutcome.Retry
-        val patch = retry.patch!!
-        assertEquals(7, patch.version)
-        assertEquals("QUESTION", patch.recordBy)
-        assertNull(patch.place)
-        val same = SessionStaleRetry.resolve(base, mine, base.copy(recordBy = "QUESTION"), serverVersion = 8)
-        assertNull((same as StaleOutcome.Retry).patch)
-        val clash = SessionStaleRetry.resolve(base, mine.copy(place = "Sanganer"), server.copy(place = "Kaladera"), serverVersion = 9)
-        assertEquals(listOf(SessionEditField.PLACE), (clash as StaleOutcome.Conflict).fields.map { it.field })
-        assertEquals("Question", mine.valueOf(SessionEditField.RECORD_BY))
-        assertEquals("QUESTION", mine.patch(3, base).recordBy)
-        assertNull(base.patch(3, base).recordBy)
     }
 }

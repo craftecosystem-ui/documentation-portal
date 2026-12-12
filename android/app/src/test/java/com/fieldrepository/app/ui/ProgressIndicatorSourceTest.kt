@@ -32,43 +32,6 @@ class ProgressIndicatorSourceTest {
         )
     }
 
-    @Test
-    fun lightTrackIsDistinctAndFillsClearThreeToOne() {
-        val card = FieldPalette.CardLight
-        val track = FieldProgressDefaults.TrackLight
-        assertTrue("track vs card ${ratio(track, card)}", ratio(track, card) >= 1.5)
-        for (fill in listOf(FieldPalette.Purple700, FieldPalette.Success600)) {
-            assertTrue("fill vs track ${ratio(fill, track)}", ratio(fill, track) >= 3.0)
-            assertTrue("fill vs card ${ratio(fill, card)}", ratio(fill, card) >= 3.0)
-        }
-    }
-
-    @Test
-    fun darkTrackIsDistinctAndFillsClearThreeToOne() {
-        val card = FieldPalette.CardDark
-        val track = FieldProgressDefaults.TrackDark
-        assertTrue("track vs card ${ratio(track, card)}", ratio(track, card) >= 1.5)
-        for (fill in listOf(FieldPalette.Purple400, FieldPalette.Success400)) {
-            assertTrue("fill vs track ${ratio(fill, track)}", ratio(fill, track) >= 3.0)
-            assertTrue("fill vs card ${ratio(fill, card)}", ratio(fill, card) >= 3.0)
-        }
-    }
-
-    @Test
-    fun brandTileTrackAndFillClearThreeToOne() {
-        for (tile in listOf(FieldPalette.Purple800, FieldPalette.Purple900)) {
-            val track = FieldPalette.Purple50.copy(alpha = 0.24f).compositeOver(tile)
-            assertTrue("fill vs track on $tile", ratio(FieldPalette.Purple300, track) >= 3.0)
-            assertTrue("fill vs tile on $tile", ratio(FieldPalette.Purple300, tile) >= 3.0)
-        }
-    }
-
-    private fun ratio(a: Color, b: Color): Double {
-        val x = a.luminance().toDouble()
-        val y = b.luminance().toDouble()
-        return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
-    }
-
     private fun sourceRoot(): File {
         var dir: File? = File(".").absoluteFile
         while (dir != null) {

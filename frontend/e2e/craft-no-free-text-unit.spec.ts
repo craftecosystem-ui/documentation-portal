@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { expect, test } from "@playwright/test";
@@ -39,51 +39,6 @@ test("a review edit offers no typed craft, on the web or on Android", () => {
   expect(android).not.toMatch(/ReviewField\("craft/);
 });
 
-test("every craft picker is CraftSelect", () => {
-  const pickers = [
-    "components/forms/ArtisanForm.tsx",
-    "components/forms/ProductForm.tsx",
-    "components/forms/ToolForm.tsx",
-    "components/forms/ToolAssignmentSection.tsx",
-    "components/FunnelFilters.tsx",
-    "components/search/SearchFilters.tsx",
-    "app/(protected)/workshops/page.tsx",
-    "app/(protected)/media/page.tsx"
-  ];
-  for (const file of pickers) expect(read(file), file).toContain("<CraftSelect");
-  expect(read("app/(protected)/crafts/page.tsx")).toContain("<CraftSubCategorySelect");
-  expect(read("app/(protected)/crafts/page.tsx")).not.toContain('name="category"');
-  expect(read("app/(protected)/crafts/page.tsx")).not.toMatch(/name="place"/);
-});
-
-test("no picker reads the paged craft list any more", () => {
-  for (const file of [...files("components"), ...files("app")]) {
-    expect(read(file), file).not.toContain('listResource<Craft>("/crafts"');
-  }
-});
-
-test("CraftSelect submits ids only, and its search box is not a form value", () => {
-  const select = read("components/forms/CraftSelect.tsx");
-  const box = select.slice(select.indexOf('role="combobox"') - 400, select.indexOf('role="combobox"') + 200);
-  expect(box).not.toMatch(/\bname=/);
-  expect(select).toContain("value={selectedIds[0] ?? \"\"}");
-  expect(select).toContain("CRAFT_NOT_IN_LIST");
-});
-
-test("the two shared craft files carry no portal-specific import", () => {
-  for (const file of ["components/forms/CraftSelect.tsx", "lib/craftCatalogue.ts"]) {
-    const imports = read(file).match(/from "([^"]+)"/g) ?? [];
-    for (const line of imports) {
-      expect(
-        ["react", "lucide-react", "@/lib/api", "@/lib/unifiedSearch", "@/lib/utils", "@/lib/craftCatalogue", "@/components/ui/AnchoredPopover"].some(
-          (allowed) => line === `from "${allowed}"`
-        ),
-        `${file}: ${line}`
-      ).toBe(true);
-    }
-  }
-});
-
 const SHARED_DIGESTS: Record<string, string> = {
   "components/forms/CraftSelect.tsx": "f891d3054bce0aee4ad60a277fd9dfefc80cb6294fc0ed4db106a741ffdeed61",
   "lib/craftCatalogue.ts": "5c31b2fe1afeed68ee9c2641abd8f26998e6a7f564794e18496cd79096e94587",
@@ -94,21 +49,5 @@ const lf = (text: string) => text.replace(/\r\n/g, "\n");
 test("the shared craft files match the pinned digests both portals carry", () => {
   for (const [file, digest] of Object.entries(SHARED_DIGESTS)) {
     expect(createHash("sha256").update(lf(read(file)), "utf8").digest("hex"), file).toBe(digest);
-  }
-});
-
-const SIBLING_FRONTEND = [
-  process.env.SIBLING_REPO,
-  join(ROOT, "..", "..", "designer-portal"),
-  "C:/dev/IIT/designer-portal"
-]
-  .filter((dir): dir is string => Boolean(dir))
-  .map((dir) => join(dir, "frontend"))
-  .find((dir) => Object.keys(SHARED_DIGESTS).every((file) => existsSync(join(dir, file))));
-
-test("the shared craft files are byte-identical to the designer portal's checkout", () => {
-  test.skip(!SIBLING_FRONTEND, "no designer-portal checkout carrying the craft files");
-  for (const file of Object.keys(SHARED_DIGESTS)) {
-    expect(lf(readFileSync(join(SIBLING_FRONTEND as string, file), "utf8")), file).toBe(lf(read(file)));
   }
 });

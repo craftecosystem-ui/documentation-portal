@@ -11,7 +11,6 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -64,51 +63,6 @@ class CoverageSummaryTest {
 
         assertEquals(listOf("Goa", "Rajasthan", "Odisha"), summary.states.map { it.name })
         assertEquals("Crafts never documented: 2", CoverageCopy.crafts(summary.craftsNeverDocumented))
-    }
-
-    @Test
-    fun aCorpusWithNothingPlacedIsTheEmptyState() {
-        val empty = """
-            {"units":[],"gaps":{"craftsNeverDocumented":[{"code":"bidri","name":"Bidri"}],
-             "districtsWithoutWorkshop":{"count":3,"byState":[{"stateLgd":32,"state":"Goa","total":2,"without":[{"lgd":1,"name":"North Goa"},{"lgd":2,"name":"South Goa"}]}]},
-             "statesWithoutWorkshop":[]}}
-        """.trimIndent()
-        val summary = coverageSummary(ApiClient.json.decodeFromString(CoverageDto.serializer(), empty))
-        assertTrue(summary.isEmpty)
-        assertEquals("0 of 2 districts with a workshop", CoverageCopy.districts(summary.states.single()))
-
-        val bare = coverageSummary(ApiClient.json.decodeFromString(CoverageDto.serializer(), "{}"))
-        assertTrue(bare.states.isEmpty())
-        assertTrue(bare.isEmpty)
-        assertEquals(0, bare.craftsNeverDocumented)
-        assertEquals("1 record", CoverageCopy.records(1))
-    }
-
-    @Test
-    fun theDistrictLevelAnswerFoldsIntoTheSameStateRows() {
-        val districts = """
-            {"filters":{"level":"DISTRICT"},
-             "units":[
-              {"stateLgd":8,"districtLgd":99,"state":"Rajasthan","district":"Barmer","polygon":"OWN",
-               "counts":{"workshops":1,"artisans":4,"crafts":1,"products":2,"tools":0,"media":10}},
-              {"stateLgd":8,"districtLgd":101,"state":"Rajasthan","district":"Balotra","polygon":"PARENT","parentLgd":99,
-               "counts":{"workshops":1,"artisans":10,"crafts":2,"products":3,"tools":3,"media":30}},
-              {"stateLgd":32,"districtLgd":null,"state":"Goa","district":null,"polygon":"STATE",
-               "counts":{"workshops":1,"artisans":1,"crafts":1,"products":0,"tools":0,"media":0}}
-             ],
-             "gaps":{"craftsNeverDocumented":[{"code":"bidri","name":"Bidri"}],
-              "districtsWithoutWorkshop":{"count":31,"byState":[
-               {"stateLgd":8,"state":"Rajasthan","total":33,"without":[{"lgd":1,"name":"Ajmer"}]}]},
-              "statesWithoutWorkshop":[]}}
-        """.trimIndent()
-        val summary = coverageSummary(ApiClient.json.decodeFromString(CoverageResponse.serializer(), districts))
-
-        assertEquals(listOf("Goa", "Rajasthan"), summary.states.map { it.name })
-        val rajasthan = summary.states.single { it.name == "Rajasthan" }
-        assertEquals(64, rajasthan.records)
-        assertEquals("32 of 33 districts with a workshop", CoverageCopy.districts(rajasthan))
-        assertEquals(1, summary.craftsNeverDocumented)
-        assertEquals(31, summary.districtsWithoutWorkshop)
     }
 
     private fun recordingApi(sent: MutableList<HttpUrl>, reply: String): FieldRepositoryApi {

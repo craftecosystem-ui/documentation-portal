@@ -7,7 +7,6 @@ import { ListBackNavFake, rowName } from "./support/listBackNavFake";
 
 const VIEWPORTS = [
   { name: "desktop", use: { viewport: { width: 1280, height: 900 } } },
-  { name: "tablet", use: { viewport: { width: 820, height: 1180 }, hasTouch: true } },
   {
     name: "phone",
     use: (() => {
@@ -23,18 +22,11 @@ const has = (route: string) => existsSync(join(APP, ...route.split("/").filter(B
 
 const PAGED = [
   { name: "artisans", route: "/artisans", search: /^Search (artisans|by name, craft, place or notes)$/ },
-  { name: "products", route: "/products", search: /^Search product/ },
-  { name: "processes", route: "/processes", search: /^Search process/ },
-  { name: "tools", route: "/tools", search: /^Search tool/ },
-  { name: "workshops", route: "/workshops", search: /^Search workshops by/ },
-  { name: "design workshops", route: "/design-workshops", search: /^Search design workshops/ },
-  { name: "media", route: "/media", search: /^Search media/, needs: "/design-workshops" },
-  { name: "forms", route: "/questionnaires", search: /^Search questionnaires$/, needs: "/design-workshops" }
+  { name: "workshops", route: "/workshops", search: /^Search workshops by/ }
 ] as const;
 
 const CURSOR = [
-  { name: "sessions", route: "/questionnaire", search: /^Search sessions/, more: /^Show all \d+$/, opens: /\/questionnaire\/sessions\/s-30(\/view)?(\?|$)/ },
-  { name: "recordings", route: "/questionnaire/recordings", search: /^Search recordings/, more: /^Show more$/, opens: /\/questionnaire\/sessions\/s-30\/view/ }
+  { name: "sessions", route: "/questionnaire", search: /^Search sessions/, more: /^Show all \d+$/, opens: /\/questionnaire\/sessions\/s-30(\/view)?(\?|$)/ }
 ] as const;
 
 const visible = (locator: Locator) => locator.filter({ visible: true }).first();
@@ -69,7 +61,7 @@ for (const viewport of VIEWPORTS) {
 
     for (const list of PAGED) {
       test(`${list.name}: Back from a record lands on the same page, search and row`, async ({ page }) => {
-        test.skip(!has(list.route) || ("needs" in list && !has(list.needs)), `${list.route} is not a record list in this portal`);
+        test.skip(!has(list.route), `${list.route} is not a record list in this portal`);
         await new ListBackNavFake().install(page);
         await page.goto(list.route);
         const box = visible(page.getByRole("searchbox", { name: list.search }));

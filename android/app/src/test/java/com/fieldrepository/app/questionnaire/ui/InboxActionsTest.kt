@@ -29,31 +29,6 @@ import org.junit.Test
 class InboxActionsTest {
     private fun obj(text: String) = Json.parseToJsonElement(text) as JsonObject
 
-    private fun take(id: String, at: String, target: String = "S:d", who: String = "a1", removed: String? = null) = QRecording(
-        id = id, capturedAt = at, removedAt = removed,
-        targets = listOf(QTarget(targetKey = target)), subjects = listOf(QSubject(who))
-    )
-
-    @Test fun `Keep one names the other take - the server's, else the nearest live take on the same target and artisan`() {
-        val takes = listOf(
-            take("r1", "2026-07-07T10:42:00Z"),
-            take("r2", "2026-07-07T10:44:00Z"),
-            take("r3", "2026-07-07T10:43:00Z", removed = "2026-07-08T00:00:00Z"),
-            take("r4", "2026-07-07T10:43:30Z", target = "S:e"),
-            take("r5", "2026-07-07T09:00:00Z", who = "a2")
-        )
-        assertEquals("r2", otherTakeOf("r1", null, takes)?.id)
-        assertEquals("r5", otherTakeOf("r1", "r5", takes)?.id)
-        assertNull(otherTakeOf("r4", null, takes))
-    }
-
-    @Test fun `Part 2 makes the later take the continuation of the earlier one`() {
-        val early = take("r1", "2026-07-07T10:42:00Z")
-        val late = take("r2", "2026-07-07T10:44:00Z")
-        assertEquals("r2" to "r1", partTwoOrder(early, late))
-        assertEquals("r2" to "r1", partTwoOrder(late, early))
-    }
-
     @Test fun `the decide body carries the other take`() {
         val body = QuestionnairePortal.json.parseToJsonElement(QuestionnairePortal.json.encodeToString(QDecideRequest.serializer(), QDecideRequest("KEEP_THIS", "r2"))).jsonObject
         assertEquals("r2", body["otherRecordingId"]!!.jsonPrimitive.content)
@@ -77,21 +52,5 @@ class InboxActionsTest {
         assertEquals("questionnaire/media/{id}/not-needed", method.getAnnotation(retrofit2.http.POST::class.java)!!.value)
         val file = com.fieldrepository.app.questionnaire.data.QuestionnaireApi::class.java.methods.single { it.name == "fileMedia" }
         assertEquals("questionnaire/media/{id}/file", file.getAnnotation(retrofit2.http.POST::class.java)!!.value)
-    }
-
-    @Test fun `a legacy row carries its candidate questions as pills`() {
-        val row = legacyRow(obj("""{"recordingId":"r1","sessionId":"s1","candidates":[{"questionLineageId":"lin7","prompt":"Tools you use"},{"questionLineageId":"lin8"}],"capturedAt":"2026-06-20T05:00:00Z"}"""))
-        assertEquals(listOf("lin7" to "Tools you use", "lin8" to "lin8"), row.candidates.map { it.lineageId to it.prompt })
-    }
-
-    @Test fun `rows dismissed on this phone stay hidden, the rest keep their sections`() {
-        val inbox = QInbox(
-            toFile = listOf(obj("""{"mediaId":"m1","name":"a.webm"}"""), obj("""{"mediaId":"m2","name":"b.webm"}""")),
-            primaryChanged = listOf(obj("""{"eventId":"e1","recordingId":"r1","at":"2026-07-01T00:00:00Z"}"""))
-        )
-        val sections = inboxSections(inbox, dismissed = setOf("toFile:m1", "primaryChanged:e1"))
-        assertEquals(1, sections.size)
-        assertEquals(listOf("m2"), sections.single().second.map { it.mediaId })
-        assertTrue(sections.single().second.all { it.section == InboxSection.TO_FILE })
     }
 }

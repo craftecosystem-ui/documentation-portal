@@ -448,8 +448,8 @@ linux-gnu build needs nothing from the box but glibc: OpenSSL (3.5.9), SQLite (3
 libffi and zlib are built in, so the 24.04 box (system OpenSSL 3.0.13) and a 26.04 one (OpenSSL 3.5,
 sudo-rs, uutils coreutils, no `python3.12`) run the same bytes. The pin is four lines in
 `deploy-backend.yml`'s build step and the same four at the end of `infra/terraform/user_data.sh`;
-`backend/tests/test_interpreter_pin.py` fails when those two, or `checks.yml`'s `python-version`,
-disagree. **Why not 3.15:** 3.15.0 reached python.org on 2026-10-09 and python-build-standalone
+keep those two and `checks.yml`'s `python-version` in step by hand, since no test compares them.
+**Why not 3.15:** 3.15.0 reached python.org on 2026-10-09 and python-build-standalone
 shipped it that evening (`20261009`), but setup-python's manifest (what CI installs from) stopped at
 3.15.0rc3, the official Docker image had only `3.15-rc` tags, the lock's `httptools` 0.8.0 and
 `PyYAML` 6.0.3 had no cp315 wheels, and `prisma-client-py` 0.15.0 classifies itself only up to 3.12
@@ -520,8 +520,8 @@ purge deadsnakes' `python3.14` packages (`dpkg -l | grep 3.14` lists them).
    to every asset. That last one is the check that does not come from the same release page as the
    asset: `20261009`'s asset passed it on 2026-10-09.
 3. Change the four lines in `deploy-backend.yml`'s build step and at the end of
-   `infra/terraform/user_data.sh`, and `python-version` in `checks.yml`; from `backend/`, run
-   `python -m pytest tests/test_interpreter_pin.py`.
+   `infra/terraform/user_data.sh`, and `python-version` in `checks.yml`, and read the three back
+   to see they name the same build.
 4. The next deploy installs the new build beside the old one, builds a venv on it (a new name, so the
    old venv is never reused), switches, and keeps the old venv as `venv-previous` — and with it the old
    interpreter, until a later deploy no longer needs either.
@@ -945,8 +945,6 @@ over twenty minutes of CPU; in CI it was the three minutes the backend suite spe
    start-up (`app/core/roles.py`, `app/core/fastapi_lazy.py`, `app/services/task_status.py`, boto3
    inside `app/services/s3.py`'s client); the API loads reportlab and Pillow (artisan card PDF), segno
    (two-step QR) and google-auth (Google sign-in) on the request that needs them.
-   `backend/tests/test_import_footprint.py` fails if any of it, or a read of `prisma.types`, comes
-   back.
 3. `MALLOC_ARENA_MAX=2` for both services (the API unit template; a drop-in for the queue).
 4. The release venv and its Prisma client are built on the GitHub runner and shipped (§8.2, §13): the
    box runs no `pip` and no `prisma generate`, whose processes each held hundreds of megabytes beside

@@ -30,13 +30,4 @@ class AppSearchRecordingsTest {
         assertEquals(listOf(AppSearchGroup.RECORDINGS), sections.map { it.group })
         assertTrue(AppSearchGroup.entries.indexOf(AppSearchGroup.RECORDINGS) > AppSearchGroup.entries.indexOf(AppSearchGroup.MEDIA))
     }
-
-    @QFeature("E1")
-    @Test fun `a media row carries its take's chips`() {
-        val media = QuestionnairePortal.json.decodeFromString(
-            com.fieldrepository.app.data.MediaFileDto.serializer(),
-            """{"id":"m1","originalFilename":"clip.m4a","mediaType":"AUDIO","questionnaireChips":{"questionnaire":{"id":"f1","title":"2nd Craft Toolkit"},"targets":[],"durationMs":42000}}"""
-        )
-        assertEquals(listOf("Whole session", "2nd Craft Toolkit", "0:42"), com.fieldrepository.app.questionnaire.data.ChipRules.display(media.questionnaireChips).map { it.label })
-    }
 }

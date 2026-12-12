@@ -120,7 +120,8 @@ def human_message(error: Mapping[str, Any]) -> str:
     kind = str(error.get("type") or "")
     loc = tuple(error.get("loc") or ())
     raw = str(error.get("msg") or "")
-    ctx = error.get("ctx") if isinstance(error.get("ctx"), Mapping) else {}
+    raw_ctx = error.get("ctx")
+    ctx: Mapping[str, Any] = raw_ctx if isinstance(raw_ctx, Mapping) else {}
     label = field_label(loc)
     subject = label or "This value"
 
@@ -239,4 +240,4 @@ async def request_validation_handler(request: Request, exc: RequestValidationErr
 
 
 def install_validation_handler(app: FastAPI) -> None:
-    app.add_exception_handler(RequestValidationError, request_validation_handler)
+    app.exception_handler(RequestValidationError)(request_validation_handler)

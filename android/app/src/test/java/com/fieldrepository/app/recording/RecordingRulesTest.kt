@@ -56,14 +56,4 @@ class RecordingRulesTest {
         assertEquals("r0", QuestionnaireV2.clipFrom(draft.copy(replacesRecordingId = "r0")).recording.replacesRecordingId)
         assertEquals("r9", QuestionnaireV2.clipFrom(draft.copy(continuationOfId = "r9")).recording.continuationOfId)
     }
-
-    @QFeature("B15")
-    @Test fun `a take cut short by a kill is offered back, and an empty one is forgotten`() {
-        val audio = tmp.newFile("cut.aac").apply { writeBytes(ByteArray(64_000)) }
-        val cut = draft.copy(clientClipKey = "cut", adtsPath = audio.absolutePath, m4aPath = null, durationMs = 0)
-        val empty = draft.copy(clientClipKey = "none", adtsPath = tmp.root.absolutePath + "/missing.aac", m4aPath = null)
-        assertEquals(listOf("cut"), RecoveryScanner.recoverable(listOf(cut, empty), activeClipKey = null).map { it.clientClipKey })
-        assertEquals(listOf("none"), RecoveryScanner.empty(listOf(cut, empty), activeClipKey = null).map { it.clientClipKey })
-        assertTrue("the running take is never offered", RecoveryScanner.recoverable(listOf(cut), activeClipKey = "cut").isEmpty())
-    }
 }

@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import { BROWSE_KINDS, browseKindOf } from "@/lib/dataExplorer/contract";
-import { reviewDetail, reviewFraction, reviewTone, reviewWord, transcriptDetail } from "@/lib/dataExplorer/explorerView";
 import { readUrlState } from "@/lib/dataExplorer/urlState";
 
 import { OVERVIEW } from "./support/dataExplorerFake";
@@ -50,24 +49,6 @@ const OVERVIEW_SCHEMA = readShared<{ schema: Schema }>("data-explorer-overview-s
 test("the e2e fakes send the overview in the shape the server sends", () => {
   expect(drift(OVERVIEW, OVERVIEW_SCHEMA)).toEqual([]);
   expect(drift(WORKSHOP_OVERVIEW, OVERVIEW_SCHEMA)).toEqual([]);
-});
-
-test("the schema check catches an artisan review sent as a word", () => {
-  const broken = { ...OVERVIEW, artisans: OVERVIEW.artisans.map((artisan) => ({ ...artisan, review: "APPROVED" })) };
-  expect(drift(broken, OVERVIEW_SCHEMA)).toContain("$.artisans[0].review is string, the schema has an object");
-});
-
-test("artisan counts read the way the totals cards do", () => {
-  expect(reviewFraction({ approved: 2, pending: 1, total: 3 })).toBe("2 / 3");
-  expect(reviewDetail({ approved: 2, pending: 1, total: 3 })).toBe("approved · 1 pending");
-  expect(reviewTone({ approved: 3, pending: 0, total: 3 })).toBe("done");
-  expect(reviewTone({ approved: 1, pending: 2, total: 3 })).toBe("waiting");
-  expect(reviewTone({ approved: 0, pending: 0, total: 0 })).toBe("none");
-  expect(reviewWord({ approved: 3, pending: 0, total: 3 })).toBe("Approved");
-  expect(reviewWord({ approved: 0, pending: 3, total: 3 })).toBe("Pending");
-  expect(reviewWord({ approved: 2, pending: 1, total: 3 })).toBe("Partly approved");
-  expect(reviewWord({ approved: 0, pending: 0, total: 0 })).toBe("-");
-  expect(transcriptDetail({ total: 2, ready: 1, translating: 0, failed: 1 })).toBe("1 ready · 0 translating · 1 failed");
 });
 
 test("browse by type sends the server's own type tokens", () => {

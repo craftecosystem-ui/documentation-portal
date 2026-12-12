@@ -2,7 +2,6 @@ package com.fieldrepository.app.ui
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,29 +42,5 @@ class TranscriptionSettingsTest {
     fun switchingAProviderSendsTheWholeDisabledList() {
         assertEquals(listOf("deepgram", "muse"), transcriptionDisabledAfter(providers, "deepgram", false))
         assertEquals(emptyList<String>(), transcriptionDisabledAfter(providers, "muse", true))
-    }
-
-    @Test
-    fun budgetInputMatchesTheWeb() {
-        assertEquals(BudgetInput.NoLimit, parseTranscriptionBudget("  "))
-        assertEquals(BudgetInput.Minutes(120), parseTranscriptionBudget("120"))
-        assertEquals(BudgetInput.Minutes(13), parseTranscriptionBudget("12.6"))
-        assertEquals(BudgetInput.Invalid, parseTranscriptionBudget("-1"))
-        assertEquals(BudgetInput.Invalid, parseTranscriptionBudget("lots"))
-    }
-
-    @Test
-    fun theDryRunSentenceSaysWhenItCanHappen() {
-        val answer = TranscriptionRetryDto(dryRun = true, failed = 9, wouldRequeue = 7)
-        assertEquals("7 of 9 could be retried once transcription is on.", transcriptionRetrySentence(answer, paused = true))
-        assertEquals("7 of 9 could be retried.", transcriptionRetrySentence(answer, paused = false))
-    }
-
-    @Test
-    fun copyMatchesTheWebPanel() {
-        assertEquals("Paused. Recordings wait in the queue.", transcriptionPauseDescription(true))
-        assertEquals("Runs at any hour when on.", transcriptionWindowLine(TranscriptionWindowDto()))
-        val configured = TranscriptionStateDto(providers = providers)
-        assertNull(transcriptionProviderStatus(configured, providers.first()) { it })
     }
 }

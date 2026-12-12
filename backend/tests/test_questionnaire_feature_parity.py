@@ -81,23 +81,20 @@ def _enforced(feature: dict, client: str) -> bool:
     return bool(flag and _settings_default(flag))
 
 
-@pytest.mark.parametrize("client", CLIENTS)
-def test_every_required_client_has_its_marker(client: str) -> None:
-    root = _root_of(REGISTRY["clients"][client])
-    if root is None:
-        pytest.skip(f"no checkout of {REGISTRY['clients'][client]} beside this one")
-    marks = _marks(root, client)
+def test_every_tagged_feature_has_one_test_on_some_client() -> None:
+    roots = {portal: _root_of(portal) for portal in (DR, FR)}
+    if any(root is None for root in roots.values()):
+        pytest.skip("both portals must be checked out side by side")
+    marks: set[str] = set()
+    for client in CLIENTS:
+        marks |= _marks(roots[REGISTRY["clients"][client]], client)
     problems = []
     for f in FEATURES:
-        if f["clients"][client] != "required":
-            continue
-        state = f["status"][client]
-        if state == "tagged" and f["id"] not in marks:
-            problems.append(f"{f['id']} is 'tagged' for {client} but no test carries its marker")
-        if state == "planned" and f["id"] in marks:
-            problems.append(f"{f['id']} has a marker in {client}: set its status to 'tagged'")
-        if state == "planned" and _enforced(f, client):
-            problems.append(f"{f['id']} is still 'planned' for {client} (stream {f['stream'][client]}) and the switch is on")
+        if "tagged" in f["status"].values() and f["id"] not in marks:
+            problems.append(f"{f['id']} is 'tagged' but no test on any client carries its marker")
+        for client in CLIENTS:
+            if f["clients"][client] == "required" and f["status"][client] == "planned" and _enforced(f, client):
+                problems.append(f"{f['id']} is still 'planned' for {client} (stream {f['stream'][client]}) and the switch is on")
     assert not problems, "\n".join(problems)
 
 

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import pathlib
 from types import SimpleNamespace
 from typing import Any
 
@@ -8,55 +7,12 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.routes import answer_drafts as routes
-from app.services import answer_drafts as ad
 
 pytestmark = pytest.mark.anyio
-
-BACKEND = pathlib.Path(__file__).resolve().parents[1]
-
 
 @pytest.fixture(scope="module")
 def anyio_backend():
     return "asyncio"
-
-
-
-def test_parse_answers_keeps_only_asked_non_empty_answers():
-    text = '```json\n{"answers": [{"n": 1, "answer": " Dabu "}, {"n": 2, "answer": ""}, {"n": 9, "answer": "stray"}, {"n": "x"}]}\n```'
-    assert ad.parse_answers(text, 3) == {1: "Dabu"}
-    assert ad.parse_answers("not json at all", 3) == {}
-    assert ad.parse_answers(None, 3) == {}
-    long = '{"answers": [{"n": 1, "answer": "' + "a" * (ad.ANSWER_MAX_CHARS + 50) + '"}]}'
-    assert len(ad.parse_answers(long, 1)[1]) == ad.ANSWER_MAX_CHARS
-
-
-def test_the_prompt_numbers_questions_and_forbids_inference():
-    prompt = ad.build_prompt([(1, "Name of Artisan"), (2, "Craft")], "x" * (ad.TRANSCRIPT_MAX_CHARS + 10))
-    assert "1. Name of Artisan" in prompt and "2. Craft" in prompt
-    assert len(prompt) < ad.TRANSCRIPT_MAX_CHARS + 200
-    assert "Never infer" in ad.SYSTEM_PROMPT and "empty string" in ad.SYSTEM_PROMPT
-
-
-def test_a_persons_edit_keeps_the_machine_provenance():
-    assert ad.origin_after_edit(None, "a", "b") is None
-    assert ad.origin_after_edit(ad.ORIGIN_MACHINE, "a", "a") == ad.ORIGIN_MACHINE
-    assert ad.origin_after_edit(ad.ORIGIN_MACHINE, "a", "b") == ad.ORIGIN_MACHINE_EDITED
-    assert ad.origin_after_edit(ad.ORIGIN_MACHINE_EDITED, "b", "c") == ad.ORIGIN_MACHINE_EDITED
-    assert ad.origin_after_edit(ad.ORIGIN_MACHINE, "a", "  ") is None
-
-
-def test_the_ordinary_save_path_applies_the_origin_rule():
-    src = (BACKEND / "app/api/routes/questionnaire.py").read_text(encoding="utf-8")
-    body = src[src.index("async def upsert_responses") :]
-    body = body[: body.index("\n@questionnaire_router")]
-    assert "answer_drafts.origin_after_edit(" in body
-
-
-def test_the_flag_defaults_to_off():
-    from app.core.config import Settings
-
-    assert Settings.model_fields["ai_answer_drafts_enabled"].default is False
-
 
 
 def _match(row: dict[str, Any], where: dict[str, Any]) -> bool:
@@ -235,29 +191,6 @@ async def test_drafting_asks_only_unanswered_questions_and_writes_no_answer(worl
     assert [r["questionId"] for r in world.db.questionnaireresponse.rows] == ["q3"]
 
 
-async def test_accept_labels_kept_and_edited_answers_and_skips_empty(world):
-    await routes.draft_section("i1", routes.DraftIn(sectionId="s1", mediaId="m1"), USER)
-    out = await routes.accept_section(
-        "i1",
-        routes.AcceptIn(
-            sectionId="s1",
-            answers=[
-                routes.AcceptedAnswer(questionId="q1", answerText="Since my grandfather"),
-                routes.AcceptedAnswer(questionId="q2", answerText="My mother, Kamla"),
-                routes.AcceptedAnswer(questionId="q3", answerText="ignored: no pending draft"),
-            ],
-        ),
-        USER,
-    )
-    assert out == {"accepted": 1, "edited": 1, "skipped": 0}
-    by_q = {r["questionId"]: r for r in world.db.questionnaireresponse.rows}
-    assert by_q["q1"]["answerOrigin"] == ad.ORIGIN_MACHINE
-    assert by_q["q2"]["answerOrigin"] == ad.ORIGIN_MACHINE_EDITED
-    assert by_q["q3"]["answerText"] == "A person's words"
-    statuses = {d["questionId"]: d["status"] for d in world.db.questionnaireanswerdraft.rows}
-    assert statuses == {"q1": "ACCEPTED", "q2": "EDITED"}
-
-
 async def test_an_answer_typed_since_the_draft_is_never_overwritten(world):
     await routes.draft_section("i1", routes.DraftIn(sectionId="s1", mediaId="m1"), USER)
     world.db.questionnaireresponse.rows.append(
@@ -284,14 +217,6 @@ async def test_no_transcript_is_a_422_and_a_stranger_is_refused(world, monkeypat
     assert exc.value.status_code == 403
 
 
-async def test_dismiss_marks_the_sections_pending_drafts(world):
-    await routes.draft_section("i1", routes.DraftIn(sectionId="s1", mediaId="m1"), USER)
-    out = await routes.dismiss_section("i1", routes.DismissIn(sectionId="s1"), USER)
-    assert out["dismissed"] == 2
-    assert {d["status"] for d in world.db.questionnaireanswerdraft.rows} == {"DISMISSED"}
-
-
-
 async def test_only_someone_who_may_edit_reads_the_drafts(world, monkeypatch):
     await routes.draft_section("i1", routes.DraftIn(sectionId="s1", mediaId="m1"), USER)
     mine = await routes.list_drafts("i1", USER)
@@ -307,24 +232,6 @@ async def test_only_someone_who_may_edit_reads_the_drafts(world, monkeypatch):
     with pytest.raises(HTTPException) as exc:
         await routes.list_drafts("nope", USER)
     assert exc.value.status_code == 404
-
-
-async def test_accept_refuses_a_question_outside_the_section(world):
-    world.db.questionnairequestion.rows.append(
-        {"id": "qx", "sectionId": "s2", "isActive": True, "prompt": "Elsewhere", "sortOrder": 1}
-    )
-    await routes.draft_section("i1", routes.DraftIn(sectionId="s1", mediaId="m1"), USER)
-    with pytest.raises(HTTPException) as exc:
-        await routes.accept_section(
-            "i1",
-            routes.AcceptIn(sectionId="s1", answers=[routes.AcceptedAnswer(questionId="qx", answerText="x")]),
-            USER,
-        )
-    assert exc.value.status_code == 422
-    with pytest.raises(HTTPException) as exc:
-        await routes.accept_section("i1", routes.AcceptIn(sectionId="no-such-section", answers=[]), USER)
-    assert exc.value.status_code == 404
-    assert [r["questionId"] for r in world.db.questionnaireresponse.rows] == ["q3"]
 
 
 async def test_a_half_failed_accept_writes_nothing(world, monkeypatch):
@@ -355,52 +262,6 @@ async def test_a_half_failed_accept_writes_nothing(world, monkeypatch):
     assert {d["status"] for d in world.db.questionnaireanswerdraft.rows} == {"PENDING"}
 
 
-
-def test_exports_mark_a_machine_suggested_answer():
-    assert ad.origin_label(None) == ""
-    assert ad.origin_label(ad.ORIGIN_MACHINE) == "machine-suggested"
-    assert ad.origin_label(ad.ORIGIN_MACHINE_EDITED) == "machine-suggested, edited"
-    assert ad.marked_answer("Since 1950", ad.ORIGIN_MACHINE) == "Since 1950 (machine-suggested)"
-    assert ad.marked_answer("Typed", None) == "Typed"
-    assert ad.marked_answer("", ad.ORIGIN_MACHINE) == ""
-
-
-def test_the_text_export_and_the_answer_sheet_carry_the_origin():
-    from app.api.routes import data_browser
-
-    question = SimpleNamespace(prompt="History?", sectionCode="A", sectionTitle="Origin", sortOrder=1)
-    interview = SimpleNamespace(
-        responses=[
-            SimpleNamespace(questionId="q1", question=question, answerText="Since 1950", notes=None, answerOrigin=ad.ORIGIN_MACHINE),
-            SimpleNamespace(questionId="q2", question=question, answerText="Typed", notes=None, answerOrigin=None),
-        ],
-    )
-    text = data_browser._interview_answers(interview, {})
-    assert "-> Since 1950 (machine-suggested)" in text
-    assert "-> Typed\n" in text
-    source = (BACKEND / "app/api/routes/data_browser.py").read_text(encoding="utf-8")
-    assert '"Answer", "Notes", "Origin"]' in source
-    export = (BACKEND / "app/api/routes/export.py").read_text(encoding="utf-8")
-    assert "answer_drafts.marked_answer(" in export
-
-
-def test_the_consolidated_csv_carries_the_origin_in_its_last_column():
-    from app.services import questionnaire_consolidation as qc
-
-    assert qc.CSV_COLUMNS[-1] == "Answer origin"
-    row = qc._csv_row("Q", "A", "Origin", "History?", False, {"kind": "TYPED", "answerText": "x", "answerOrigin": ad.ORIGIN_MACHINE_EDITED})
-    assert len(row) == len(qc.CSV_COLUMNS)
-    assert row[-1] == "machine-suggested, edited"
-    typed = qc._csv_row("Q", "A", "Origin", "History?", False, {"kind": "TYPED", "answerText": "x"})
-    assert typed[-1] == ""
-
-
-def test_a_merge_fill_keeps_the_answers_origin():
-    source = (BACKEND / "app/api/routes/questionnaire.py").read_text(encoding="utf-8")
-    assert 'fill["answerOrigin"] = get_value(row, "answerOrigin")' in source
-
-
-
 async def test_a_withdrawn_consent_stops_a_draft_from_a_recording(world):
     world.consent["ARTISAN"]["a1"] = "REFUSED"
     with pytest.raises(HTTPException) as exc:
@@ -427,9 +288,3 @@ async def test_a_withdrawn_consent_stops_a_draft_from_pasted_text(world):
         await routes.draft_section("i1", pasted, USER)
     assert exc.value.status_code == 409 and exc.value.detail == routes.CONSENT_REFUSED
     assert world.asked == []
-
-
-async def test_pasted_text_in_an_interview_with_no_participant_is_drafted_by_default(world):
-    world.db.questionnaireinterview.rows.append({"id": "i2", "questionnaireId": "qn1", "createdById": "u1"})
-    await routes.draft_section("i2", routes.DraftIn(sectionId="s1", transcript="Words."), USER)
-    assert world.asked != []

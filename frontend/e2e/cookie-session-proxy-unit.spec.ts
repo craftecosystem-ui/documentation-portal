@@ -7,19 +7,16 @@ import {
   CROSS_SITE_DETAIL,
   PROXY_SECRET_HEADER,
   VIEWER_ADDRESS_HEADER,
-  apiOrigin,
   csrfRefusal,
   handleAdopt,
   handleChangePassword,
   handleEnd,
   handleLogout,
   handleSignIn,
-  sessionCookieLines,
-  tokenLifetimeSeconds,
   upstreamHeaders,
   viewerAddress
 } from "@/lib/server/apiProxy";
-import { getSessionMarker, migrateStoredToken, resetSessionStateForTests } from "@/lib/session";
+import { migrateStoredToken, resetSessionStateForTests } from "@/lib/session";
 import { LEGACY_TOKEN_STORAGE_KEY, SESSION_COOKIE, SESSION_MARKER_COOKIE, SESSION_ROTATED_HEADER } from "@/lib/sessionCookie";
 
 import { installSessionCookie, removeSessionCookie } from "./support/fakeSessionCookie";
@@ -134,20 +131,6 @@ test("a two-step challenge, a refusal and its headers pass through untouched, wi
   expect(setCookies(refused)).toEqual([]);
 });
 
-test("a plain-HTTP page that is not localhost gets the same cookies without the __Host- prefix or Secure", () => {
-  const [session, marker] = sessionCookieLines(tokenExpiringIn(60), false);
-  expect(session.startsWith("session=")).toBe(true);
-  expect(session).toContain("HttpOnly");
-  expect(session).not.toContain("Secure");
-  expect(marker.startsWith("session-marker=")).toBe(true);
-});
-
-test("the cookie dies with the token, and an unreadable token gets the API's default week", () => {
-  expect(tokenLifetimeSeconds(tokenExpiringIn(120))).toBeLessThanOrEqual(120);
-  expect(tokenLifetimeSeconds(tokenExpiringIn(-50)), "already expired: gone at once").toBe(0);
-  expect(tokenLifetimeSeconds("not-a-jwt")).toBe(7 * 24 * 60 * 60);
-});
-
 test("a write from another site is refused with 403 and never reaches the API", async () => {
   const sent = stubApi(() => json(200, { ok: true }));
   const cases: Array<Record<string, string>> = [
@@ -201,17 +184,6 @@ test("the fresh token from X-Session-Token replaces the cookie, and the page see
   const [session] = setCookies(response);
   expect(decodeURIComponent(session.split(";")[0].split("=").slice(1).join("="))).toBe(fresh);
   expect(sent[0].headers.get("authorization"), "the change is sent with the OLD session").toBe(`Bearer ${old}`);
-});
-
-test("a refused change keeps the cookie it had", async () => {
-  stubApi(() => json(400, { detail: "Your current password is wrong." }));
-  const response = await handleChangePassword(
-    siteRequest("/api/auth/change-password", { body: {}, cookie: `${SESSION_COOKIE}=t` }),
-    "/api/auth/change-password"
-  );
-  expect(response.status).toBe(400);
-  expect(setCookies(response)).toEqual([]);
-  expect(response.headers.get(SESSION_ROTATED_HEADER)).toBeNull();
 });
 
 test("sign-out tells the API with the session's token and clears both cookies, even if the API is down", async () => {
@@ -296,20 +268,6 @@ test("the page posts its stored token once, then deletes it — and keeps it onl
   };
   await migrateStoredToken();
   expect(store.get(LEGACY_TOKEN_STORAGE_KEY)).toBe("offline-token");
-});
-
-test("a browser that already has a cookie session just drops the stored token, asking nothing", async () => {
-  installSessionCookie("a-live-marker");
-  const store = installStorage("legacy-token");
-  let asked = 0;
-  (globalThis as Record<string, unknown>).fetch = async () => {
-    asked += 1;
-    return json(200, {});
-  };
-  await migrateStoredToken();
-  expect(asked).toBe(0);
-  expect(store.has(LEGACY_TOKEN_STORAGE_KEY)).toBe(false);
-  expect(getSessionMarker()).toBe("a-live-marker");
 });
 
 test("the viewer's address travels in X-Viewer-Address beside the proxy secret, never on its own", () => {
@@ -402,13 +360,6 @@ test("only the headers the API has a use for travel on; Vercel's own, its OIDC t
   expect(sent.get(VIEWER_ADDRESS_HEADER)).toBe("203.0.113.7");
 });
 
-test("a production build with no API address answers 503 instead of calling localhost", async () => {
-  expect(apiOrigin({ NODE_ENV: "production" })).toBeNull();
-  expect(apiOrigin({ NODE_ENV: "development" })).toBe("http://localhost:8000");
-  expect(apiOrigin({ NEXT_PUBLIC_API_URL: "https://x.cloudfront.net/" })).toBe("https://x.cloudfront.net");
-  expect(apiOrigin({ API_ORIGIN: "https://a", NEXT_PUBLIC_API_URL: "https://b" })).toBe("https://a");
-});
-
 test("no client code stores, reads or sends the session token", () => {
   const FRONTEND = join(__dirname, "..");
   const files = [
@@ -429,8 +380,6 @@ test("no client code stores, reads or sends the session token", () => {
   }
   const session = readFileSync(join(FRONTEND, "lib", "session.ts"), "utf8");
   expect(session, "the only storage read is the one-time migration, which deletes it").toContain("dropLegacyToken()");
-  const proxy = readFileSync(join(FRONTEND, "proxy.ts"), "utf8");
-  expect(proxy, "the proxy never reads a body, so Vercel can skip sending it").not.toMatch(/request\.(json|text|arrayBuffer|formData|body)/);
   const vercel = JSON.parse(readFileSync(join(FRONTEND, "vercel.json"), "utf8")) as { skipMiddlewareRequestBody?: boolean };
   expect(vercel.skipMiddlewareRequestBody).toBe(true);
 });

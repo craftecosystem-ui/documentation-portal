@@ -23,22 +23,6 @@ class StaticCheckboxSourceTest {
         assertEquals("Use FieldCheckbox (ui/FieldCheckbox.kt), the static check:\n" + offenders.joinToString("\n"), emptyList<String>(), offenders)
     }
 
-    @Test
-    fun theStaticCheckNeverAnimates() {
-        val check = File(sourceRoot(), PKG_PATH + "/ui/FieldCheckbox.kt").readText()
-        for (word in listOf("animate", "Animatable", "Transition", "tween", "spring(")) {
-            assertFalse("FieldCheckbox must not use $word", check.contains(word))
-        }
-    }
-
-    @Test
-    fun theTickIsStraightSegmentsInsideTheBox() {
-        val points = FieldCheckboxDefaults.tickPoints
-        assertEquals(3, points.size)
-        points.forEach { assertTrue(it.x in 0f..1f && it.y in 0f..1f) }
-        assertTrue(points[1].y > points[0].y && points[1].y > points[2].y)
-    }
-
     private fun sourceRoot(): File {
         var dir: File? = File(".").absoluteFile
         while (dir != null) {

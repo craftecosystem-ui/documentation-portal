@@ -299,7 +299,7 @@ form — they are siblings. Signed-in-only dialogs live in the protected layout,
 ```
 
 **`lg:pt-24` (96px) IS the island clearance contract**, and below `lg` the two `calc()`s clear the
-search header (60px + its 12px offset + 8px) and the bottom island (§7.11: `--bottom-nav-h`, the bar and its offset, plus 1.5rem, so a page's last action ends above the bar; `e2e/questionnaire-bottom-actions.spec.ts` measures it). Never reduce them and
+search header (60px + its 12px offset + 8px) and the bottom island (§7.11: `--bottom-nav-h`, the bar and its offset, plus 1.5rem, so a page's last action ends above the bar; `questionnaire-bottom-actions` (removed 2026-12-13) measures it). Never reduce them and
 never add your own top or bottom padding for the nav. `key={pathname}` is what replays the 6px-rise fade on every navigation.
 
 Four mutually exclusive branches, in order: route-locked → admin-view settling → admin-chrome hidden →
@@ -421,7 +421,7 @@ html.nav-scroll-locked body { padding-right: var(--nav-scroll-gutter, 0px) }
 **On `<html>`, not only `<body>`** — iOS Safari ignores `overflow: hidden` on the body and keeps panning
 the page under the open menu. `position: fixed` chrome cannot inherit body padding, so
 `.nav-island-frame` and `.nav-sheet-overlay` re-pay the gutter themselves.
-Verified by `frontend/e2e/nav-sheet-scroll.spec.ts`.
+Verified by `nav-sheet-scroll` (removed 2026-12-13).
 
 ### 7.7 The sheet — three layers, and the scrim is a sibling
 
@@ -1319,7 +1319,7 @@ dark the literal purple-700 fill was 2.32:1 on the card.
   (`bg-progress-*`, `stroke-progress-*`).
 - **Never hand-roll one.** `<div className="h-2 overflow-hidden rounded-full bg-line-200"><div
   className="h-full rounded-full bg-purple-700" style={{ width }} /></div>` is the shape that
-  shipped invisible; `e2e/progress-indicator-unit.spec.ts` fails on it and pins the token contrasts.
+  shipped invisible; `progress-indicator-unit` (removed 2026-12-13) fails on it and pins the token contrasts.
   A scoped surface may re-tint both halves with utilities (the ministry dashboard's bar is
   `bg-ministry-200 dark:bg-ministry-900` under a ministry fill) but must re-measure the 3:1.
 - **Android:** `ui/FieldProgress.kt` — `FieldLinearProgressIndicator`, `FieldCircularProgressIndicator`
@@ -1359,7 +1359,7 @@ rendered children (fragments unwrapped, `null` dropped) and lays them out by num
   widens the click area only, so heights stay what the buttons carry (`h-9 pointer-coarse:h-11`).
   It is on `DashboardCard`, the `/sent-back` cards, the review phone card's Confirm/Cancel and the
   inbox legacy-take Confirm. Use it only in a bordered card; a row in a page-wide panel or a table
-  row stays as it is. `e2e/button-row-unit.spec.ts` measures it at 360, 768 and 1280px.
+  row stays as it is. `button-row-unit` (removed 2026-12-13) measures it at 360, 768 and 1280px.
 - Trap: the 2-button case is a `grid` below `sm`. A child with `w-fit`/`inline-flex` sizing still
   fills its cell (`[&>*]:w-full`); do not add `shrink-0` or a fixed width to a button inside it.
 
@@ -2001,6 +2001,11 @@ Each of these looks wrong and is deliberate. Most were a shipped bug.
   workshop they belong to. The Android twin (`data/ToolArtisans.kt`) is held to the same
   `shared/tool-scope-vectors.json`. Narrowing tools by workshop is the server's job
   (`GET /tools?workshopId=`), never a client-side `workshopId` test.
+- **`lib/naming` is synchronous and bundles the any-ascii table; keep it that way (2026-12-13).** Every name
+  built during capture, an offline save, the outbox or a workshop-title render calls it directly, so no name can
+  wait on a download or fail for want of one. Only a download that needs the network anyway may name through
+  `lib/namingDeferred` (`deferredExportFilename`), which imports naming on first use; use it where it takes the
+  table out of a route's first-load JS, not as a habit. The data explorer's imports of `lib/naming` stay as they are.
 
 **Effects guarded by a ref (the deadlock shape)**
 - **An effect that claims a ref guard on START and gates its completion on a `cancelled` flag MUST
@@ -2083,5 +2088,6 @@ Each of these looks wrong and is deliberate. Most were a shipped bug.
 - [ ] platform differences are written in the feature registry or its doc, not paraphrased, and not
       in a code comment
 - [ ] no comments anywhere in the change (`python scripts/tools/strip_comments.py --check`)
-- [ ] `npm run typecheck && npm run lint` (frontend) · `ruff check app && pytest -q` (backend) ·
-      `./gradlew.bat :app:compileDebugKotlin` (Android)
+- [ ] static checks only on your machine: `npm run typecheck && npm run lint` (frontend) ·
+      `ruff check .` (backend). Suites, the Android build and the emulator run on GitHub Actions
+- [ ] no new test unless `testing-practices` allows one

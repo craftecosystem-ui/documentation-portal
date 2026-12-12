@@ -85,7 +85,9 @@ def state_lgd(name: str | None) -> int | None:
 
 def district_lgd(state: str | None, district: str | None) -> int | None:
     canonical_state = address.canonical_state(state)
-    canonical_district = address.canonical_district(canonical_state, district) if canonical_state else None
+    if not canonical_state:
+        return None
+    canonical_district = address.canonical_district(canonical_state, district)
     if not canonical_district:
         return None
     return register().district_by_key.get((canonical_state, canonical_district))
@@ -189,7 +191,7 @@ def lgd_for_unit(state: str | None, district: str | None = None) -> dict[str, An
         "polygon": POLYGON_STATE,
         "parentLgd": None,
     }
-    if not canonical_district:
+    if not canonical_state or not canonical_district:
         unit["district"] = None
         return unit
     unit["districtLgd"] = register().district_by_key.get((canonical_state, canonical_district))

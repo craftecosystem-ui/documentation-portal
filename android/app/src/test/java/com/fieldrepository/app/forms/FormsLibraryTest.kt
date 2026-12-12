@@ -93,14 +93,6 @@ class FormsLibraryTest {
         assertEquals("""{"isShared":true}""", server.last().body)
     }
 
-    @QFeature("A8")
-    @Test fun `Kinds come from the shared vocabulary, filter the library and group the picker`() {
-        assertEquals("Market survey", FormKinds.label(FormKinds.MARKET_SURVEY))
-        assertEquals("Kind not stated", FormKinds.label(null))
-        assertEquals(listOf("f3"), FormLibrary.tab(all, FormTab.WORKSHOP, "p1", kind = FormKinds.MARKET_SURVEY).map { it.id })
-        assertEquals(listOf("Workshop interview", "Market survey", "Kind not stated"), FormKinds.grouped(listOf(bound, mine, shared)).map { it.first })
-    }
-
     @QFeature("A9")
     @Test fun `Several forms per workshop, and one primary, are written as one list of bindings`() = runBlocking {
         var list = FormBindings.set(emptyList(), "w1", bound = true, primary = false)

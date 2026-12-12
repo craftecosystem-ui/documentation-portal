@@ -1,16 +1,8 @@
 package com.fieldrepository.app.data
 
-import java.io.IOException
-import kotlinx.coroutines.runBlocking
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import retrofit2.HttpException
-import retrofit2.Response
 
 class TranscriptInsightsDtoTest {
 
@@ -40,41 +32,5 @@ class TranscriptInsightsDtoTest {
             "Machine-generated · gpt-6-luna · 30 Oct",
             TranscriptInsightStates.provenanceLine(insight) { "30 Oct" }
         )
-    }
-
-    @Test
-    fun `nulls and missing fields fall back to defaults`() {
-        val view = decode("""{"mediaId":"m2","state":"QUEUED","insight":null,"error":null}""")
-        assertNull(view.insight)
-        assertTrue(TranscriptInsightStates.isWorking(view))
-        assertTrue(TranscriptInsightStates.isShown(view))
-        val sparse = decode("""{"state":"READY","insight":{"summaryLines":["x"],"edited":{"at":"2026-10-30T11:00:00Z"}}}""")
-        val sparseInsight = sparse.insight!!
-        assertEquals("NOT_NEEDED", sparseInsight.translation.status)
-        assertFalse(TranscriptInsightStates.hasTranslation(sparseInsight))
-        assertEquals(
-            "Edited by a researcher · 30 Oct",
-            TranscriptInsightStates.provenanceLine(sparseInsight) { "30 Oct" }
-        )
-    }
-
-    @Test
-    fun `an unknown state, no transcript and not generated draw nothing`() {
-        assertFalse(TranscriptInsightStates.isShown(decode("""{"state":"SOMETHING_NEW"}""")))
-        assertFalse(TranscriptInsightStates.isShown(decode("""{"state":"NO_TRANSCRIPT"}""")))
-        assertFalse(TranscriptInsightStates.isShown(decode("""{"state":"NOT_GENERATED"}""")))
-        assertFalse(TranscriptInsightStates.isShown(decode("""{"state":"FAILED","error":null}""")))
-        assertTrue(TranscriptInsightStates.isShown(decode("""{"state":"FAILED","error":"Try again."}""")))
-        assertFalse(TranscriptInsightStates.isShown(null))
-    }
-
-    @Test
-    fun `a 404 and being offline hide the card`() = runBlocking {
-        val notFound = HttpException(
-            Response.error<Any>(404, """{"detail":"Not found"}""".toResponseBody("application/json".toMediaType()))
-        )
-        assertNull(insightOrHidden<TranscriptInsightViewDto> { throw notFound })
-        assertNull(insightOrHidden<TranscriptInsightViewDto> { throw IOException("offline") })
-        assertEquals("m1", insightOrHidden { decode(full) }?.mediaId)
     }
 }

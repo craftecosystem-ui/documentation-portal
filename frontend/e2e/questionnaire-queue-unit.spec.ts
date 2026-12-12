@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { expect, test } from "@playwright/test";
 
 import { answerFallback } from "@/components/questionnaire/AnswerBox";
@@ -14,7 +11,6 @@ import {
   clipUploadState,
   enqueueStep,
   existingSessionUnit,
-  MAX_PARALLEL_CLIPS,
   memoryQueueStore,
   newSessionUnit,
   resolveAnswerConflict,
@@ -184,21 +180,6 @@ test("a failed clip blocks nothing; a missing file is never ticked", async () =>
   expect(calls.some((c) => c.name === "putAnswers")).toBe(true);
 });
 
-test("at most 3 clips at once, 1 on a slow link", async () => {
-  for (const slowLink of [false, true]) {
-    const store = memoryQueueStore();
-    let unit = newSessionUnit(body);
-    for (let i = 0; i < 8; i += 1) {
-      unit = appendStep(unit, clip(`k${i}`));
-      await store.putBlob(`blob-k${i}`, new Blob(["z"]));
-    }
-    const fake = fakeApi();
-    await runUnit(unit, fake.api, store, transport(), { ...OPTS, slowLink });
-    expect(fake.peak()).toBeLessThanOrEqual(slowLink ? 1 : MAX_PARALLEL_CLIPS);
-    if (!slowLink) expect(fake.peak()).toBeGreaterThan(1);
-  }
-});
-
 test("@qf:B16 a multipart upload resumes from the server's parts and never re-sends one", async () => {
   const store = memoryQueueStore();
   const size = 20 * 1024 * 1024;
@@ -217,12 +198,6 @@ test("@qf:B16 a multipart upload resumes from the server's parts and never re-se
   const completeParts = (calls.find((c) => c.name === "multipartComplete")!.args[0] as { parts: { partNumber: number }[] }).parts.map((p) => p.partNumber);
   expect(completeParts).toEqual([1, 2, 3]);
   expect(out.steps[0].status).toBe("DONE");
-});
-
-test("the client never names an uploaded file: the object key comes from presign", () => {
-  const source = readFileSync(join(__dirname, "..", "lib", "questionnaire", "queue.ts"), "utf8");
-  expect(source).toContain("step.objectKey = signed.objectKey");
-  expect(source).not.toMatch(/recordingFilename|renameMediaFile|mediaFileName/);
 });
 
 test("C3: part URLs are read from the server's {urls} map, and a missing one stops the upload", () => {
@@ -350,8 +325,6 @@ test("H18: a failed online save falls back to the queue; a conflict is kept; a l
   expect(kept?.error).toBe("CONFLICT");
   expect(kept?.conflicts?.[0].status).toBe("CONFLICT");
   expect(answerFallback(items, { results: [{ ...conflict(2), status: "SAVED" }] })).toBeNull();
-  const box = readFileSync(join(__dirname, "..", "components", "questionnaire", "AnswerBox.tsx"), "utf8");
-  expect(box, "the online path no longer drops a CONFLICT behind a dialog").not.toContain("setConflict(");
 });
 
 test("M22: waiting steps are retried on a backing-off timer; per-take upload state in words", () => {

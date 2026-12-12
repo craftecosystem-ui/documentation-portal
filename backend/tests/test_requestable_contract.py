@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import re
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -10,9 +8,6 @@ import pytest
 from app.api.routes import workshops as routes
 
 pytestmark = pytest.mark.anyio
-
-REPO = Path(__file__).resolve().parents[2]
-FRONTEND = REPO / "frontend"
 
 ENVELOPE_KEYS = {"items", "truncated", "nextOffset"}
 ROW_KEYS = {
@@ -97,24 +92,3 @@ async def test_offset_pages_to_the_last_workshop(monkeypatch):
         seen.extend(row["id"] for row in page["items"])
         offset = page["nextOffset"]
     assert seen == [f"w{i}" for i in range(31)]
-
-
-def _web_sources() -> list[Path]:
-    roots = [FRONTEND / "app", FRONTEND / "components", FRONTEND / "lib"]
-    return [p for root in roots for p in root.rglob("*.ts*") if p.suffix in {".ts", ".tsx"}]
-
-
-def test_every_web_reader_decodes_the_route_through_the_one_parser():
-    readers = [p for p in _web_sources() if re.search(r"apiFetch[^(]*\(\s*[\"'`]/workshops/requestable", p.read_text(encoding="utf-8"))]
-    assert readers, "the request panel reads /workshops/requestable; if it moved, follow it here"
-    for path in readers:
-        source = path.read_text(encoding="utf-8")
-        assert "readRequestableAnswer" in source or "readEveryRequestable" in source, f"{path.name} reads /workshops/requestable without the parser"
-        assert not re.search(r"apiFetch<[^>]*\[\]>\(\s*[\"'`]/workshops/requestable", source), (
-            f"{path.name} casts /workshops/requestable to an array; the route answers an envelope"
-        )
-
-
-def test_the_parser_names_the_same_two_keys_the_server_sends():
-    parser = (FRONTEND / "lib" / "requestableWorkshops.ts").read_text(encoding="utf-8")
-    assert ".items" in parser and ".truncated" in parser

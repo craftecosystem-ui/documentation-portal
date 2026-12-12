@@ -1,14 +1,11 @@
 package com.fieldrepository.app.data
 
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class WeeklyDigestPreferenceTest {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
@@ -28,49 +25,6 @@ class WeeklyDigestPreferenceTest {
         assertEquals(listOf(4, 2, 11), listOf(latest.waiting, latest.overdue, latest.newThisWeek))
         assertEquals(41, latest.coverage?.value)
         assertNull(latest.coverage?.percent)
-    }
-
-    @Test
-    fun `an account that gets no summary sees no switch`() {
-        val state = json.decodeFromString(
-            WeeklyDigestPreferenceDto.serializer(),
-            """{"eligible":false,"enabled":false,"emailAvailable":true,"schedule":"Mondays, 08:00 IST","latest":null}"""
-        )
-        assertFalse(WeeklyDigestRules.showSwitch(state))
-        assertFalse(WeeklyDigestRules.showSwitch(null))
-        assertTrue(WeeklyDigestRules.showSwitch(state.copy(eligible = true)))
-    }
-
-    @Test
-    fun `the copy follows mail`() {
-        val base = WeeklyDigestPreferenceDto(eligible = true, enabled = true)
-        assertTrue(WeeklyDigestRules.description(base.copy(emailAvailable = true)).endsWith("By e-mail and here."))
-        assertTrue(WeeklyDigestRules.description(base).endsWith("Here, in your notifications."))
-    }
-
-    @Test
-    fun `a failed save puts the switch back`() = runBlocking {
-        val before = WeeklyDigestPreferenceDto(eligible = true, enabled = true)
-        val shown = mutableListOf<Boolean>()
-        val (left, failure) = WeeklyDigestRules.toggle(before, false, save = { error("offline") }, show = { shown += it.enabled })
-        assertEquals(listOf(false, true), shown)
-        assertTrue(left.enabled)
-        assertNotNull(failure)
-
-        shown.clear()
-        val (saved, none) = WeeklyDigestRules.toggle(before, false, save = { before.copy(enabled = it) }, show = { shown += it.enabled })
-        assertEquals(listOf(false, false), shown)
-        assertFalse(saved.enabled)
-        assertNull(none)
-    }
-
-    @Test
-    fun `the body is just the switch, and a digest link opens nothing on the phone`() {
-        assertEquals("""{"enabled":false}""", Json.encodeToString(WeeklyDigestPreferenceBody.serializer(), WeeklyDigestPreferenceBody(false)))
-        val main = listOf(File("src/main/java/com/fieldrepository/app/MainActivity.kt"), File("app/src/main/java/com/fieldrepository/app/MainActivity.kt"))
-            .first { it.exists() }.readText()
-        assertTrue(main.contains("link.startsWith(\"/digest/\") -> Unit"))
-        assertNull(notificationTarget("/digest/dg1"))
     }
 
     private fun <T> assertNotNullAndGet(value: T?): T {

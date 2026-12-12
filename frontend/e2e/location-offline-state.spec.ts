@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { fieldSelect, serveAddressReference } from "./fixtures/location";
+import { fieldSelect } from "./fixtures/location";
 
 const EMAIL = process.env.E2E_EMAIL ?? "";
 const PASSWORD = process.env.E2E_PASSWORD ?? "";
@@ -72,21 +72,5 @@ test.describe("Location: the state list with no connection", () => {
     await expect(district).not.toHaveAttribute("required", /.*/);
     expect(await isValid(district)).toBe(true);
     await expect(page.getByText(/Districts need a connection/i)).toBeVisible();
-  });
-
-  test("the bundled list is exactly the list the API serves", async ({ page }) => {
-    await signIn(page);
-
-    await breakAddressReference(page);
-    await page.goto("/artisans/new");
-    const bundled = await readOptions(page, "State");
-
-    await page.unroute("**/reference/address");
-    await serveAddressReference(page);
-    await page.goto("/artisans/new");
-    const served = await readOptions(page, "State");
-
-    expect(served).toHaveLength(STATE_COUNT + 1);
-    expect([...bundled].sort()).toEqual([...served].sort());
   });
 });

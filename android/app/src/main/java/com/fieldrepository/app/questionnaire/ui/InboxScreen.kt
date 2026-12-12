@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QArtisanOption
 import com.fieldrepository.app.questionnaire.data.DecideAction
 import com.fieldrepository.app.data.Naming
@@ -106,11 +107,11 @@ private fun JsonObject.strings(key: String): List<String> =
 
 internal fun inboxDay(raw: String?, withTime: Boolean = false): String? {
     raw ?: return null
-    runCatching { Instant.parse(raw) }.getOrNull()?.let { at ->
+    attempt { Instant.parse(raw) }.getOrNull()?.let { at ->
         val day = QuestionnaireCopy.day(at.atZone(Naming.IST).toLocalDate())
         return if (withTime) "$day ${QuestionnaireCopy.clock(at)}" else day
     }
-    return runCatching { QuestionnaireCopy.day(LocalDate.parse(raw.take(10))) }.getOrNull()
+    return attempt { QuestionnaireCopy.day(LocalDate.parse(raw.take(10))) }.getOrNull()
 }
 
 private fun line(vararg parts: String?) = parts.filterNotNull().filter { it.isNotBlank() }.joinToString(" · ")
@@ -178,12 +179,12 @@ internal fun otherTakeOf(recordingId: String, named: String?, recordings: List<Q
     val self = recordings.firstOrNull { it.id == recordingId } ?: return null
     val keys = self.targets.map { it.targetKey }.toSet()
     val who = self.subjects.filter { it.role == SubjectRole.ANSWERED.wire }.map { it.artisanId }.toSet()
-    val at = self.capturedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    val at = self.capturedAt?.let { attempt { Instant.parse(it) }.getOrNull() }
     return recordings.filter { r ->
         r.id != recordingId && r.removedAt == null && r.targets.any { it.targetKey in keys } &&
             (who.isEmpty() || r.subjects.any { it.role == SubjectRole.ANSWERED.wire && it.artisanId in who })
     }.minByOrNull { r ->
-        val t = r.capturedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        val t = r.capturedAt?.let { attempt { Instant.parse(it) }.getOrNull() }
         if (at == null || t == null) Long.MAX_VALUE else kotlin.math.abs(t.toEpochMilli() - at.toEpochMilli())
     }
 }
@@ -226,7 +227,7 @@ fun InboxScreen(
     var deleting by remember { mutableStateOf<InboxRow?>(null) }
     LaunchedEffect(attempt) {
         loading = true
-        runCatching { v2.api.inbox() }.onSuccess { inbox = it }.onFailure { onError(QuestionnaireCopy.s("inbox.error")) }
+        attempt { v2.api.inbox() }.onSuccess { inbox = it }.onFailure { onError(QuestionnaireCopy.s("inbox.error")) }
         loading = false
     }
 
@@ -240,7 +241,7 @@ fun InboxScreen(
         busy = row.key
         rowError.remove(row.key)
         scope.launch {
-            runCatching { work() }.onFailure { rowError[row.key] = it.userSentence() }
+            attempt { work() }.onFailure { rowError[row.key] = it.userSentence() }
             busy = null
             attempt++
         }
@@ -266,7 +267,7 @@ fun InboxScreen(
                         InboxSection.TO_FILE -> PromptButtons(listOfNotNull(
                             PromptButton(QuestionnaireCopy.s("inbox.notNeeded")) {
                                 dismiss(row)
-                                row.mediaId?.let { id -> scope.launch { val _ = runCatching { v2.api.mediaNotNeeded(id) } } }
+                                row.mediaId?.let { id -> scope.launch { val _ = attempt { v2.api.mediaNotNeeded(id) } } }
                             },
                             row.mediaId?.let { PromptButton(QuestionnaireCopy.s("inbox.fileIt"), primary = true) { filing = row } }
                         ))
@@ -396,7 +397,7 @@ private fun LegacyPick(row: InboxRow, busy: Boolean, onConfirm: (String) -> Unit
 
 @Composable
 private fun SetDates(row: InboxRow, busy: Boolean, onSet: (LocalDate) -> Unit) {
-    var date by remember(row.key) { mutableStateOf(row.dateFrom?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }) }
+    var date by remember(row.key) { mutableStateOf(row.dateFrom?.let { attempt { LocalDate.parse(it.take(10)) }.getOrNull() }) }
     CalendarField(label = QuestionnaireCopy.s("start.date"), value = date, onValueChange = { date = it })
     PromptButtons(listOf(PromptButton(QuestionnaireCopy.s("inbox.setDate"), primary = true) { date?.takeIf { !busy }?.let(onSet) }))
 }
@@ -427,11 +428,11 @@ private fun FileItSheet(
     var instrument by remember { mutableStateOf<Instrument?>(null) }
     var target by remember { mutableStateOf(row.candidateTargetKey.orEmpty()) }
     var who by remember { mutableStateOf(emptySet<String>()) }
-    LaunchedEffect(Unit) { sessions = runCatching { v2.everySession() }.getOrDefault(emptyList()) }
+    LaunchedEffect(Unit) { sessions = attempt { v2.everySession() }.getOrDefault(emptyList()) }
     LaunchedEffect(sessionId) {
         if (sessionId.isBlank()) return@LaunchedEffect
-        detail = runCatching { v2.api.session(sessionId) }.getOrNull()
-        instrument = detail?.questionnaire?.id?.let { runCatching { loadInstrument(it) }.getOrNull() }
+        detail = attempt { v2.api.session(sessionId) }.getOrNull()
+        instrument = detail?.questionnaire?.id?.let { attempt { loadInstrument(it) }.getOrNull() }
         who = detail?.participants?.map { it.artisanId }?.toSet().orEmpty()
     }
     val names = artisans.associate { it.id to it.name }
@@ -482,7 +483,7 @@ private fun FileItSheet(
 
 internal fun Throwable.userSentence(): String {
     (this as? retrofit2.HttpException)?.let { http ->
-        val body = runCatching { http.response()?.errorBody()?.string() }.getOrNull()
+        val body = attempt { http.response()?.errorBody()?.string() }.getOrNull()
         return com.fieldrepository.app.data.httpRefusalSentence(http.code(), body, QuestionnaireCopy.s("upload.waiting"))
     }
     if (this is java.io.IOException) return QuestionnaireCopy.s("error.needsSignal")

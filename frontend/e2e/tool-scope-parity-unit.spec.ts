@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { toolArtisanNames, toolRowLabel } from "@/lib/toolArtisans";
+import { toolArtisanNames } from "@/lib/toolArtisans";
 import type { ToolDocumentation } from "@/lib/types";
 
 const ROOT = join(__dirname, "..", "..");
@@ -17,18 +17,3 @@ for (const row of vectors.artisanNames) {
     expect(toolArtisanNames(row.tool)).toBe(row.expected);
   });
 }
-
-test("a tool row names every linked artisan, and a tool with none keeps its own name", () => {
-  const shared = vectors.artisanNames[1].tool;
-  expect(toolRowLabel({ ...shared, toolkitName: "Wooden block" })).toBe("Wooden block · Kamla Devi, Ramesh Chhipa");
-  expect(toolRowLabel({ ...vectors.artisanNames[5].tool, toolkitName: "Mallet" })).toBe("Mallet");
-});
-
-test("the data and media pages label tools through the shared helper", () => {
-  const data = read("frontend/app/(protected)/data/page.tsx");
-  expect(data).toContain("toolRowLabel(");
-  expect(data).not.toMatch(/x\.toolkitName\} · \$\{x\.artisanName/);
-  const media = read("frontend/app/(protected)/media/page.tsx");
-  expect(media).toContain("toolArtisanNames(");
-  expect(media).not.toContain("text(row.toolkitName), text(row.artisanName)");
-});

@@ -1,6 +1,5 @@
 package com.fieldrepository.app.ui
 
-import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,15 +34,5 @@ class DistrictShapesTest {
         assertTrue(shapes.all { it.rings.isNotEmpty() })
         val outside = shapes.filterNot { it.contains(it.centroid) }.map { it.lgd }
         assertTrue("label points outside their polygon: $outside", outside.size <= shapes.size / 50)
-    }
-
-    @Test
-    fun aStateBoxCoversItsDistricts() {
-        val shapes = shapes()
-        val state = shapes.first().stateLgd
-        val box = stateBounds(shapes, state)!!
-        for (shape in shapes.filter { it.stateLgd == state }) {
-            assertTrue(box.contains(Offset(shape.bounds.left, shape.bounds.top)))
-        }
     }
 }

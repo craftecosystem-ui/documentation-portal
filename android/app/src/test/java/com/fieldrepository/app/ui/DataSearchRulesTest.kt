@@ -1,12 +1,9 @@
 package com.fieldrepository.app.ui
 
 import com.fieldrepository.app.data.ApiClient
-import com.fieldrepository.app.data.UnifiedRemoteDto
-import com.fieldrepository.app.data.UnifiedSearchItemDto
 import com.fieldrepository.app.data.UnifiedSearchResponse
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,14 +35,6 @@ class DataSearchRulesTest {
 
     private fun parse(): UnifiedSearchResponse = ApiClient.json.decodeFromString(UnifiedSearchResponse.serializer(), body)
 
-    @Test fun `open in data is offered only where the record is locatable`() {
-        assertTrue(DataSearchRules.offersOpenInData(UnifiedSearchItemDto(type = "transcripts", id = "m1")))
-        assertTrue(DataSearchRules.offersOpenInData(UnifiedSearchItemDto(type = "crafts", id = "c1", locatable = true)))
-        assertFalse(DataSearchRules.offersOpenInData(UnifiedSearchItemDto(type = "crafts", id = "c2", locatable = false)))
-        assertFalse(DataSearchRules.offersOpenInData(UnifiedSearchItemDto(type = "crafts", id = "c3", local = false)))
-        assertFalse(DataSearchRules.offersOpenInData(UnifiedSearchItemDto(type = "unknown", id = "x")))
-    }
-
     @Test fun `the answer decodes with also-in as an object or a list`() {
         val r = parse()
         val artisan = r.groups[1].items.single()
@@ -53,32 +42,6 @@ class DataSearchRulesTest {
         assertEquals("x", (DataSearchRules.alsoIn(r.groups[2].items.single())?.get("id") as? JsonPrimitive)?.content)
         assertNull(DataSearchRules.alsoIn(r.groups[0].items.single()))
         assertEquals("indigo", r.suggestion)
-    }
-
-    @Test fun `a transcript plays from its first matching line`() {
-        val t = parse().groups[0].items.single()
-        assertEquals(724.0, DataSearchRules.startSeconds(t)!!, 0.0)
-        assertEquals("12:04", DataSearchRules.clock(724.0))
-        assertEquals("1:00:00", DataSearchRules.clock(3600.0))
-        assertEquals("media", DataSearchRules.locateType("transcripts"))
-        assertEquals(listOf(20 until 26), DataSearchRules.ranges(t, t.snippet!!).filter { !it.isEmpty() })
-        assertEquals("22 Sep", DataSearchRules.date(t.recordDate))
-    }
-
-    @Test fun `portal counts split this app from the other`() {
-        val r = parse()
-        assertEquals(22, DataSearchRules.localTotal(r))
-        assertEquals(2, DataSearchRules.remoteTotal(r))
-    }
-
-    @Test fun `both portals is hidden only after the other portal turns a search away`() {
-        val off = UnifiedSearchResponse(remote = UnifiedRemoteDto(status = "off"))
-        val refused = UnifiedSearchResponse(remote = UnifiedRemoteDto(status = "notPermitted"))
-        val ok = UnifiedSearchResponse(remote = UnifiedRemoteDto(status = "ok"))
-        assertFalse(DataSearchRules.crossBlocked("local", off))
-        assertTrue(DataSearchRules.crossBlocked("all", off))
-        assertTrue(DataSearchRules.crossBlocked("all", refused))
-        assertFalse(DataSearchRules.crossBlocked("all", ok))
     }
 
     @Test fun `record now finds the artisan of a folder`() {

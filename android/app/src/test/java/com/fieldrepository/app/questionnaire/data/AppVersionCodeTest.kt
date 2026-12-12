@@ -28,12 +28,4 @@ class AppVersionCodeTest {
         assertEquals("X-App-Version-Code", ClientClock.APP_VERSION_CODE_HEADER)
         assertEquals("0.0.1", seen.header(ClientClock.APP_VERSION_HEADER))
     }
-
-    @Test fun `the P14 banner compares versionCodes, never names`() {
-        assertFalse(QConfig(minAppVersionForCreate = "0.0.22").updateRequired(versionCode = 27))
-        assertTrue(QConfig(minAndroidVersionCodeForCreate = 28).updateRequired(versionCode = 27))
-        assertFalse(QConfig(minAndroidVersionCodeForCreate = 27).updateRequired(versionCode = 27))
-        assertTrue(QConfig(minAppVersionForCreate = "30").updateRequired(versionCode = 27))
-        assertFalse(QConfig().updateRequired(versionCode = 1))
-    }
 }

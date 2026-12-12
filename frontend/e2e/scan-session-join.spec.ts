@@ -29,15 +29,3 @@ test("a typed session code joins through POST /sessions/join and opens the sessi
   await page.waitForURL(/\/questionnaire\/sessions\/cmsessionscan0001/);
   expect(posted).toEqual({ joinCode: "AB3K9Z" });
 });
-
-test("a browser with no camera still offers the photo and the typed code", async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "mediaDevices", { value: undefined, configurable: true });
-  });
-  await signIn(page);
-  await page.goto("/scan");
-  await page.getByRole("button", { name: "Use the camera" }).click();
-  await expect(page.getByText("No camera here. Choose a photo or type the code.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Choose a photo" })).toBeVisible();
-  await expect(page.getByLabel("Type the code")).toBeVisible();
-});

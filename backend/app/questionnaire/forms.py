@@ -196,7 +196,7 @@ async def answered_question_ids(client: Any, question_ids: list[str]) -> set[str
     return {str(r["id"]) for r in rows}
 
 
-def tables(client: Any, unified: bool) -> SimpleNamespace:
+def tables(client: Any, unified: bool) -> SimpleNamespace | _Legacy:
     if unified:
         return SimpleNamespace(sections=_Sections(client), questions=_Questions(client), unified=True)
     return _Legacy(client)

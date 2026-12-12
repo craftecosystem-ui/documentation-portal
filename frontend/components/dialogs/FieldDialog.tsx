@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import {
   useCallback,
@@ -13,6 +13,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { useAppReducedMotion } from "@/components/guide/useAppReducedMotion";
 import { cn } from "@/lib/utils";
 import { ButtonRow } from "@/components/ui/ButtonRow";
 
@@ -149,7 +150,7 @@ export function FieldDialog({
   const instanceId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
-  const reduce = useReducedMotion() ?? false;
+  const reduce = useAppReducedMotion();
 
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);

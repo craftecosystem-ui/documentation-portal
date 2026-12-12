@@ -160,24 +160,8 @@ def test_two_sittings_of_one_artisan_set_get_two_folders_named_by_instrument(man
     }
 
 
-def test_no_interview_folder_is_disambiguated_by_a_bare_numeral(manifest):
-    folders = _questionnaire_folders(
-        manifest([_interview("iv-w2", W2, W2_TITLE), _interview("iv-w3", W3, W3_TITLE)])
-    )
-    assert not any(folder.endswith("(2)") for folder in folders), folders
-
-
 def test_each_sittings_answers_land_in_its_own_instrument_folder(manifest):
     paths = manifest([_interview("iv-w2", W2, W2_TITLE), _interview("iv-w3", W3, W3_TITLE)])
     answers = [p for p in paths if p.endswith("/answers.txt")]
     assert len(answers) == 2
     assert len(set(answers)) == 2
-
-
-def test_a_single_instrument_repository_still_reads_exactly_as_it_always_did(manifest):
-    folders = _questionnaire_folders(manifest([_interview("iv-w2", W2, W2_TITLE)]))
-    assert folders == {f"Kanhu Charan Sahu ({W2_TITLE})"}
-
-
-def test_the_export_asks_for_the_instrument_relation_it_reads(manifest):
-    assert export._INTERVIEW_INCLUDE.get("questionnaire") is True

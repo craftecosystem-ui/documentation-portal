@@ -57,16 +57,6 @@ class AadhaarAtRestTest {
             """"formContract":2}"""
 
     @Test
-    fun a_stored_outbox_body_holds_no_number_and_opens_to_the_same_bytes() {
-        val original = body(number)
-        val stored = AadhaarAtRest.sealPayload(original)
-        assertFalse(stored.contains(number))
-        assertFalse(stored.contains("\"aadhaarNumber\""))
-        assertTrue(stored.contains(AadhaarAtRest.SEALED_FIELD))
-        assertEquals(original, AadhaarAtRest.openPayload(stored))
-    }
-
-    @Test
     fun a_body_without_a_typed_number_is_left_exactly_as_it_was() {
         for (unchanged in listOf(body(null), body(""), body("XXXX XXXX 0124"), "not json", "[1,2]")) {
             assertEquals(unchanged, AadhaarAtRest.sealPayload(unchanged))

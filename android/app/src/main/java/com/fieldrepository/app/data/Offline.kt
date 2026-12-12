@@ -108,7 +108,7 @@ fun PendingEntry.asSamePerson(candidateId: String = duplicateCandidates.first().
 
 fun PendingEntry.asDifferentPerson(): PendingEntry {
     val ids = duplicateCandidates.map { it.id }
-    val parsed = runCatching { Json.parseToJsonElement(payloadJson).jsonObject }.getOrNull()
+    val parsed = attempt { Json.parseToJsonElement(payloadJson).jsonObject }.getOrNull()
     val body = if (parsed == null) payloadJson else {
         val previous = (parsed["duplicateAcknowledged"] as? JsonArray)
             ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
@@ -304,7 +304,7 @@ object OfflineOutbox {
             }
             true
         }
-        dropped?.media?.forEach { val _ = runCatching { File(it.localPath).delete() } }
+        dropped?.media?.forEach { val _ = attempt { File(it.localPath).delete() } }
         ok
     }
 
@@ -315,7 +315,7 @@ object OfflineOutbox {
             write(context, current.filterNot { it.id == entryId })
             found
         } ?: return@withContext false
-        entry.media.forEach { val _ = runCatching { File(it.localPath).delete() } }
+        entry.media.forEach { val _ = attempt { File(it.localPath).delete() } }
         true
     }
 
@@ -372,7 +372,7 @@ object OfflineOutbox {
 
     suspend fun remove(context: Context, entry: PendingEntry) = withContext(Dispatchers.IO) {
         mutex.withLock { write(context, read(context).filterNot { it.id == entry.id }) }
-        entry.media.forEach { val _ = runCatching { File(it.localPath).delete() } }
+        entry.media.forEach { val _ = attempt { File(it.localPath).delete() } }
     }
 
     fun stageMedia(
@@ -445,7 +445,7 @@ internal object OfflineQueueFile {
 
     fun read(file: File, onDamage: (String) -> Unit): List<PendingEntry> {
         if (!file.exists()) return emptyList()
-        val text = runCatching { file.readText() }.getOrElse { error ->
+        val text = attempt { file.readText() }.getOrElse { error ->
             quarantine(file, "could not be read (${error.javaClass.simpleName})", onDamage)
             return emptyList()
         }
@@ -453,7 +453,7 @@ internal object OfflineQueueFile {
             quarantine(file, "was empty — a save was interrupted", onDamage)
             return emptyList()
         }
-        return runCatching { json.decodeFromString<List<PendingEntry>>(text) }
+        return attempt { json.decodeFromString<List<PendingEntry>>(text) }
             .map { entries -> entries.map { it.copy(payloadJson = AadhaarAtRest.openPayload(it.payloadJson)) } }
             .getOrElse { error ->
                 quarantine(file, "could not be understood (${error.javaClass.simpleName})", onDamage)
@@ -469,7 +469,7 @@ internal object OfflineQueueFile {
 
     private fun quarantine(file: File, reason: String, onDamage: (String) -> Unit) {
         val kept = File(file.parentFile, "queue.damaged-${System.currentTimeMillis()}.json")
-        val moved = runCatching { file.renameTo(kept) }.getOrDefault(false)
+        val moved = attempt { file.renameTo(kept) }.getOrDefault(false)
         onDamage(
             if (moved) {
                 "Saved records on this phone $reason. Nothing was deleted (kept as ${kept.name}). Report this before uninstalling."

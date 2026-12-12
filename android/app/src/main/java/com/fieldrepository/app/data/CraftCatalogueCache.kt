@@ -61,7 +61,7 @@ object CraftCatalogueCache {
 
     fun cached(target: File): CraftCatalogue? {
         stored?.let { return it.catalogue }
-        val read = runCatching { json.decodeFromString(StoredCatalogue.serializer(), target.readText()) }.getOrNull()
+        val read = attempt { json.decodeFromString(StoredCatalogue.serializer(), target.readText()) }.getOrNull()
         if (read != null) {
             stored = read
             state.value = read.catalogue
@@ -80,7 +80,7 @@ object CraftCatalogueCache {
     suspend fun refresh(target: File, fetch: suspend (etag: String?) -> Fetch): CraftCatalogue? = lock.withLock {
         withContext(Dispatchers.IO) {
             val current = stored ?: cached(target).let { stored }
-            val answer = runCatching { fetch(current?.etag) }
+            val answer = attempt { fetch(current?.etag) }
             val result = answer.getOrNull()
             lastRefreshReachedServer = result != null
             when (result) {
@@ -112,12 +112,12 @@ object CraftCatalogueCache {
         lastRefreshReachedServer = false
     }
 
-    fun parse(body: String): CraftCatalogue? = runCatching { json.decodeFromString(CraftCatalogue.serializer(), body) }.getOrNull()
+    fun parse(body: String): CraftCatalogue? = attempt { json.decodeFromString(CraftCatalogue.serializer(), body) }.getOrNull()
 
     private fun write(target: File, next: StoredCatalogue) {
         stored = next
         state.value = next.catalogue
-        val _ = runCatching {
+        val _ = attempt {
             val temp = File(target.parentFile, "$FILE_NAME.tmp")
             temp.writeText(json.encodeToString(StoredCatalogue.serializer(), next))
             if (!temp.renameTo(target)) {

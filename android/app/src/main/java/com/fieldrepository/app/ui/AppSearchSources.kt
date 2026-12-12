@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.toolArtisanNames
 import com.fieldrepository.app.data.ArtisanDto
 import com.fieldrepository.app.data.CraftDto
@@ -147,10 +148,10 @@ private suspend fun appSearchLegacyItems(
     query: String,
     openRecord: (recordType: String, recordId: String) -> Unit
 ): List<AppSearchItem> = coroutineScope {
-    val search = async { runCatching { repository.search(q = query, pageSize = 10) } }
-    val crafts = async { runCatching { repository.searchCrafts(query) } }
-    val processes = async { runCatching { repository.searchProcesses(query) } }
-    val interviews = async { runCatching { repository.searchInterviews(query) } }
+    val search = async { attempt { repository.search(q = query, pageSize = 10) } }
+    val crafts = async { attempt { repository.searchCrafts(query) } }
+    val processes = async { attempt { repository.searchProcesses(query) } }
+    val interviews = async { attempt { repository.searchInterviews(query) } }
     val all = listOf(search.await(), crafts.await(), processes.await(), interviews.await())
     all.forEach { r -> (r.exceptionOrNull() as? CancellationException)?.let { throw it } }
     if (all.all { it.isFailure } && all.any { it.exceptionOrNull() is IOException }) {

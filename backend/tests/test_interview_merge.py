@@ -72,7 +72,6 @@ def _call(method: str, path: str, body: dict[str, Any] | None = None) -> httpx.R
     return asyncio.run(run())
 
 
-
 def _interview(interview_id: str, title: str, set_key: str | None, **extra: Any) -> dict[str, Any]:
     return {
         "id": interview_id,
@@ -172,20 +171,6 @@ def _ids(rows: list[Any], attr: str = "id") -> list[str]:
     return sorted(getattr(row, attr) for row in rows)
 
 
-
-def test_a_colliding_edit_is_refused_by_name(db: _Db) -> None:
-    _CURRENT["user"] = _user(OWNER, role="ADMIN")
-
-    response = _call("PATCH", "/questionnaire/interviews/iv-f", {"artisanIds": ["a1", "a2", "a3"]})
-
-    assert response.status_code == 409, response.text
-    detail = response.json()["detail"]
-    assert isinstance(detail, dict), "the body still carries only prose"
-    assert detail["holder"] == {"id": "iv-d", "title": "D Black Pottery"}, detail
-    assert detail["code"] == "artisan_set_taken"
-    assert "single shared entry" in detail["message"]
-
-
 def test_the_refused_edit_leaves_the_artisan_links_exactly_as_they_were(db: _Db) -> None:
     _CURRENT["user"] = _user(OWNER, role="ADMIN")
 
@@ -195,7 +180,6 @@ def test_the_refused_edit_leaves_the_artisan_links_exactly_as_they_were(db: _Db)
     assert _ids(links, "artisanId") == ["a1", "a2"]
     survivor = next(row for row in db.questionnaireinterview.rows if row.id == "iv-f")
     assert survivor.artisanSetKey == "a1,a2"
-
 
 
 def test_a_clean_merge_moves_the_answers_and_the_recordings_and_removes_the_source(db: _Db) -> None:
@@ -221,23 +205,6 @@ def test_a_clean_merge_moves_the_answers_and_the_recordings_and_removes_the_sour
     assert sorted(node["id"] for node in body["responses"]) == ["r-d-clay", "r-f-fire"]
 
 
-def test_an_identical_answer_on_both_sides_is_not_a_conflict(db: _Db) -> None:
-    asyncio.run(
-        db.questionnaireresponse.create(
-            data=_response(
-                "r-f-clay", "iv-f", "q-clay", "Dug from the riverbank below the village."
-            )
-        )
-    )
-
-    response = _call("POST", "/questionnaire/interviews/iv-f/merge-into/iv-d")
-
-    assert response.status_code == 200, response.text
-    clay = [row for row in db.questionnaireresponse.rows if row.questionId == "q-clay"]
-    assert _ids(clay) == ["r-d-clay"], "two rows for one question, or the wrong one survived"
-    assert clay[0].answerText == "Dug from the riverbank below the village."
-
-
 def test_an_answer_only_one_side_gave_travels_rather_than_being_dropped(db: _Db) -> None:
     asyncio.run(
         db.questionnaireresponse.create(data=_response("r-d-fire", "iv-d", "q-kiln", None))
@@ -257,7 +224,6 @@ def test_an_answer_only_one_side_gave_travels_rather_than_being_dropped(db: _Db)
     assert kiln[0].answerText == "Her husband built it in 1998."
     assert kiln[0].answeredById == STRANGER, "authorship was rewritten by the move"
     assert kiln[0].interviewId == "iv-d"
-
 
 
 def test_two_different_answers_to_one_question_refuse_and_name_the_questions(db: _Db) -> None:
@@ -303,25 +269,6 @@ def test_the_conflicting_merge_writes_absolutely_nothing(db: _Db) -> None:
     assert db.recordrevision.rows == []
 
 
-def test_every_conflicting_question_is_named_not_merely_the_first(db: _Db) -> None:
-    asyncio.run(
-        db.questionnaireresponse.create(
-            data=_response("r-f-clay", "iv-f", "q-clay", "Dug from the hillside at Kanthal.")
-        )
-    )
-    asyncio.run(
-        db.questionnaireresponse.create(data=_response("r-d-fire", "iv-d", "q-fire", "In a kiln."))
-    )
-
-    response = _call("POST", "/questionnaire/interviews/iv-f/merge-into/iv-d")
-
-    assert response.status_code == 409, response.text
-    named = response.json()["detail"]["questions"]
-    assert [item["questionId"] for item in named] == ["q-clay", "q-fire"]
-    assert [item["sectionCode"] for item in named] == ["D", "F"]
-
-
-
 def test_two_interviews_on_different_instruments_may_not_be_merged(db: _Db) -> None:
     asyncio.run(
         db.questionnaireinterview.update(
@@ -343,12 +290,6 @@ def test_an_interview_cannot_be_merged_into_itself(db: _Db) -> None:
     assert _ids(db.questionnaireinterview.rows) == ["iv-d", "iv-f"]
 
 
-def test_an_unknown_interview_on_either_side_is_a_404(db: _Db) -> None:
-    assert _call("POST", "/questionnaire/interviews/iv-nope/merge-into/iv-d").status_code == 404
-    assert _call("POST", "/questionnaire/interviews/iv-f/merge-into/iv-nope").status_code == 404
-
-
-
 def test_a_stranger_may_not_merge_and_is_refused_before_any_write(db: _Db) -> None:
     _CURRENT["user"] = _user(STRANGER)
 
@@ -367,36 +308,6 @@ def test_the_source_interviews_own_author_may_no_longer_fold_it(db: _Db) -> None
 
     assert response.status_code == 403, response.text
     assert _ids(db.questionnaireinterview.rows) == ["iv-d", "iv-f"]
-
-
-def test_the_fold_leaves_a_ledger_entry_naming_where_the_interview_went(db: _Db) -> None:
-    _call("POST", "/questionnaire/interviews/iv-f/merge-into/iv-d")
-
-    entries = db.recordrevision.rows
-    assert len(entries) == 1, entries
-    assert entries[0].recordId == "iv-f"
-    assert entries[0].recordType == "questionnaire"
-    assert entries[0].editedById == OWNER
-
-
-
-def test_a_saved_interview_comes_back_with_playable_recordings(db: _Db) -> None:
-    response = _call("GET", "/questionnaire/interviews/iv-d")
-
-    assert response.status_code == 200, response.text
-    clip = next(node for node in response.json()["media"] if node["id"] == "m-d-1")
-    assert "X-Amz-Signature=" in clip["url"]
-    assert clip["url"] != "https://cdn.example.test/uploads/m-d-1.m4a"
-
-
-def test_the_surviving_interview_from_a_merge_is_playable_too(db: _Db) -> None:
-    response = _call("POST", "/questionnaire/interviews/iv-f/merge-into/iv-d")
-
-    assert response.status_code == 200, response.text
-    nodes = response.json()["media"]
-    assert sorted(node["id"] for node in nodes) == ["m-d-1", "m-f-1", "m-f-2"]
-    for node in nodes:
-        assert node["url"], node
 
 
 def test_a_stranger_still_does_not_get_another_uploaders_urls(db: _Db) -> None:

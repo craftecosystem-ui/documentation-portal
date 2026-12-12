@@ -241,7 +241,7 @@ export function WorkshopOverview({ path, extra, visit, onOpen, onShowNew }: { pa
                         </td>
                         <td className="px-3 py-2.5">
                           <div className="flex items-center gap-2">
-                            <span className="block h-1.5 w-[120px] overflow-hidden rounded-full bg-surface-200" aria-hidden>
+                            <span className="block h-1.5 w-[120px] overflow-hidden rounded-full bg-field-200" aria-hidden>
                               <span className={`block h-full ${barTone(share)}`} style={{ width: `${Math.round(share * 100)}%` }} />
                             </span>
                             <span className="tabular-nums text-ink-900">

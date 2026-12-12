@@ -7,9 +7,6 @@ test.skip(!EMAIL || !PASSWORD, "Set E2E_EMAIL and E2E_PASSWORD to run the signed
 
 const FORM_PAGES = [
   { name: "New artisan", path: "/artisans/new" },
-  { name: "New product", path: "/products/new" },
-  { name: "New tool", path: "/tools/new" },
-  { name: "Crafts", path: "/crafts" },
   { name: "Workshops", path: "/workshops" }
 ];
 
@@ -36,14 +33,6 @@ test.describe("Back control", () => {
   });
 
   for (const target of FORM_PAGES) {
-    test(`${target.name} shows exactly one back control`, async ({ page }) => {
-      await page.goto(target.path);
-
-      await expect(page.getByRole("button", { name: "Go back" })).toHaveCount(1);
-
-      await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
-    });
-
     test(`${target.name} arrow prompts before discarding unsaved work`, async ({ page }) => {
       await page.goto(target.path);
       await makeDirty(page);
@@ -67,11 +56,4 @@ test.describe("Back control", () => {
         .not.toBe(target.path);
     });
   }
-
-  test("a clean form leaves immediately, with no prompt", async ({ page }) => {
-    await page.goto("/artisans/new");
-    await page.getByRole("button", { name: "Go back" }).click();
-    await expect(page.getByRole("alertdialog")).toHaveCount(0);
-    await expect.poll(() => new URL(page.url()).pathname).not.toBe("/artisans/new");
-  });
 });

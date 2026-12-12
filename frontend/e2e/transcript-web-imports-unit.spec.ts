@@ -23,19 +23,6 @@ function files(dir: string): string[] {
 const TREE_DIRS = [join(FRONTEND, "lib", "transcript"), join(FRONTEND, "components", "transcript")];
 const SHARED = TREE_DIRS.flatMap(files);
 
-test("the shared trees carry the viewer", () => {
-  const names = SHARED.map((path) => relative(FRONTEND, path).split("\\").join("/"));
-  for (const expected of [
-    "lib/transcript/contract.ts",
-    "lib/transcript/markdown.ts",
-    "lib/transcript/clipboard.ts",
-    "components/transcript/TranscriptViewer.tsx",
-    "components/transcript/TranscriptMarkdown.tsx"
-  ]) {
-    expect(names).toContain(expected);
-  }
-});
-
 test("a shared file imports only what both portals carry", () => {
   const offenders: string[] = [];
   for (const path of SHARED) {

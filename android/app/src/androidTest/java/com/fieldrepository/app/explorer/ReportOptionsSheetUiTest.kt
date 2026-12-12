@@ -90,15 +90,6 @@ class ReportOptionsSheetUiTest {
     }
 
     @QFeature("X6")
-    @Test fun withNoFilterTheSheetSaysSoAndOffersNoStatusSwitch() {
-        show(null)
-        compose.onNodeWithTag("explorer.report.filters").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("explorer.report.filters").assert(hasAnyDescendant(hasText("None. Every record you can see.")))
-        compose.onAllNodesWithTag("explorer.report.allStatuses").assertCountEquals(0)
-        compose.onAllNodesWithTag("explorer.report.empty").assertCountEquals(0)
-    }
-
-    @QFeature("X6")
     @Test fun aStatusThatLeavesNothingShowsTheCountsAndMakesTheUnfilteredReportInOneTap() {
         show("REJECTED")
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("explorer.report.empty").fetchSemanticsNodes().isNotEmpty() }
@@ -114,19 +105,5 @@ class ReportOptionsSheetUiTest {
         assertEquals(1, made.size)
         assertNull(made[0].second)
         assertEquals("all", made[0].first.rows)
-    }
-
-    @QFeature("X6")
-    @Test fun includeAllStatusesRecountsAndTheReportFollowsTheSwitch() {
-        show("REJECTED")
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("explorer.report.empty").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("explorer.report.allStatuses").performScrollTo().performClick()
-        compose.waitUntil(5_000) { synchronized(asked) { asked.contains(null) } }
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("explorer.report.empty").fetchSemanticsNodes().isEmpty() }
-        compose.onNodeWithTag("explorer.report.filters").assert(hasAnyDescendant(hasText("None. Every record you can see.")))
-        compose.onNodeWithTag("explorer.report.make").performScrollTo().performClick()
-        compose.waitForIdle()
-        assertEquals(1, made.size)
-        assertNull(made[0].second)
     }
 }

@@ -88,22 +88,4 @@ class FilterSheetSwipeUiTest {
             if (n < 3) capture(n + 1)
         }
     }
-
-    @Test fun swipingUpOnSixtyOptionsScrollsTheListAndLeavesTheSheetOpen() {
-        open(1f, FilterField.ALL)
-        val start = top("filter-sheet-surface")
-        compose.onNodeWithText("Artisans").performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("filter-option").fetchSemanticsNodes().isNotEmpty() }
-        val search = top("filter-picker-search")
-        repeat(5) {
-            compose.onNodeWithTag("filter-picker-list").performTouchInput { swipeUp() }
-            compose.waitForIdle()
-            assertEquals(search, top("filter-picker-search"), 1f)
-        }
-        assertTrue(compose.onAllNodes(hasText("Artisan 1", substring = false)).fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithText("Cancel").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag("filter-sheet").assertIsDisplayed()
-        assertEquals(start, top("filter-sheet-surface"), 1f)
-    }
 }

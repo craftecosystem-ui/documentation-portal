@@ -384,7 +384,7 @@ def _text_transcript(
 
 
 def _typed_transcript(media_id: str, typed: str, held: scrub.HeldBack) -> Segments:
-    paragraphs = [(None, p.strip()) for p in re.split(r"\n\s*\n|\n", typed) if p.strip()]
+    paragraphs: list[tuple[str | None, str]] = [(None, p.strip()) for p in re.split(r"\n\s*\n|\n", typed) if p.strip()]
     segments, _seen, counts = _plain_segments(media_id, paragraphs, TYPED, UNDETERMINED, held)
     return Segments(TYPED, None, [UNDETERMINED], UNDETERMINED, segments, [], None, counts)
 
@@ -613,7 +613,7 @@ def _crafts(sources: Sources, facts: Facts, artisan_crafts: list[str | None]) ->
     for placement in facts.placements:
         record_tier += placement_crafts(sources, placement)
     workshop_ids = [facts.media.get("workshopId"), session.get("workshopId")]
-    context = [sources.workshop_crafts.get(str(w), []) for w in workshop_ids if w]
+    context: list[Iterable[str | None]] = [sources.workshop_crafts.get(str(w), []) for w in workshop_ids if w]
     design = sources.design_workshops.get(facts.design_id or "") or {}
     context.append([design.get("craftId")])
     return items.crafts_for(

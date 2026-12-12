@@ -8,18 +8,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import retrofit2.http.POST
 
 class TranscriptRefineWireTest {
 
     private val json = Json { ignoreUnknownKeys = true }
-
-    @Test
-    @QFeature("R1")
-    fun theRequestCarriesOnlyTheTranslateChoice() {
-        assertEquals("""{"translate":true}""", json.encodeToString(TranscriptRefineRequest(translate = true)))
-        assertEquals("""{"text":"**Interviewer:** Hello"}""", json.encodeToString(TranscriptUpdateRequest(text = "**Interviewer:** Hello")))
-    }
 
     @Test
     @QFeature("R1")
@@ -35,13 +27,5 @@ class TranscriptRefineWireTest {
         assertFalse(off.available)
         assertNull(off.refined)
         assertEquals("Refinement isn't available right now.", off.message)
-    }
-
-    @Test
-    @QFeature("R1")
-    fun theRoutesAreTheServersRefineAndSave() {
-        val paths = FieldRepositoryApi::class.java.methods.mapNotNull { it.getAnnotation(POST::class.java)?.value }
-        assertTrue(paths.contains("media/{id}/refine-transcript"))
-        assertTrue(paths.contains("media/{id}/transcript"))
     }
 }

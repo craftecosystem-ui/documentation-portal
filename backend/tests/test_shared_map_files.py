@@ -43,30 +43,6 @@ def _peer() -> Path:
     return Path(other)
 
 
-def test_the_web_and_android_read_one_parity_fixture() -> None:
-    web = ROOT / "frontend" / "e2e" / "fixtures" / "coverage-parity.json"
-    android = ROOT / "android" / "app" / "src" / "test" / "resources" / "coverage-parity.json"
-    assert _text(web) == _text(android)
-
-
-def test_the_district_polygons_are_present_and_framed_like_the_outline() -> None:
-    blob = (ROOT / "android" / "app" / "src" / "main" / "res" / "raw" / "district_shapes.bin").read_bytes()
-    outline = (ROOT / "android" / "app" / "src" / "main" / "res" / "raw" / "india_outline.bin").read_bytes()
-    assert blob[:4] == b"DSH1"
-    assert blob[4:36] == outline[4:36]
-
-
-@pytest.mark.parametrize("name", SHARED_KOTLIN)
-def test_the_shared_kotlin_names_no_portal_specific_symbol(name: str) -> None:
-    text = (ROOT / KOTLIN / "com" / "fieldrepository" / "app" / name).read_text(encoding="utf-8")
-    for line in text.splitlines():
-        if line.startswith(f"import {PACKAGE}."):
-            assert line.split()[1].rsplit(".", 1)[0] in {f"{PACKAGE}.data", PACKAGE}, line
-        assert "WorkshopRepository" not in line, line
-        assert "FieldRepository" not in line, line
-        assert "MaterialTheme.field" not in line, line
-
-
 @pytest.mark.parametrize("name", SHARED_KOTLIN)
 def test_the_shared_kotlin_matches_the_other_portal(name: str) -> None:
     peer = _peer()

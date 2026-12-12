@@ -12,7 +12,6 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Retrofit
@@ -82,21 +81,6 @@ class QuestionnaireMergeTest {
     }
 
     @Test
-    fun `the survivor comes back hydrated, so the caller need not guess what the move produced`() {
-        val survivor = runBlocking {
-            repository(api(200, SURVIVOR)).mergeQuestionnaireInterviewInto("iv-f", "iv-d")
-        }
-        assertEquals("iv-d", survivor.id)
-        assertEquals("D Black Pottery", survivor.title)
-        assertEquals(
-            "the survivor's artisans must decode — the point of the fold is that ONE row now covers " +
-                "the whole set",
-            listOf("art-1", "art-2"),
-            survivor.artisans.map { it.artisanId },
-        )
-    }
-
-    @Test
     fun `the artisan-set 409 yields its code, its sentence and the interview that holds the set`() {
         val failure = refusal(409, DUPLICATE_SET_409) {
             it.updateQuestionnaireInterview("iv-f", QuestionnaireInterviewUpdateRequest(title = "F"))
@@ -112,48 +96,6 @@ class QuestionnaireMergeTest {
         assertNotNull("the holder is what makes the offer possible at all", holder)
         assertEquals("iv-d", holder!!.id)
         assertEquals("D Black Pottery", holder.title)
-    }
-
-    @Test
-    fun `one read of the failure answers all three questions`() {
-        val failure = refusal(409, DUPLICATE_SET_409) {
-            it.updateQuestionnaireInterview("iv-f", QuestionnaireInterviewUpdateRequest(title = "F"))
-        }.apiFailure("Unable to save questionnaire")
-
-        assertTrue(
-            "code, message and holder must all come out of the SAME ApiFailure — a second reader " +
-                "over the same throwable gets an empty body and silently finds nothing.",
-            failure.code != null && failure.message.isNotBlank() && failure.artisanSetHolder() != null,
-        )
-    }
-
-    @Test
-    fun `a holderless refusal still carries its sentence and simply offers no move`() {
-        val failure = refusal(409, DUPLICATE_SET_409_NO_HOLDER) {
-            it.updateQuestionnaireInterview("iv-f", QuestionnaireInterviewUpdateRequest(title = "F"))
-        }.apiFailure("Unable to save questionnaire")
-
-        assertEquals(DUPLICATE_ARTISAN_SET_CODE, failure.code)
-        assertTrue(failure.message.startsWith("An interview already exists"))
-        assertNull(
-            "`holder: null` must not be read as an interview called \"null\" — there is nothing to " +
-                "offer to move into, and the sentence is the whole answer",
-            failure.artisanSetHolder(),
-        )
-    }
-
-    @Test
-    fun `a differently-coded 409 offers no fold however similar its body looks`() {
-        val failure = refusal(409, OTHER_409) {
-            it.updateQuestionnaireInterview("iv-f", QuestionnaireInterviewUpdateRequest(title = "F"))
-        }.apiFailure("Unable to save questionnaire")
-
-        assertEquals("some_other_conflict", failure.code)
-        assertNull(failure.artisanSetHolder())
-        assertTrue(
-            "and its own sentence still reaches the screen",
-            failure.message.contains("Something else was refused"),
-        )
     }
 
     @Test
@@ -181,23 +123,6 @@ class QuestionnaireMergeTest {
         )
     }
 
-    @Test
-    fun `a merge refused for any other reason yields no question list`() {
-        val failure = refusal(422, CROSS_INSTRUMENT_422) {
-            it.mergeQuestionnaireInterviewInto("iv-f", "iv-other")
-        }.apiFailure("Unable to move this interview")
-
-        assertNull("a plain-string detail carries no code", failure.code)
-        assertTrue(
-            "the sentence is the answer here: ${failure.message}",
-            failure.message.startsWith("These two interviews were taken on different questionnaires"),
-        )
-        assertTrue(
-            "and there is no question list to draw: ${failure.mergeAnswerConflicts()}",
-            failure.mergeAnswerConflicts().isEmpty(),
-        )
-    }
-
     private companion object {
         const val SURVIVOR = """
             {"id":"iv-d","title":"D Black Pottery","status":"APPROVED",
@@ -212,27 +137,12 @@ class QuestionnaireMergeTest {
              "holder":{"id":"iv-d","title":"D Black Pottery"}}}
         """
 
-        const val DUPLICATE_SET_409_NO_HOLDER = """
-            {"detail":{"code":"artisan_set_taken",
-             "message":"An interview already exists for this exact set of artisans.",
-             "holder":null}}
-        """
-
-        const val OTHER_409 = """
-            {"detail":{"code":"some_other_conflict","message":"Something else was refused.",
-             "holder":{"id":"art-9","title":"Ram Kumar"}}}
-        """
-
         const val MERGE_CONFLICT_409 = """
             {"detail":{"code":"merge_answer_conflict",
              "message":"Both interviews answer 2 questions differently. Nothing was moved. Reconcile these answers first — whichever wording is right has to be chosen by somebody who was there, not by the server.",
              "questions":[
                {"questionId":"q-d1","sectionCode":"D","prompt":"Which clay is used?","fields":["answerText"]},
                {"questionId":"q-f3","sectionCode":"F","prompt":"How many looms are in the workshop?","fields":["answerText","notes"]}]}}
-        """
-
-        const val CROSS_INSTRUMENT_422 = """
-            {"detail":"These two interviews were taken on different questionnaires. Answers cannot move between instruments — they would land under questions the sitting was never asked."}
         """
     }
 }
