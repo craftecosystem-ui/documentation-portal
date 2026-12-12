@@ -17,7 +17,7 @@ The Android half of the questionnaire redesign (design and build plan: `C:/dev/I
 | Clock headers (`X-Client-Time`, `X-App-Version`) | `data/ClientClock.kt` |
 | Typed API client and models | `data/QuestionnaireApi.kt`, `data/QuestionnaireV2Models.kt` |
 | Copy: the shared table's words verbatim, plus a short pinned Android-only list | `data/QuestionnaireCopy.kt` |
-| On-device tests (app switch, locked screen, Back, a call, a kill mid-take) | `app/src/androidTest/`, run by `android/scripts/recording-device-tests.sh` |
+| On-device tests (app switch, locked screen, Back, a call) | `app/src/androidTest/`, run by `android/scripts/recording-device-tests.sh`; a take cut short by a kill is covered on the JVM by `RecoveryScannerTest` |
 | Screens | `android/app/src/main/java/com/fieldrepository/app/ui/questionnaire/` |
 
 ## Rules the code keeps

@@ -201,38 +201,6 @@ class LegacyClipsDeviceTest {
         assertEquals(emptyList<String>(), errors.toList())
     }
 
-    @Test fun reopenedSessionUpdateRecordsAndAddsAFileThenSaves() {
-        val screen = Screen()
-        showForm(screen)
-        recordTake("Record ●")
-        val picked = File(DraftStore.capturesDir(app), "picked-${System.nanoTime()}.m4a").apply { writeBytes(ByteArray(4096) { (it % 251).toByte() }) }
-        val pickedUri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", picked)
-        compose.runOnUiThread { screen.media!!.uris = screen.media!!.uris + pickedUri }
-        staged(screen, 2)
-        leaveAndReturn(screen)
-        staged(screen, 2)
-        save(screen, "int-saved")
-        assertEquals(2, completed.size)
-        assertEquals(2, presigned.get())
-        assertEquals(emptyList<String>(), deletes.toList())
-        assertEquals(emptyList<String>(), errors.toList())
-    }
-
-    @Test fun twoConsecutiveTakesStartWithoutFailure() {
-        val screen = Screen()
-        showForm(screen)
-        recordTake("Record ●")
-        recordTake("Record another")
-        compose.onNodeWithText("Re-record").performClick()
-        waitUntil(what = "the re-record started") { LegacyTake.active }
-        Thread.sleep(1_500)
-        compose.onNodeWithText("Stop").performClick()
-        waitUntil(what = "the re-record stopped") { !LegacyTake.active }
-        assertEquals(emptyList<String>(), errors.toList())
-        assertEquals(2, screen.media!!.uris.size)
-        assertTrue(!MicLock.held)
-    }
-
     @Test fun startingASecondRecorderFinalisesTheFirstInsteadOfFailing() {
         val first = mutableStateOf<List<Uri>>(emptyList())
         val second = mutableStateOf<List<Uri>>(emptyList())

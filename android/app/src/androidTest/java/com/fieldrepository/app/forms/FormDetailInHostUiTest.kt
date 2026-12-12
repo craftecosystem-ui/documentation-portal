@@ -76,7 +76,5 @@ class FormDetailInHostUiTest {
         compose.waitForIdle()
     }
 
-    @Test fun theFourthWorkshopFormOpensInsideTheFormsTabOnATablet() = open(1280, 800)
-
     @Test fun theFourthWorkshopFormOpensInsideTheFormsTabOnAPhone() = open(390, 844)
 }

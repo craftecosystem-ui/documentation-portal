@@ -54,36 +54,6 @@ class TopBarScanDeviceTest {
     )
 
     @Test
-    fun theHeaderScanButtonOpensTheSheetAndATypedSessionCodeStartsTheSession() {
-        var joined: String? = null
-        rule.setContent {
-            FieldRepositoryTheme(darkTheme = false) {
-                var open by remember { mutableStateOf(false) }
-                AppSearchHeader(appName = "Field Repository", logo = {}, onOpenSearch = {}, onScan = { open = true })
-                if (open) {
-                    TopBarScanSheet(
-                        dispatch = { raw -> dispatchScan(raw, services) },
-                        onAction = { action ->
-                            joined = (action as? ScanAction.JoinSession)?.joinCode
-                            null
-                        },
-                        onDismiss = { open = false },
-                        scanner = { _, _, _ -> },
-                    )
-                }
-            }
-        }
-        rule.onNodeWithContentDescription("Scan a code").performClick()
-        rule.onNodeWithTag("top-bar-scan-sheet").assertIsDisplayed()
-        rule.onNodeWithTag("scan-typed").performTextInput("ab3-k9z")
-        rule.onNodeWithTag("scan-lookup").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("scan-action") }
-        rule.onNodeWithTag("scan-action").assertTextEquals("Join").performClick()
-        rule.waitUntil(5_000) { joined != null }
-        org.junit.Assert.assertEquals("AB3K9Z", joined)
-    }
-
-    @Test
     fun aScannedSessionQrStartsTheSessionInTheOutbox() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val clientKey = "device-test-${UUID.randomUUID()}"

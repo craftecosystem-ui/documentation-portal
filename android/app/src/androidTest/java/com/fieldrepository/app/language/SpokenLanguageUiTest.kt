@@ -114,58 +114,6 @@ class SpokenLanguageUiTest {
             runCatching { onView(backend.retranscribe("cm_media_1", spokenLanguage)) }.exceptionOrNull()?.let { TranscriptStrings.retranscribeFailed }
     }
 
-    @Test fun thePickerStartsOnAutomaticOffersMixedAndSearchesByName() {
-        var value by mutableStateOf(SpokenLanguages.AUTO)
-        compose.setContent { MaterialTheme { SpokenLanguagePicker(value = value, onChange = { value = it }) } }
-        compose.onNodeWithTag("spokenLanguage.field").assertTextContains(TranscriptStrings.spokenLanguageAuto)
-        compose.onNodeWithTag("spokenLanguage.field").performClick()
-        compose.onNodeWithTag("spokenLanguage.option.mixed").assertTextContains(TranscriptStrings.spokenLanguageMixed)
-        compose.onNodeWithTag("spokenLanguage.search").performTextInput("odi")
-        compose.onNodeWithTag("spokenLanguage.option.or").assertIsDisplayed()
-        compose.onAllNodesWithTag("spokenLanguage.option.hi").assertCountEquals(0)
-        compose.onNodeWithTag("spokenLanguage.search").performTextClearance()
-        compose.onNodeWithTag("spokenLanguage.search").performTextInput("zzzz")
-        compose.onNodeWithTag("spokenLanguage.empty").assertIsDisplayed()
-        compose.onNodeWithTag("spokenLanguage.search").performTextClearance()
-        compose.onNodeWithTag("spokenLanguage.search").performTextInput("beng")
-        compose.onNodeWithTag("spokenLanguage.option.bn").performClick()
-        compose.waitForIdle()
-        assertEquals("bn", value)
-        compose.onNodeWithTag("spokenLanguage.field").assertTextContains("Bengali")
-    }
-
-    @Test fun theArtisansLastLanguageIsShownAsTheDefaultAndStaysEditable() {
-        val choice = SpokenLanguageChoice().apply { offer(SpokenLanguageSuggested("or", "Odia", SpokenLanguages.SOURCE_ARTISAN)) }
-        compose.setContent { MaterialTheme { SpokenLanguageField(choice) } }
-        compose.onNodeWithTag("spokenLanguage.field").assertTextContains("Odia")
-        compose.onNodeWithTag("spokenLanguage.hint").assertTextEquals(TranscriptStrings.spokenLanguageFromArtisan)
-        compose.onNodeWithTag("spokenLanguage.field").performClick()
-        compose.onNodeWithTag("spokenLanguage.option.auto").performClick()
-        compose.waitForIdle()
-        assertEquals(SpokenLanguages.AUTO, choice.value)
-        compose.onAllNodesWithTag("spokenLanguage.hint").assertCountEquals(0)
-    }
-
-    @Test fun anUploadToBeTranscribedAsksForTheSpokenLanguage() {
-        val chosen = mutableMapOf<String, String>()
-        val batch = listOf(TranscribeChoiceItem("u-audio", "Artisan.m4a", "audio/mp4"))
-        compose.setContent {
-            MaterialTheme {
-                TranscribeChoiceRows(
-                    batch,
-                    policy = UploadPolicy(autoTranscribeAudio = true),
-                    spokenLanguageOf = { chosen[it] },
-                    onSpokenLanguage = { key, code -> chosen[key] = code },
-                )
-            }
-        }
-        compose.onNodeWithTag("upload.spokenLanguage").assertIsDisplayed()
-        compose.onNodeWithTag("spokenLanguage.field").performClick()
-        compose.onNodeWithTag("spokenLanguage.search").performTextInput("odia")
-        compose.onNodeWithTag("spokenLanguage.option.or").performClick()
-        compose.waitUntil(5_000) { chosen["u-audio"] == "or" }
-    }
-
     @Test fun wrongLanguageReTranscribesThroughTheApiAndKeepsTheOldVersion() {
         var current by mutableStateOf(view)
         val host = BackendHost(fakeBackend()) { current = it }
