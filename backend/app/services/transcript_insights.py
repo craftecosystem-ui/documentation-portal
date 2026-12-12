@@ -165,7 +165,7 @@ def _language(raw: Any) -> str | None:
 
 
 def is_english(language: str | None) -> bool:
-    return bool(language) and (language == "en" or language.startswith("en-"))
+    return language is not None and (language == "en" or language.startswith("en-"))
 
 
 def parse_insight(text: str | None, sources: list[str]) -> dict[str, Any]:
