@@ -398,7 +398,11 @@ jobs:
         id: serve
         run: |
           set -euo pipefail
-          npx next start --port 3000 > next.log 2>&1 &
+          if curl -fsS -o /dev/null http://localhost:3000/login; then
+            echo "::error::Something already answers on port 3000, so the specs would run against the wrong build."
+            exit 1
+          fi
+          setsid npx next start --port 3000 > next.log 2>&1 < /dev/null &
           echo $! > "$RUNNER_TEMP/next.pid"
           for _ in $(seq 1 60); do
             if curl -fsS -o /dev/null http://localhost:3000/login; then break; fi
@@ -470,14 +474,27 @@ jobs:
           NEXT_TELEMETRY_DISABLED: "1"
         run: |
           set -euo pipefail
-          kill "$(cat "$RUNNER_TEMP/next.pid")" 2>/dev/null || true
+          pgid="$(cat "$RUNNER_TEMP/next.pid")"
+          kill -TERM -- "-${pgid}" 2>/dev/null || kill -TERM "$pgid" 2>/dev/null || true
+          for _ in $(seq 1 30); do
+            curl -fsS -o /dev/null http://localhost:3000/login || break
+            sleep 1
+          done
+          if curl -fsS -o /dev/null http://localhost:3000/login; then
+            echo "::error::The first server still answers on port 3000 after 30 seconds, so the questionnaire screens would run against the first build."
+            exit 1
+          fi
           npm run build
 
       - name: Serve the place-search build
         id: serve_place
         run: |
           set -euo pipefail
-          npx next start --port 3000 > next.log 2>&1 &
+          if curl -fsS -o /dev/null http://localhost:3000/login; then
+            echo "::error::Something already answers on port 3000, so the specs would run against the wrong build."
+            exit 1
+          fi
+          setsid npx next start --port 3000 > next.log 2>&1 < /dev/null &
           echo $! > "$RUNNER_TEMP/next.pid"
           for _ in $(seq 1 60); do
             if curl -fsS -o /dev/null http://localhost:3000/login; then break; fi
