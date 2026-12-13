@@ -52,7 +52,7 @@ def test_export_names(row: dict) -> None:
 
 
 def test_a_non_ascii_leaf_is_impossible() -> None:
-    for raw in ("गिरिराज.jpg", "মীনা দাস.m4a", "a/b\\c:d*e?.wav", "‮reversed.exe", "x" * 400 + ".jpg"):
+    for raw in ("गिरिराज.jpg", "মীনা দাস.m4a", "a/b\\c:d*e?.wav", "\u202ereversed.exe", "x" * 400 + ".jpg"):
         leaf = safe_filename(raw)
         assert leaf.isascii() and re.fullmatch(r"[A-Za-z0-9._-]{1,150}", leaf), leaf
         assert KEY_RE.match(make_object_key("user1", raw))

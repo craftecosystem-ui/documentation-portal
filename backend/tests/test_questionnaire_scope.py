@@ -1,12 +1,12 @@
 import asyncio
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 import pytest
+from access_roster_fakes import FakeTable, PassThroughTx, install
 from fastapi import FastAPI, HTTPException
 
-from access_roster_fakes import FakeTable, PassThroughTx, install
 from app.api.router import api_router
 from app.api.routes import questionnaire, workshops
 from app.core import deps
@@ -62,7 +62,7 @@ class _Logged(FakeTable):
 
 
 class _Db(PassThroughTx):
-    UNIQUE_KEYS: dict[str, tuple[tuple[str, ...], ...]] = {
+    UNIQUE_KEYS: ClassVar[dict[str, tuple[tuple[str, ...], ...]]] = {
         "questionnaire": (("title",),),
         "questionnairesection": (
             ("questionnaireId", "code"),

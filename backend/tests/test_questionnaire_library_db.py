@@ -6,7 +6,6 @@ from typing import Any
 
 import pytest
 from fastapi import HTTPException
-
 from qv2_fixtures import connect, needs_db, no_outside_calls, patch_db, run, seed, session_create
 
 pytestmark = needs_db

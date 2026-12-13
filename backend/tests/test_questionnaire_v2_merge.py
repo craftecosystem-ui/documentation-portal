@@ -1,13 +1,23 @@
 from __future__ import annotations
 
-from qv2_fixtures import connect, needs_db, no_outside_calls, patch_db, record_take, run, seed, session_create, t
+from qv2_fixtures import (
+    connect,
+    needs_db,
+    no_outside_calls,
+    patch_db,
+    record_take,
+    run,
+    seed,
+    session_create,
+    t,
+)
 
 pytestmark = needs_db
 
 
 def test_a_session_merge_moves_everything_and_leaves_each_artisans_takes_unchanged(monkeypatch) -> None:
-    from app.questionnaire.schemas import AnswersPut
     from app.questionnaire import answers, coverage, sessions
+    from app.questionnaire.schemas import AnswersPut
 
     async def go() -> None:
         client = await connect()
@@ -37,10 +47,10 @@ def test_a_session_merge_moves_everything_and_leaves_each_artisans_takes_unchang
 
 
 def test_an_artisan_merge_moves_subjects_answers_and_consent_with_the_clash_rule(monkeypatch) -> None:
-    from app.questionnaire.schemas import AnswersPut
-    from app.services import consent_gate
     from app.questionnaire import answers, sessions
     from app.questionnaire.merge import merge_artisan_rows
+    from app.questionnaire.schemas import AnswersPut
+    from app.services import consent_gate
 
     async def go() -> None:
         client = await connect()

@@ -93,24 +93,24 @@ class _Table:
 
 
 def _record(record_id: str, creator: SimpleNamespace, status: str = "PENDING", **extra: Any) -> SimpleNamespace:
-    values = dict(
-        id=record_id, name=f"Record {record_id}", title=f"Record {record_id}", place="Bagru", status=status,
-        createdBy=creator, createdById=creator.id, createdAt=datetime(2026, 10, 1, tzinfo=UTC),
-        submittedAt=datetime(2026, 10, 1, tzinfo=UTC), reviewedAt=None, reviewedById=None, reviewNotes=None,
-        workshopId=None, extraMetadata={},
-    )
+    values = {
+        "id": record_id, "name": f"Record {record_id}", "title": f"Record {record_id}", "place": "Bagru", "status": status,
+        "createdBy": creator, "createdById": creator.id, "createdAt": datetime(2026, 10, 1, tzinfo=UTC),
+        "submittedAt": datetime(2026, 10, 1, tzinfo=UTC), "reviewedAt": None, "reviewedById": None, "reviewNotes": None,
+        "workshopId": None, "extraMetadata": {},
+    }
     values.update(extra)
     return SimpleNamespace(**values)
 
 
 def _media(media_id: str, status: str = "PENDING", *, tag: str | None = None, linked: str | None = None,
            uploader: SimpleNamespace | None = None, **columns: Any) -> SimpleNamespace:
-    values = dict(
-        id=media_id, status=status, linkedRecordType=tag, linkedRecordId=linked, artisanId=None, productId=None,
-        toolId=None, questionnaireInterviewId=None, extraMetadata={}, uploadedBy=uploader,
-        uploadedById=uploader.id if uploader else "creator", reviewedAt=None, reviewedById=None,
-        createdAt=datetime(2026, 10, 1, 12, 0, tzinfo=UTC),
-    )
+    values = {
+        "id": media_id, "status": status, "linkedRecordType": tag, "linkedRecordId": linked, "artisanId": None, "productId": None,
+        "toolId": None, "questionnaireInterviewId": None, "extraMetadata": {}, "uploadedBy": uploader,
+        "uploadedById": uploader.id if uploader else "creator", "reviewedAt": None, "reviewedById": None,
+        "createdAt": datetime(2026, 10, 1, 12, 0, tzinfo=UTC),
+    }
     values.update(columns)
     return SimpleNamespace(**values)
 

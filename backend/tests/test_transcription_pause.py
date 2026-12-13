@@ -1,15 +1,29 @@
 from __future__ import annotations
 
 import pytest
-from qv2_fixtures import connect, needs_db, no_outside_calls, patch_db, record_take, run, seed, session_create, t
+from qv2_fixtures import (
+    connect,
+    needs_db,
+    no_outside_calls,
+    patch_db,
+    record_take,
+    run,
+    seed,
+    session_create,
+    t,
+)
 
 pytestmark = needs_db
 
 
 def test_nothing_reaches_a_provider_while_paused(monkeypatch) -> None:
-    from app.services import transcription_enqueue as transcription
-    from app.services import consent_gate, media_queue, transcription_jobs
     from app.questionnaire import recordings, sessions
+    from app.services import (
+        consent_gate,
+        media_queue,
+        transcription_enqueue as transcription,
+        transcription_jobs,
+    )
 
     async def go() -> None:
         client = await connect()

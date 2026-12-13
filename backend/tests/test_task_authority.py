@@ -158,13 +158,13 @@ class _Board:
             if is_app and getattr(module, "db", None) is real_db:
                 monkeypatch.setattr(module, "db", fake_db)
 
-    def holding(self, **overrides: Any) -> "_Board":
+    def holding(self, **overrides: Any) -> _Board:
         self.assignedtask.row = _task(**overrides)
         self.assignedtask.updates.clear()
         self.assignedtask.creates.clear()
         return self
 
-    def as_(self, role: str, user_id: str | None = None) -> "_Board":
+    def as_(self, role: str, user_id: str | None = None) -> _Board:
         _CURRENT["user"] = _user(role, user_id) if user_id else PEOPLE[_ID_FOR_ROLE[role]]
         return self
 

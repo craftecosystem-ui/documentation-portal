@@ -12,8 +12,7 @@ from qv2_fixtures import connect, needs_db, patch_db
 
 from app.core.config import get_settings
 from app.core.security import create_access_token
-from app.services import mailer, s3
-from app.services import report_schedules as rs
+from app.services import mailer, report_schedules as rs, s3
 
 pytestmark = needs_db
 

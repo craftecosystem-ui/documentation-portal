@@ -233,7 +233,7 @@ CRAFT = RecordSpec(
         _f("Category", lambda c: c.category),
         _f("Place", lambda c: c.place),
         _f("Description", lambda c: c.description),
-        _f("Workshops", lambda c: _workshop_titles(c)),
+        _f("Workshops", _workshop_titles),
     ),
 )
 
@@ -245,7 +245,7 @@ ARTISAN = RecordSpec(
     title=lambda a: (getattr(a, "name", None) or "").strip() or "Artisan",
     fields=(
         _f("Local name", lambda a: a.localName),
-        _f("Workshop", lambda a: _workshop_titles(a)),
+        _f("Workshop", _workshop_titles),
         _f("Craft", lambda a: _rel(a, "craft", "name")),
         _f("Village/Place", lambda a: _rel(a, "location", "village") or a.place),
         _f(

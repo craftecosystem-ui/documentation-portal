@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-
 import pytest
 from search_support import consent, every_record, needs_search_db, new_stamp, seed
 

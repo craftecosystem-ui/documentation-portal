@@ -115,10 +115,7 @@ def unjson(value: Any) -> Any:
 
 
 def columns_of(row: Any) -> dict[str, Any]:
-    if hasattr(row, "model_dump"):
-        raw = row.model_dump()
-    else:
-        raw = dict(vars(row))
+    raw = row.model_dump() if hasattr(row, "model_dump") else dict(vars(row))
     return {key: unjson(value) for key, value in raw.items() if key not in _RELATION_KEYS}
 
 
@@ -133,7 +130,7 @@ def snapshot(row: Any) -> dict[str, Any]:
 def _parse_stamp(value: Any) -> Any:
     if isinstance(value, str):
         try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return datetime.fromisoformat(value)
         except ValueError:
             return value
     return value
@@ -147,10 +144,11 @@ def restorable(snap: dict[str, Any], *, drop: Iterable[str] = ()) -> dict[str, A
         if key in dropped or value is None:
             continue
         if key in stamps:
-            value = _parse_stamp(value)
+            data[key] = _parse_stamp(value)
         elif isinstance(value, (dict, list)):
-            value = Json(value)
-        data[key] = value
+            data[key] = Json(value)
+        else:
+            data[key] = value
     return data
 
 
@@ -491,8 +489,8 @@ async def plan_moves(
     for task in children["tasks"]:
         listed = list(getattr(task, "artisanIds", None) or [])
         after = []
-        for aid in listed:
-            aid = survivor_id if aid == merged_id else aid
+        for listed_id in listed:
+            aid = survivor_id if listed_id == merged_id else listed_id
             if aid not in after:
                 after.append(aid)
         task_moves.append(
@@ -1197,8 +1195,8 @@ async def merged_redirects() -> dict[str, str]:
         return {}
     direct = {row.mergedId: row.survivorId for row in rows}
     resolved: dict[str, str] = {}
-    for merged in direct:
-        target, hops = direct[merged], 0
+    for merged, first_target in direct.items():
+        target, hops = first_target, 0
         while target in direct and hops < 20:
             target, hops = direct[target], hops + 1
         resolved[merged] = target
@@ -1208,10 +1206,7 @@ async def merged_redirects() -> dict[str, str]:
 
 
 def _names_ids(payload: Any) -> bool:
-    for key in ("artisanId", "artisanIds", "linkedRecordId"):
-        if getattr(payload, key, None):
-            return True
-    return False
+    return any(getattr(payload, key, None) for key in ("artisanId", "artisanIds", "linkedRecordId"))
 
 
 async def redirect_merged_artisans(payload: Any) -> Any:

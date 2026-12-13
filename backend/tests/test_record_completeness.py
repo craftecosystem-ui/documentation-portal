@@ -7,8 +7,9 @@ import os
 import pathlib
 import random
 import sys
+from collections.abc import Callable
 from types import SimpleNamespace
-from typing import Any, Callable
+from typing import Any
 
 import httpx
 import pytest
@@ -127,9 +128,9 @@ def _variants(kind: str, rule: dict[str, Any]) -> list[dict[str, Any]]:
     if check == "notIn":
         return [{rule["path"]: value} for value in rule["empty"]] + [{rule["path"]: "OTHER"}]
     if check == "anyPresent":
-        out = [{p: None for p in rule["paths"]}]
+        out = [dict.fromkeys(rule["paths"])]
         for p in rule["paths"]:
-            out.append({**{q: None for q in rule["paths"]}, p: 1.5})
+            out.append({**dict.fromkeys(rule["paths"]), p: 1.5})
         return out
     of = rule["of"]
     if of in ("photos", "recordings"):

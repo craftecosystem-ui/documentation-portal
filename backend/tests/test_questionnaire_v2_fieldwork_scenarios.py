@@ -174,7 +174,7 @@ def test_three_researchers_share_one_group_session_and_each_records_different_se
         a = await _take(api, ids.lead, s["id"], targets=[_sec(ids, "A")], at=_at(DAY1, 10, 0))
         b = await _take(api, ids.other, s["id"], targets=[_sec(ids, "B")], at=_at(DAY1, 10, 30))
         c = await _take(api, third, s["id"], targets=[_sec(ids, "C")], at=_at(DAY1, 11, 0),
-                        subjects=_answered(*five[:4]) + [{"artisanId": five[4], "role": "PRESENT"}])
+                        subjects=[*_answered(*five[:4]), {"artisanId": five[4], "role": "PRESENT"}])
         for take in (a, b):
             assert take["filing"] == "FILED" and take["rosterCount"] == 5
             assert sorted(x["artisanId"] for x in take["subjects"] if x["role"] == "ANSWERED") == sorted(five)
@@ -372,7 +372,7 @@ def test_a_guest_respondent_answers_in_a_group_and_their_history_moves_when_they
         s = await api.ok(ids.lead, "POST", "/api/questionnaire/sessions", json=body, expect=(201,))
         [guest] = s["respondents"]
         take = await _take(api, ids.lead, s["id"], targets=[_sec(ids, "D")], at=_at(DAY1, 9),
-                           subjects=_answered(a0, a1) + [{"respondentId": guest["id"], "role": "ANSWERED"}])
+                           subjects=[*_answered(a0, a1), {"respondentId": guest["id"], "role": "ANSWERED"}])
         session = await api.ok(ids.lead, "GET", f"/api/questionnaire/sessions/{s['id']}")
         assert any(f"R:{guest['id']}" in json.dumps(section) for section in session["grid"]["sections"])
         await api.ok(ids.lead, "POST", f"/api/questionnaire/respondents/{guest['id']}/register", json={"artisanId": newcomer})

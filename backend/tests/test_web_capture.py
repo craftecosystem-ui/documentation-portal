@@ -2,15 +2,14 @@ from __future__ import annotations
 
 import json
 import pathlib
-from datetime import datetime
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
-from app.api.routes import artisans as artisan_routes
-from app.api.routes import questionnaire as q_routes
+from app.api.routes import artisans as artisan_routes, questionnaire as q_routes
 from app.schemas.records import ArtisanCreate
 from app.services import linked_names
 
@@ -34,7 +33,7 @@ def test_transcript_answer_text_runs_the_shared_vectors():
 
 
 def _clip(**kwargs: Any) -> SimpleNamespace:
-    base = {"id": None, "extraMetadata": None, "caption": None, "transcriptText": None, "createdAt": datetime(2026, 10, 1)}
+    base = {"id": None, "extraMetadata": None, "caption": None, "transcriptText": None, "createdAt": datetime(2026, 10, 1, tzinfo=UTC)}
     base.update(kwargs)
     return SimpleNamespace(**base)
 

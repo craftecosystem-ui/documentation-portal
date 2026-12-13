@@ -259,7 +259,7 @@ def reconcile_aadhaar_not_shared(data: dict[str, Any], stored: Any | None = None
         return data
     if stored is not None:
         stored_number = get_value(stored, aadhaar_fingerprint.FINGERPRINT_FIELD) or get_value(stored, "aadhaarNumber")
-        number_after = data["aadhaarNumber"] if "aadhaarNumber" in data else stored_number
+        number_after = data.get("aadhaarNumber", stored_number)
         if data.get("aadhaarNotShared") is True and stored_number:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

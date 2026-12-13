@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -11,7 +11,7 @@ from app.api.router import api_router
 from app.api.routes import review
 from app.core import deps
 
-_BASE = datetime(2026, 10, 1, tzinfo=timezone.utc)
+_BASE = datetime(2026, 10, 1, tzinfo=UTC)
 
 
 def _user(role: str, user_id: str) -> SimpleNamespace:

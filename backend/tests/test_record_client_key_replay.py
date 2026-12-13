@@ -83,16 +83,16 @@ _NO_CRAFTS = SimpleNamespace(find_unique=_nothing, find_first=_nothing, find_man
 
 
 def _product_payload(**overrides) -> _Payload:
-    fields = dict(
-        craftName="Bandhani",
-        place="Bhuj",
-        artisanName="A. Khatri",
-        productName="Odhani",
-        clientKey="key-1",
-        workshopId=None,
-        location=None,
-        extraMetadata=None,
-    )
+    fields = {
+        "craftName": "Bandhani",
+        "place": "Bhuj",
+        "artisanName": "A. Khatri",
+        "productName": "Odhani",
+        "clientKey": "key-1",
+        "workshopId": None,
+        "location": None,
+        "extraMetadata": None,
+    }
     fields.update(overrides)
     return _Payload(**fields)
 
@@ -353,4 +353,4 @@ def test_the_update_schemas_refuse_a_key_outright():
         ToolUpdate,
     ):
         with pytest.raises(ValidationError):
-            schema(**{"clientKey": "key-1"})
+            schema(clientKey="key-1")
