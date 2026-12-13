@@ -541,9 +541,13 @@ jobs:
             echo "::error::the DATABASE_URL secret is empty. Refusing to deploy a box with no database — set it in Settings → Secrets and variables → Actions."
             exit 1
           fi
+          case "${POOLER:-}" in
+            ""|true|false) ;;
+            *) echo "::error::the DATABASE_USE_TRANSACTION_POOLER repository variable must be true, false or unset, not '${POOLER}'."; exit 1 ;;
+          esac
           printf '%s' "$DB_URL" | ssh ubuntu@${{ secrets.EC2_HOST }} \
             'umask 077 && cat > /home/ubuntu/app/next/.dburl'
-          ssh ubuntu@${{ secrets.EC2_HOST }} 'bash -s' <<'REMOTE'
+          ssh ubuntu@${{ secrets.EC2_HOST }} "POOLER=${POOLER:-} bash -s" <<'REMOTE'
           set -euo pipefail
           cd /home/ubuntu/app/next
           trap 'rm -f /home/ubuntu/app/next/.dburl' EXIT
@@ -555,9 +559,29 @@ jobs:
           chmod 600 .env
           grep -q '^DATABASE_URL=' .env || { echo "DATABASE_URL did not land on its own line"; exit 1; }
           echo "database pinned to: $(grep -m1 '^DATABASE_URL=' .env | sed -E 's#^DATABASE_URL=postgresql://[^@]+@#>>> #')"
+          hostport="${url#*@}"
+          hostport="${hostport%%/*}"
+          hostport="${hostport%%\?*}"
+          pooler="$(grep -m1 '^DATABASE_USE_TRANSACTION_POOLER=' .env | cut -d= -f2- || true)"
+          if [ -n "${POOLER:-}" ]; then
+            pooler="$POOLER"
+          elif [ -z "$pooler" ]; then
+            case "$hostport" in
+              *.pooler.supabase.com:5432) pooler=false ;;
+              *) pooler=true ;;
+            esac
+          fi
+          sed -i '/^DATABASE_USE_TRANSACTION_POOLER=/d' .env
+          printf 'DATABASE_USE_TRANSACTION_POOLER=%s\n' "$pooler" >> .env
+          if [ "$pooler" = false ]; then
+            grep -q '^DATABASE_CONNECTION_LIMIT=' .env || printf '%s\n' DATABASE_CONNECTION_LIMIT=5 >> .env
+            grep -q '^DATABASE_POOL_TIMEOUT=' .env || printf '%s\n' DATABASE_POOL_TIMEOUT=5 >> .env
+          fi
+          echo "runtime pooler: $(grep -m1 '^DATABASE_USE_TRANSACTION_POOLER=' .env); $(grep -m1 '^DATABASE_CONNECTION_LIMIT=' .env || echo 'DATABASE_CONNECTION_LIMIT default'); $(grep -m1 '^DATABASE_POOL_TIMEOUT=' .env || echo 'DATABASE_POOL_TIMEOUT default')"
           REMOTE
         env:
           DB_URL: ${{ secrets.DATABASE_URL }}
+          POOLER: ${{ vars.DATABASE_USE_TRANSACTION_POOLER }}
 
       - name: Pin the CORS origins and the link origin
         run: |
