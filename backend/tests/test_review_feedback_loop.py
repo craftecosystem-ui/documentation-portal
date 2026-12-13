@@ -82,11 +82,11 @@ class _Table:
 
 
 def _record(record_id: str, creator: SimpleNamespace, status: str = "PENDING", **extra: Any) -> SimpleNamespace:
-    values = dict(
-        id=record_id, name=f"Artisan {record_id}", place="Bagru", status=status, createdBy=creator,
-        createdById=creator.id, createdAt=datetime(2026, 10, 1, tzinfo=UTC), submittedAt=datetime(2026, 10, 1, tzinfo=UTC),
-        reviewedAt=None, reviewedById=None, reviewNotes=None, workshopId=None, extraMetadata={},
-    )
+    values = {
+        "id": record_id, "name": f"Artisan {record_id}", "place": "Bagru", "status": status, "createdBy": creator,
+        "createdById": creator.id, "createdAt": datetime(2026, 10, 1, tzinfo=UTC), "submittedAt": datetime(2026, 10, 1, tzinfo=UTC),
+        "reviewedAt": None, "reviewedById": None, "reviewNotes": None, "workshopId": None, "extraMetadata": {},
+    }
     values.update(extra)
     return SimpleNamespace(**values)
 

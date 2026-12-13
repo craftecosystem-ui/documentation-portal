@@ -453,7 +453,7 @@ def test_a_form_with_no_recorded_author_is_edited_by_a_content_admin_alone(
 def test_the_author_and_a_content_admin_reupload_the_workbook_and_nobody_else(api: _Api) -> None:
     _authored_by_u1(api)
     assert api.as_(_user("PROFESSOR", "u1")).call("POST", "/questionnaires/f1/upload").status_code == 422
-    for role in CONTENT_ADMINS + ("MINISTRY_ADMIN",):
+    for role in (*CONTENT_ADMINS, "MINISTRY_ADMIN"):
         assert api.as_(_user(role, "u2")).call("POST", "/questionnaires/f1/upload").status_code == 422, role
     for role in NOT_CONTENT_ADMINS:
         outcome = api.as_(_user(role, "u2", canManageQuestionnaire=True)).call("POST", "/questionnaires/f1/upload")

@@ -65,7 +65,7 @@ async def seed_legacy(client) -> dict:
         )
         return mid
 
-    base = datetime(2026, 6, 20, 5, 0)
+    base = datetime(2026, 6, 20, 5, 0, tzinfo=UTC)
     for i in range(24):
         iid = f"i{i:02d}"
         await interview(iid, [f"a{i}"])
@@ -81,7 +81,7 @@ async def seed_legacy(client) -> dict:
     await clip("i28", "Section audio: A", "28" * 32, base.isoformat())
     await interview("i29", ["a29"], status="APPROVED")
     await interview("i30", ["a30"], language="Sora")
-    await clip("i30", "Section audio: A", "30" * 32, datetime(2026, 6, 30, 9, 0).isoformat())
+    await clip("i30", "Section audio: A", "30" * 32, datetime(2026, 6, 30, 9, 0, tzinfo=UTC).isoformat())
     return {"clips": media_n}
 
 
@@ -259,8 +259,8 @@ def test_undecided_takes_stay_pending_catch_up_files_late_clips_and_undo_restore
         await client.disconnect()
 
     run(approve_one())
-    fix_args = dict(database_url=URL, allow_host=[urlsplit(URL).hostname], apply=False, approved_report=None, out=str(tmp_path),
-                    run_id=None, undo=False)
+    fix_args = {"database_url": URL, "allow_host": [urlsplit(URL).hostname], "apply": False, "approved_report": None, "out": str(tmp_path),
+                    "run_id": None, "undo": False}
     assert run(fixup.run(argparse.Namespace(**fix_args))) == 0
     fix_report = next(tmp_path.glob("FieldRepository_Questionnaire_*_Needs-Decision-Pending-Dry-Run-Report.csv"))
     assert "m400" in fix_report.read_text(encoding="utf-8")

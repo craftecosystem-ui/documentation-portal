@@ -175,7 +175,7 @@ async def test_complete_refuses_an_object_over_the_ceiling(monkeypatch):
     deleted: list[str] = []
     monkeypatch.setattr(media, "complete_multipart_upload", lambda key, upload_id, parts: None)
     monkeypatch.setattr(s3, "head_object", lambda key: s3.ObjectHead(size_bytes=9 * 1024 * 1024, mime_type="video/mp4"))
-    monkeypatch.setattr(s3, "delete_object", lambda key: deleted.append(key))
+    monkeypatch.setattr(s3, "delete_object", deleted.append)
 
     with pytest.raises(HTTPException) as refused:
         await media.complete_multipart(

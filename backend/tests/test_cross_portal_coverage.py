@@ -108,7 +108,7 @@ def world(monkeypatch):
 
     monkeypatch.setattr(coverage, "reader", reader)
     monkeypatch.setattr(routes, "db", client)
-    monkeypatch.setattr(routes, "get_settings", lambda: _settings())
+    monkeypatch.setattr(routes, "get_settings", _settings)
     yield client
     coverage.clear_cache()
 

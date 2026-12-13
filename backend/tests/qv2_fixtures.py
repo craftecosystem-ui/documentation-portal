@@ -33,7 +33,7 @@ def patch_db(monkeypatch: pytest.MonkeyPatch, client: Any) -> None:
 
     monkeypatch.setattr(core_db, "db", client)
     for name, module in list(sys.modules.items()):
-        if (name.startswith("app.") or name.startswith("scripts.")) and isinstance(getattr(module, "db", None), Prisma):
+        if name.startswith(("app.", "scripts.")) and isinstance(getattr(module, "db", None), Prisma):
             monkeypatch.setattr(module, "db", client)
 
 
@@ -79,7 +79,10 @@ def no_outside_calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(s3, "presign_get_url", lambda key, filename, mime_type, expires_in=900: f"https://s3.test/{key}?dl={filename}")
     monkeypatch.setattr(s3, "stream_sha256", lambda key: (hashlib.sha256(stored.get(key, key.encode())).hexdigest(), len(stored.get(key, b""))))
     monkeypatch.setattr(s3, "get_object_bytes", lambda key: refuse())
-    monkeypatch.setattr(s3, "delete_object", lambda key: calls["deleted"].append(key))
+    def delete(key: str) -> None:
+        calls["deleted"].append(key)
+
+    monkeypatch.setattr(s3, "delete_object", delete)
     monkeypatch.setattr(s3, "object_exists", lambda key: key not in missing)
     monkeypatch.setattr(s3, "abort_multipart_upload", lambda key, upload_id: calls["aborted"].append((key, upload_id)))
     return {"stored": stored, "calls": calls, "missing": missing}

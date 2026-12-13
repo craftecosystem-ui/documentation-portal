@@ -174,7 +174,7 @@ def test_the_author_or_an_admin_edits_the_form_and_another_manager_is_refused(mo
             await questionnaire.update_section(made["id"], QuestionnaireSectionUpdate(title="Renamed by an admin"), ids.admin)
             assert (await title("QuestionnaireSection", made["id"], "title")).lower() == "renamed by an admin"
             await questionnaire.update_question(asked["id"], QuestionnaireQuestionUpdate(helpText="Edited by an admin."), ids.admin)
-            await questionnaire.reorder_sections(QuestionnaireSectionReorder(sectionIds=section_order + [made["id"]]), ids.admin)
+            await questionnaire.reorder_sections(QuestionnaireSectionReorder(sectionIds=[*section_order, made["id"]]), ids.admin)
         finally:
             await client.disconnect()
 

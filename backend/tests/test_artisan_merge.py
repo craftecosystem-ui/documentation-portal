@@ -1,7 +1,7 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 import pytest
@@ -42,7 +42,7 @@ class _Table(FakeTable):
 
 
 class _Db:
-    UNIQUE_KEYS: dict[str, tuple[tuple[str, ...], ...]] = {
+    UNIQUE_KEYS: ClassVar[dict[str, tuple[tuple[str, ...], ...]]] = {
         "artisan": (("aadhaarFingerprint",), ("pehchanCardNumber",)),
         "questionnaireinterview": (("questionnaireId", "artisanSetKey"),),
         "workshopartisan": (("workshopId", "artisanId"),),

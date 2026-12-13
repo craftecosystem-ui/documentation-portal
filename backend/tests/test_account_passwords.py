@@ -253,7 +253,7 @@ def test_forgot_password_answers_every_address_identically(monkeypatch) -> None:
             _account("google@example.org", passwordHash=None, authProvider="GOOGLE"),
             _account("barred@example.org"),
         ],
-        _admitted("r@example.org", "google@example.org") + [{"id": "roster-barred", "email": "barred@example.org", "status": "SUSPENDED"}],
+        [*_admitted("r@example.org", "google@example.org"), {"id": "roster-barred", "email": "barred@example.org", "status": "SUSPENDED"}],
     )
     answers = [
         _call("POST", "/api/auth/forgot-password", {"email": email}, headers={"Host": "evil.example.com"})
