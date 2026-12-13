@@ -357,8 +357,7 @@ jobs:
           OIDC_REDIRECT_URI: ${{ vars.OIDC_REDIRECT_URI }}
         run: |
           set -euo pipefail
-          ./gradlew :app:assembleRelease --console=plain --stacktrace 2>&1 \
-            | tee "${RUNNER_TEMP}/assemble-release.log"
+          GRADLE_LOG="${RUNNER_TEMP}/assemble-release.log" bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleRelease --console=plain --stacktrace
 
       - name: Assert the build produced a SIGNED artefact and said nothing to the contrary
         run: |
