@@ -87,7 +87,7 @@ jobs:
           pip install -r requirements.lock
           pip install --no-deps -e .
           python -m prisma py fetch
-          python -m prisma generate --schema prisma/schema.prisma
+          python scripts/generate_prisma_client.py --schema prisma/schema.prisma
 
       - name: Apply the migrations and seed the admin
         working-directory: backend

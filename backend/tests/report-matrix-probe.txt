@@ -1,4 +1,0 @@
-tests/test_report_options_matrix.py::test_every_sheet_in_the_dialog_round_trips_alone_and_unticked
---durations=5
---log-cli-level=DEBUG
---log-cli-format=%(asctime)s.%(msecs)03d %(name)s %(message)s
