@@ -359,7 +359,7 @@ class FakeDb:
             INTERVIEW_DEFAULTS, interviews, unique_keys=(("questionnaireId", "artisanSetKey"),)
         )
 
-    def tx(self, **_: Any) -> "_FakeTransaction":
+    def tx(self, **_: Any) -> _FakeTransaction:
         return _FakeTransaction(self)
 
     def __getattr__(self, name: str) -> Any:  # pragma: no cover
@@ -395,7 +395,7 @@ class PassThroughTx:
             async def __aenter__(self) -> Any:
                 return fake
 
-            async def __aexit__(self, *_exc: Any) -> bool:
+            async def __aexit__(self, *_exc: object) -> bool:
                 return False
 
         return _Block()

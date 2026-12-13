@@ -11,6 +11,7 @@ from app.transcription import languages
 from app.transcription.contract import SttOptions
 from app.transcription.providers import elevenlabs
 
+
 def _fields(choice: str, *, conservative: bool = False) -> list[tuple[str, str]]:
     return elevenlabs.ElevenLabs().fields(SttOptions(spoken_language=choice), conservative=conservative)
 

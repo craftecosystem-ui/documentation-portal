@@ -9,8 +9,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from app.api.routes import artisans as artisan_routes
-from app.api.routes import questionnaire as q_routes
+from app.api.routes import artisans as artisan_routes, questionnaire as q_routes
 from app.schemas.records import ArtisanCreate
 from app.services import linked_names
 

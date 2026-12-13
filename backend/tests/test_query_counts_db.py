@@ -3,8 +3,18 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from qv2_fixtures import connect, needs_db, no_outside_calls, patch_db, record_take, run, seed, session_create, t
 from query_counter import counting
+from qv2_fixtures import (
+    connect,
+    needs_db,
+    no_outside_calls,
+    patch_db,
+    record_take,
+    run,
+    seed,
+    session_create,
+    t,
+)
 
 pytestmark = needs_db
 
@@ -56,8 +66,8 @@ def test_a_stale_batch_read_never_misreports_unchanged_or_conflict(monkeypatch) 
 
 
 def test_batched_consent_verdicts_match_asking_one_recording_at_a_time(monkeypatch) -> None:
-    from app.services import consent_gate
     from app.questionnaire import sessions
+    from app.services import consent_gate
 
     async def go() -> None:
         client, ids = await _world(monkeypatch, artisans=3)

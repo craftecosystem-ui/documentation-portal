@@ -100,7 +100,7 @@ async def make_artisan(db: Any, user: Any, *, state: str | None = "Gujarat",
     return await db.artisan.create(data=data)
 
 
-def payload(name: str, *, aadhaar: str | None = None, ack: list[str] | None | str = "absent",
+def payload(name: str, *, aadhaar: str | None = None, ack: list[str] | str | None = "absent",
             **extra: Any) -> dict[str, Any]:
     body: dict[str, Any] = {
         "name": name,

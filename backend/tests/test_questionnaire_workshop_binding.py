@@ -6,7 +6,6 @@ import pytest
 
 from app.services import questionnaire_instruments
 
-
 pytestmark = pytest.mark.anyio
 
 

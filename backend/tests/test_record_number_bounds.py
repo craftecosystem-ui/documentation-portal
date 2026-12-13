@@ -27,7 +27,7 @@ _PRODUCT_BODY = {
 @pytest.mark.parametrize("column", PRODUCT_MEASURES)
 def test_a_negative_product_measurement_is_refused_by_name(column):
     with pytest.raises(ValidationError) as refusal:
-        ProductCreate(**{**_PRODUCT_BODY, column: Decimal("-1")})
+        ProductCreate(**{**_PRODUCT_BODY, column: Decimal(-1)})
 
     assert column in {str(error["loc"][0]) for error in refusal.value.errors()}
 
@@ -36,5 +36,5 @@ def test_the_bound_is_on_update_too_and_that_is_a_behaviour_change():
     with pytest.raises(ValidationError):
         ToolUpdate(heightInches=Decimal("-0.5"))
     with pytest.raises(ValidationError):
-        ProductUpdate(sellingPrice=Decimal("-1"))
+        ProductUpdate(sellingPrice=Decimal(-1))
     assert ToolUpdate(remarks="Rehandled in 2019").remarks == "Rehandled in 2019"

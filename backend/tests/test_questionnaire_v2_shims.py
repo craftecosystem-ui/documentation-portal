@@ -79,8 +79,9 @@ def test_an_old_create_makes_a_session_with_no_fold_and_keeps_its_typed_title(mo
 
 @needs_db
 def test_an_old_clip_complete_becomes_a_recording_through_the_resolver(monkeypatch) -> None:
-    from app.questionnaire import sessions, shims_fr as shims
     from qv2_fixtures import session_create
+
+    from app.questionnaire import sessions, shims_fr as shims
 
     settings_v2(monkeypatch, True)
 

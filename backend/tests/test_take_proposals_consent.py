@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from app.services import answer_drafts, consent_gate
 from app.questionnaire import answers, recordings
+from app.services import answer_drafts, consent_gate
 
 
 class _Db:

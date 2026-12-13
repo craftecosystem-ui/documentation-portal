@@ -78,8 +78,8 @@ def test_h1_a_replace_removes_only_for_a_content_admin_and_only_in_the_same_sess
 
 @needs_db
 def test_h2_decide_needs_a_live_other_take_in_the_session_on_the_same_target(monkeypatch) -> None:
-    from app.questionnaire.schemas import DecideRequest
     from app.questionnaire import recordings, sessions
+    from app.questionnaire.schemas import DecideRequest
 
     async def go() -> None:
         client = await connect()
@@ -139,8 +139,8 @@ def test_h4_presign_complete_and_the_client_key_follow_a_merge_and_merges_never_
 
 @needs_db
 def test_h8_a_dropped_multipart_upload_restarts_on_the_same_key_and_h9_a_closed_intent_signs_nothing(monkeypatch) -> None:
-    from app.services import s3
     from app.questionnaire import recordings, sessions
+    from app.services import s3
 
     async def go() -> None:
         client = await connect()
@@ -224,8 +224,8 @@ def _old_body(ids: Any, artisans: list[str], **extra: Any) -> dict[str, Any]:
 @needs_db
 def test_h5_an_old_create_attaches_only_a_member_of_the_open_session(monkeypatch) -> None:
     from app.api.routes import questionnaire
-    from app.schemas.questionnaire import QuestionnaireInterviewCreate
     from app.questionnaire import sessions
+    from app.schemas.questionnaire import QuestionnaireInterviewCreate
 
     settings_v2(monkeypatch, True)
 
@@ -266,9 +266,9 @@ def test_h5_an_old_create_attaches_only_a_member_of_the_open_session(monkeypatch
 @needs_db
 def test_h5_old_responses_are_create_only_and_the_patch_shim_keeps_v2_whole(monkeypatch) -> None:
     from app.api.routes import questionnaire
-    from app.schemas.questionnaire import QuestionnaireInterviewCreate, QuestionnaireInterviewUpdate
-    from app.questionnaire.schemas import AnswersPut
     from app.questionnaire import answers, sessions
+    from app.questionnaire.schemas import AnswersPut
+    from app.schemas.questionnaire import QuestionnaireInterviewCreate, QuestionnaireInterviewUpdate
 
     settings_v2(monkeypatch, True)
 
@@ -357,9 +357,8 @@ def test_m7_the_queue_writes_a_refusal_as_refused_consent(monkeypatch) -> None:
 
 @needs_db
 def test_m7_a_grant_requeues_held_recordings_by_every_link_the_gate_reads(monkeypatch) -> None:
-    from app.services import consent_gate
-    from app.services import transcription_enqueue as transcription
     from app.questionnaire import sessions
+    from app.services import consent_gate, transcription_enqueue as transcription
     from app.transcription.consent import CONSENT_REFUSED_MESSAGE
 
     async def go() -> None:
@@ -391,8 +390,8 @@ def test_m7_a_grant_requeues_held_recordings_by_every_link_the_gate_reads(monkey
 
 @needs_db
 def test_m10_m11_a_relink_and_a_move_add_the_subjects_and_m12_removed_takes_are_listed(monkeypatch) -> None:
-    from app.questionnaire.schemas import RecordingPatch
     from app.questionnaire import recordings, sessions
+    from app.questionnaire.schemas import RecordingPatch
 
     async def go() -> None:
         client = await connect()
@@ -425,9 +424,9 @@ def test_m10_m11_a_relink_and_a_move_add_the_subjects_and_m12_removed_takes_are_
 @needs_db
 def test_m13_new_content_on_an_approved_session_is_back_in_review_and_m14_primary_changes_are_logged(monkeypatch) -> None:
     from app.api.routes import review
+    from app.questionnaire import inbox, recordings, sessions
     from app.schemas.common import ReviewAction
     from app.services import email_outbox
-    from app.questionnaire import inbox, recordings, sessions
 
     async def no_mail(**kwargs: Any) -> int:
         return 0
@@ -464,8 +463,8 @@ def test_m13_new_content_on_an_approved_session_is_back_in_review_and_m14_primar
 
 @needs_db
 def test_m15_answer_writes_and_proposals_are_permissioned(monkeypatch) -> None:
-    from app.questionnaire.schemas import AnswersPut
     from app.questionnaire import answers, sessions
+    from app.questionnaire.schemas import AnswersPut
 
     async def go() -> None:
         client = await connect()
@@ -490,6 +489,7 @@ def test_m15_answer_writes_and_proposals_are_permissioned(monkeypatch) -> None:
 @needs_db
 def test_m16_sessions_start_only_on_live_instruments_and_the_builder_keeps_coverage(monkeypatch) -> None:
     from app.api.routes import questionnaire
+    from app.questionnaire import sessions
     from app.schemas.questionnaire import (
         QuestionnaireDefaultUpdate,
         QuestionnaireQuestionReorder,
@@ -497,7 +497,6 @@ def test_m16_sessions_start_only_on_live_instruments_and_the_builder_keeps_cover
         QuestionnaireSectionUpdate,
         QuestionnaireUpdate,
     )
-    from app.questionnaire import sessions
 
     async def go() -> None:
         client = await connect()
@@ -636,8 +635,8 @@ def test_low_an_expired_intent_is_rearmed_never_closed_and_the_sweep_aborts_its_
 
 @needs_db
 def test_low_continue_is_idempotent_and_join_checks_the_workshop_and_limits_guesses(monkeypatch) -> None:
-    from app.questionnaire.schemas import ContinueRequest
     from app.questionnaire import sessions
+    from app.questionnaire.schemas import ContinueRequest
 
     async def go() -> None:
         client = await connect()
@@ -674,8 +673,8 @@ def test_low_continue_is_idempotent_and_join_checks_the_workshop_and_limits_gues
 
 @needs_db
 def test_low_an_unexpected_answer_error_is_a_conflict_that_carries_the_stored_answer(monkeypatch) -> None:
-    from app.questionnaire.schemas import AnswersPut
     from app.questionnaire import answers, sessions
+    from app.questionnaire.schemas import AnswersPut
 
     async def go() -> None:
         client = await connect()
@@ -707,8 +706,8 @@ def test_low_the_checksum_filler_refuses_an_unnamed_host() -> None:
 @needs_db
 def test_not_needed_sets_a_clip_aside_on_the_server_once_and_file_it_takes_named_subjects(monkeypatch) -> None:
     from app.api.routes import questionnaire_v2 as routes
-    from app.questionnaire.schemas import FileMediaRequest
     from app.questionnaire import inbox, recordings, sessions
+    from app.questionnaire.schemas import FileMediaRequest
 
     async def clip(client: Any, ids: Any, name: str) -> str:
         media_id = f"{name}{ids.tag}"

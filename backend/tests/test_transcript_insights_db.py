@@ -129,8 +129,7 @@ async def test_enqueue_and_generate_through_the_real_client(client, monkeypatch)
 
 
 async def test_a_regenerate_claims_an_automatic_job_once(client):
-    from app.services import consent_gate
-    from app.services import transcript_insights as ti
+    from app.services import consent_gate, transcript_insights as ti
 
     media_id = await _media(client)
     owner = (await client.mediafile.find_unique(where={"id": media_id})).uploadedById
@@ -143,8 +142,7 @@ async def test_a_regenerate_claims_an_automatic_job_once(client):
 
 
 async def test_a_withdrawn_consent_queues_no_summary_through_the_real_ledger(client):
-    from app.services import consent_gate
-    from app.services import transcript_insights as ti
+    from app.services import consent_gate, transcript_insights as ti
 
     media_id = await _media(client)
     uploader = (await client.mediafile.find_unique(where={"id": media_id})).uploadedById

@@ -10,6 +10,7 @@ from access_roster_fakes import FakeDb, install
 from fastapi import FastAPI
 
 from app.api.router import api_router
+from app.api.routes import auth as auth_routes
 from app.core import security
 from app.core.config import get_settings
 from app.core.deps import (
@@ -18,7 +19,6 @@ from app.core.deps import (
     password_credential,
 )
 from app.core.security import CREDENTIAL_CLAIM, create_access_token, hash_password, verify_password
-from app.api.routes import auth as auth_routes
 from app.scale.rate_limit import (
     FORGOT_PASSWORD_REQUESTS,
     reset_forgot_password_budget,

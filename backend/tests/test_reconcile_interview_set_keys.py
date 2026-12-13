@@ -40,11 +40,11 @@ class _InterviewDelegate:
 
     async def update(self, where=None, data=None):
         self._log.append(("interview.update", where, data))
-        return None
+        return
 
     async def delete(self, where=None):
         self._log.append(("interview.delete", where))
-        return None
+        return
 
 
 class _MediaDelegate:
@@ -79,7 +79,7 @@ class _ResponseDelegate:
 
     async def update(self, where=None, data=None):
         self._log.append(("response.update", where, data))
-        return None
+        return
 
 
 class _Counted:

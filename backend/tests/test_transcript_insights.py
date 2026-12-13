@@ -137,8 +137,7 @@ OTHER = SimpleNamespace(id="usr_other", role="RESEARCHER")
 
 
 def _client(user) -> TestClient:
-    from app.api.routes import media as media_routes
-    from app.api.routes import transcript_insights as routes
+    from app.api.routes import media as media_routes, transcript_insights as routes
     from app.core.deps import get_current_user
 
     app = FastAPI()

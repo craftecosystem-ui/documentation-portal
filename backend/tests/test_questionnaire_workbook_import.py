@@ -111,7 +111,7 @@ class _Db:
                 fake.transactions += 1
                 return fake
 
-            async def __aexit__(self, *_exc: Any) -> bool:
+            async def __aexit__(self, *_exc: object) -> bool:
                 return False
 
         return _Block()

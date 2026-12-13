@@ -10,8 +10,7 @@ import pytest
 from artisan_card_fakes import FakeDB
 from pydantic import ValidationError
 
-from app.api.routes import artisan_cards as card_routes
-from app.api.routes import cross_portal as routes
+from app.api.routes import artisan_cards as card_routes, cross_portal as routes
 from app.services import cross_portal
 
 pytestmark = pytest.mark.anyio

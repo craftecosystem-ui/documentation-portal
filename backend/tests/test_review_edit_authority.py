@@ -6,11 +6,11 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
+from review_tx_fakes import with_tx
 
 import app.core.db as core_db
 from app.api.router import api_router
 from app.core import deps
-from review_tx_fakes import with_tx
 
 ALL_ROLES = (
     "CROWDSOURCE_VOLUNTEER",
@@ -118,12 +118,12 @@ class _Queue:
             if getattr(module, "__name__", "").startswith("app.") and getattr(module, "db", None) is real_db:
                 monkeypatch.setattr(module, "db", fake_db)
 
-    def holding(self, creator_role: str) -> "_Queue":
+    def holding(self, creator_role: str) -> _Queue:
         self.artisan.row = _record(creator_role)
         self.artisan.updates.clear()
         return self
 
-    def as_(self, role: str) -> "_Queue":
+    def as_(self, role: str) -> _Queue:
         _CURRENT["user"] = _user(role)
         return self
 

@@ -194,8 +194,10 @@ async def _clip(client, mid: str, iid: str, caption: str, sha: str, *, status: s
 
 
 def test_undecided_takes_stay_pending_catch_up_files_late_clips_and_undo_restores_only_what_it_changed(tmp_path: Path) -> None:
-    from scripts import questionnaire_needs_decision_pending as fixup
-    from scripts import questionnaire_v2_backfill as backfill
+    from scripts import (
+        questionnaire_needs_decision_pending as fixup,
+        questionnaire_v2_backfill as backfill,
+    )
 
     async def setup():
         client = await _connect()

@@ -1,9 +1,19 @@
 from __future__ import annotations
 
-
-from qv2_fixtures import connect, needs_db, no_outside_calls, patch_db, record_take, run, seed, session_create, t
+from qv2_fixtures import (
+    connect,
+    needs_db,
+    no_outside_calls,
+    patch_db,
+    record_take,
+    run,
+    seed,
+    session_create,
+    t,
+)
 
 from app.services.consent_gate import ALLOW, REFUSED, decide
+
 
 def test_the_rules_in_order() -> None:
     assert decide("GRANTED", ["REFUSED"]) == ALLOW, "rule 1: the owner's attestation of the recording wins"
@@ -21,8 +31,8 @@ def test_the_rules_in_order() -> None:
 
 @needs_db
 def test_the_gate_against_the_ledger(monkeypatch) -> None:
-    from app.services import consent_gate
     from app.questionnaire import sessions
+    from app.services import consent_gate
 
     async def go() -> None:
         client = await connect()

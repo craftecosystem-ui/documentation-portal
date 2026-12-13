@@ -3,9 +3,9 @@ from typing import Any
 
 import httpx
 import pytest
+from access_roster_fakes import FakeDb, install
 from fastapi import FastAPI
 
-from access_roster_fakes import FakeDb, install
 from app.api.router import api_router
 from app.api.routes import auth as auth_routes
 from app.core.config import get_settings

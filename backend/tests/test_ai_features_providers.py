@@ -37,7 +37,7 @@ class _StubResponse:
         self.headers = headers
         self._body = body
 
-    def __enter__(self) -> "_StubResponse":
+    def __enter__(self) -> _StubResponse:
         return self
 
     def __exit__(self, *_: object) -> bool:

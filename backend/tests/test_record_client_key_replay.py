@@ -353,4 +353,4 @@ def test_the_update_schemas_refuse_a_key_outright():
         ToolUpdate,
     ):
         with pytest.raises(ValidationError):
-            schema(**{"clientKey": "key-1"})
+            schema(clientKey="key-1")

@@ -93,7 +93,7 @@ WORKSHOP = _Row(
 )
 
 
-def _interview(iv_id: str, questionnaire_id: str, title: str) -> "_Row":
+def _interview(iv_id: str, questionnaire_id: str, title: str) -> _Row:
     return _Row(
         id=iv_id,
         title="Questionnaire",

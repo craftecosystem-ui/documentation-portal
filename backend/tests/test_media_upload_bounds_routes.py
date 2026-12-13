@@ -10,7 +10,6 @@ import app.api.routes.media as media_routes
 from app.api.router import api_router
 from app.core import deps
 
-
 MB = 1024 * 1024
 
 RESEARCHER = SimpleNamespace(

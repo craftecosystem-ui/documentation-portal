@@ -2,17 +2,28 @@ from __future__ import annotations
 
 import pytest
 from fastapi import HTTPException
-from qv2_fixtures import connect, needs_db, no_outside_calls, patch_db, record_take, run, seed, session_create, settings_v2, t
+from qv2_fixtures import (
+    connect,
+    needs_db,
+    no_outside_calls,
+    patch_db,
+    record_take,
+    run,
+    seed,
+    session_create,
+    settings_v2,
+    t,
+)
 
 pytestmark = needs_db
 
 
 def test_approval_is_refused_for_no_people_no_content_or_an_undecided_take_and_cascades_otherwise(monkeypatch) -> None:
     from app.api.routes import review
-    from app.schemas.common import ReviewAction
-    from app.questionnaire.schemas import AnswersPut, DecideRequest
-    from app.services import email_outbox
     from app.questionnaire import answers, recordings, sessions
+    from app.questionnaire.schemas import AnswersPut, DecideRequest
+    from app.schemas.common import ReviewAction
+    from app.services import email_outbox
 
     async def no_mail(**kwargs):
         return 0

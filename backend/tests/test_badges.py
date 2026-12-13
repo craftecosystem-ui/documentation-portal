@@ -16,8 +16,7 @@ from fastapi.routing import APIRoute
 
 from app.api.router import api_router
 from app.api.routes import tasks as task_routes
-from app.core import db as core_db
-from app.core import deps
+from app.core import db as core_db, deps
 from app.services import badge_cache
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
