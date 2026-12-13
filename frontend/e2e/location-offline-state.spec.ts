@@ -43,6 +43,7 @@ test.describe("Location: the state list with no connection", () => {
     await signIn(page);
     await breakAddressReference(page);
     await page.goto("/artisans/new");
+    await page.getByRole("button", { name: "Record a new artisan" }).click();
 
     const state = page.locator('input[name="state"]');
     await expect(state).toBeAttached();
@@ -64,6 +65,7 @@ test.describe("Location: the state list with no connection", () => {
     await signIn(page);
     await breakAddressReference(page);
     await page.goto("/artisans/new");
+    await page.getByRole("button", { name: "Record a new artisan" }).click();
 
     await fieldSelect(page, "State").click();
     await page.locator("[data-anchored-popover]").last().getByRole("option", { name: "Rajasthan", exact: true }).click();

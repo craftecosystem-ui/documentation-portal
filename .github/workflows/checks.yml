@@ -524,6 +524,179 @@ jobs:
           path: ${{ runner.temp }}/browser-results
           if-no-files-found: ignore
 
+  browser-stack:
+    name: Browser specs against a local stack
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.tier != 'fast' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17-trixie
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: field_repository
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PYTHONUTF8: "1"
+      BACKEND_CORS_ORIGINS: "http://localhost:3000"
+      MEDIA_QUEUE_WORKER_ENABLED: "false"
+      E2E_BASE_URL: "http://localhost:3000"
+      E2E_API_URL: "http://localhost:8000"
+      NEXT_PUBLIC_API_URL: "http://localhost:8000"
+      DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/field_repository"
+      JWT_SECRET: "ci-browser-stack-not-a-secret-0123456789abcdef"
+      MASTER_ADMIN_EMAIL: "ci-master@example.org"
+      AWS_ACCESS_KEY_ID: "ci-placeholder"
+      AWS_SECRET_ACCESS_KEY: "ci-placeholder"
+      AWS_S3_BUCKET: "ci-placeholder"
+      ADMIN_EMAIL: "e2e-admin@example.org"
+      ADMIN_NAME: "E2E Admin"
+      ADMIN_PASSWORD: "E2eLive-Throwaway-2026!"
+      E2E_EMAIL: "e2e-admin@example.org"
+      E2E_PASSWORD: "E2eLive-Throwaway-2026!"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+          check-latest: true
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.lock
+            backend/pyproject.toml
+
+      - name: Create this job's Python environment
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/api-venv"
+          echo "$RUNNER_TEMP/api-venv/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/api-venv" >> "$GITHUB_ENV"
+
+      - name: Install the backend and apply the migrations
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install -r requirements.lock
+          pip install --no-deps -e .
+          python -m prisma py fetch
+          python -m prisma generate --schema prisma/schema.prisma
+          python -m app.prisma_cli migrate deploy --schema prisma/schema.prisma
+
+      - name: Seed the signed-in account
+        working-directory: backend
+        run: python -u scripts/seed_admin.py
+
+      - name: Start the API
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          nohup python -u -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:8000/health > /dev/null 2>&1; then echo "API up after ${i} polls"; exit 0; fi
+            sleep 2
+          done
+          echo "::error::the API never answered /health"
+          tail -n 120 "$RUNNER_TEMP/api.log"
+          exit 1
+
+      - name: Seed what the specs read
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import asyncio, os
+          from app.core.db import db
+
+          async def main():
+              await db.connect()
+              admin = await db.user.find_unique(where={"email": os.environ["E2E_EMAIL"]})
+              craft = await db.craft.find_first(order={"name": "asc"})
+              if craft is None:
+                  craft = await db.craft.create(data={"name": "Block printing"})
+              located = []
+              for name in ("Seeded Artisan One", "Seeded Artisan Two"):
+                  place = await db.location.create(data={"latitude": 22.3149, "longitude": 87.3105, "state": "West Bengal", "district": "Paschim Medinipur"})
+                  located.append(await db.artisan.create(data={"name": name, "place": "Kharagpur", "createdById": admin.id, "craftId": craft.id, "locationId": place.id}))
+              legacy = await db.artisan.create(data={"name": "Seeded Legacy Artisan", "place": "Bagru", "createdById": admin.id, "craftId": craft.id})
+              with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as out:
+                  out.write(f"E2E_LOCATED_ARTISAN_ID={located[0].id}\nE2E_LEGACY_ARTISAN_ID={legacy.id}\n")
+              await db.disconnect()
+
+          asyncio.run(main())
+          PY
+          token="$(curl -fsS -X POST http://127.0.0.1:8000/api/auth/login -H 'Content-Type: application/json' -d "$(jq -cn --arg e "$E2E_EMAIL" --arg p "$E2E_PASSWORD" '{email: $e, password: $p}')" | jq -r .accessToken)"
+          curl -fsS -H "Authorization: Bearer ${token}" http://127.0.0.1:8000/api/questionnaires/pro-forma -o "$RUNNER_TEMP/questionnaire.xlsx"
+          echo "E2E_QUESTIONNAIRE_XLSX=$RUNNER_TEMP/questionnaire.xlsx" >> "$GITHUB_ENV"
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/package.json
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install npm 12
+        run: npm install --global npm@12 && npm --version
+
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Chromium
+        uses: ./.github/actions/playwright-chromium
+
+      - name: Build against the local API
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
+
+      - name: Serve the build
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          if curl -fsS -o /dev/null http://localhost:3000/login; then
+            echo "::error::Something already answers on port 3000, so the specs would run against the wrong build."
+            exit 1
+          fi
+          setsid npx next start --port 3000 > "$RUNNER_TEMP/web.log" 2>&1 < /dev/null &
+          for _ in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://localhost:3000/login; then break; fi
+            sleep 2
+          done
+          curl -fsS -o /dev/null http://localhost:3000/login || { tail -n 80 "$RUNNER_TEMP/web.log"; exit 1; }
+
+      - name: The signed-in specs
+        working-directory: frontend
+        run: npx playwright test e2e/back-control.spec.ts e2e/carry-context.spec.ts e2e/cookie-session-smoke.spec.ts e2e/location-legacy-and-theme.spec.ts e2e/location-offline-state.spec.ts
+
+      - name: Keep the screenshots and traces
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-stack
+          path: frontend/test-results
+          if-no-files-found: ignore
+
+      - name: The API and web logs
+        if: ${{ failure() }}
+        run: |
+          tail -n 150 "$RUNNER_TEMP/api.log" || true
+          tail -n 80 "$RUNNER_TEMP/web.log" || true
+
   docs:
     name: Docs check
     runs-on: ubuntu-24.04
@@ -1309,7 +1482,7 @@ jobs:
 
   gate:
     name: Checks gate
-    needs: [changes, browser, backend, web, docs, backend-db, deploy-scripts, report-budget, shared-manifests, comment-stripper, request-contract, commit-identity, conflict-markers]
+    needs: [changes, browser, browser-stack, backend, web, docs, backend-db, deploy-scripts, report-budget, shared-manifests, comment-stripper, request-contract, commit-identity, conflict-markers]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
