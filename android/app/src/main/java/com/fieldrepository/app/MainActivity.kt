@@ -42,6 +42,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.ReportDrawn
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.LocalIndication
@@ -1316,6 +1318,7 @@ private fun LoginScreen(
     onForgotPassword: () -> Unit = {},
     onOpenSetPasswordLink: () -> Unit = {}
 ) {
+    ReportDrawn()
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
@@ -1620,6 +1623,8 @@ private fun HomeScreen(
                 }
         }
     }
+
+    ReportDrawnWhen { stats != null || statsError != null || screen !is Screen.Dashboard }
 
     val craftListContext = LocalContext.current.applicationContext
 
