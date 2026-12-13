@@ -76,7 +76,7 @@ jobs:
               ./gradlew :app:assembleRelease --console=plain
             )
             local apk
-            apk="$(find "$tree/android/app/build/outputs/apk/release" -name '*.apk' | head -1)"
+            apk="$(find "$tree/android/app/build/outputs/apk/release" -name '*.apk' -print -quit)"
             cp "$apk" "$out/$label.apk"
             stat -c%s "$out/$label.apk" > "$out/$label.bytes"
             unzip -Z -l "$out/$label.apk" | awk '$NF ~ /^lib\// {print $NF, $4, $6}' | sort > "$out/$label.libs"

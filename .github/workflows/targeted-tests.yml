@@ -73,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m prisma py fetch
-          python -m prisma generate --schema prisma/schema.prisma
+          python scripts/generate_prisma_client.py --schema prisma/schema.prisma
       - name: Apply the migrations
         run: python -m app.prisma_cli migrate deploy --schema prisma/schema.prisma
       - name: The other portal, for the shared-file parity tests

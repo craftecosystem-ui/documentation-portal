@@ -49,18 +49,18 @@ jobs:
             echo "${EVENT} runs every job."
           elif [[ "$HEAD_REF" == release/* ]]; then
             echo "A pull request from ${HEAD_REF} runs every job."
-          elif files="$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")" && [ -n "$files" ]; then
+          elif files="$(git diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}")" && [ -n "$files" ]; then
             echo "Changed against the pull request base:"
             printf '%s\n' "$files" | sed 's/^/  /'
-            if ! printf '%s\n' "$files" | grep -qv '^android/'; then
+            if ! grep -qv '^android/' <<<"$files"; then
               verdict=false
               echo "Only android/ changed: the backend database suites and the browser jobs skip."
             fi
-            if ! printf '%s\n' "$files" | grep -qE '^(frontend/|shared/|scripts/|\.github/(workflows/checks\.yml$|actions/))'; then
+            if ! grep -qE '^(frontend/|shared/|scripts/|\.github/(workflows/checks\.yml$|actions/))' <<<"$files"; then
               frontend=false
               echo "Nothing the web client builds from changed: in the fast tier the web job skips."
             fi
-            if ! printf '%s\n' "$files" | grep -qE '^(backend/|shared/|scripts/|\.github/(workflows/checks\.yml$|actions/))'; then
+            if ! grep -qE '^(backend/|shared/|scripts/|\.github/(workflows/checks\.yml$|actions/))' <<<"$files"; then
               backend=false
               echo "Nothing the backend builds from changed: in the fast tier the backend job skips."
             fi
@@ -188,7 +188,7 @@ jobs:
           pip check
 
       - name: Generate the Prisma client
-        run: python -m prisma generate --schema prisma/schema.prisma
+        run: python scripts/generate_prisma_client.py --schema prisma/schema.prisma
 
       - name: The other portal, for the shared-file parity tests
         working-directory: .
@@ -608,7 +608,7 @@ jobs:
           pip install -r requirements.lock
           pip install --no-deps -e .
           python -m prisma py fetch
-          python -m prisma generate --schema prisma/schema.prisma
+          python scripts/generate_prisma_client.py --schema prisma/schema.prisma
           python -m app.prisma_cli migrate deploy --schema prisma/schema.prisma
 
       - name: Seed the signed-in account
@@ -901,7 +901,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m prisma py fetch
-          python -m prisma generate --schema prisma/schema.prisma
+          python scripts/generate_prisma_client.py --schema prisma/schema.prisma
 
       - name: Create the backfill database and apply the migrations to both
         run: |
@@ -1219,7 +1219,7 @@ jobs:
           pip install -e . --no-deps
 
       - name: Generate the Prisma client
-        run: python -m prisma generate --schema prisma/schema.prisma
+        run: python scripts/generate_prisma_client.py --schema prisma/schema.prisma
 
       - name: Install LibreOffice and Devanagari fonts
         run: |
@@ -1405,7 +1405,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.lock
           pip install --no-deps -e .
-          python -m prisma generate --schema prisma/schema.prisma
+          python scripts/generate_prisma_client.py --schema prisma/schema.prisma
 
       - name: Validate the Android and web bodies against the backend models
         working-directory: backend

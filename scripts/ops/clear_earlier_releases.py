@@ -52,10 +52,27 @@ def live_object(api: str) -> tuple[str, str, str]:
         raise Refused(f"GET /api/app/download answered {response.status} with no redirect, so the live build is unknown")
     target = urllib.parse.urlsplit(location)
     match = S3_HOST.match(target.hostname or "")
-    if not match:
-        raise Refused(f"the download redirects to {target.hostname}, not an S3 bucket host")
     key = urllib.parse.unquote(target.path.lstrip("/"))
-    return match["bucket"], match["region"], key
+    if match:
+        return match["bucket"], match["region"], key
+    origin = _cdn_origin(target.hostname or "")
+    if origin:
+        return origin[0], origin[1], key
+    raise Refused(f"the download redirects to {target.hostname}, which is neither an S3 bucket host nor a CloudFront distribution with an S3 origin")
+
+
+def _cdn_origin(host: str) -> tuple[str, str] | None:
+    if not host.endswith(".cloudfront.net"):
+        return None
+    listing = json.loads(run(["aws", "cloudfront", "list-distributions", "--output", "json"]) or "{}")
+    for dist in (listing.get("DistributionList") or {}).get("Items") or []:
+        if dist.get("DomainName") != host:
+            continue
+        for origin in (dist.get("Origins") or {}).get("Items") or []:
+            found = S3_HOST.match(origin.get("DomainName") or "")
+            if found:
+                return found["bucket"], found["region"]
+    return None
 
 
 def s3_apk_versions(bucket: str, region: str, pattern: re.Pattern) -> tuple[list[dict], list[dict]]:

@@ -136,7 +136,7 @@ PY
 )"
 echo "Instrumentation: $verdict"
 if [[ "$verdict" != ok* ]]; then
-  grep -E '^INSTRUMENTATION_STATUS: (test|stack)=|^INSTRUMENTATION_RESULT|^INSTRUMENTATION_CODE|^(OK|FAILURES|Tests run)' "$report" | head -n 80
+  grep -E '^INSTRUMENTATION_STATUS: (test|stack)=|^INSTRUMENTATION_RESULT|^INSTRUMENTATION_CODE|^(OK|FAILURES|Tests run)' "$report" | sed -n '1,80p'
   fail "the instrumentation did not pass every test ($verdict)"
 fi
 

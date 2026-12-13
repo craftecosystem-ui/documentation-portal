@@ -80,7 +80,7 @@ jobs:
           set -euo pipefail
           html="$(curl -fsSL "$LIVE_URL/login")"
           id=""
-          for chunk in $(printf '%s' "$html" | grep -oE '/_next/static/chunks/[^"]+\.js' | sort -u); do
+          for chunk in $(grep -oE '/_next/static/chunks/[^"]+\.js' <<<"$html" | sort -u); do
             id="$(curl -fsSL "$LIVE_URL$chunk" | grep -oE '[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com' | head -n 1 || true)"
             [ -n "$id" ] && break
           done

@@ -13,8 +13,8 @@ RUNNER="$PKG.test/androidx.test.runner.AndroidJUnitRunner"
 run() {
   local out
   out="$("$ADB" shell am instrument -w -r "$@" "$RUNNER")"
-  echo "$out" | grep -E "INSTRUMENTATION_STATUS: (class|test)=|INSTRUMENTATION_STATUS_CODE: -2|OK \(|FAILURES|Tests run" || true
-  if echo "$out" | grep -qE "FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed"; then echo "$out" | sed -n '1,80p'; return 1; fi
+  grep -E "INSTRUMENTATION_STATUS: (class|test)=|INSTRUMENTATION_STATUS_CODE: -2|OK \(|FAILURES|Tests run" <<<"$out" || true
+  if grep -qE "FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed" <<<"$out"; then echo "$out" | sed -n '1,80p'; return 1; fi
 }
 
 echo "== recording service"

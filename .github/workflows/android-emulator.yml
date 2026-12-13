@@ -456,7 +456,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m prisma py fetch
-          python -m prisma generate --schema prisma/schema.prisma
+          python scripts/generate_prisma_client.py --schema prisma/schema.prisma
           python -m app.prisma_cli migrate deploy --schema prisma/schema.prisma
 
       - name: Seed the database

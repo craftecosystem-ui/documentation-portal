@@ -67,7 +67,7 @@ plan() {
 }
 
 live_port() {
-  sed -nE 's#^[[:space:]]*proxy_pass http://127\.0\.0\.1:([0-9]+);.*#\1#p' "$SITE" 2>/dev/null | head -n1
+  sed -nE 's#^[[:space:]]*proxy_pass http://127\.0\.0\.1:([0-9]+);.*#\1#;T;p;q' "$SITE" 2>/dev/null
 }
 
 port="$(live_port)"
