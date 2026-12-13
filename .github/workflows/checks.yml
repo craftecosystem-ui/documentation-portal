@@ -976,7 +976,7 @@ jobs:
           DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/fr_stack"
         run: docker exec "${{ job.services.postgres.id }}" psql -U postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE fr_stack'
 
-      - name: Prisma client and migrations
+      - name: Migrations for the real-stack database
         if: ${{ !cancelled() && matrix.shard == 2 && steps.web_v2_stack_0.outcome != 'failure' }}
         id: web_v2_stack_1
         env:
@@ -992,8 +992,6 @@ jobs:
           DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/fr_stack"
         run: |
           set -euo pipefail
-          python -m prisma py fetch
-          python -m prisma generate --schema prisma/schema.prisma
           python -m app.prisma_cli migrate deploy --schema prisma/schema.prisma
 
       - name: Start a throwaway bucket
