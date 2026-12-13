@@ -258,7 +258,7 @@ def _presign_media_row(row: Any) -> dict[str, Any] | None:
             mime_type=str(mime_type),
             expires_in=PRESIGN_TTL_SECONDS,
         )
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
     return {"downloadUrl": url, "downloadUrlExpiresIn": PRESIGN_TTL_SECONDS}
 

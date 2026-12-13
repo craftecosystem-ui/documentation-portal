@@ -238,10 +238,10 @@ async def run_ladder() -> LadderRun:
         "craftId": set(),
     }
     for row in media:
-        for column in media_parent_ids:
+        for column, parent_ids in media_parent_ids.items():
             value = getattr(row, column, None)
             if value:
-                media_parent_ids[column].add(value)
+                parent_ids.add(value)
     process_product_ids = {row.productId for row in processes if getattr(row, "productId", None)}
     tagged_process_ids = {
         row.linkedRecordId

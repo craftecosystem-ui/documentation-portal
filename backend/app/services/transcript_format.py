@@ -1,4 +1,5 @@
 import re
+from itertools import pairwise
 from typing import Any
 
 from openpyxl.cell.rich_text import CellRichText, TextBlock
@@ -32,7 +33,7 @@ def _display_lines(markdown: str) -> list[str]:
         line = _LOOSE_LABEL_RE.sub(r"**\1:**", line)
         cuts = [m.start() for m in _SPEAKER_RE.finditer(line) if m.start() > 0]
         bounds = [0, *cuts, len(line)]
-        lines.extend(line[start:end].strip() for start, end in zip(bounds, bounds[1:]))
+        lines.extend(line[start:end].strip() for start, end in pairwise(bounds))
     return lines
 
 

@@ -78,7 +78,7 @@ def _load_photo(object_key: str) -> bytes | None:
 
     try:
         data = s3.get_object_bytes(object_key, max_bytes=_PHOTO_MAX_BYTES)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
     return _pdf_module().scale_photo(data)
 

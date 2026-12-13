@@ -1,10 +1,8 @@
 import asyncio
 from collections.abc import Awaitable, Callable
-from typing import Any, TypeVar
+from typing import Any
 
 from app.scale.flags import log_once, read_replica_url
-
-T = TypeVar("T")
 
 _FAILURES_BEFORE_DEMOTION = 3
 
@@ -57,7 +55,7 @@ async def _build(url: str) -> Any | None:
     return client
 
 
-async def read_via_replica(run: Callable[[Any], Awaitable[T]]) -> T:
+async def read_via_replica[T](run: Callable[[Any], Awaitable[T]]) -> T:
     from app.core.db import db
 
     client = await reader()

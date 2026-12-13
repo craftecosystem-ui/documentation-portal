@@ -68,6 +68,7 @@ import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -220,7 +221,7 @@ def language(value: str | None) -> tuple[str | None, str | None, str | None]:
 
 
 def _keep_first(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    return sorted(rows, key=lambda m: (0 if str(m.get("transcriptStatus") or "") == "COMPLETED" else 1, aware(m["createdAt"]), str(m["id"])))[0]
+    return min(rows, key=lambda m: (0 if str(m.get("transcriptStatus") or "") == "COMPLETED" else 1, aware(m["createdAt"]), str(m["id"])))
 
 
 def group_session_id(sha: str) -> str:
@@ -348,7 +349,7 @@ def build_plan(data: dict[str, Any]) -> Plan:
         for c in rows:
             c.flag, c.filing = "LEGACY", "NEEDS_DECISION"
             c.decision = c.decision or "CONCURRENT"
-        for a, b in zip(rows, rows[1:]):
+        for a, b in pairwise(rows):
             if a.captured_at and b.captured_at and b.captured_at - a.captured_at <= PART2_WINDOW:
                 b.candidates = [*b.candidates, {"part2Of": a.media_id}]
     seen_artisan_target: dict[tuple[str, str], str] = {}

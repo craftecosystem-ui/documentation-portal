@@ -782,10 +782,7 @@ async def _apply_measurement_result(job: Any, result: dict[str, Any]) -> None:
 
 
 def _merge_measurement_metadata(existing: Any, result: dict[str, Any]) -> dict[str, Any]:
-    if isinstance(existing, dict):
-        metadata = dict(existing)
-    else:
-        metadata = {}
+    metadata = dict(existing) if isinstance(existing, dict) else {}
     metadata["measurementProcessing"] = jsonable_encoder(result)
     return metadata
 

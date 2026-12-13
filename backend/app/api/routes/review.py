@@ -285,7 +285,7 @@ async def _previous_reviews(rows: list[tuple[str, Any]]) -> dict[tuple[str, str]
         )
         if reviewer_ids:
             reviewers = await db.user.find_many(where={"id": {"in": sorted(reviewer_ids)}})
-    except Exception:
+    except Exception:  # noqa: BLE001
         logs, reviewers = [], []
     names = {str(get_value(user, "id")): get_value(user, "name") for user in reviewers}
     latest_reason: dict[str, Any] = {}
