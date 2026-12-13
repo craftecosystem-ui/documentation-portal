@@ -110,11 +110,12 @@ during this pass to one tagged test on any client. The web specs of the two port
 carry all 112 features, so no feature depends on the Android tests. Where both portals
 carried the same marker on a copy of the same shared code, the copy in documentation-portal went.
 
-## Specs that no job ran
+## Specs that run against a local stack
 
-These browser specs need a signed-in stack and no workflow runs them. Each was kept as the
-only representative of a journey or of a data-loss or privacy rule; each needs a CI job or a
-decision to delete it:
+`Browser specs against a local stack` in `.github/workflows/checks.yml` runs these in the full tier.
+It brings up a Postgres service, the API with `scripts/seed_admin.py`'s admin, two artisans sharing
+a craft with a stored coordinate, one artisan with none, and a one-question questionnaire workbook,
+then builds the web against that API. Before 2026-12-13 no job ran them:
 
 - `back-control` (a dirty record form asks before Back discards it);
 - `carry-context` (the privacy test only);
@@ -123,9 +124,14 @@ decision to delete it:
   and a stored coordinate cannot be emptied);
 - `location-offline-state` (a required State stays answerable offline).
 
+The first run found rot, fixed in the specs, never in the app:
+
+- the new-artisan form now opens behind the lookup's "Record a new artisan";
+- the session lives in a cookie, so carry-context reads artisans through it rather than a stored token.
+
 `location-mandatory` was deleted rather than kept because its remaining test expected a validation
-message the form no longer gives; the rule that a new record needs a coordinate now has no web test,
-and a unit test of the form's save gate should replace it.
+message the form no longer gives. The rule that a new record needs a coordinate now has no web test;
+a unit test of the form's save gate should replace it.
 
 ## CI time
 
