@@ -713,7 +713,7 @@ def unmatched_items(rows: list[Folded]) -> list[dict[str, Any]]:
     for row in rows:
         if _is_unmatched(row):
             groups[(row.raw_model or "Location", row.raw_state or "", row.raw_district or "")] += 1
-    items = [
+    return [
         {
             "model": model,
             "rawState": raw_state or None,
@@ -725,7 +725,6 @@ def unmatched_items(rows: list[Folded]) -> list[dict[str, Any]]:
             groups.items(), key=lambda group: (-group[1], group[0][1], group[0][2])
         )
     ]
-    return items
 
 
 def peer_payload(fold: Fold, filters: Filters) -> dict[str, Any]:

@@ -8,8 +8,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-from qv2_fixtures import connect, needs_db, patch_db
 from query_counter import counting
+from qv2_fixtures import connect, needs_db, patch_db
 
 from app.core.security import create_access_token
 

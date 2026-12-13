@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-
-
 from app.api.routes import export
 
 SCHEME = "হ্যালো সরি বাংলা মনোজ কুমার মন্ডল আমি আজকে কলকাতা থেকে এসেছি ।"

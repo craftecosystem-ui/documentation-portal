@@ -36,7 +36,7 @@ class RollbackTx(PassThroughTx):
         }
         return await super().__aenter__()
 
-    async def __aexit__(self, exc_type: Any, *rest: object) -> bool:
+    async def __aexit__(self, exc_type: object, *rest: object) -> bool:
         if exc_type is not None:
             self.rolled_back += 1
             for name, table in self._tables().items():

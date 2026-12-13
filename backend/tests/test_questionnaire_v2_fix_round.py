@@ -9,8 +9,8 @@ from fastapi import HTTPException
 
 
 def test_dictation_sends_nothing_while_paused(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.services import transcription_enqueue as transcription
     from app.api.routes import media
+    from app.services import transcription_enqueue as transcription
 
     async def paused(*_a, **_k) -> bool:
         return True

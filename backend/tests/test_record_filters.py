@@ -1,9 +1,6 @@
 import asyncio
 
 
-
-
-
 class FakeUser:
     def __init__(self, role: str = "CROWDSOURCE", user_id: str = "u1"):
         self.role = role

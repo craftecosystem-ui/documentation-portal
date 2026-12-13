@@ -84,8 +84,8 @@ def active(settings: Any, *, needs_url: bool = False) -> bool:
         return False
     if not _secret_ok(aadhaar_key(settings)):
         return False
-    if needs_url and not (getattr(settings, "field_repository_api_url", None) or "").strip():
-        return False
+    if needs_url:
+        return bool((getattr(settings, "field_repository_api_url", None) or "").strip())
     return True
 
 

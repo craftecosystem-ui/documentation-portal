@@ -2,7 +2,6 @@ import asyncio
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
-
 from app.services import workshop_access
 from app.services.workshop_access import describe_workshop_submission
 

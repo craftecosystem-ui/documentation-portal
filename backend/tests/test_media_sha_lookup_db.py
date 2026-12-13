@@ -2,7 +2,18 @@ from __future__ import annotations
 
 import hashlib
 
-from qv2_fixtures import connect, needs_db, no_outside_calls, patch_db, record_take, run, seed, session_create, settings_v2, t
+from qv2_fixtures import (
+    connect,
+    needs_db,
+    no_outside_calls,
+    patch_db,
+    record_take,
+    run,
+    seed,
+    session_create,
+    settings_v2,
+    t,
+)
 
 pytestmark = needs_db
 
@@ -53,7 +64,10 @@ def test_the_route_is_dark_until_the_flag_and_refuses_a_bad_digest_with_the_v2_e
     from app.core import deps
     from app.main import app
 
-    app.dependency_overrides[deps.get_current_user] = lambda: type("U", (), {"id": "u1", "role": "RESEARCHER"})()
+    def researcher():
+        return type("U", (), {"id": "u1", "role": "RESEARCHER"})()
+
+    app.dependency_overrides[deps.get_current_user] = researcher
     try:
         http = TestClient(app)
         settings_v2(monkeypatch, False)

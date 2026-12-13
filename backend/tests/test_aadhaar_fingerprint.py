@@ -18,8 +18,7 @@ from fastapi import FastAPI, HTTPException
 import app.core.db as core_db
 from app.api.router import api_router
 from app.core import deps
-from app.services import aadhaar_fingerprint as fp
-from app.services import record_fields
+from app.services import aadhaar_fingerprint as fp, record_fields
 from app.services.artisan_identity import validate_aadhaar, verhoeff_ok
 
 KEY = TEST_AADHAAR_FINGERPRINT_KEY

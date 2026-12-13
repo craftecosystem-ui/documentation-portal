@@ -266,6 +266,23 @@ jobs:
           fi
           exit 0
 
+      - name: Lint the backend with ruff
+        if: ${{ !cancelled() }}
+        run: |
+          set -uo pipefail
+          files=$(ruff check . --show-files | wc -l)
+          echo "$(ruff --version) over ${files} files under backend/"
+          if [ "${files:-0}" -lt 200 ]; then
+            echo "::error::ruff found only ${files} files to check under backend/, which is far below the 712 measured when this step landed. Something — an exclude, a rename, a bad working directory — has emptied the run, and a green tick here would be meaningless. See the comment on this step."
+            exit 1
+          fi
+          status=0
+          if ! ruff check . --output-format=github; then
+            status=1
+          fi
+          ruff check . --statistics || true
+          exit "$status"
+
       - name: Type-check the backend with mypy
         if: ${{ !cancelled() }}
         run: |

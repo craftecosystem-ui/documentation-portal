@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -104,7 +104,7 @@ def world(monkeypatch):
                 "name": "Meena Devi",
                 "localName": None,
                 "gender": "Female",
-                "dateOfBirth": datetime(1980, 5, 1),
+                "dateOfBirth": datetime(1980, 5, 1, tzinfo=UTC),
                 "pehchanCardAvailable": True,
                 "pehchanCardNumber": "PEH12345",
                 "craftStartDate": None,
@@ -148,8 +148,8 @@ def world(monkeypatch):
         crossportalaccesslog=Table(),
     )
     monkeypatch.setattr(routes, "db", fake)
-    monkeypatch.setattr(routes, "get_settings", lambda: _settings())
-    monkeypatch.setattr(cross_portal_peer, "get_settings", lambda: _settings())
+    monkeypatch.setattr(routes, "get_settings", _settings)
+    monkeypatch.setattr(cross_portal_peer, "get_settings", _settings)
     revisions: list[Any] = []
 
     async def record_revision(record, user, data, record_type, **_k):

@@ -147,9 +147,9 @@ def test_generate_then_parse_is_an_identity():
     assert [section.code for section in parsed.sections] == ["A", "B", "C"]
     prompts = [q.prompt for section in parsed.sections for q in section.questions]
     assert "How long have you practised this craft?" in prompts
-    assert ["q-tools-1", "q-tools-2", "q-mat-1"] == [
+    assert [
         q.questionId for section in parsed.sections for q in section.questions
-    ]
+    ] == ["q-tools-1", "q-tools-2", "q-mat-1"]
     required = [q.isRequired for section in parsed.sections for q in section.questions]
     assert required == [True, False, False]
     assert all(len(p) <= MAX_PROMPT_CHARS for p in prompts)

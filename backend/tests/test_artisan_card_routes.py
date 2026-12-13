@@ -12,10 +12,8 @@ from artisan_card_fakes import FakeDB
 from fastapi import HTTPException
 from pypdf import PdfReader
 
-from app.api.routes import artisan_cards as routes
-from app.api.routes import artisans as artisan_routes
-from app.services import artisan_card
-from app.services import artisan_card_store as store
+from app.api.routes import artisan_cards as routes, artisans as artisan_routes
+from app.services import artisan_card, artisan_card_store as store
 
 pytestmark = pytest.mark.anyio
 

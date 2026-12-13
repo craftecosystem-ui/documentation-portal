@@ -8,13 +8,13 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
+from review_tx_fakes import with_tx
 
 from app.api.router import api_router
 from app.api.routes import review
 from app.core import deps
 from app.services import email_outbox
 from app.services.records import resubmit_status
-from review_tx_fakes import with_tx
 
 
 def _user(role: str, user_id: str) -> SimpleNamespace:
@@ -82,11 +82,11 @@ class _Table:
 
 
 def _record(record_id: str, creator: SimpleNamespace, status: str = "PENDING", **extra: Any) -> SimpleNamespace:
-    values = dict(
-        id=record_id, name=f"Artisan {record_id}", place="Bagru", status=status, createdBy=creator,
-        createdById=creator.id, createdAt=datetime(2026, 10, 1, tzinfo=UTC), submittedAt=datetime(2026, 10, 1, tzinfo=UTC),
-        reviewedAt=None, reviewedById=None, reviewNotes=None, workshopId=None, extraMetadata={},
-    )
+    values = {
+        "id": record_id, "name": f"Artisan {record_id}", "place": "Bagru", "status": status, "createdBy": creator,
+        "createdById": creator.id, "createdAt": datetime(2026, 10, 1, tzinfo=UTC), "submittedAt": datetime(2026, 10, 1, tzinfo=UTC),
+        "reviewedAt": None, "reviewedById": None, "reviewNotes": None, "workshopId": None, "extraMetadata": {},
+    }
     values.update(extra)
     return SimpleNamespace(**values)
 

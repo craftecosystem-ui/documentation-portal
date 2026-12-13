@@ -5,14 +5,24 @@ import json
 
 import pytest
 from fastapi import HTTPException
-from qv2_fixtures import connect, needs_db, no_outside_calls, patch_db, record_take, run, seed, session_create, t
+from qv2_fixtures import (
+    connect,
+    needs_db,
+    no_outside_calls,
+    patch_db,
+    record_take,
+    run,
+    seed,
+    session_create,
+    t,
+)
 
 pytestmark = needs_db
 
 
 def test_patch_decide_replace_remove_restore_are_logged_and_never_refuse_on_coverage(monkeypatch) -> None:
-    from app.questionnaire.schemas import DecideRequest, RecordingPatch
     from app.questionnaire import recordings, sessions
+    from app.questionnaire.schemas import DecideRequest, RecordingPatch
 
     async def go() -> None:
         client = await connect()
@@ -93,8 +103,8 @@ def test_the_sha_worker_merges_a_same_session_copy_and_flags_one_on_another_sess
 
 
 def test_the_corpus_round_trips_stable_ids_and_carries_its_schema_version(monkeypatch) -> None:
-    from app.questionnaire.schemas import AnswersPut
     from app.questionnaire import answers, corpus, sessions
+    from app.questionnaire.schemas import AnswersPut
 
     async def go() -> None:
         client = await connect()

@@ -13,6 +13,7 @@ from app.ai_features.probe import format_probe, probe
 from app.ai_features.runtime import reset_warn_once_cache
 from app.ai_features.settings import AiFeatureSettings, build_settings
 
+
 def _png(width: int = 8, height: int = 6) -> bytes:
     raw = b"".join(b"\x00" + b"\x7f\x40\x20" * width for _ in range(height))
 

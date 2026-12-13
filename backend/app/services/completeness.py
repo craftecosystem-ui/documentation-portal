@@ -234,10 +234,7 @@ def add_filter(where: dict[str, Any], kind: str, value: str | None) -> None:
 
 def _group_count(group: Any) -> int:
     count = group.get("_count") if isinstance(group, dict) else getattr(group, "_count", None)
-    if isinstance(count, dict):
-        value = count.get("_all", 0)
-    else:
-        value = count or 0
+    value = count.get("_all", 0) if isinstance(count, dict) else count or 0
     return int(value or 0)
 
 

@@ -1,6 +1,5 @@
 from datetime import UTC, datetime
 
-
 from app.services import naming
 from app.services.media_naming import (
     display_filename,

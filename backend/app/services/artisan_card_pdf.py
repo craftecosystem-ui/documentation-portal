@@ -72,7 +72,7 @@ def _draw_qr(c: Any, token: str, x: float, y: float, side: float) -> None:
     for r, row in enumerate(matrix):
         top = y + side - (r + 1) * module
         start = None
-        for col, dark in enumerate(row + [False]):
+        for col, dark in enumerate([*row, False]):
             if dark and start is None:
                 start = col
             elif not dark and start is not None:
@@ -97,7 +97,7 @@ def scale_photo(data: bytes | None) -> bytes | None:
             out = io.BytesIO()
             image.save(out, format="JPEG", quality=85)
             return out.getvalue()
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
 
 
@@ -116,7 +116,7 @@ def _photo_reader(photo: bytes | None) -> Any | None:
         rgb = image.convert("RGB")
         rgb.thumbnail((PHOTO_MAX_PX, PHOTO_MAX_PX))
         return ImageReader(rgb)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
 
 
@@ -216,8 +216,8 @@ def draw_a6(c: Any, face: CardFace, portal: str) -> None:
         text_x += pw + 4 * mm
     width = w - pad - text_x
     y = top - 4 * mm
-    for text, font, size, colour in _text_lines(face):
-        size = size * 1.35
+    for text, font, base_size, colour in _text_lines(face):
+        size = base_size * 1.35
         c.setFillColorRGB(*colour)
         c.setFont(font, size)
         c.drawString(text_x, y, _fit(c, text, font, size, width))

@@ -16,7 +16,7 @@ from app.ai_features.types import (
 )
 
 
-class ImageAiProvider(ABC):
+class ImageAiProvider:
     provider_id: ClassVar[str] = ""
 
     def __init__(self, settings: AiFeatureSettings) -> None:
@@ -32,17 +32,17 @@ class ImageAiProvider(ABC):
         )
 
 
-class BackgroundRemovalProvider(ImageAiProvider):
+class BackgroundRemovalProvider(ImageAiProvider, ABC):
     @abstractmethod
     def remove_background(self, image: ImagePayload, deadline: Deadline) -> CutoutResult: ...
 
 
-class ForegroundSeparationProvider(ImageAiProvider):
+class ForegroundSeparationProvider(ImageAiProvider, ABC):
     @abstractmethod
     def separate_foreground(self, image: ImagePayload, deadline: Deadline) -> SeparationResult: ...
 
 
-class VectorisationProvider(ImageAiProvider):
+class VectorisationProvider(ImageAiProvider, ABC):
     @abstractmethod
     def vectorise(self, image: ImagePayload, deadline: Deadline) -> VectorResult: ...
 

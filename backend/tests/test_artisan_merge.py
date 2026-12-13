@@ -1,13 +1,13 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 import pytest
+from access_roster_fakes import FakeTable, install
 from fastapi import FastAPI
 
-from access_roster_fakes import FakeTable, install
 from app.api.router import api_router
 from app.core import deps
 from app.services import artisan_merge
@@ -42,7 +42,7 @@ class _Table(FakeTable):
 
 
 class _Db:
-    UNIQUE_KEYS: dict[str, tuple[tuple[str, ...], ...]] = {
+    UNIQUE_KEYS: ClassVar[dict[str, tuple[tuple[str, ...], ...]]] = {
         "artisan": (("aadhaarFingerprint",), ("pehchanCardNumber",)),
         "questionnaireinterview": (("questionnaireId", "artisanSetKey"),),
         "workshopartisan": (("workshopId", "artisanId"),),

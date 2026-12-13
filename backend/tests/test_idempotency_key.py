@@ -122,7 +122,7 @@ def test_the_same_key_for_a_different_body_is_refused():
 
 def test_a_refused_or_failed_create_is_not_remembered():
     store = MemoryStore()
-    app, records = _app(store)
+    app, _records = _app(store)
     client = TestClient(app, raise_server_exceptions=False)
     headers = {**_auth(), "Idempotency-Key": "failing-key-0001"}
     assert client.post("/api/crafts", json={"name": "refuse"}, headers=headers).status_code == 409

@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.core.db import db
-from app.questionnaire import authoring, kinds
+from app.questionnaire import authoring, kinds, library as _shared
 from app.questionnaire.common import fail
 
 SCOPES = ("mine", "shared", "workshop", "deleted")
@@ -163,8 +163,6 @@ async def restore(questionnaire_id: str, user: Any) -> dict[str, Any]:
     counts = await counts_for([questionnaire_id])
     return form_payload(updated, counts, user)
 
-
-from app.questionnaire import library as _shared
 
 BUNDLE_VERSION = _shared.BUNDLE_VERSION
 BUNDLE_EXTENSIONS = _shared.BUNDLE_EXTENSIONS

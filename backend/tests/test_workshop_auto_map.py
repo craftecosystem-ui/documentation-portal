@@ -5,21 +5,21 @@ from typing import Any
 
 import httpx
 import pytest
+from access_roster_fakes import FakeTable, install
 from fastapi import FastAPI
 
-from access_roster_fakes import FakeTable, install
 from app.api.router import api_router
 from app.core import deps
 from app.services import workshop_auto_map, workshop_inference
 from app.services.workshop_auto_map import maybe_run_nightly_auto_map
 from app.services.workshop_inference import (
+    BUCKET_KEYS,
     RUNG_ARTISANS,
     RUNG_PARENT,
     RUNG_WINDOW,
     BucketPlan,
     LadderRun,
     RowPlan,
-    BUCKET_KEYS,
 )
 
 IST = timezone(timedelta(hours=5, minutes=30))
