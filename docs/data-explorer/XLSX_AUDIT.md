@@ -6,7 +6,7 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
 
 ## Design Prototype Workshop
 
-146 models, 1806 fields. Generated from `backend/prisma/schema.prisma` by `python scripts/sync_data_report.py --audit`; `backend/tests/test_report_coverage.py` fails when this file or the mapping falls behind.
+148 models, 1812 fields. Generated from `backend/prisma/schema.prisma` by `python scripts/sync_data_report.py --audit`; `backend/tests/test_report_coverage.py` fails when this file or the mapping falls behind.
 
 ### Models and fields
 
@@ -488,7 +488,9 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `updatedAt`: Comments › Updated on
 - **Feedback**: excluded. Feedback about the app itself, kept on the Feedback page.
 - **FeedbackReport**: excluded. Bug reports about the app itself, kept on the Feedback page.
+- **FieldVoiceChange**: excluded. Bookkeeping that lets the field voices page skip unchanged work, not collected data; the records it is built from are exported.
 - **FieldVoiceCopyRelease**: excluded. The ledger of what this portal sends KalaVigyan (field voices), not collected data; the records it is built from are exported.
+- **FieldVoiceGoneMark**: excluded. Bookkeeping that lets the field voices page skip unchanged work, not collected data; the records it is built from are exported.
 - **FieldVoiceItem**: excluded. The ledger of what this portal sends KalaVigyan (field voices), not collected data; the records it is built from are exported.
 - **FieldVoiceRefresh**: excluded. The ledger of what this portal sends KalaVigyan (field voices), not collected data; the records it is built from are exported.
 - **GeoAlias**: excluded. Spelling aliases for state and district names (reference data).
@@ -1372,7 +1374,7 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
 
 ## Field Repository
 
-103 models, 1252 fields. Generated from `backend/prisma/schema.prisma` by `python scripts/sync_data_report.py --audit`; `backend/tests/test_report_coverage.py` fails when this file or the mapping falls behind.
+105 models, 1258 fields. Generated from `backend/prisma/schema.prisma` by `python scripts/sync_data_report.py --audit`; `backend/tests/test_report_coverage.py` fails when this file or the mapping falls behind.
 
 ### Models and fields
 
@@ -1551,7 +1553,9 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `createdAt`: Comments › Created on
   - `updatedAt`: Comments › Updated on
 - **Feedback**: excluded. Feedback about the app itself, kept on the Feedback page.
+- **FieldVoiceChange**: excluded. Bookkeeping that lets the field voices page skip unchanged work, not collected data; the records it is built from are exported.
 - **FieldVoiceCopyRelease**: excluded. The ledger of what this portal sends KalaVigyan (field voices), not collected data; the records it is built from are exported.
+- **FieldVoiceGoneMark**: excluded. Bookkeeping that lets the field voices page skip unchanged work, not collected data; the records it is built from are exported.
 - **FieldVoiceItem**: excluded. The ledger of what this portal sends KalaVigyan (field voices), not collected data; the records it is built from are exported.
 - **FieldVoiceRefresh**: excluded. The ledger of what this portal sends KalaVigyan (field voices), not collected data; the records it is built from are exported.
 - **GeoAlias**: excluded. Spelling aliases for state and district names (reference data).

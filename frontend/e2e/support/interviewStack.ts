@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -141,7 +141,9 @@ export async function createSession(options: SessionOptions = {}): Promise<Sessi
   return as(options.who ?? "lead").createSession(body);
 }
 
-export function audioBytes(seconds = 1, salt = randomBytes(8)): Uint8Array {
+let audioSerial = 0;
+
+export function audioBytes(seconds = 1, salt: Uint8Array = createHash("sha256").update(`${process.pid}:${process.hrtime.bigint()}:${(audioSerial += 1)}`).digest()): Uint8Array {
   const rate = 8000;
   const samples = rate * seconds;
   const data = Buffer.alloc(44 + samples * 2);

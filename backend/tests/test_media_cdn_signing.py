@@ -114,7 +114,7 @@ def test_the_signature_verifies_against_the_canned_policy(configure, key_pair):
 )
 def test_backups_and_state_are_never_signed_for_the_cdn(configure, object_key):
     configure()
-    assert "amazonaws.com" in urlsplit(_sign(object_key)).netloc
+    assert urlsplit(_sign(object_key)).netloc.endswith(".amazonaws.com")
 
 
 def test_turning_the_switch_never_serves_a_url_cached_for_the_other_path(configure):
@@ -123,5 +123,5 @@ def test_turning_the_switch_never_serves_a_url_cached_for_the_other_path(configu
     configure()
     after = _sign()
 
-    assert "amazonaws.com" in urlsplit(before).netloc
+    assert urlsplit(before).netloc.endswith(".amazonaws.com")
     assert urlsplit(after).netloc == DOMAIN

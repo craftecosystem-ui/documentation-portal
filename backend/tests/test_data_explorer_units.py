@@ -1013,10 +1013,9 @@ def test_the_waveform_trusts_the_configured_bucket_hosts(monkeypatch) -> None:
     monkeypatch.setattr(settings, "aws_region", "ap-south-1")
     monkeypatch.setattr(settings, "aws_s3_endpoint", None)
     monkeypatch.setattr(settings, "aws_s3_public_base_url", "https://d1234.cloudfront.net/")
-    hosts = peaks.media_hosts()
-    assert "media-bucket.s3.dualstack.ap-south-1.amazonaws.com" in hosts
-    assert "d1234.cloudfront.net" in hosts
-    assert "evil.example" not in hosts
+    hosts = set(peaks.media_hosts())
+    assert {"media-bucket.s3.dualstack.ap-south-1.amazonaws.com", "d1234.cloudfront.net"} <= hosts
+    assert not hosts & {"evil.example"}
 
 
 def _route_calls(dependant: Any) -> set[Any]:
