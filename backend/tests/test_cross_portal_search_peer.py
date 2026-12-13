@@ -144,7 +144,7 @@ async def test_the_identity_switch_does_not_open_search(monkeypatch):
 
 @needs_search_db
 async def test_the_answer_is_signed_over_the_request(world, monkeypatch):
-    _request, response = await _peer_search(
+    _, response = await _peer_search(
         world, monkeypatch, requester=_requester(world, email="nobody@example.invalid")
     )
     assert cross_portal.signature_matches(
