@@ -104,7 +104,7 @@ jobs:
             want="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ': ' | tr 'A-F' 'a-f')"
             have="$(jq -r --arg pkg "$ANDROID_PACKAGE" '.[] | select(.target.package_name == $pkg) | .target.sha256_cert_fingerprints[]' \
               "$RUNNER_TEMP/assetlinks.json" | tr -d ': ' | tr 'A-F' 'a-f')"
-            printf '%s\n' "$have" | grep -qx "$want" \
+            grep -qx "$want" <<<"$have" \
               || fail "no fingerprint in the file matches the release signing certificate. Installed copies of the app will not open links."
           else
             echo "::warning::ANDROID_RELEASE_CERT_SHA256 is not set; the certificate fingerprint was not compared."
@@ -165,7 +165,7 @@ jobs:
             "<!-- outage-signature: ${signature} -->")"
 
           if [ -z "$open" ]; then
-            gh label list --search outage --json name --jq '.[].name' | grep -qx outage \
+            grep -qx outage < <(gh label list --search outage --json name --jq '.[].name') \
               || gh label create outage --color B60205 --description "Production is down or degraded (opened by the uptime probe)"
             title="Outage: $(grep -o '^- \*\*[^*]*\*\*' "$RUNNER_TEMP/failures" | sed 's/^- \*\*//; s/\*\*$//' | paste -sd, - | sed 's/,/, /g') failing"
             gh issue create --title "$title" --label outage --body "$body"
