@@ -230,15 +230,16 @@ def parse_insight(text: str | None, sources: list[str]) -> dict[str, Any]:
 
 def chunk_paragraphs(text: str, size: int = CHUNK_CHARS) -> list[str]:
     pieces: list[str] = []
-    for paragraph in re.split(r"\n\s*\n", text.strip()):
-        paragraph = paragraph.strip()
+    for raw_paragraph in re.split(r"\n\s*\n", text.strip()):
+        paragraph = raw_paragraph.strip()
         if not paragraph:
             continue
         if len(paragraph) <= size:
             pieces.append(paragraph)
             continue
         line_buffer = ""
-        for line in paragraph.splitlines():
+        for raw_line in paragraph.splitlines():
+            line = raw_line
             while len(line) > size:
                 if line_buffer:
                     pieces.append(line_buffer)

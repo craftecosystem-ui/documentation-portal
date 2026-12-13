@@ -1370,7 +1370,7 @@ async def update_task(
         if "sectionIds" in data:
             data["sectionIds"] = {"set": scope.sectionIds}
 
-    target = data["targetCount"] if "targetCount" in data else task.targetCount
+    target = data.get("targetCount", task.targetCount)
     if "progressCount" in data:
         reported = max(0, int(data["progressCount"]))
         data["progressCount"] = min(reported, target) if target else reported

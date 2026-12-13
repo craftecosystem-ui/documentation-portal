@@ -1,13 +1,11 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, ClassVar, Generic, TypeVar
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.blank_text import BlankTextModel
 from app.services.address import validate_district, validate_pincode, validate_state
-
-T = TypeVar("T")
 
 
 class APIModel(BlankTextModel):
@@ -15,7 +13,7 @@ class APIModel(BlankTextModel):
     blank_required_text_is_empty: ClassVar[bool] = True
 
 
-class Page(BaseModel, Generic[T]):
+class Page[T](BaseModel):
     items: list[T]
     total: int
     page: int

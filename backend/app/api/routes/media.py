@@ -278,7 +278,7 @@ async def _assert_stored_object_within_ceiling(object_key: str, settings: Any) -
         return
     try:
         await asyncio.to_thread(s3_service.delete_object, object_key)
-    except Exception:
+    except Exception:  # noqa: BLE001
         logger.warning("Could not delete an over-limit upload %s", object_key)
     raise _too_large(settings)
 
@@ -286,7 +286,7 @@ async def _assert_stored_object_within_ceiling(object_key: str, settings: Any) -
 def _probe_upload(object_key: str) -> bool | None:
     try:
         return object_exists(object_key)
-    except Exception:
+    except Exception:  # noqa: BLE001
         logger.warning("Could not check that upload %s reached storage", object_key)
         return None
 
@@ -878,7 +878,7 @@ async def get_media(
     media_id: str, verify: bool = False, current_user: Any = Depends(get_current_user)
 ) -> dict[str, Any]:
     media = await db.mediafile.find_unique(where={"id": media_id}, include=INCLUDE)
-    media = await require_record(db.mediafile, media_id) if not media else media
+    media = media or await require_record(db.mediafile, media_id)
     out = await _with_questionnaire_chips(await _public(media, current_user))
     key = getattr(media, "objectKey", None)
     if verify is True and key and out.get("url"):

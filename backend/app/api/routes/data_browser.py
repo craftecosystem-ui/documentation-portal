@@ -331,10 +331,7 @@ def _uniq(name: str, used: set[str]) -> str:
     stem, dot, ext = leaf.rpartition(".")
     n = 2
     while True:
-        if dot:
-            candidate = f"{head}{slash}{stem} ({n}).{ext}"
-        else:
-            candidate = f"{name} ({n})"
+        candidate = f"{head}{slash}{stem} ({n}).{ext}" if dot else f"{name} ({n})"
         if candidate.lower() not in used:
             used.add(candidate.lower())
             return candidate
@@ -2272,20 +2269,30 @@ async def _workshop_for_artisan(artisan: Any, scope: Scope) -> Any | None:
     link = await db.workshopartisan.find_first(
         where={"artisanId": artisan.id}, include={"workshop": True}
     )
-    if link is not None and getattr(link, "workshop", None) is not None:
-        if not scope.records or await db.workshop.find_first(
-            where=_and({"id": link.workshopId}, scope.records)
-        ):
-            return link.workshop
+    if (
+        link is not None
+        and getattr(link, "workshop", None) is not None
+        and (
+            not scope.records
+            or await db.workshop.find_first(where=_and({"id": link.workshopId}, scope.records))
+        )
+    ):
+        return link.workshop
     if artisan.craftId:
         craft_link = await db.workshopcraft.find_first(
             where={"craftId": artisan.craftId}, include={"workshop": True}
         )
-        if craft_link is not None and getattr(craft_link, "workshop", None) is not None:
-            if not scope.records or await db.workshop.find_first(
-                where=_and({"id": craft_link.workshopId}, scope.records)
-            ):
-                return craft_link.workshop
+        if (
+            craft_link is not None
+            and getattr(craft_link, "workshop", None) is not None
+            and (
+                not scope.records
+                or await db.workshop.find_first(
+                    where=_and({"id": craft_link.workshopId}, scope.records)
+                )
+            )
+        ):
+            return craft_link.workshop
     return None
 
 

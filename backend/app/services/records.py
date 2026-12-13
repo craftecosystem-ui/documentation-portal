@@ -30,7 +30,7 @@ def presigned_read_ttl() -> int | None:
 
     try:
         settings = get_settings()
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
     if not getattr(settings, "media_presigned_reads", True):
         return None
@@ -54,7 +54,7 @@ def signed_media_url(object_key: Any, stored: Any, mime_type: Any, filename: Any
             expires_in=ttl,
             disposition=disposition,
         )
-    except Exception:
+    except Exception:  # noqa: BLE001
         return stored
 
 
@@ -85,7 +85,7 @@ def derive_age(date_of_birth: Any, *, on: datetime | None = None) -> int | None:
         return None
     if isinstance(date_of_birth, str):
         try:
-            date_of_birth = datetime.fromisoformat(date_of_birth.replace("Z", "+00:00"))
+            date_of_birth = datetime.fromisoformat(date_of_birth)
         except ValueError:
             return None
     born = getattr(date_of_birth, "date", lambda: date_of_birth)()
@@ -99,7 +99,7 @@ def derive_experience_years(craft_start: Any, *, on: datetime | None = None) -> 
         return None
     if isinstance(craft_start, str):
         try:
-            craft_start = datetime.fromisoformat(craft_start.replace("Z", "+00:00"))
+            craft_start = datetime.fromisoformat(craft_start)
         except ValueError:
             return None
     started = getattr(craft_start, "date", lambda: craft_start)()
@@ -157,10 +157,9 @@ def _redact_sensitive(
             for key in _IDENTITY_KEYS:
                 if key in value:
                     value[key] = _mask_identity_value(value[key])
-        if media_urls is not None and _MEDIA_MARKER in value:
-            if not media_url_allows(media_urls, value):
-                for key in _MEDIA_URL_KEYS:
-                    value.pop(key, None)
+        if media_urls is not None and _MEDIA_MARKER in value and not media_url_allows(media_urls, value):
+            for key in _MEDIA_URL_KEYS:
+                value.pop(key, None)
         for nested in value.values():
             _redact_sensitive(nested, viewer_id, unmasked, media_urls)
     elif isinstance(value, list):

@@ -19,9 +19,19 @@ EMBED_BACKOFF_CEILING_SECONDS = 3600.0
 EMBED_FAILED_PREFIX = "failed:"
 
 EMBED_CONSENT_PREFIX = "consent:"
+
+
+def _transcript_verdict(entity_id: str) -> Any:
+    return consent_gate.verdict(entity_id)
+
+
+def _interview_verdict(entity_id: str) -> Any:
+    return consent_gate.interview_verdict(entity_id)
+
+
 CONSENT_QUESTIONS = {
-    "transcripts": lambda entity_id: consent_gate.verdict(entity_id),
-    "interviews": lambda entity_id: consent_gate.interview_verdict(entity_id),
+    "transcripts": _transcript_verdict,
+    "interviews": _interview_verdict,
 }
 CONSENT_GATED_TYPES = frozenset(CONSENT_QUESTIONS)
 

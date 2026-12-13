@@ -91,7 +91,7 @@ async def _comment_label(record_type: str, record_id: str) -> str:
         return "a record"
     try:
         record, _owner = await _resolve_record(record_type, record_id)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return "a record"
     return _record_label(record)
 

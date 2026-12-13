@@ -70,7 +70,7 @@ async def main() -> None:
                 continue
             counts = {i: await media_count(i) for i in ids}
             iv_by_id = {iv.id: iv for iv in interviews}
-            canonical = sorted(ids, key=lambda i: (-counts[i], iv_by_id[i].createdAt, i))[0]
+            canonical = min(ids, key=lambda i: (-counts[i], iv_by_id[i].createdAt, i))
             survivors[slot] = canonical
             dups = [i for i in ids if i != canonical]
             print(

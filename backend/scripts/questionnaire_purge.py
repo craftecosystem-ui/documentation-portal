@@ -66,7 +66,7 @@ def orphan_candidates(path: str | None, *, now: datetime, known: set[str]) -> li
             key = (row.get("objectKey") or "").strip()
             reported = row.get("reportedAt") or ""
             try:
-                when = datetime.fromisoformat(reported.replace("Z", "+00:00"))
+                when = datetime.fromisoformat(reported)
             except ValueError:
                 continue
             when = when if when.tzinfo else when.replace(tzinfo=UTC)
