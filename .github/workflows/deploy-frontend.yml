@@ -79,7 +79,7 @@ jobs:
           dep="$(api "https://api.vercel.com/v13/deployments/${name}.vercel.app?teamId=${VERCEL_ORG_ID}")"
           live="$(printf '%s' "$dep" | jq -r '(.meta.deployedCommitSha // .meta.githubCommitSha) // empty' 2>/dev/null | tr 'A-Z' 'a-z' || true)"
 
-          if ! printf '%s' "$live" | grep -Eq '^[0-9a-f]{40}$'; then
+          if ! grep -Eq '^[0-9a-f]{40}$' <<<"$live"; then
             live=""
             out unknown "${name}.vercel.app names no commit this gate can read (first deploy, or the API did not answer). Publishing rather than guessing."
             exit 0
@@ -88,7 +88,7 @@ jobs:
 
           run_id="$(printf '%s' "$dep" | jq -r '.meta.deployedRunId // empty' 2>/dev/null || true)"
           verdict=""
-          if printf '%s' "$run_id" | grep -Eq '^[0-9]+$'; then
+          if grep -Eq '^[0-9]+$' <<<"$run_id"; then
             verdict="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" --jq '.conclusion // empty' 2>/dev/null || true)"
           fi
           if [ -n "$verdict" ] && [ "$verdict" != "success" ]; then

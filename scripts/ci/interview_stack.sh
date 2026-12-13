@@ -13,7 +13,7 @@ python -m prisma py fetch
 python -m prisma generate --schema prisma/schema.prisma
 python -m app.prisma_cli migrate deploy --schema prisma/schema.prisma
 
-if ! docker ps --format '{{.Names}}' | grep -qx interview-minio; then
+if ! grep -qx interview-minio < <(docker ps --format '{{.Names}}'); then
   docker run -d --name interview-minio -p "${minio_port}:9000" \
     -e MINIO_ROOT_USER="${AWS_ACCESS_KEY_ID:?}" -e MINIO_ROOT_PASSWORD="${AWS_SECRET_ACCESS_KEY:?}" \
     docker.io/pgsty/silo:RELEASE.2026-12-07T07-00-00Z server /data > /dev/null

@@ -306,11 +306,11 @@ jobs:
           "$target/bin/python" -m pip check
 
           export PRISMA_USE_GLOBAL_NODE=false
-          if ! ldconfig -p | grep -q 'libatomic\.so\.1'; then sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends libatomic1; fi
+          if ! grep -q 'libatomic\.so\.1' < <(ldconfig -p); then sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends libatomic1; fi
           HOME=/home/ubuntu "$target/bin/python" -m nodeenv --prebuilt --node="$node_pin" "$cache/nodeenv"
           (cd backend && HOME=/home/ubuntu PATH="$target/bin:$PATH" "$target/bin/python" -m prisma generate)
           site="$target/lib/python${cpython%.*}/site-packages"
-          engine="$(grep -oE "/home/ubuntu/\.cache/prisma-python/binaries/[^']+/query-engine-[^']+" "$site/prisma/client.py" | head -n1)"
+          engine="$(grep -m1 -oE "/home/ubuntu/\.cache/prisma-python/binaries/[^']+/query-engine-[^']+" "$site/prisma/client.py")"
           [ -x "$engine" ] || { echo "::error::the generated client names a query engine that is not there: '${engine}'"; exit 1; }
           "$target/bin/python" -m compileall -q -x '[/\\]types\.py$' "$site/prisma"
 
@@ -480,7 +480,7 @@ jobs:
                 echo "installed the Prisma engines $rel"
               fi
             done
-            engine="$(grep -oE "/home/ubuntu/\.cache/prisma-python/binaries/[^']+/query-engine-[^']+" "$stage/app/venvs/$want/lib/python${cpython%.*}/site-packages/prisma/client.py" | head -n1)"
+            engine="$(grep -m1 -oE "/home/ubuntu/\.cache/prisma-python/binaries/[^']+/query-engine-[^']+" "$stage/app/venvs/$want/lib/python${cpython%.*}/site-packages/prisma/client.py")"
             [ -x "$engine" ] || { echo "::error::the shipped client names a query engine that is not on the box: '${engine}'"; exit 1; }
             rm -rf "$target"
             mv -T "$stage/app/venvs/$want" "$target"
@@ -701,7 +701,7 @@ jobs:
           ORIGIN_VERIFY_SECRET: ${{ secrets.ORIGIN_VERIFY_SECRET }}
           PUBLIC_API: https://d2b34i3e92al6i.cloudfront.net
         run: |
-          if ! printf '%s' "$ORIGIN_VERIFY_SECRET" | grep -qE '^[A-Za-z0-9]{32,}$'; then
+          if ! grep -qE '^[A-Za-z0-9]{32,}$' <<<"$ORIGIN_VERIFY_SECRET"; then
             echo "::error::ORIGIN_VERIFY_SECRET is unset or is not 32+ letters and digits. It must equal the X-Origin-Verify header on the CloudFront origin: docs/INFRA_ORIGIN_LOCK.md."
             exit 1
           fi
@@ -876,7 +876,7 @@ jobs:
               echo "::warning::$name is not set as an Actions secret; the release keeps the box's own line"
               continue
             fi
-            if ! printf '%s' "$value" | grep -qE '^[A-Za-z0-9._-]{20,}$'; then
+            if ! grep -qE '^[A-Za-z0-9._-]{20,}$' <<<"$value"; then
               echo "::error::$name is not one line of letters, digits, '.', '_' or '-'; nothing was deployed."
               exit 1
             fi
@@ -909,7 +909,7 @@ jobs:
             echo "::warning::WEB_PROXY_SECRET is not set; web visitors share one address for the rate limits"
             exit 0
           fi
-          if ! printf '%s' "$WEB_PROXY_SECRET" | grep -qE '^[A-Za-z0-9]{32,}$'; then
+          if ! grep -qE '^[A-Za-z0-9]{32,}$' <<<"$WEB_PROXY_SECRET"; then
             echo "::error::WEB_PROXY_SECRET is not 32+ letters and digits; nothing was deployed (docs/SECURITY.md)."
             exit 1
           fi
@@ -1124,7 +1124,7 @@ jobs:
           wanted="$(ssh "ubuntu@$EC2_HOST" "$provision plan --env-file .env")"
           echo "model files to fetch: $(printf '%s' "$wanted" | grep -c . || true)"
           for key in $wanted; do
-            printf '%s' "$key" | grep -Eqx 'model-artifacts/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+' || { echo "::error::the box asked for '$key', which is not a model-artifacts key"; exit 1; }
+            grep -Eqx 'model-artifacts/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+' <<<"$key" || { echo "::error::the box asked for '$key', which is not a model-artifacts key"; exit 1; }
             printf '%s %s\n' "$key" "$(aws s3 presign "s3://$BUCKET/$key" --expires-in 1800)"
           done | ssh "ubuntu@$EC2_HOST" "$provision install --env-file .env"
 

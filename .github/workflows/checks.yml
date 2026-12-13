@@ -49,18 +49,18 @@ jobs:
             echo "${EVENT} runs every job."
           elif [[ "$HEAD_REF" == release/* ]]; then
             echo "A pull request from ${HEAD_REF} runs every job."
-          elif files="$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")" && [ -n "$files" ]; then
+          elif files="$(git diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}")" && [ -n "$files" ]; then
             echo "Changed against the pull request base:"
             printf '%s\n' "$files" | sed 's/^/  /'
-            if ! printf '%s\n' "$files" | grep -qv '^android/'; then
+            if ! grep -qv '^android/' <<<"$files"; then
               verdict=false
               echo "Only android/ changed: the backend database suites and the browser jobs skip."
             fi
-            if ! printf '%s\n' "$files" | grep -qE '^(frontend/|shared/|scripts/|\.github/(workflows/checks\.yml$|actions/))'; then
+            if ! grep -qE '^(frontend/|shared/|scripts/|\.github/(workflows/checks\.yml$|actions/))' <<<"$files"; then
               frontend=false
               echo "Nothing the web client builds from changed: in the fast tier the web job skips."
             fi
-            if ! printf '%s\n' "$files" | grep -qE '^(backend/|shared/|scripts/|\.github/(workflows/checks\.yml$|actions/))'; then
+            if ! grep -qE '^(backend/|shared/|scripts/|\.github/(workflows/checks\.yml$|actions/))' <<<"$files"; then
               backend=false
               echo "Nothing the backend builds from changed: in the fast tier the backend job skips."
             fi
