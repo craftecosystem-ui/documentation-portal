@@ -1,16 +1,36 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "./gate";
 
 type Group = { type: string; label: string; total: number; items: { id: string }[] };
+type Scan = { word: string; groups: Group[] };
+type Candidate = { word: string; group: Group; clicks: number; sized: boolean };
 
 const WORDS = ["audio", "craft", "artisan", "workshop", "weaving", "indigo", "product", "tool"];
 const ALL_VIEW_CLICK_BUDGET = 40;
 const SETUP_ALLOWANCE_MS = 120_000;
 const CLICK_ALLOWANCE_MS = 5_000;
 
-function rowsOf(group: Locator): Locator {
-  return group.locator(":scope > ul > li");
+function groupRows(page: Page, type: string): Locator {
+  return page.getByTestId(`search-group-${type}`).locator(":scope > ul > li");
+}
+
+function focusedRows(page: Page): Locator {
+  return page.getByTestId("search-results").getByRole("list", { name: "Results", exact: true }).locator(":scope > li");
+}
+
+function clicksFor(total: number, perPage: number): number {
+  return Math.ceil(total / perPage) - 1;
+}
+
+function allViewCandidate(scans: Scan[], perPage: number): Candidate | undefined {
+  const multiPage = scans.flatMap((scan) => scan.groups.filter((group) => group.total > perPage).map((group) => ({ word: scan.word, group })));
+  const fitting = multiPage
+    .filter((entry) => clicksFor(entry.group.total, perPage) <= ALL_VIEW_CLICK_BUDGET)
+    .sort((a, b) => b.group.total - a.group.total)[0];
+  if (fitting) return { ...fitting, clicks: ALL_VIEW_CLICK_BUDGET, sized: false };
+  const smallest = [...multiPage].sort((a, b) => a.group.total - b.group.total)[0];
+  return smallest ? { ...smallest, clicks: clicksFor(smallest.group.total, perPage), sized: true } : undefined;
 }
 
 async function loadMoreUntil(more: Locator, rows: Locator, total: number, clicks: number): Promise<number> {
@@ -24,19 +44,25 @@ async function loadMoreUntil(more: Locator, rows: Locator, total: number, clicks
   return used;
 }
 
+async function search(page: Page, word: string): Promise<void> {
+  await page.goto("/data");
+  await page.getByRole("searchbox", { name: "Search all data" }).fill(word);
+}
+
 test("data search reaches the last result under All and under its busiest type", async ({ page, gate }) => {
-  let word = WORDS[0];
-  let groups: Group[] = [];
-  for (const candidate of WORDS) {
-    const answer = (await gate.get(`/api/search/unified?q=${encodeURIComponent(candidate)}&scope=local&limit=5&page=1`)) as { groups?: Group[] };
-    const found = answer.groups ?? [];
-    if (found.reduce((n, g) => n + g.total, 0) > groups.reduce((n, g) => n + g.total, 0)) {
-      word = candidate;
-      groups = found;
-    }
+  const scans: Scan[] = [];
+  for (const word of WORDS) {
+    const answer = (await gate.get(`/api/search/unified?q=${encodeURIComponent(word)}&scope=local&limit=5&page=1`)) as { groups?: Group[] };
+    scans.push({ word, groups: answer.groups ?? [] });
   }
-  const busiest = [...groups].sort((a, b) => b.total - a.total)[0];
+  const sum = (scan: Scan) => scan.groups.reduce((n, g) => n + g.total, 0);
+  const busiestScan = scans.reduce((best, scan) => (sum(scan) > sum(best) ? scan : best));
+  const busiest = [...busiestScan.groups].sort((a, b) => b.total - a.total)[0];
   expect(busiest, "the busiest word finds records").toBeTruthy();
+  const apiPerPage = Math.max(...scans.flatMap((scan) => scan.groups.filter((g) => g.total > g.items.length).map((g) => g.items.length)), 1);
+  const candidate = allViewCandidate(scans, apiPerPage);
+  gate.count({ scanned: scans.map((s) => `${s.word}=${s.groups.map((g) => `${g.type}:${g.total}`).join(",")}`).join(" "), apiPerPage });
+  expect(candidate, `some type of ${WORDS.join(", ")} needs more than one page of the All view`).toBeTruthy();
 
   await page.route(
     (url) => url.pathname.endsWith("/data/visits"),
@@ -51,37 +77,40 @@ test("data search reaches the last result under All and under its busiest type",
     },
   );
 
-  await page.goto("/data");
-  await page.getByRole("searchbox", { name: "Search all data" }).fill(word);
-  const busiestInAll = rowsOf(page.getByTestId(`search-group-${busiest.type}`));
-  await expect(busiestInAll.first()).toBeVisible({ timeout: 60_000 });
+  const target = candidate!.group;
+  await search(page, candidate!.word);
+  const allRows = groupRows(page, target.type);
+  await expect(allRows.first()).toBeVisible({ timeout: 60_000 });
   await gate.shot("all-first-page");
-  const allPerPage = await busiestInAll.count();
-  const withinBudget = groups
-    .filter((g) => g.total > allPerPage && Math.ceil(g.total / allPerPage) - 1 <= ALL_VIEW_CLICK_BUDGET)
-    .sort((a, b) => b.total - a.total)[0];
-  gate.count({ query: word, groups: groups.map((g) => `${g.type}:${g.total}`).join(" "), allPerPage, allViewType: withinBudget?.type ?? "none" });
-  expect(withinBudget, `a type of “${word}” needs more than one page and fits ${ALL_VIEW_CLICK_BUDGET} Load more clicks`).toBeTruthy();
-  test.setTimeout(SETUP_ALLOWANCE_MS + ALL_VIEW_CLICK_BUDGET * CLICK_ALLOWANCE_MS);
+  const allPerPage = await allRows.count();
+  expect(allPerPage, `the All view's first page of ${target.type} is a partial page`).toBeLessThan(target.total);
+  const allClicks = candidate!.sized ? clicksFor(target.total, allPerPage) : ALL_VIEW_CLICK_BUDGET;
+  test.setTimeout(SETUP_ALLOWANCE_MS + allClicks * CLICK_ALLOWANCE_MS);
+  gate.count({
+    allViewWord: candidate!.word,
+    allViewType: target.type,
+    allViewTotal: target.total,
+    allPerPage,
+    allViewBudget: allClicks,
+    allViewBudgetSizedToType: candidate!.sized
+  });
 
   const more = page.getByTestId("search-more");
-  const allRows = rowsOf(page.getByTestId(`search-group-${withinBudget.type}`));
-  const allClicks = await loadMoreUntil(more, allRows, withinBudget.total, ALL_VIEW_CLICK_BUDGET);
-  await gate.shot(`all-${withinBudget.type}-complete`);
-  gate.count({ allViewTotal: withinBudget.total, allViewClicks: allClicks });
-  gate.expectRow(`All view reaches every ${withinBudget.total} ${withinBudget.type}`, withinBudget.total, await allRows.count());
-  gate.expectRow(`All view offers no Show all once every ${withinBudget.type} is listed`, 0, await page.getByTestId(`search-all-${withinBudget.type}`).count());
+  const usedClicks = await loadMoreUntil(more, allRows, target.total, allClicks);
+  await gate.shot(`all-${target.type}-complete`);
+  gate.count({ allViewClicks: usedClicks });
+  gate.expectRow(`All view for “${candidate!.word}” reaches every ${target.total} ${target.type}`, target.total, await allRows.count());
+  gate.expectRow(`All view offers no Show all once every ${target.type} is listed`, 0, await page.getByTestId(`search-all-${target.type}`).count());
 
-  await page.goto("/data");
-  await page.getByRole("searchbox", { name: "Search all data" }).fill(word);
+  await search(page, busiestScan.word);
   await expect(page.getByTestId(`search-all-${busiest.type}`)).toBeVisible({ timeout: 60_000 });
   await page.getByTestId(`search-all-${busiest.type}`).click();
-  const busiestRows = rowsOf(page.getByTestId(`search-group-${busiest.type}`));
+  const busiestRows = focusedRows(page);
   await expect.poll(() => busiestRows.count(), { timeout: 60_000 }).toBeGreaterThan(allPerPage);
   const typePerPage = await busiestRows.count();
   const showAllClicks = Math.ceil(busiest.total / typePerPage);
-  test.setTimeout(SETUP_ALLOWANCE_MS + (ALL_VIEW_CLICK_BUDGET + showAllClicks) * CLICK_ALLOWANCE_MS);
-  gate.count({ busiest: busiest.type, busiestTotal: busiest.total, typePerPage, showAllClicks });
+  test.setTimeout(SETUP_ALLOWANCE_MS + (allClicks + showAllClicks) * CLICK_ALLOWANCE_MS);
+  gate.count({ busiestWord: busiestScan.word, busiest: busiest.type, busiestTotal: busiest.total, typePerPage, showAllClicks });
   await loadMoreUntil(more, busiestRows, busiest.total, showAllClicks);
   await page.keyboard.press("End");
   await gate.shot(`${busiest.type}-last-page`);
