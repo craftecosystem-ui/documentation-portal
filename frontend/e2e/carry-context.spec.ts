@@ -16,11 +16,10 @@ async function signIn(page: Page) {
 }
 
 async function twoArtisans(page: Page): Promise<[ArtisanRow, ArtisanRow]> {
-  const rows = await page.evaluate(async (apiBase) => {
-    const token = window.localStorage.getItem("field_repo_token");
-    const response = await fetch(`${apiBase}/api/artisans?pageSize=100`, { headers: { Authorization: `Bearer ${token}` } });
+  const rows = await page.evaluate(async () => {
+    const response = await fetch("/api/artisans?pageSize=100");
     return (await response.json()).items as ArtisanRow[];
-  }, process.env.NEXT_PUBLIC_API_URL ?? "https://d2b34i3e92al6i.cloudfront.net");
+  });
   const byCraft = new Map<string, ArtisanRow[]>();
   for (const row of rows) {
     if (!row.craftId) continue;

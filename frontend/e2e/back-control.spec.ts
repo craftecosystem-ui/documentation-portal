@@ -6,7 +6,7 @@ const PASSWORD = process.env.E2E_PASSWORD ?? "";
 test.skip(!EMAIL || !PASSWORD, "Set E2E_EMAIL and E2E_PASSWORD to run the signed-in specs.");
 
 const FORM_PAGES = [
-  { name: "New artisan", path: "/artisans/new" },
+  { name: "New artisan", path: "/artisans/new", start: "Record a new artisan" },
   { name: "Workshops", path: "/workshops" }
 ];
 
@@ -35,6 +35,7 @@ test.describe("Back control", () => {
   for (const target of FORM_PAGES) {
     test(`${target.name} arrow prompts before discarding unsaved work`, async ({ page }) => {
       await page.goto(target.path);
+      if (target.start) await page.getByRole("button", { name: target.start }).click();
       await makeDirty(page);
 
       const arrow = page.getByRole("button", { name: "Go back" });
