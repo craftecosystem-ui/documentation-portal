@@ -202,30 +202,17 @@ def apply_item(api: Api, item: dict, apply: bool, undo: bool, log: Log) -> None:
     if status != 200 or not isinstance(current, dict):
         log("read-failed", type=kind, id=item["id"], status=status, error=safe_error(current))
         return
-    if item.get("relocate"):
-        moved_to = relocate_body(item, current, undo, log)
-        if not moved_to:
-            return
-        if not apply:
-            log("would-relocate", id=item["id"])
-            return
-        body = {"location": moved_to}
-        if current.get("updatedAt"):
-            body["expectedUpdatedAt"] = current["updatedAt"]
-        status, payload = api.call("PATCH", PATCH_PATHS[kind].format(id=item["id"]), body)
-        if status in (200, 201):
-            log("relocated", id=item["id"])
-        else:
-            log("edit-refused", type=kind, id=item["id"], status=status, error=safe_error(payload))
-        return
     body, moved, done = pick(item.get("fields") or {}, current, undo)
     if moved:
         log("field-moved", type=kind, id=item["id"], fields=moved)
     for _ in done:
         log("field-already-done", type=kind)
-    location = location_body(item, current, undo, log)
+    location = relocate_body(item, current, undo, log) if item.get("relocate") else location_body(item, current, undo, log)
     if location:
         body["location"] = location
+        if item.get("relocate"):
+            event = f"{'relocated' if apply else 'would-relocate'}:{kind}"
+            log.counts[event] = log.counts.get(event, 0) + 1
     steps = steps_body(item, current, undo, log)
     if steps:
         body["steps"] = steps
