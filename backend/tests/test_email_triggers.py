@@ -6,12 +6,11 @@ from typing import Any
 
 import httpx
 import pytest
+from access_roster_fakes import FakeDb, install
 from fastapi import FastAPI
 
-from access_roster_fakes import FakeDb, install
 from app.api.router import api_router
-from app.api.routes import access_roster as roster_routes
-from app.api.routes import preferences as preference_routes
+from app.api.routes import access_roster as roster_routes, preferences as preference_routes
 from app.core import deps
 from app.core.config import get_settings
 from app.services import mailer

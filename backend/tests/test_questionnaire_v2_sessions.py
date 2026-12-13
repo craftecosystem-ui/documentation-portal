@@ -2,7 +2,16 @@ from __future__ import annotations
 
 import pytest
 from fastapi import HTTPException
-from qv2_fixtures import connect, needs_db, no_outside_calls, patch_db, run, seed, session_create, settings_v2
+from qv2_fixtures import (
+    connect,
+    needs_db,
+    no_outside_calls,
+    patch_db,
+    run,
+    seed,
+    session_create,
+    settings_v2,
+)
 
 pytestmark = needs_db
 
@@ -64,9 +73,10 @@ def test_a_client_title_is_refused_with_title_is_generated(monkeypatch) -> None:
 
 
 def test_join_code_merge_continue_and_the_delete_and_participant_refusals(monkeypatch) -> None:
-    from app.questionnaire.schemas import ContinueRequest
-    from app.questionnaire import sessions
     from qv2_fixtures import record_take, t
+
+    from app.questionnaire import sessions
+    from app.questionnaire.schemas import ContinueRequest
 
     async def go() -> None:
         client = await connect()
@@ -112,8 +122,9 @@ def test_join_code_merge_continue_and_the_delete_and_participant_refusals(monkey
 
 
 def test_a_volunteer_cannot_start_a_session_but_records_into_one_they_are_on(monkeypatch) -> None:
-    from app.questionnaire import sessions
     from qv2_fixtures import record_take, t
+
+    from app.questionnaire import sessions
 
     async def go() -> None:
         client = await connect()

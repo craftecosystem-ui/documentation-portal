@@ -6,13 +6,12 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
+from access_roster_fakes import FakeDb, FakeTable, install
 from fastapi import FastAPI
 from fastapi.security import HTTPAuthorizationCredentials
 
-from access_roster_fakes import FakeDb, FakeTable, install
 from app.api.router import api_router
-from app.core import deps
-from app.core import security
+from app.core import deps, security
 from app.core.config import get_settings
 from app.core.security import create_access_token, hash_password
 from app.scale import rate_limit

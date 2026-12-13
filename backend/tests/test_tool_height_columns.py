@@ -19,10 +19,10 @@ def _cell(tool, label: str) -> str:
 def test_height_and_height_inches_are_two_separate_cells():
     tool = _Tool(
         toolkitName="Dyeing vat",
-        height=Decimal("14"),
-        lengthInches=Decimal("10"),
-        breadthInches=Decimal("4"),
-        heightInches=Decimal("6"),
+        height=Decimal(14),
+        lengthInches=Decimal(10),
+        breadthInches=Decimal(4),
+        heightInches=Decimal(6),
     )
 
     assert _cell(tool, "Height (cm)") == "14"

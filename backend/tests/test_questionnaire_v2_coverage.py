@@ -1,6 +1,16 @@
 from __future__ import annotations
 
-from qv2_fixtures import connect, needs_db, no_outside_calls, patch_db, record_take, run, seed, session_create, t
+from qv2_fixtures import (
+    connect,
+    needs_db,
+    no_outside_calls,
+    patch_db,
+    record_take,
+    run,
+    seed,
+    session_create,
+    t,
+)
 
 pytestmark = needs_db
 

@@ -3,15 +3,14 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
+import _duplicates_db as dbt
 import pytest
 from fastapi import HTTPException
 
-from app.api.routes import artisan_duplicates as routes
-from app.api.routes import artisans as artisan_routes
+from app.api.routes import artisan_duplicates as routes, artisans as artisan_routes
 from app.schemas.duplicates import DuplicateCheckIn
 from app.schemas.records import ArtisanCreate
 from app.services import artisan_duplicates as dup
-import _duplicates_db as dbt
 
 pytestmark = pytest.mark.anyio
 

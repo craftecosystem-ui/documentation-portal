@@ -2,7 +2,18 @@ from __future__ import annotations
 
 import hashlib
 
-from qv2_fixtures import connect, needs_db, no_outside_calls, patch_db, record_take, run, seed, session_create, settings_v2, t
+from qv2_fixtures import (
+    connect,
+    needs_db,
+    no_outside_calls,
+    patch_db,
+    record_take,
+    run,
+    seed,
+    session_create,
+    settings_v2,
+    t,
+)
 
 pytestmark = needs_db
 

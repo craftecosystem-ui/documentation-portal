@@ -9,8 +9,7 @@ import requests
 from fastapi import HTTPException
 
 from app.api.routes import search as routes
-from app.services import cross_portal, cross_portal_client, search_query
-from app.services import unified_search as us
+from app.services import cross_portal, cross_portal_client, search_query, unified_search as us
 
 pytestmark = pytest.mark.anyio
 

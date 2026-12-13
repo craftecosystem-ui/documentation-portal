@@ -6,8 +6,7 @@ from typing import Any
 
 from qv2_fixtures import connect, needs_db, patch_db, run
 
-from tests.report_worker import body as file_body
-from tests.report_worker import running_worker
+from tests.report_worker import body as file_body, running_worker
 
 pytestmark = needs_db
 

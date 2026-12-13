@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from app.questionnaire.schemas import CONTRACT_MODELS
 from app.questionnaire.common import MESSAGES, STATUS
+from app.questionnaire.schemas import CONTRACT_MODELS
 
 CONTRACT = json.loads((Path(__file__).resolve().parents[2] / "shared" / "questionnaire-contract.json").read_text(encoding="utf-8"))
 

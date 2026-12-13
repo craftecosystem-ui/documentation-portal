@@ -8,8 +8,7 @@ from typing import Any
 
 import pytest
 
-from app.api.routes import access_roster as access_routes
-from app.api.routes import auth as auth_routes
+from app.api.routes import access_roster as access_routes, auth as auth_routes
 from app.core.config import get_settings
 from app.services import signin_role
 

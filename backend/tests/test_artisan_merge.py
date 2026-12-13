@@ -5,9 +5,9 @@ from typing import Any
 
 import httpx
 import pytest
+from access_roster_fakes import FakeTable, install
 from fastapi import FastAPI
 
-from access_roster_fakes import FakeTable, install
 from app.api.router import api_router
 from app.core import deps
 from app.services import artisan_merge

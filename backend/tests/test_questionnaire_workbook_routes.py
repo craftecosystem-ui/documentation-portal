@@ -110,7 +110,7 @@ class _Db:
             async def __aenter__(self) -> Any:
                 return fake
 
-            async def __aexit__(self, *_exc: Any) -> bool:
+            async def __aexit__(self, *_exc: object) -> bool:
                 return False
 
         return _Block()
