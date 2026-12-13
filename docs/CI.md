@@ -315,12 +315,10 @@ one is the thing to argue about in review.
   equal step for step), so a frontend-only pull request could break an Android test nothing ran.
   The prune deleted those source-reading tests; the filter is still worth widening for the shared
   contract files the Kotlin suite reads.
-- **No `ruff`.** It is installed (it is in the `dev` extra, and so in the lock) but `[tool.ruff]` in
-  `backend/pyproject.toml` sets only `line-length` and `target-version` — there is no rule selection,
-  so a lint job today would gate on whatever the default rule set happens to be rather than on
-  anything anybody chose. That default is no longer small: ruff 0.16.10 reports 424 findings on this
-  tree at target `py314` (398 at the old `py311`; measured 2026-10-09). Choose the rules first, then
-  add the step.
+- **~~No `ruff`.~~ A gate since 2026-12-13.** The backend job's `Lint the backend with ruff` step,
+  copied from designer-portal's, runs `ruff check .` under designer-portal's `[tool.ruff.lint]`
+  selection in `backend/pyproject.toml`, with no per-file ignores. It fails on any finding, and when
+  the run sees far fewer than the 712 files measured when it landed.
 - **No Playwright end-to-end.** It needs a running app and real credentials. See §5.
 - **The database-backed backend tests run in their own job**, `Backend database tests` (`backend-db`,
   since 2026-10-19), against a throwaway `pgvector/pgvector:0.8.7-pg17-trixie` service container: every Prisma
@@ -989,10 +987,8 @@ production or secret-holding job is ever a candidate.
   API and drives real records, and `frontend/scripts/pw-smoke.mjs` is a login-and-visit smoke run.
   They need a running app and credentials, so they are a genuinely larger job — but "not wired up" is
   the current state, not "not worth wiring up".
-- **No `ruff` gate.** `ruff` is installed by the CI job (it is in the `dev` extra) and never run,
-  because `[tool.ruff]` in `backend/pyproject.toml` selects no rules — a lint gate today would
-  enforce a default nobody chose. Choose the rule set first, with a dated per-file baseline for what
-  is already there, then add the step to the backend job.
+- **~~No `ruff` gate.~~ A gate since 2026-12-13.** See `Lint the backend with ruff` above: the
+  backend is at zero findings under designer-portal's rule selection.
 - **~~Android Lint is advisory.~~ It is a gate since 2026-10-09.** It was advisory because the
   tree carried a pre-existing error — `AndroidManifest.xml:6 PermissionImpliesUnsupportedChromeOsHardware`,
   `CAMERA` with no matching `<uses-feature android:name="android.hardware.camera" android:required="false"/>`
