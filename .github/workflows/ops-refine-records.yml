@@ -8,9 +8,9 @@ on:
         type: boolean
         default: false
       plan:
-        description: "text (the proofread fields) or locations (artisans moved from the workshop's position to their stated address)"
+        description: "text (the proofread fields), locations (artisans moved from the workshop's position to their stated address), homes (products and tools placed at their artisan's home, place names spelt out) or links (products that named an artisan without linking one)"
         type: choice
-        options: [text, locations]
+        options: [text, locations, homes, links]
         default: text
       undo:
         description: "Put the old text back instead"
@@ -57,7 +57,7 @@ jobs:
           UNDO: ${{ inputs.undo && '--undo' || '' }}
           ONLY: ${{ inputs.only }}
           LIMIT: ${{ inputs.limit }}
-          PLAN_FILE: ${{ inputs.plan == 'locations' && 'scripts/ops/refine_records.locations.plan.json.enc' || 'scripts/ops/refine_records.plan.json.enc' }}
+          PLAN_FILE: ${{ inputs.plan == 'locations' && 'scripts/ops/refine_records.locations.plan.json.enc' || inputs.plan == 'homes' && 'scripts/ops/refine_records.homes.plan.json.enc' || inputs.plan == 'links' && 'scripts/ops/refine_records.links.plan.json.enc' || 'scripts/ops/refine_records.plan.json.enc' }}
         run: |
           set -euo pipefail
           python -m pip install -q requests
