@@ -10,7 +10,7 @@ cd "$root/backend"
 python -m pip install --upgrade pip > /dev/null
 pip install -r requirements.lock > /dev/null
 python -m prisma py fetch
-python -m prisma generate --schema prisma/schema.prisma
+python scripts/generate_prisma_client.py --schema prisma/schema.prisma
 python -m app.prisma_cli migrate deploy --schema prisma/schema.prisma
 
 if ! grep -qx interview-minio < <(docker ps --format '{{.Names}}'); then

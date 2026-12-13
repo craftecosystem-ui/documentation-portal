@@ -188,7 +188,7 @@ jobs:
           pip check
 
       - name: Generate the Prisma client
-        run: python -m prisma generate --schema prisma/schema.prisma
+        run: python scripts/generate_prisma_client.py --schema prisma/schema.prisma
 
       - name: The other portal, for the shared-file parity tests
         working-directory: .
@@ -608,7 +608,7 @@ jobs:
           pip install -r requirements.lock
           pip install --no-deps -e .
           python -m prisma py fetch
-          python -m prisma generate --schema prisma/schema.prisma
+          python scripts/generate_prisma_client.py --schema prisma/schema.prisma
           python -m app.prisma_cli migrate deploy --schema prisma/schema.prisma
 
       - name: Seed the signed-in account
@@ -901,7 +901,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m prisma py fetch
-          python -m prisma generate --schema prisma/schema.prisma
+          python scripts/generate_prisma_client.py --schema prisma/schema.prisma
 
       - name: Create the backfill database and apply the migrations to both
         run: |
@@ -1219,7 +1219,7 @@ jobs:
           pip install -e . --no-deps
 
       - name: Generate the Prisma client
-        run: python -m prisma generate --schema prisma/schema.prisma
+        run: python scripts/generate_prisma_client.py --schema prisma/schema.prisma
 
       - name: Install LibreOffice and Devanagari fonts
         run: |
@@ -1405,7 +1405,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.lock
           pip install --no-deps -e .
-          python -m prisma generate --schema prisma/schema.prisma
+          python scripts/generate_prisma_client.py --schema prisma/schema.prisma
 
       - name: Validate the Android and web bodies against the backend models
         working-directory: backend
