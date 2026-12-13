@@ -148,9 +148,9 @@ if [ "$phase" = generate ]; then
   [ "${#baseline[@]}" -gt 0 ] || fail "the generator wrote no baseline profile to $device_out"
   dest="app/src/release/generated/baselineProfiles"
   mkdir -p "$dest"
-  sort -u "${baseline[@]}" > "$dest/baseline-prof.txt"
+  LC_ALL=C sort -u "${baseline[@]}" "${startup[@]}" > "$dest/baseline-prof.txt"
   if [ "${#startup[@]}" -gt 0 ]; then
-    sort -u "${startup[@]}" > "$dest/startup-prof.txt"
+    LC_ALL=C sort -u "${startup[@]}" > "$dest/startup-prof.txt"
   fi
   mkdir -p "$out/profile/$dest"
   cp "$dest"/*.txt "$out/profile/$dest/"
