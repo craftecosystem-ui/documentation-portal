@@ -75,9 +75,9 @@ Severity:
 
 ### High
 
-**H1. Partly fixed on `fix/backend-findings`: the backend is not linted.**
+**H1. Fixed: the backend is linted.**
 
-- **No gate:** no workflow runs ruff on this backend. Designer-portal's `checks.yml` does.
+- **Gate since 2026-12-13:** `checks.yml`'s backend job runs `Lint the backend with ruff`, copied from designer-portal's. Before that no workflow ran ruff on this backend.
 - **No real configuration:** `backend/pyproject.toml` sets only `line-length` and `target-version` under `[tool.ruff]`, with no `[tool.ruff.lint]` selection. Under ruff 0.17.7's defaults that reports 920 findings.
 - **Under designer-portal's selection:** the same code has 427 findings.
 
@@ -101,7 +101,8 @@ Severity:
   - `services/workshop_auto_map.py:34` and `services/artisan_merge.py:894` (S112) `continue` past a broad exception.
 - **Fixed (d4aacf61):** `backend/pyproject.toml` now carries designer-portal's `[tool.ruff.lint]` block. ruff's safe fixes (no `--unsafe-fixes`) are applied to 74 files in `app/` and `scripts/`. Those fixes are 158 findings, mostly sorted imports (50), unused `noqa` markers (38), unquoted annotations (18) and `typing` imports moved to `collections.abc` (14). Every changed module imports cleanly, except `app.main`, which fails the same way before and after because the local environment lacks XlsxWriter.
 - **Left alone:** manifest-pinned files (none had findings), `api/routes/data_browser.py`, which the performance lane owns, and `tests/`, which the test-pruning lane owns.
-- **Still open:** 291 findings: 239 in `tests/`, 48 in `app/` and 4 in `scripts/`. None in `app/` or `scripts/` has a safe automatic fix outside `data_browser.py`. There is no CI step yet; one that holds the count at this baseline has been proposed for the coordinator.
+- **Then open:** 291 findings: 239 in `tests/`, 48 in `app/` and 4 in `scripts/`. By 2026-12-13, 208 remained.
+- **Fixed (`quality/fr-ruff`, 2026-12-13):** the 208 are at zero, with no per-file ignores and no rule removed. ruff's safe fixes cleared 116. The rest were rewritten by hand, the same way designer-portal had already rewritten the same code where it shares it. Eleven lines carry a `noqa`: ten `BLE001` on deliberate catch-all fallbacks, and one `FURB162` in `scripts/questionnaire_purge.py`, which reads an operator's CSV whose date format nothing here controls. The two shared files touched, `app/services/cross_portal.py` and `tests/test_naming.py`, changed the same way in designer-portal, which dropped its per-file ignores for them.
 
 **H2. Fixed: mypy checks `backend/app` with no errors.**
 
