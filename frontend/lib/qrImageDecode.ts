@@ -196,7 +196,7 @@ async function decodeBitmapWithLadder(bitmap: ImageBitmap): Promise<QrImageResul
     }
   }
 
-  if (!first.region && sourceLongEdge > DEEP_PASS_MIN_SOURCE_PX) {
+  if (sourceLongEdge > DEEP_PASS_MIN_SOURCE_PX) {
     const deep = await planeFrom(bitmap, null, DEEP_EDGE_PX);
     if (deep) {
       const third = decodeQrFromGrey(deep);
