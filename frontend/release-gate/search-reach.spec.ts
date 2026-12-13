@@ -1,8 +1,28 @@
+import type { Locator } from "@playwright/test";
+
 import { expect, test } from "./gate";
 
 type Group = { type: string; label: string; total: number; items: { id: string }[] };
 
 const WORDS = ["audio", "craft", "artisan", "workshop", "weaving", "indigo", "product", "tool"];
+const ALL_VIEW_CLICK_BUDGET = 40;
+const SETUP_ALLOWANCE_MS = 120_000;
+const CLICK_ALLOWANCE_MS = 5_000;
+
+function rowsOf(group: Locator): Locator {
+  return group.locator(":scope > ul > li");
+}
+
+async function loadMoreUntil(more: Locator, rows: Locator, total: number, clicks: number): Promise<number> {
+  let used = 0;
+  while (used < clicks && (await rows.count()) < total && (await more.count()) > 0) {
+    const before = await rows.count();
+    await more.click();
+    used += 1;
+    await expect.poll(() => rows.count(), { timeout: 60_000 }).toBeGreaterThan(before);
+  }
+  return used;
+}
 
 test("data search reaches the last result under All and under its busiest type", async ({ page, gate }) => {
   let word = WORDS[0];
@@ -16,7 +36,6 @@ test("data search reaches the last result under All and under its busiest type",
     }
   }
   const busiest = [...groups].sort((a, b) => b.total - a.total)[0];
-  gate.count({ query: word, groups: groups.map((g) => `${g.type}:${g.total}`).join(" "), busiest: busiest?.type ?? "none" });
   expect(busiest, "the busiest word finds records").toBeTruthy();
 
   await page.route(
@@ -34,27 +53,38 @@ test("data search reaches the last result under All and under its busiest type",
 
   await page.goto("/data");
   await page.getByRole("searchbox", { name: "Search all data" }).fill(word);
-  await expect(page.getByTestId(`search-group-${busiest.type}`)).toBeVisible({ timeout: 60_000 });
+  const busiestInAll = rowsOf(page.getByTestId(`search-group-${busiest.type}`));
+  await expect(busiestInAll.first()).toBeVisible({ timeout: 60_000 });
   await gate.shot("all-first-page");
+  const allPerPage = await busiestInAll.count();
+  const withinBudget = groups
+    .filter((g) => g.total > allPerPage && Math.ceil(g.total / allPerPage) - 1 <= ALL_VIEW_CLICK_BUDGET)
+    .sort((a, b) => b.total - a.total)[0];
+  gate.count({ query: word, groups: groups.map((g) => `${g.type}:${g.total}`).join(" "), allPerPage, allViewType: withinBudget?.type ?? "none" });
+  expect(withinBudget, `a type of “${word}” needs more than one page and fits ${ALL_VIEW_CLICK_BUDGET} Load more clicks`).toBeTruthy();
+  test.setTimeout(SETUP_ALLOWANCE_MS + ALL_VIEW_CLICK_BUDGET * CLICK_ALLOWANCE_MS);
 
   const more = page.getByTestId("search-more");
-  for (let i = 0; i < 400 && (await more.count()) > 0; i++) {
-    await more.click();
-    await expect(more).toBeEnabled({ timeout: 60_000 }).catch(() => undefined);
-  }
-  await gate.shot("all-last-page");
-  gate.expectRow("All view has no Load more left after paging", 0, await more.count());
+  const allRows = rowsOf(page.getByTestId(`search-group-${withinBudget.type}`));
+  const allClicks = await loadMoreUntil(more, allRows, withinBudget.total, ALL_VIEW_CLICK_BUDGET);
+  await gate.shot(`all-${withinBudget.type}-complete`);
+  gate.count({ allViewTotal: withinBudget.total, allViewClicks: allClicks });
+  gate.expectRow(`All view reaches every ${withinBudget.total} ${withinBudget.type}`, withinBudget.total, await allRows.count());
+  gate.expectRow(`All view offers no Show all once every ${withinBudget.type} is listed`, 0, await page.getByTestId(`search-all-${withinBudget.type}`).count());
 
   await page.goto("/data");
   await page.getByRole("searchbox", { name: "Search all data" }).fill(word);
-  await expect(page.getByTestId(`search-group-${busiest.type}`)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId(`search-all-${busiest.type}`)).toBeVisible({ timeout: 60_000 });
   await page.getByTestId(`search-all-${busiest.type}`).click();
-  for (let i = 0; i < 400 && (await more.count()) > 0; i++) {
-    await more.click();
-    await expect(more).toBeEnabled({ timeout: 60_000 }).catch(() => undefined);
-  }
+  const busiestRows = rowsOf(page.getByTestId(`search-group-${busiest.type}`));
+  await expect.poll(() => busiestRows.count(), { timeout: 60_000 }).toBeGreaterThan(allPerPage);
+  const typePerPage = await busiestRows.count();
+  const showAllClicks = Math.ceil(busiest.total / typePerPage);
+  test.setTimeout(SETUP_ALLOWANCE_MS + (ALL_VIEW_CLICK_BUDGET + showAllClicks) * CLICK_ALLOWANCE_MS);
+  gate.count({ busiest: busiest.type, busiestTotal: busiest.total, typePerPage, showAllClicks });
+  await loadMoreUntil(more, busiestRows, busiest.total, showAllClicks);
   await page.keyboard.press("End");
   await gate.shot(`${busiest.type}-last-page`);
+  gate.expectRow(`Show all reaches every ${busiest.total} ${busiest.type}`, busiest.total, await busiestRows.count());
   gate.expectRow(`Show all ${busiest.total} ${busiest.type} has no Show more left`, 0, await more.count());
 });
