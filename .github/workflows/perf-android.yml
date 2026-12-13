@@ -1,0 +1,285 @@
+name: Android performance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release APK, R8 and ONNX Runtime checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 27
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "27"
+          cache: gradle
+
+      - name: Ensure the required Android SDK packages are installed
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          sdkmanager="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+
+      - name: Fetch the reduced ONNX Runtime AAR and the trace test model
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ vars.MODEL_ARTIFACTS_REGION }}
+          BUCKET: ${{ vars.MODEL_ARTIFACTS_BUCKET }}
+        run: '"$GITHUB_WORKSPACE/scripts/ci/fetch_trace_runtime.sh" app/libs app/src/androidTest/assets/trace-models'
+
+      - name: Build the release APK with R8
+        run: ./gradlew :app:assembleRelease --console=plain --stacktrace
+
+      - name: Exactly one ONNX Runtime on the release classpath
+        run: |
+          set -euo pipefail
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --console=plain > "$RUNNER_TEMP/release-classpath.txt"
+          grep -oE '[A-Za-z0-9_.]*:onnxruntime[A-Za-z0-9_.-]*' "$RUNNER_TEMP/release-classpath.txt" | sort -u | tee "$RUNNER_TEMP/onnxruntime.txt"
+          count="$(wc -l < "$RUNNER_TEMP/onnxruntime.txt")"
+          if [ "$count" -ne 1 ]; then
+            echo "::error::The release classpath carries $count ONNX Runtime artifacts; it must carry exactly one."
+            exit 1
+          fi
+
+      - name: Check the R8 output and the packaged ABIs
+        run: |
+          set -euo pipefail
+          apk="$(find app/build/outputs/apk/release -name '*.apk' | head -1)"
+          mapping=app/build/outputs/mapping/release/mapping.txt
+          test -s "$mapping" || { echo "::error::R8 wrote no mapping.txt"; exit 1; }
+          abis="$(unzip -Z1 "$apk" 'lib/*' | cut -d/ -f2 | sort -u | tr '\n' ' ')"
+          echo "Packaged ABIs: $abis"
+          [ "$abis" = "arm64-v8a armeabi-v7a " ] || { echo "::error::The release APK packs '$abis'; it must pack exactly arm64-v8a and armeabi-v7a."; exit 1; }
+          grep -q '^com.fieldrepository.app.data.OutboxSyncWorker -> com.fieldrepository.app.data.OutboxSyncWorker:' "$mapping" \
+            || { echo "::error::R8 renamed OutboxSyncWorker; WorkManager finds workers by their stored class name."; exit 1; }
+          analyzer="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/apkanalyzer"
+          "$analyzer" manifest print "$apk" > "$RUNNER_TEMP/release-manifest.xml"
+          if grep -q 'PerfSignInReceiver' "$RUNNER_TEMP/release-manifest.xml"; then
+            echo "::error::The release manifest declares the benchmark sign-in receiver."
+            exit 1
+          fi
+          bash "$GITHUB_WORKSPACE/scripts/ci/perf_apk.sh" "$apk" "$RUNNER_TEMP/apk-report.txt"
+          mkdir -p "$RUNNER_TEMP/release"
+          cp "$RUNNER_TEMP/apk-report.txt" "$RUNNER_TEMP/release-classpath.txt" "$RUNNER_TEMP/release/"
+          cp -r app/build/outputs/mapping/release "$RUNNER_TEMP/release/mapping"
+          {
+            echo "## Release APK"
+            echo
+            echo '```'
+            grep -E '^(apk_bytes|download_bytes|dex |profile |defined_methods)' "$RUNNER_TEMP/apk-report.txt" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the release report and the R8 mapping
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-android-release
+          path: ${{ runner.temp }}/release
+          if-no-files-found: warn
+          retention-days: 14
+
+  profile:
+    name: Baseline Profile on an emulator, with macrobenchmarks reported
+    runs-on: ubuntu-26.04
+    timeout-minutes: 150
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17-trixie
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: field_repository
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PYTHONUTF8: "1"
+      DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/field_repository"
+      JWT_SECRET: "ci-interview-not-a-secret-0123456789abcdef"
+      MASTER_ADMIN_EMAIL: "ci@example.invalid"
+      AWS_ACCESS_KEY_ID: "minioadmin"
+      AWS_SECRET_ACCESS_KEY: "minioadmin"
+      AWS_S3_BUCKET: "field-repository"
+      AWS_S3_ENDPOINT: "http://127.0.0.1:9000"
+      AWS_S3_PUBLIC_BASE_URL: "http://127.0.0.1:9000/field-repository"
+      AWS_REGION: "us-east-1"
+      AWS_S3_SSE_ALGORITHM: ""
+      MEDIA_QUEUE_WORKER_ENABLED: "false"
+      QUESTIONNAIRE_V2: "true"
+      INTERVIEW_SEED: ${{ github.workspace }}/interview-seed.json
+      INTERVIEW_POOL: "40"
+      PERF_OUT: ${{ github.workspace }}/perf-out
+      APP_ID: com.fieldrepository.app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.3"
+          cache: ${{ runner.environment == 'github-hosted' && 'pip' || '' }}
+          cache-dependency-path: |
+            backend/requirements.lock
+            backend/pyproject.toml
+
+      - name: Create this job's Python environment
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/api-venv"
+          echo "$RUNNER_TEMP/api-venv/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/api-venv" >> "$GITHUB_ENV"
+
+      - name: Start the API, a bucket and the seeded records
+        run: bash scripts/ci/interview_stack.sh "$INTERVIEW_SEED"
+
+      - name: Prepare the questionnaire sessions the journeys open
+        continue-on-error: true
+        run: python scripts/ci/interview_sessions.py "$INTERVIEW_SEED" "$RUNNER_TEMP/interview-sessions.json"
+
+      - name: Hand the CI admin's token to the device steps
+        run: |
+          set -euo pipefail
+          token="$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["tokens"]["admin"])' "$INTERVIEW_SEED")"
+          echo "::add-mask::$token"
+          echo "PERF_TOKEN=$token" >> "$GITHUB_ENV"
+
+      - name: Set up JDK 27
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "27"
+          cache: ${{ runner.environment == 'github-hosted' && 'gradle' || '' }}
+
+      - name: Fetch the reduced ONNX Runtime AAR and the trace test model
+        working-directory: android
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ vars.MODEL_ARTIFACTS_REGION }}
+          BUCKET: ${{ vars.MODEL_ARTIFACTS_BUCKET }}
+        run: '"$GITHUB_WORKSPACE/scripts/ci/fetch_trace_runtime.sh" app/libs app/src/androidTest/assets/trace-models'
+
+      - name: Build the profile-generation APKs and the benchmark test APK against the runner's API
+        id: build
+        working-directory: android
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          sdkmanager="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+          printf 'apiBaseUrl=http://127.0.0.1:8000/api/\nreleaseAllAbis=true\n' > local.properties
+          ./gradlew :app:assembleNonMinifiedRelease :baselineprofile:assembleNonMinifiedRelease \
+            -Dorg.gradle.jvmargs=-Xmx6g --console=plain --stacktrace
+          ./gradlew :baselineprofile:assembleBenchmarkRelease \
+            -Dorg.gradle.jvmargs=-Xmx6g --console=plain --stacktrace
+          bash "$GITHUB_WORKSPACE/scripts/ci/perf_stop_gradle.sh"
+          bash "$GITHUB_WORKSPACE/scripts/ci/perf_receiver.sh" nonMinifiedRelease
+
+      - name: Enable KVM for the emulator
+        if: ${{ runner.environment != 'self-hosted' }}
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Generate the Baseline Profile
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: "37.2"
+          target: google_apis_ps16k
+          arch: x86_64
+          profile: pixel_7
+          cores: 4
+          ram-size: 6144M
+          disk-size: 8G
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -no-boot-anim
+            -no-snapshot-save -no-snapshot-load -camera-back none -camera-front none
+          disable-animations: true
+          script: |
+            bash "$GITHUB_WORKSPACE/scripts/ci/perf_profile.sh" generate
+
+      - name: Build the benchmark APK with the new profile while no emulator runs
+        id: benchmark-build
+        continue-on-error: true
+        working-directory: android
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleBenchmarkRelease -Dorg.gradle.jvmargs=-Xmx6g --console=plain --stacktrace
+          bash "$GITHUB_WORKSPACE/scripts/ci/perf_stop_gradle.sh"
+          bash "$GITHUB_WORKSPACE/scripts/ci/perf_receiver.sh" benchmarkRelease
+
+      - name: Run the macrobenchmarks, reported and not gating
+        if: ${{ steps.benchmark-build.outcome == 'success' }}
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: "37.2"
+          target: google_apis_ps16k
+          arch: x86_64
+          profile: pixel_7
+          cores: 4
+          ram-size: 6144M
+          disk-size: 8G
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -no-boot-anim
+            -no-snapshot-save -no-snapshot-load -camera-back none -camera-front none
+          disable-animations: true
+          script: |
+            bash "$GITHUB_WORKSPACE/scripts/ci/perf_profile.sh" benchmark
+
+      - name: Summarise the profile, the macrobenchmarks and any crash of the app
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python scripts/ci/perf_summary.py "$PERF_OUT" android "$APP_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: The API log
+        if: ${{ failure() }}
+        run: tail -n 300 "$RUNNER_TEMP/interview-api.log" || true
+
+      - name: Keep the Baseline Profile
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: baseline-profile
+          path: ${{ env.PERF_OUT }}/profile
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Keep the measurements
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-android-profile
+          path: perf-out
+          if-no-files-found: warn
+          retention-days: 14
