@@ -46,17 +46,7 @@ jobs:
         run: '"$GITHUB_WORKSPACE/scripts/ci/fetch_trace_runtime.sh" app/libs app/src/androidTest/assets/trace-models'
 
       - name: Build the release APK with R8
-        run: |
-          set -uo pipefail
-          log="$RUNNER_TEMP/assemble-release.log"
-          for attempt in 1 2 3; do
-            ./gradlew :app:assembleRelease --console=plain --stacktrace 2>&1 | tee "$log"
-            [ "${PIPESTATUS[0]}" -eq 0 ] && exit 0
-            grep -qiE "could not resolve|was not found in any of the following sources|could not (get|head) |status code 429|too many requests|read timed out|connect timed out" "$log" || exit 1
-            [ "$attempt" -lt 3 ] || exit 1
-            echo "::warning::Resolving dependencies failed on attempt $attempt; retrying in 60 seconds."
-            sleep 60
-          done
+        run: GRADLE_LOG="$RUNNER_TEMP/assemble-release.log" bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleRelease --console=plain --stacktrace
 
       - name: Exactly one ONNX Runtime on the release classpath
         run: |

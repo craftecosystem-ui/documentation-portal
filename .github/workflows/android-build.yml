@@ -94,7 +94,7 @@ jobs:
 
       - name: Compile Kotlin (debug)
         id: compile
-        run: ./gradlew :app:compileDebugKotlin --console=plain --stacktrace
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:compileDebugKotlin --console=plain --stacktrace
 
       - name: The other portal, for the shared-file parity tests
         working-directory: .
@@ -122,15 +122,15 @@ jobs:
           else
             echo "::warning::No app/src/test sources exist; :app:testDebugUnitTest is a placeholder (NO-SOURCE) and asserts nothing."
           fi
-          ./gradlew :app:testDebugUnitTest             :core-imaging:test :core-vector:test :core-pipeline:test :core-export:test :core-models:test             --console=plain
+          bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:testDebugUnitTest             :core-imaging:test :core-vector:test :core-pipeline:test :core-export:test :core-models:test             --console=plain
 
       - name: Android Lint (debug)
         id: lint
-        run: ./gradlew :app:lintDebug --console=plain
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:lintDebug --console=plain
 
       - name: Assemble the debug APK
         id: assemble
-        run: ./gradlew :app:assembleDebug --console=plain --stacktrace
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleDebug --console=plain --stacktrace
 
       - name: Name the debug APK by the convention (NAMING 2.1)
         working-directory: ${{ github.workspace }}
