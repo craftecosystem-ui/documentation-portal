@@ -3,6 +3,7 @@ package com.fieldrepository.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.ReportDrawn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -70,6 +71,7 @@ fun PasswordGateScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var carriedRefused by remember { mutableStateOf(false) }
     val askCurrent = doorPassword.isBlank() || carriedRefused
+    ReportDrawn()
 
     Column(
         modifier = Modifier
