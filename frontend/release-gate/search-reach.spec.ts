@@ -33,14 +33,22 @@ function allViewCandidate(scans: Scan[], perPage: number): Candidate | undefined
   return smallest ? { ...smallest, clicks: clicksFor(smallest.group.total, perPage), sized: true } : undefined;
 }
 
-async function loadMoreUntil(more: Locator, rows: Locator, total: number, clicks: number): Promise<number> {
+async function settled(page: Page): Promise<void> {
+  await expect(page.getByTestId("search-results")).not.toHaveAttribute("aria-busy", "true", { timeout: 60_000 });
+}
+
+async function loadMoreUntil(page: Page, rows: Locator, total: number, clicks: number): Promise<number> {
+  const more = page.getByTestId("search-more");
   let used = 0;
-  while (used < clicks && (await rows.count()) < total && (await more.count()) > 0) {
+  while (used < clicks) {
+    await settled(page);
     const before = await rows.count();
-    await more.click();
+    if (before >= total || (await more.count()) === 0) break;
+    await more.click({ timeout: 60_000 });
     used += 1;
     await expect.poll(() => rows.count(), { timeout: 60_000 }).toBeGreaterThan(before);
   }
+  await settled(page);
   return used;
 }
 
@@ -82,6 +90,7 @@ test("data search reaches the last result under All and under its busiest type",
   const allRows = groupRows(page, target.type);
   await expect(allRows.first()).toBeVisible({ timeout: 60_000 });
   await gate.shot("all-first-page");
+  await settled(page);
   const allPerPage = await allRows.count();
   expect(allPerPage, `the All view's first page of ${target.type} is a partial page`).toBeLessThan(target.total);
   const allClicks = candidate!.sized ? clicksFor(target.total, allPerPage) : ALL_VIEW_CLICK_BUDGET;
@@ -96,7 +105,7 @@ test("data search reaches the last result under All and under its busiest type",
   });
 
   const more = page.getByTestId("search-more");
-  const usedClicks = await loadMoreUntil(more, allRows, target.total, allClicks);
+  const usedClicks = await loadMoreUntil(page, allRows, target.total, allClicks);
   await gate.shot(`all-${target.type}-complete`);
   gate.count({ allViewClicks: usedClicks });
   gate.expectRow(`All view for “${candidate!.word}” reaches every ${target.total} ${target.type}`, target.total, await allRows.count());
@@ -104,14 +113,20 @@ test("data search reaches the last result under All and under its busiest type",
 
   await search(page, busiestScan.word);
   await expect(page.getByTestId(`search-all-${busiest.type}`)).toBeVisible({ timeout: 60_000 });
+  const focusedAnswer = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname.endsWith("/search/unified") && url.searchParams.get("type") === busiest.type && url.searchParams.get("page") === "1";
+  });
   await page.getByTestId(`search-all-${busiest.type}`).click();
+  await focusedAnswer;
+  await settled(page);
   const busiestRows = focusedRows(page);
   await expect.poll(() => busiestRows.count(), { timeout: 60_000 }).toBeGreaterThan(allPerPage);
   const typePerPage = await busiestRows.count();
   const showAllClicks = Math.ceil(busiest.total / typePerPage);
   test.setTimeout(SETUP_ALLOWANCE_MS + (allClicks + showAllClicks) * CLICK_ALLOWANCE_MS);
   gate.count({ busiestWord: busiestScan.word, busiest: busiest.type, busiestTotal: busiest.total, typePerPage, showAllClicks });
-  await loadMoreUntil(more, busiestRows, busiest.total, showAllClicks);
+  await loadMoreUntil(page, busiestRows, busiest.total, showAllClicks);
   await page.keyboard.press("End");
   await gate.shot(`${busiest.type}-last-page`);
   gate.expectRow(`Show all reaches every ${busiest.total} ${busiest.type}`, busiest.total, await busiestRows.count());
