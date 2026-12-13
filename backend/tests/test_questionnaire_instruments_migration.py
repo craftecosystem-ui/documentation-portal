@@ -139,7 +139,7 @@ def _seed(connection: sqlite3.Connection, *, with_users: bool = True) -> None:
     per_section = [12] * 20 + [11] * 4
     assert sum(per_section) == 284
     questions = []
-    for (order, code), count in zip(enumerate(W2_CODES, start=1), per_section, strict=True):
+    for code, count in zip(W2_CODES, per_section, strict=True):
         for n in range(1, count + 1):
             questions.append(
                 (

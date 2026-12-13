@@ -1,6 +1,6 @@
 import asyncio
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 import pytest
@@ -62,7 +62,7 @@ class _Logged(FakeTable):
 
 
 class _Db(PassThroughTx):
-    UNIQUE_KEYS: dict[str, tuple[tuple[str, ...], ...]] = {
+    UNIQUE_KEYS: ClassVar[dict[str, tuple[tuple[str, ...], ...]]] = {
         "questionnaire": (("title",),),
         "questionnairesection": (
             ("questionnaireId", "code"),

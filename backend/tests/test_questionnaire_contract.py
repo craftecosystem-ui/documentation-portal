@@ -45,7 +45,10 @@ def test_the_v2_media_shapes_are_dark_until_the_flag_and_the_old_shapes_keep_the
     from app.main import app
 
     monkeypatch.setattr(get_settings(), "questionnaire_v2", False, raising=False)
-    app.dependency_overrides[deps.get_current_user] = lambda: type("U", (), {"id": "u1", "role": "RESEARCHER"})()
+    def researcher():
+        return type("U", (), {"id": "u1", "role": "RESEARCHER"})()
+
+    app.dependency_overrides[deps.get_current_user] = researcher
     try:
         http = TestClient(app)
         v2 = http.post("/api/media/presign", json=CONTRACT["examples"]["PresignRequest"])

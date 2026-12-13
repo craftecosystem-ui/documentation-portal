@@ -117,21 +117,21 @@ def _artisans() -> _Delegate:
 
 
 def _create_payload(**overrides) -> _Payload:
-    fields = dict(
-        craftName="Bandhani",
-        place="Bhuj",
-        artisanName="A. Khatri",
-        toolkitName="Dyeing Vat",
-        craftId=None,
-        artisanId=None,
-        craftIds=None,
-        artisanIds=None,
-        workshopId=None,
-        clientKey=None,
-        location=None,
-        extraMetadata=None,
-        status="PENDING",
-    )
+    fields = {
+        "craftName": "Bandhani",
+        "place": "Bhuj",
+        "artisanName": "A. Khatri",
+        "toolkitName": "Dyeing Vat",
+        "craftId": None,
+        "artisanId": None,
+        "craftIds": None,
+        "artisanIds": None,
+        "workshopId": None,
+        "clientKey": None,
+        "location": None,
+        "extraMetadata": None,
+        "status": "PENDING",
+    }
     fields.update(overrides)
     return _Payload(**fields)
 
@@ -213,13 +213,13 @@ def _drive_update(
 
 
 def test_an_explicit_null_link_list_is_refused_by_name():
-    body = dict(
-        craftName="Bandhani",
-        place="Bhuj",
-        artisanName="A. Khatri",
-        toolkitName="Dyeing vat",
-        location={"latitude": 23.24, "longitude": 69.66, "state": "Gujarat", "district": "Kachchh"},
-    )
+    body = {
+        "craftName": "Bandhani",
+        "place": "Bhuj",
+        "artisanName": "A. Khatri",
+        "toolkitName": "Dyeing vat",
+        "location": {"latitude": 23.24, "longitude": 69.66, "state": "Gujarat", "district": "Kachchh"},
+    }
     for key in ("craftIds", "artisanIds"):
         with pytest.raises(ValidationError) as refusal:
             ToolCreate(**body, **{key: None})
@@ -284,18 +284,18 @@ def test_an_unknown_craft_is_a_404_before_a_single_row_is_written(monkeypatch):
 
 
 def _stored_tool(**overrides) -> _Row:
-    fields = dict(
-        id="tol_1",
-        createdById="usr_7",
-        status="PENDING",
-        workshopId=None,
-        extraMetadata={},
-        craftId="crf_bandhani",
-        craftName="Bandhani",
-        artisanId="art_1",
-        artisanName="A. Khatri",
-        place="Bhuj",
-    )
+    fields = {
+        "id": "tol_1",
+        "createdById": "usr_7",
+        "status": "PENDING",
+        "workshopId": None,
+        "extraMetadata": {},
+        "craftId": "crf_bandhani",
+        "craftName": "Bandhani",
+        "artisanId": "art_1",
+        "artisanName": "A. Khatri",
+        "place": "Bhuj",
+    }
     fields.update(overrides)
     return _Row(**fields)
 

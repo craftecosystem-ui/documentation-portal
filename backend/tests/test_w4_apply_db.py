@@ -91,7 +91,7 @@ async def world():
             }
         )
         made["workshops"].append(w4.W3_WORKSHOP_ID)
-        for index, level in enumerate(W3_ASSIGNMENT_LEVELS + ["CONTRIBUTE"]):
+        for index, level in enumerate([*W3_ASSIGNMENT_LEVELS, "CONTRIBUTE"]):
             user = await db.user.create(
                 data={"email": f"w4-roster-{index}@example.invalid", "name": f"Roster {index}"}
             )
@@ -189,7 +189,7 @@ async def test_dry_run_plans_everything_and_writes_nothing_then_apply_is_idempot
     assignments = await db.workshopassignment.find_many(where={"workshopId": workshop.id})
     assert len(assignments) == 27
     assert all(a.status == "GRANTED" for a in assignments)
-    assert sorted(a.accessLevel for a in assignments) == sorted(W3_ASSIGNMENT_LEVELS + ["CONTRIBUTE"])
+    assert sorted(a.accessLevel for a in assignments) == sorted([*W3_ASSIGNMENT_LEVELS, "CONTRIBUTE"])
 
     artisans = await db.artisan.find_many(where={"workshopId": workshop.id})
     assert len(artisans) == 13

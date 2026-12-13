@@ -5,7 +5,7 @@ import copy
 import itertools
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 
 class UniqueViolationError(Exception):
@@ -179,7 +179,7 @@ class _Tx:
 
 
 class FakeDB:
-    unique = {"artisancard": ("code",), "crossportalartisanlink": ("remoteCardCode",)}
+    unique: ClassVar[dict[str, tuple[str, ...]]] = {"artisancard": ("code",), "crossportalartisanlink": ("remoteCardCode",)}
 
     def __init__(self, **tables: list[dict[str, Any]]):
         self.tables: dict[str, Table] = {}

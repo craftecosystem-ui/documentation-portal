@@ -97,7 +97,9 @@ def test_a_grid_cell_counts_answered_questions_and_a_section_take_answers_them_a
                               subjects=[{"artisanId": a, "role": "ANSWERED"}])
             await record_take(client, ids, s["id"], ids.lead, targets=[{"questionLineageId": ids.questions["F2"]}], at=t(1),
                               subjects=[{"artisanId": b, "role": "ANSWERED"}])
-            typed = lambda artisan, code: {"artisanId": artisan, "questionLineageId": ids.questions[code], "text": "Teak", "sessionId": s["id"]}
+            def typed(artisan, code):
+                return {"artisanId": artisan, "questionLineageId": ids.questions[code], "text": "Teak", "sessionId": s["id"]}
+
             await answers.put_answers(AnswersPut.model_validate({"items": [typed(a, "D1"), typed(b, "F2"), typed(b, "F3")]}), ids.lead)
             grid = await coverage.grid(ids.q, artisan_ids=[a, b], client=client)
             cell = {(c["artisanId"], sec["code"]): c for sec in grid["sections"] for c in sec["cells"]}

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import _duplicates_db as dbt
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from app.api.routes import artisan_duplicates as routes, artisans as artisan_routes
 from app.schemas.duplicates import DuplicateCheckIn
@@ -43,7 +44,7 @@ async def test_check_is_rate_limited_per_user(monkeypatch):
 
 
 def test_the_check_body_refuses_unknown_keys_and_takes_the_aadhaar_in_the_body_only():
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         DuplicateCheckIn(name="A", aadhaarNumber="234123412346")
     assert DuplicateCheckIn(name="A", aadhaar="2341 2341 2346").aadhaar
 

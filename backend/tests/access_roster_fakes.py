@@ -254,11 +254,13 @@ class FakeTable:
     async def update_many(self, where: dict[str, Any], data: dict[str, Any], **_: Any) -> int:
         touched = [row for row in self.rows if _matches(row, where)]
         for row in touched:
-            for field, value in data.items():
-                if isinstance(value, dict) and "increment" in value:
-                    value = (getattr(row, field, 0) or 0) + value["increment"]
-                elif isinstance(value, dict) and "decrement" in value:
-                    value = (getattr(row, field, 0) or 0) - value["decrement"]
+            for field, change in data.items():
+                if isinstance(change, dict) and "increment" in change:
+                    value = (getattr(row, field, 0) or 0) + change["increment"]
+                elif isinstance(change, dict) and "decrement" in change:
+                    value = (getattr(row, field, 0) or 0) - change["decrement"]
+                else:
+                    value = change
                 setattr(row, field, value)
             row.updatedAt = _now()
         self.writes.append(("update_many", dict(data)))
@@ -380,7 +382,7 @@ class _FakeTransaction:
                 self.snapshot[name] = [SimpleNamespace(**vars(row)) for row in table.rows]
         return self.fake
 
-    async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> bool:
+    async def __aexit__(self, exc_type: object, exc: object, tb: object) -> bool:
         if exc_type is not None:
             for name, rows in self.snapshot.items():
                 getattr(self.fake, name).rows = rows
