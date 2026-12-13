@@ -10,7 +10,7 @@ done
 sudo apt-get update -qq
 offered=()
 for p in "${missing[@]}"; do
-  if apt-cache show "$p" 2> /dev/null | grep -q '^Package:'; then
+  if grep -q '^Package:' < <(apt-cache show "$p" 2> /dev/null); then
     offered+=("$p")
   else
     echo "$p is not offered by $(. /etc/os-release && echo "$PRETTY_NAME"), so it is skipped"

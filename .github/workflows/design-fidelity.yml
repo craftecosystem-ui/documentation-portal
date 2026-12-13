@@ -47,14 +47,14 @@ jobs:
             echo "${EVENT} runs every job."
           elif [[ "$HEAD_REF" == release/* ]]; then
             echo "A pull request from ${HEAD_REF} runs every job."
-          elif files="$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")" && [ -n "$files" ]; then
+          elif files="$(git diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}")" && [ -n "$files" ]; then
             echo "Changed against the pull request base:"
             printf '%s\n' "$files" | sed 's/^/  /'
-            if ! printf '%s\n' "$files" | grep -qE '^(android/|\.github/workflows/design-fidelity\.yml$)'; then
+            if ! grep -qE '^(android/|\.github/workflows/design-fidelity\.yml$)' <<<"$files"; then
               verdict=false
               echo "Nothing under android/ changed: the Android screens job skips."
             fi
-            if ! printf '%s\n' "$files" | grep -qE '^(android/|frontend/(app|components|lib)/|frontend/e2e/(fidelity-interview\.spec\.ts|support/interviewStack\.ts)$|backend/app/questionnaire/|shared/|docs/design-fidelity/boards/interview-|scripts/ci/(interview_|seed_interview_)|\.github/workflows/design-fidelity\.yml$)'; then
+            if ! grep -qE '^(android/|frontend/(app|components|lib)/|frontend/e2e/(fidelity-interview\.spec\.ts|support/interviewStack\.ts)$|backend/app/questionnaire/|shared/|docs/design-fidelity/boards/interview-|scripts/ci/(interview_|seed_interview_)|\.github/workflows/design-fidelity\.yml$)' <<<"$files"; then
               interview=false
               echo "Nothing the take-interview screens draw from changed: the interview jobs skip."
             fi

@@ -7,7 +7,7 @@ from gate import Gate
 
 WORDS = ("audio", "craft", "artisan", "workshop", "weaving", "indigo", "product", "tool")
 QUICK_TYPES = ("artisans", "workshops", "products", "tools", "media", "designWorkshops")
-PAGE_CAP = 400
+SERVER_PAGE_BOUND = 1000
 
 
 def _unified(gate: Gate, q: str, *, limit: int, page: int, kind: str | None = None) -> dict:
@@ -37,7 +37,7 @@ def _all_view(gate: Gate, word: str, first: dict) -> None:
     seen: dict[str, set[str]] = {kind: set() for kind in totals}
     page = 1
     response = first
-    while page <= PAGE_CAP:
+    while page <= SERVER_PAGE_BOUND:
         added = 0
         for group in response.get("groups", []):
             for item in group.get("items", []):
@@ -62,7 +62,7 @@ def _one_type(gate: Gate, word: str, first: dict) -> None:
     kind, total = groups[0]["type"], groups[0]["total"]
     seen: set[str] = set()
     page = 0
-    while len(seen) < total and page < PAGE_CAP:
+    while len(seen) < total and page < SERVER_PAGE_BOUND:
         page += 1
         response = _unified(gate, word, limit=20, page=page, kind=kind)
         items = [i for g in response.get("groups", []) if g["type"] == kind for i in g.get("items", [])]
@@ -85,7 +85,7 @@ def _quick(gate: Gate) -> None:
             continue
         seen: set[str] = set()
         page = 0
-        while len(seen) < total and page < PAGE_CAP:
+        while len(seen) < total and page < SERVER_PAGE_BOUND:
             page += 1
             body = gate.get_json(f"/api/search?types={kind}&page={page}&pageSize=20")
             rows = body.get(kind) or []

@@ -72,7 +72,7 @@ jobs:
       - name: Check the R8 output and the packaged ABIs
         run: |
           set -euo pipefail
-          apk="$(find app/build/outputs/apk/release -name '*.apk' | head -1)"
+          apk="$(find app/build/outputs/apk/release -name '*.apk' -print -quit)"
           mapping=app/build/outputs/mapping/release/mapping.txt
           test -s "$mapping" || { echo "::error::R8 wrote no mapping.txt"; exit 1; }
           abis="$(unzip -Z1 "$apk" 'lib/*' | cut -d/ -f2 | sort -u | tr '\n' ' ')"

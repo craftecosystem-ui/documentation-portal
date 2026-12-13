@@ -34,6 +34,7 @@ jobs:
         id: diff
         env:
           EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PATTERN: '^android/|^\.github/workflows/android-build\.yml$|^frontend/lib/trace/|^frontend/e2e/trace-conformance-unit\.spec\.ts$|^frontend/e2e/trace-bench-unit\.spec\.ts$|^frontend/e2e/trace-resources-unit\.spec\.ts$|^scripts/tools/trace_engine_[^/]*\.py$|^trace-engine/'
@@ -42,8 +43,10 @@ jobs:
           android=true
           if [ "$EVENT" != pull_request ]; then
             echo "${EVENT} always builds."
-          elif files="$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"; then
-            if ! printf '%s\n' "$files" | grep -qE "$PATTERN"; then
+          elif [ "$BASE_REF" = main ]; then
+            echo "A pull request into main always builds."
+          elif files="$(git diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}")"; then
+            if ! grep -qE "$PATTERN" <<<"$files"; then
               android=false
               echo "Nothing the Android build reads changed: the build skips and the Android gate passes."
             fi
@@ -114,7 +117,7 @@ jobs:
         id: tests
         run: |
           set -euo pipefail
-          if [ -d app/src/test ] && [ -n "$(find app/src/test -name '*.kt' -o -name '*.java' 2>/dev/null | head -1)" ]; then
+          if [ -d app/src/test ] && [ -n "$(find app/src/test \( -name '*.kt' -o -name '*.java' \) -print -quit 2>/dev/null)" ]; then
             echo "Unit-test sources found — running them for real."
           else
             echo "::warning::No app/src/test sources exist; :app:testDebugUnitTest is a placeholder (NO-SOURCE) and asserts nothing."

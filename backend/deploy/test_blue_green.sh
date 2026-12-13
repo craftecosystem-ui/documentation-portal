@@ -272,7 +272,7 @@ t_units_cap_malloc_arenas() {
   prepare >/dev/null
   grep -qx 'Environment=MALLOC_ARENA_MAX=2' "$UNIT_DIR/fieldrepo-api@.service"
   grep -qx 'Environment=MALLOC_ARENA_MAX=2' "$UNIT_DIR/fieldrepo-queue.service.d/memory.conf"
-  grep -c 'Environment=MALLOC_ARENA_MAX=2' "$here/../../infra/terraform/user_data.sh" | grep -qx 2
+  grep -qx 2 <<<"$(grep -c 'Environment=MALLOC_ARENA_MAX=2' "$here/../../infra/terraform/user_data.sh")"
 }
 
 t_user_data_writes_the_same_unit() {

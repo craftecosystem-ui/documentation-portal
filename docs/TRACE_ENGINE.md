@@ -675,22 +675,22 @@ Engine 1.3.0. Every rule below is the same in both languages and every constant 
 | Family (runs) | Version | PSNR out | SSIM out | Stability | Fidelity | Runs losing PSNR |
 |---|---|---|---|---|---|---|
 | lines, 312 Phase 0 runs | Phase 0 | 32.233 | 0.9561 | 0.9263 | 0.8493 | 40 of 91 |
-| lines, 312 Phase 0 runs | 3c0d17a2 | 35.053 | 0.9546 | 0.9092 | 0.8466 | 9 of 91 |
+| lines, 312 Phase 0 runs | 7af7df73 | 35.053 | 0.9546 | 0.9092 | 0.8466 | 9 of 91 |
 | lines, 312 Phase 0 runs | P1d | 35.482 | 0.9538 | 0.9248 | 0.8521 | 0 of 91 |
-| lines, all line-mode runs | 3c0d17a2 | 32.752 | 0.9532 | 0.9190 | 0.8498 | 10 of 117 |
+| lines, all line-mode runs | 7af7df73 | 32.752 | 0.9532 | 0.9190 | 0.8498 | 10 of 117 |
 | lines, all line-mode runs | P1d | 33.180 | 0.9526 | 0.9333 | 0.8549 | 0 of 117 |
 | motif, 312 Phase 0 runs | Phase 0 | 37.109 | 0.9397 | 0.7581 | 0.4255 | 31 of 91 |
-| motif, 312 Phase 0 runs | 3c0d17a2 | 39.362 | 0.9449 | 0.8297 | 0.5241 | 0 of 91 |
+| motif, 312 Phase 0 runs | 7af7df73 | 39.362 | 0.9449 | 0.8297 | 0.5241 | 0 of 91 |
 | motif, 312 Phase 0 runs | P1d | 39.289 | 0.9419 | 0.7247 | 0.5049 | 0 of 91 |
-| motif, all line-mode runs | 3c0d17a2 | 36.880 | 0.9470 | 0.8465 | 0.5379 | 0 of 117 |
+| motif, all line-mode runs | 7af7df73 | 36.880 | 0.9470 | 0.8465 | 0.5379 | 0 of 117 |
 | motif, all line-mode runs | P1d | 36.823 | 0.9446 | 0.7334 | 0.5209 | 0 of 117 |
 | texture, 312 Phase 0 runs | Phase 0 | 33.414 | 0.9561 | 0.8876 | 0.4812 | 43 of 91 |
-| texture, 312 Phase 0 runs | 3c0d17a2 | 36.429 | 0.9562 | 0.8585 | 0.4447 | 0 of 91 |
+| texture, 312 Phase 0 runs | 7af7df73 | 36.429 | 0.9562 | 0.8585 | 0.4447 | 0 of 91 |
 | texture, 312 Phase 0 runs | P1d | 36.498 | 0.9565 | 0.8594 | 0.4677 | 0 of 91 |
-| texture, all line-mode runs | 3c0d17a2 | 36.517 | 0.9553 | 0.8706 | 0.4480 | 0 of 117 |
+| texture, all line-mode runs | 7af7df73 | 36.517 | 0.9553 | 0.8706 | 0.4480 | 0 of 117 |
 | texture, all line-mode runs | P1d | 36.571 | 0.9555 | 0.8718 | 0.4698 | 0 of 117 |
 
-No run loses PSNR now (10 before). Lines are back within tolerance of Phase 0 on every metric. Motif stability and fidelity fall from the 3c0d17a2 figures because motifs are no longer flattened: the old trigger divided every flat-colour motif by a background its own shapes had dragged, which happened to calm the traces. Motif stability is 0.7247 against Phase 0's 0.7581, and texture stability 0.8594 against 0.8876 and texture fidelity 0.4677 against 0.4812 remain short of Phase 0 (see "Still open"). SSIM on `lines-jpeg-30` is 0.9678 (Phase 0 0.9859): the noise estimate reads 1.3 on that image, because JPEG ringing sits beside the strokes, where the estimator skips pixels, so Auto leaves it alone; on `texture-gauss-20` it is 0.8858 (Phase 0 0.9018).
+No run loses PSNR now (10 before). Lines are back within tolerance of Phase 0 on every metric. Motif stability and fidelity fall from the 7af7df73 figures because motifs are no longer flattened: the old trigger divided every flat-colour motif by a background its own shapes had dragged, which happened to calm the traces. Motif stability is 0.7247 against Phase 0's 0.7581, and texture stability 0.8594 against 0.8876 and texture fidelity 0.4677 against 0.4812 remain short of Phase 0 (see "Still open"). SSIM on `lines-jpeg-30` is 0.9678 (Phase 0 0.9859): the noise estimate reads 1.3 on that image, because JPEG ringing sits beside the strokes, where the estimator skips pixels, so Auto leaves it alone; on `texture-gauss-20` it is 0.8858 (Phase 0 0.9018).
 
 ## Trace smoothing and the Phase 0 gate (2026-12-12)
 
@@ -1804,7 +1804,7 @@ Each cell gives PSNR in dB / SSIM, measured on grey against the clean image. The
 | coffee 600x400 | gauss-20 | 25.98 | 29.22 | 29.15 | 29.21 |
 | chelsea 451x300 | gauss-10 | 31.64 | 34.77 | 34.77 | 35.01 |
 
-**Offer decision (2026-12-12, confirmed on real photos): built, not offered.** The owner turned the models on and then switched the denoiser back off on the evidence in `trace-work/BENCH_REAL.md`: on 40 real field photos NAFNet scored BRISQUE 48.8 against 24.5 for the classical Clean photo, kept fewer edges, tripled the chroma noise, and took about 10 minutes a photo on the web against the 20 s budget. Learned edges stay on. `learned.denoise.offered` in `spec.json` is `false`, and the release deploy does not fetch NAFNet. While it is false, `learnedOffer("denoise", …)` returns nothing on the web, and `dwLearnedDenoiseStep` and `learnedDenoiseStep` return nothing on Android. No download card, probe or option appears, even when the server lists the model and the device passes the gate. Set it to `true` only after a benchmark run marks the denoiser as beneficial.
+**Offer decision (2026-12-12, confirmed on real photos): built, not offered.** The owner turned the models on and then switched the denoiser back off on the evidence in `C:/dev/IIT/docs/trace-programme/BENCH_REAL.md`: on 40 real field photos NAFNet scored BRISQUE 48.8 against 24.5 for the classical Clean photo, kept fewer edges, tripled the chroma noise, and took about 10 minutes a photo on the web against the 20 s budget. Learned edges stay on. `learned.denoise.offered` in `spec.json` is `false`, and the release deploy does not fetch NAFNet. While it is false, `learnedOffer("denoise", …)` returns nothing on the web, and `dwLearnedDenoiseStep` and `learnedDenoiseStep` return nothing on Android. No download card, probe or option appears, even when the server lists the model and the device passes the gate. Set it to `true` only after a benchmark run marks the denoiser as beneficial.
 
 **At release, real photos decide.** The private corpus (`s3://designrepo-media-626159998512/trace-bench/v1/`) can be read only by a workflow on `main`. Add a job to the private bench workflow that runs the denoise check's ORT path (tiled 256/32) and classical Clean photo on every corpus photo. Real photos have no clean reference, so score each one three ways:
 - edge F-score stability between the photo and a re-shot of it;
