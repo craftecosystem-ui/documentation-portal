@@ -517,13 +517,6 @@ async def lookup_artisan_by_aadhaar_body(
     return await _lookup_aadhaar(payload.number, current_user)
 
 
-@router.get("/lookup/aadhaar")
-async def lookup_artisan_by_aadhaar(
-    number: str, current_user: Any = Depends(get_current_user)
-) -> dict[str, Any]:
-    return await _lookup_aadhaar(number, current_user)
-
-
 async def _lookup_aadhaar(number: str, current_user: Any) -> dict[str, Any]:
     normalized = normalize_aadhaar(number)
     if not normalized or aadhaar_error(normalized):

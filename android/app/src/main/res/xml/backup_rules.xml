@@ -7,4 +7,12 @@
     <exclude domain="database" path="androidx.work.workdb-wal" />
     <exclude domain="file" path="questionnaire-recordings/" />
     <exclude domain="file" path="questionnaire-outbox/" />
+
+    <exclude domain="file" path="drafts/" />
+    <exclude domain="file" path="drafts-media/" />
+    <exclude domain="file" path="field-captures/" />
+    <exclude domain="file" path="outbox/" />
+    <exclude domain="file" path="transcripts/" />
+    <exclude domain="file" path="questionnaire-consent-queue.json" />
+    <exclude domain="file" path="questionnaire-forms-outbox.json" />
 </full-backup-content>

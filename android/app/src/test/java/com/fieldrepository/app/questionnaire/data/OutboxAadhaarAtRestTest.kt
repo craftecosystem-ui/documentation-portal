@@ -104,6 +104,24 @@ class OutboxAadhaarAtRestTest {
         }
     }
 
+    @Test
+    fun `every store holding personal data is kept out of cloud backup and device transfer`() {
+        val res = resDir()
+        val extraction = File(res, "xml/data_extraction_rules.xml").readText()
+        val cloud = extraction.substringAfter("<cloud-backup>").substringBefore("</cloud-backup>")
+        val transfer = extraction.substringAfter("<device-transfer>").substringBefore("</device-transfer>")
+        val legacy = File(res, "xml/backup_rules.xml").readText()
+        val stores = listOf(
+            "drafts/", "drafts-media/", "field-captures/", "outbox/", "transcripts/",
+            "questionnaire-consent-queue.json", "questionnaire-forms-outbox.json", "questionnaire-recordings/",
+        )
+        for ((name, rules) in listOf("cloud-backup" to cloud, "device-transfer" to transfer, "full-backup-content" to legacy)) {
+            for (store in stores) {
+                assertTrue("$name does not exclude $store", rules.contains("""<exclude domain="file" path="$store" />"""))
+            }
+        }
+    }
+
     private fun resDir(): File {
         var dir: File? = File(".").absoluteFile
         while (dir != null) {

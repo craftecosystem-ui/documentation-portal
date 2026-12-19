@@ -211,13 +211,12 @@ def register(monkeypatch: pytest.MonkeyPatch):
     _CURRENT["user"] = None
 
 
-def test_the_lookup_finds_by_fingerprint_and_legacy_column_in_the_body_and_the_query(register) -> None:
+def test_the_lookup_finds_by_fingerprint_and_legacy_column_in_the_body_and_the_query_is_refused(register) -> None:
     n = register.number
     spaced = f"{n[:4]} {n[4:8]} {n[8:]}"
     body = register.call("POST", "/artisans/lookup/aadhaar", json={"number": spaced}).json()
     assert body["found"] is True and body["artisan"]["id"] == "a1"
-    query = register.call("GET", "/artisans/lookup/aadhaar", params={"number": n}).json()
-    assert query["found"] is True
+    assert register.call("GET", "/artisans/lookup/aadhaar", params={"number": n}).status_code == 405
     legacy = register.call("POST", "/artisans/lookup/aadhaar", json={"number": register.other}).json()
     assert legacy["found"] is False
     assert register.call("POST", "/artisans/lookup/aadhaar", json={"number": _fresh_aadhaar()}).json() == {
