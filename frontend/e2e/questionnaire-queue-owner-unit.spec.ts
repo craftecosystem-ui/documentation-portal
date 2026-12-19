@@ -9,6 +9,12 @@ type OwnerApi = {
   drainableUnits: (store: ReturnType<typeof memoryQueueStore>, owner: string | null) => Promise<SessionUnit[]>;
   heldUnits: (units: SessionUnit[], owner: string | null) => { otherAccount: string[]; unowned: string[] };
   unitsOwnedBy: (units: SessionUnit[], owner: string | null) => SessionUnit[];
+  heldIdsToSettle: (
+    held: { otherAccount: string[]; unowned: string[] },
+    act: "claim" | "discard",
+    which: "otherAccount" | "unowned",
+    owner: string | null
+  ) => string[];
 };
 
 const owners = queue as unknown as OwnerApi;
@@ -64,5 +70,14 @@ test.describe("Questionnaire offline queue is bound to the account that queued i
     const mine = owners.stampOwner(unitFor("ck-a"), "designer-b");
     await expect(enqueueStep(store, mine, answers("b"))).rejects.toThrow(/another account/i);
     expect((await store.get("ck-a"))?.steps).toHaveLength(before ?? -1);
+  });
+
+  test("another account's units are never settled, and an unowned unit is claimed only by a signed-in account", () => {
+    const held = { otherAccount: ["ck-a"], unowned: ["ck-legacy"] };
+    expect(owners.heldIdsToSettle(held, "discard", "otherAccount", "designer-b")).toEqual([]);
+    expect(owners.heldIdsToSettle(held, "claim", "otherAccount", "designer-b")).toEqual([]);
+    expect(owners.heldIdsToSettle(held, "discard", "unowned", "designer-b")).toEqual(["ck-legacy"]);
+    expect(owners.heldIdsToSettle(held, "claim", "unowned", "designer-b")).toEqual(["ck-legacy"]);
+    expect(owners.heldIdsToSettle(held, "claim", "unowned", null)).toEqual([]);
   });
 });

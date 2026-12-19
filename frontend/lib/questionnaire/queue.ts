@@ -149,6 +149,12 @@ export function heldUnits(units: SessionUnit[], userId: string | null): HeldUnit
   return held;
 }
 
+export function heldIdsToSettle(held: HeldUnits, act: "claim" | "discard", which: keyof HeldUnits, userId: string | null): string[] {
+  if (which !== "unowned") return [];
+  if (act === "claim" && !userId) return [];
+  return held[which];
+}
+
 export async function drainableUnits(store: QueueStore, userId: string | null): Promise<SessionUnit[]> {
   if (!userId) return [];
   return unitsOwnedBy(await store.load(), userId);

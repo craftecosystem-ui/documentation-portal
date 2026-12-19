@@ -133,7 +133,7 @@ Known gaps. New code follows the rule; it does not copy the gap.
 | `reportFullyDrawn()` | not called |
 | Baseline Profile | none: no profile module, no `profileinstaller` dependency |
 | `largeHeap` is not a budget | `android:largeHeap="true"` in the manifest |
-| Never backed up | `android:allowBackup="true"`; what is excluded is in `android/app/src/main/res/xml/data_extraction_rules.xml` and `backup_rules.xml` |
+| Never backed up | `android:allowBackup="false"`; what is excluded is in `android/app/src/main/res/xml/data_extraction_rules.xml` and `backup_rules.xml` |
 | Build configuration holds no key | the MapTiler key is a literal in `android/app/build.gradle.kts` |
 | One background mechanism | sync is WorkManager here and `JobScheduler` in designer-portal |
 | One atomic-write helper | two copies: `data/AtomicFiles.kt` and `questionnaire/data/AtomicFiles.kt` |

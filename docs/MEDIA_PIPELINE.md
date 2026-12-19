@@ -499,8 +499,9 @@ data (see [QA_AUDIT.md](QA_AUDIT.md) §3):
 6. **Interrupted replay must not duplicate.** Go offline (devtools → Offline), save a craft with two
    photographs, go online, and **kill the tab while the media is uploading**. Reopen: the outbox
    entry must resume at the media and produce **exactly one** craft, not two.
-7. **A 409 must not delete anything.** Queue an artisan offline with an Aadhaar number that already
-   exists in the database, then go online. The entry must remain in the outbox, marked as a conflict,
+7. **A 409 must not delete anything.** On Android, queue an artisan offline with an Aadhaar number that
+   already exists in the database, then go online. The website refuses to queue an artisan that carries an
+   Aadhaar or Pehchan number, so there run the same check with a record that carries no identity number. The entry must remain in the outbox, marked as a conflict,
    **with its photographs still attached**.
 
 ---

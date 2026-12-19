@@ -314,9 +314,11 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
   break-glass response to a suspected theft.
 - **7-day lifetime** is long for a token that cannot be revoked. It is a deliberate trade for field
   work with intermittent connectivity.
-- **Android backup.** `android:allowBackup="true"` lets the auth token and preferences travel
-  through Google's backup. Excluding them needs a `dataExtractionRules` / `fullBackupContent`
-  resource, or moving the token to `EncryptedSharedPreferences`.
+- **Android backup.** `android:allowBackup="false"`, and `dataExtractionRules` / `fullBackupContent`
+  exclude every storage domain in full (the root, app files, databases, preferences and external
+  storage) and name the stores that hold personal data, so the auth token, preferences, recent
+  searches, cached record listings, downloaded field files, drafts, captures and the outbox never
+  travel through Google's backup or a device transfer.
 
 ### 3.3 Google sign-in
 
@@ -631,9 +633,9 @@ without the key a fingerprint is useless, and the key lives only in the API's en
 secret, box `.env`, SSM backup `/iit/shared/aadhaar-fingerprint-key`), shared with the designer portal so the
 cross-portal link can match. The typed number reaches the server once, over TLS, and is dropped after
 it is validated and fingerprinted: it is in no column, response, export, edit-history entry or log
-line, and the duplicate lookup takes it in a POST body (`POST /artisans/lookup/aadhaar`; the old GET
-puts it in access logs and stays only for app builds already in the field). Every viewer, admins
-included, is shown `XXXX XXXX 9012`. Android keeps a typed number sealed under an Android Keystore key
+line, and the duplicate lookup takes it in a POST body (`POST /artisans/lookup/aadhaar`; a GET
+would put it in access logs, so the route does not exist). Every viewer, admins
+included, is shown `XXXX XXXX 9012`. The web offline queue refuses an artisan save that carries an Aadhaar or Pehchan number, so no identity number is ever stored in the browser. Android keeps a typed number sealed under an Android Keystore key
 in its outbox and form drafts until it is sent (`AadhaarAtRest.kt`). Until the backfill and the drop
 migration have run on a box (`backend/DEPLOY_AWS.md`, "Aadhaar fingerprint"), numbers recorded
 before that date are still in the legacy `aadhaarNumber` column and in old row versions. After the
