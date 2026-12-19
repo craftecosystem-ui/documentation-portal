@@ -121,9 +121,11 @@ made. At the next reconnect or sign-in it is sent if it is later than the server
 and otherwise the server row is applied.
 
 **Backups.** The manifest sets `allowBackup="false"`, and `res/xml/backup_rules.xml` (Android 11 and older) and
-`res/xml/data_extraction_rules.xml` (Android 12 and newer) also exclude the outbox with its media,
-drafts with their media, captures and settings, so a lost or replaced phone starts without unsent work. They
-exclude the sign-in session (`field_repository_auth.xml`, which holds the bearer token and cached
+`res/xml/data_extraction_rules.xml` (Android 12 and newer) exclude every storage domain in full (root, app
+files, databases, preferences and external storage), in the cloud-backup and the device-transfer sections alike,
+so settings, recent searches, cached record listings and downloaded field files stay behind too. They also name the
+outbox with its media, drafts with their media and captures, so a lost or replaced phone starts without unsent
+work. They exclude the sign-in session (`field_repository_auth.xml`, which holds the bearer token and cached
 profile), the staged-object journal and WorkManager's own database. Interview audio
 (`questionnaire-recordings/`) stays out of both. A restored phone therefore signs in again and is asked for
 its two-step code again. Two-step state and secrets are never stored on the device.

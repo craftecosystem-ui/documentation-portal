@@ -461,6 +461,9 @@ const IDENTITY_NUMBER_KEYS = ["aadhaarNumber", "pehchanCardNumber"] as const;
 export const IDENTITY_NEEDS_SIGNAL_MESSAGE =
   "This artisan has an Aadhaar or Pehchan card number, which is never kept on this device. Nothing was saved and the form is kept as it is. Save again when you are online.";
 
+export const IDENTITY_SEND_DROPPED_MESSAGE =
+  "The connection dropped while this artisan was being saved, so it may or may not have been saved. When you are online, look for the artisan in the list before saving again; add the photos there if it is already recorded.";
+
 export function bodyCarriesIdentityNumber(payload: string): boolean {
   let parsed: unknown;
   try {
@@ -496,8 +499,8 @@ export async function saveOrQueue<T extends { id: string }>({
 }): Promise<SaveOutcome<T>> {
   if (method === "PATCH" && base && body && typeof body === "object") body = editedFields(body as Record<string, unknown>, base);
   const payload = JSON.stringify(bodyWithClientKey(endpoint, method, writeBody(body, method)));
-  const queue = async () => {
-    if (bodyCarriesIdentityNumber(payload)) throw new Error(IDENTITY_NEEDS_SIGNAL_MESSAGE);
+  const queue = async (afterSend: boolean) => {
+    if (bodyCarriesIdentityNumber(payload)) throw new Error(afterSend ? IDENTITY_SEND_DROPPED_MESSAGE : IDENTITY_NEEDS_SIGNAL_MESSAGE);
     await queueOffline({
       label,
       endpoint,
@@ -508,12 +511,12 @@ export async function saveOrQueue<T extends { id: string }>({
     return { queued: true } as const;
   };
 
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return queue();
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return queue(false);
 
   try {
     return { queued: false, saved: await apiFetch<T>(endpoint, { method, body: payload }) };
   } catch (error) {
-    if (isTransient(error) && !(error instanceof ApiError)) return queue();
+    if (isTransient(error) && !(error instanceof ApiError)) return queue(true);
     throw error;
   }
 }

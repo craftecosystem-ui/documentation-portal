@@ -315,8 +315,10 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **7-day lifetime** is long for a token that cannot be revoked. It is a deliberate trade for field
   work with intermittent connectivity.
 - **Android backup.** `android:allowBackup="false"`, and `dataExtractionRules` / `fullBackupContent`
-  also exclude every store that holds personal data, so the auth token, preferences, drafts,
-  captures and the outbox never travel through Google's backup or a device transfer.
+  exclude every storage domain in full (the root, app files, databases, preferences and external
+  storage) and name the stores that hold personal data, so the auth token, preferences, recent
+  searches, cached record listings, downloaded field files, drafts, captures and the outbox never
+  travel through Google's backup or a device transfer.
 
 ### 3.3 Google sign-in
 
