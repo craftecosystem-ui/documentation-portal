@@ -68,6 +68,31 @@ test.describe("The offline outbox belongs to the account that queued it", () => 
     }
   });
 
+  test("an artisan save carrying an identity number whose request dropped on the way is told it may have been saved", async () => {
+    const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    const originalFetch = globalThis.fetch;
+    Object.defineProperty(globalThis, "navigator", { value: { onLine: true }, configurable: true });
+    globalThis.fetch = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    try {
+      await expect(
+        offline.saveOrQueue({
+          label: "Artisan · Dummy Person",
+          endpoint: "/artisans",
+          method: "POST",
+          body: { name: "Dummy Person", aadhaarNumber: "234567890123", aadhaarNotShared: false }
+        })
+      ).rejects.toThrow(
+        "The connection dropped while this artisan was being saved, so it may or may not have been saved. When you are online, look for the artisan in the list before saving again; add the photos there if it is already recorded."
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
+      else delete (globalThis as { navigator?: unknown }).navigator;
+    }
+  });
+
   test("only a filled Aadhaar or Pehchan number is an identity number; a null clear and other fields are not", () => {
     const carries = offline.bodyCarriesIdentityNumber;
     expect(carries(JSON.stringify({ name: "Dummy Person", aadhaarNumber: "234567890123" }))).toBe(true);
