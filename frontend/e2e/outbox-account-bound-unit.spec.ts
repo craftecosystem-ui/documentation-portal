@@ -50,14 +50,41 @@ test.describe("The offline outbox belongs to the account that queued it", () => 
     expect(api.outboxEntriesWithoutOwner(rows, "designer-b")).toBe(1);
   });
 
-  test("a queued artisan body keeps no identity number and says so", () => {
-    const strip = (offline as unknown as {
-      queuedBodyWithoutIdentity: (payload: string) => { body: string; stripped: boolean };
-    }).queuedBodyWithoutIdentity;
-    const out = strip(JSON.stringify({ name: "Dummy Person", aadhaarNumber: "234567890123", pehchanCardNumber: "PC-1", aadhaarNotShared: false }));
-    expect(out.stripped).toBe(true);
-    expect(JSON.parse(out.body)).toEqual({ name: "Dummy Person", aadhaarNotShared: false });
-    const plain = JSON.stringify({ name: "Dummy Person", aadhaarNumber: null });
-    expect(strip(plain)).toEqual({ body: plain, stripped: false });
+  test("an artisan save carrying an identity number is refused offline, with nothing queued", async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    Object.defineProperty(globalThis, "navigator", { value: { onLine: false }, configurable: true });
+    try {
+      await expect(
+        offline.saveOrQueue({
+          label: "Artisan · Dummy Person",
+          endpoint: "/artisans",
+          method: "POST",
+          body: { name: "Dummy Person", aadhaarNumber: "234567890123", aadhaarNotShared: false }
+        })
+      ).rejects.toThrow("never kept on this device");
+    } finally {
+      if (original) Object.defineProperty(globalThis, "navigator", original);
+      else delete (globalThis as { navigator?: unknown }).navigator;
+    }
+  });
+
+  test("only a filled Aadhaar or Pehchan number is an identity number; a null clear and other fields are not", () => {
+    const carries = offline.bodyCarriesIdentityNumber;
+    expect(carries(JSON.stringify({ name: "Dummy Person", aadhaarNumber: "234567890123" }))).toBe(true);
+    expect(carries(JSON.stringify({ pehchanCardAvailable: true, pehchanCardNumber: "PC-1" }))).toBe(true);
+    expect(carries(JSON.stringify({ pehchanCardNumber: null }))).toBe(false);
+    expect(carries(JSON.stringify({ aadhaarNumber: "" }))).toBe(false);
+    expect(carries(JSON.stringify({ name: "Dummy Person", phone: "9876543210" }))).toBe(false);
+    expect(carries("not json")).toBe(false);
+  });
+
+  test("an entry with another account's owner is never listed for discard, an unowned one is", () => {
+    const rows = [
+      { ...entry("Artisan · A", "designer-a"), id: 1 },
+      { ...entry("Artisan · B", "designer-b"), id: 2 },
+      { ...entry("Artisan · legacy", null), id: 3 },
+      { ...entry("Artisan · legacy undefined", undefined), id: 4 }
+    ];
+    expect(offline.outboxEntryIdsToDiscard(rows)).toEqual([3, 4]);
   });
 });

@@ -27,7 +27,7 @@ Enums: `UserRole`, `AuthProvider`, `AccessStatus`, `RecordStatus`, `WorkshopType
 
 ## API surface
 
-**393 operations** in the working tree — 191 GET, 127 POST, 30 DELETE,
+**392 operations** in the working tree — 190 GET, 127 POST, 30 DELETE,
 22 PATCH, 23 PUT. 2 of them (`/health`, `/health/ready`) are declared
 on the app rather than on a router; the rest are spread across `backend/app/api/routes/`:
 
@@ -44,9 +44,9 @@ on the app rather than on a router; the rest are spread across `backend/app/api/
 | `cross_portal.py` | 11 |
 | `review.py` | 10 |
 | `crafts.py` | 9 |
-| `artisans.py` | 8 |
 | `tools.py` | 8 |
 | `users.py` | 8 |
+| `artisans.py` | 7 |
 | `craft_categories.py` | 7 |
 | `data_report_schedule.py` | 7 |
 | `notifications.py` | 7 |
@@ -134,8 +134,8 @@ no key is skipped wherever it sits.
 | Surface | Files | Cases | Runner |
 |---|---|---|---|
 | Backend unit (`backend/tests/`) | 279 | 1549 `def test_` | `python -m pytest -q` from `backend/` |
-| Web end-to-end (`frontend/e2e/`) | 162 | 590 `test(` | Playwright, `frontend/playwright.config.ts` |
-| Android unit (`android/app/src/test/`) | 185 | 549 `@Test` | `./gradlew :app:testDebugUnitTest` from `android/` |
+| Web end-to-end (`frontend/e2e/`) | 162 | 594 `test(` | Playwright, `frontend/playwright.config.ts` |
+| Android unit (`android/app/src/test/`) | 185 | 551 `@Test` | `./gradlew :app:testDebugUnitTest` from `android/` |
 | Android instrumented | 43 | 97 `@Test` | not run in CI |
 
 The backend case count is `def test_` occurrences; pytest reports a larger number because
@@ -146,10 +146,10 @@ parametrised cases expand. Neither the backend suite nor the e2e suite is a CI g
 
 | Area | Tracked files | Tracked lines | Tree files | Tree lines |
 |---|---|---|---|---|
-| `backend/app` | 387 | 101,223 | 387 | 101,223 |
+| `backend/app` | 387 | 101,216 | 387 | 101,216 |
 | `frontend/app` | 95 | 17,390 | 95 | 17,390 |
-| `frontend/components` | 383 | 75,808 | 383 | 75,808 |
-| `frontend/lib` | 251 | 49,782 | 251 | 49,782 |
+| `frontend/components` | 383 | 75,810 | 383 | 75,810 |
+| `frontend/lib` | 251 | 49,814 | 251 | 49,814 |
 | `android/app/src/main/java` | 370 | 112,687 | 370 | 112,687 |
 
 Two columns because the two numbers get quoted interchangeably and disagree by however much work is

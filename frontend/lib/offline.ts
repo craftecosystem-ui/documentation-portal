@@ -266,9 +266,8 @@ export async function claimUnownedOutboxEntries(): Promise<void> {
 export async function discardHeldOutboxEntries(): Promise<void> {
   const owner = outboxSessionUserId;
   if (!owner) return;
-  for (const entry of await refreshOutbox()) {
-    if (entry.id === undefined || entry.ownerUserId) continue;
-    await tx("readwrite", (store) => store.delete(entry.id!));
+  for (const id of outboxEntryIdsToDiscard(await refreshOutbox())) {
+    await tx("readwrite", (store) => store.delete(id));
   }
   await refreshOutbox();
 }
@@ -457,23 +456,25 @@ export async function queueMediaOnly({ label, media }: { label: string; media: O
   });
 }
 
-const QUEUED_IDENTITY_KEYS = ["aadhaarNumber", "pehchanCardNumber"] as const;
+const IDENTITY_NUMBER_KEYS = ["aadhaarNumber", "pehchanCardNumber"] as const;
 
-export function queuedBodyWithoutIdentity(payload: string): { body: string; stripped: boolean } {
+export const IDENTITY_NEEDS_SIGNAL_MESSAGE =
+  "This artisan has an Aadhaar or Pehchan card number, which is never kept on this device. Nothing was saved and the form is kept as it is. Save again when you are online.";
+
+export function bodyCarriesIdentityNumber(payload: string): boolean {
   let parsed: unknown;
   try {
     parsed = JSON.parse(payload);
   } catch {
-    return { body: payload, stripped: false };
+    return false;
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { body: payload, stripped: false };
-  const record = { ...(parsed as Record<string, unknown>) };
-  let stripped = false;
-  for (const key of QUEUED_IDENTITY_KEYS) {
-    if (typeof record[key] === "string" && record[key]) stripped = true;
-    delete record[key];
-  }
-  return stripped ? { body: JSON.stringify(record), stripped } : { body: payload, stripped };
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+  const record = parsed as Record<string, unknown>;
+  return IDENTITY_NUMBER_KEYS.some((key) => typeof record[key] === "string" && record[key] !== "");
+}
+
+export function outboxEntryIdsToDiscard(entries: readonly OutboxEntry[]): number[] {
+  return entries.filter((entry) => entry.id !== undefined && !entry.ownerUserId).map((entry) => entry.id as number);
 }
 
 export type SaveOutcome<T> = { queued: true } | { queued: false; saved: T };
@@ -496,12 +497,12 @@ export async function saveOrQueue<T extends { id: string }>({
   if (method === "PATCH" && base && body && typeof body === "object") body = editedFields(body as Record<string, unknown>, base);
   const payload = JSON.stringify(bodyWithClientKey(endpoint, method, writeBody(body, method)));
   const queue = async () => {
-    const queued = queuedBodyWithoutIdentity(payload);
+    if (bodyCarriesIdentityNumber(payload)) throw new Error(IDENTITY_NEEDS_SIGNAL_MESSAGE);
     await queueOffline({
-      label: queued.stripped ? `${label} (re-enter the identity number after it saves)` : label,
+      label,
       endpoint,
       method,
-      body: queued.body,
+      body: payload,
       media: (media ?? []).filter((batch) => batch.files.length)
     });
     return { queued: true } as const;

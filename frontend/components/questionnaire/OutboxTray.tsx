@@ -13,7 +13,7 @@ export function OutboxTray({ sessionId }: { sessionId?: string | null }) {
   const queue = useSessionQueue();
   const [confirm, setConfirm] = useState<TrayItem | null>(null);
   const [busy, setBusy] = useState(false);
-  const [discardHeld, setDiscardHeld] = useState<"otherAccount" | "unowned" | null>(null);
+  const [discardHeld, setDiscardHeld] = useState<"unowned" | null>(null);
   const [keptForThem, setKeptForThem] = useState(false);
   const units = sessionId ? queue.units.filter((u) => u.id === sessionId || u.sessionId === sessionId) : queue.units;
   const items = trayItems(units);
@@ -21,7 +21,7 @@ export function OutboxTray({ sessionId }: { sessionId?: string | null }) {
   const unowned = sessionId ? 0 : queue.held.unowned.length;
   if (!items.length && !otherAccount && !unowned) return null;
 
-  async function settle(act: "claim" | "discard", which: "otherAccount" | "unowned") {
+  async function settle(act: "claim" | "discard", which: "unowned") {
     setBusy(true);
     try {
       await settleHeld(act, which);
@@ -51,9 +51,6 @@ export function OutboxTray({ sessionId }: { sessionId?: string | null }) {
           <ButtonRow size="sm" align="start">
             <button type="button" className="field-button-secondary" disabled={busy} onClick={() => setKeptForThem(true)}>
               {qs("outboxHeldKeep")}
-            </button>
-            <button type="button" className="field-danger" disabled={busy} onClick={() => setDiscardHeld("otherAccount")}>
-              {qs("discard")}
             </button>
           </ButtonRow>
         </div>
