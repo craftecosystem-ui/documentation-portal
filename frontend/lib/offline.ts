@@ -263,13 +263,12 @@ export async function claimUnownedOutboxEntries(): Promise<void> {
   await refreshOutbox();
 }
 
-export async function discardHeldOutboxEntries(which: "otherAccount" | "unowned"): Promise<void> {
+export async function discardHeldOutboxEntries(): Promise<void> {
   const owner = outboxSessionUserId;
   if (!owner) return;
   for (const entry of await refreshOutbox()) {
-    if (entry.id === undefined) continue;
-    const held = which === "unowned" ? !entry.ownerUserId : outboxEntryIsForAnotherAccount(entry.ownerUserId, owner);
-    if (held) await tx("readwrite", (store) => store.delete(entry.id!));
+    if (entry.id === undefined || entry.ownerUserId) continue;
+    await tx("readwrite", (store) => store.delete(entry.id!));
   }
   await refreshOutbox();
 }
@@ -458,6 +457,25 @@ export async function queueMediaOnly({ label, media }: { label: string; media: O
   });
 }
 
+const QUEUED_IDENTITY_KEYS = ["aadhaarNumber", "pehchanCardNumber"] as const;
+
+export function queuedBodyWithoutIdentity(payload: string): { body: string; stripped: boolean } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(payload);
+  } catch {
+    return { body: payload, stripped: false };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { body: payload, stripped: false };
+  const record = { ...(parsed as Record<string, unknown>) };
+  let stripped = false;
+  for (const key of QUEUED_IDENTITY_KEYS) {
+    if (typeof record[key] === "string" && record[key]) stripped = true;
+    delete record[key];
+  }
+  return stripped ? { body: JSON.stringify(record), stripped } : { body: payload, stripped };
+}
+
 export type SaveOutcome<T> = { queued: true } | { queued: false; saved: T };
 
 export async function saveOrQueue<T extends { id: string }>({
@@ -478,7 +496,14 @@ export async function saveOrQueue<T extends { id: string }>({
   if (method === "PATCH" && base && body && typeof body === "object") body = editedFields(body as Record<string, unknown>, base);
   const payload = JSON.stringify(bodyWithClientKey(endpoint, method, writeBody(body, method)));
   const queue = async () => {
-    await queueOffline({ label, endpoint, method, body: payload, media: (media ?? []).filter((batch) => batch.files.length) });
+    const queued = queuedBodyWithoutIdentity(payload);
+    await queueOffline({
+      label: queued.stripped ? `${label} (re-enter the identity number after it saves)` : label,
+      endpoint,
+      method,
+      body: queued.body,
+      media: (media ?? []).filter((batch) => batch.files.length)
+    });
     return { queued: true } as const;
   };
 

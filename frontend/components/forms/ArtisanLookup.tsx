@@ -6,7 +6,7 @@ import { Search, UserPlus } from "lucide-react";
 
 import { aadhaarValidationError } from "@/components/forms/AadhaarField";
 import { ButtonRow } from "@/components/ui/ButtonRow";
-import { apiFetch, buildQuery, listResource } from "@/lib/api";
+import { apiFetch, listResource } from "@/lib/api";
 import type { AadhaarLookupResult, Artisan } from "@/lib/types";
 import { lookupKind, lookupStart, type ArtisanLookupStart } from "@/components/forms/artisanLookupRules";
 
@@ -34,7 +34,10 @@ export function ArtisanLookup({ onStart }: { onStart: (start: ArtisanLookupStart
           setMatches(null);
           return;
         }
-        const result = await apiFetch<AadhaarLookupResult>(`/artisans/lookup/aadhaar${buildQuery({ number: digits })}`);
+        const result = await apiFetch<AadhaarLookupResult>("/artisans/lookup/aadhaar", {
+          method: "POST",
+          body: JSON.stringify({ number: digits })
+        });
         setMatches(
           result.found && result.artisan
             ? [

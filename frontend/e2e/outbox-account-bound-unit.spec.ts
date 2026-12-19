@@ -49,4 +49,15 @@ test.describe("The offline outbox belongs to the account that queued it", () => 
     expect(api.outboxEntriesForAnotherAccount(rows, "designer-b")).toBe(2);
     expect(api.outboxEntriesWithoutOwner(rows, "designer-b")).toBe(1);
   });
+
+  test("a queued artisan body keeps no identity number and says so", () => {
+    const strip = (offline as unknown as {
+      queuedBodyWithoutIdentity: (payload: string) => { body: string; stripped: boolean };
+    }).queuedBodyWithoutIdentity;
+    const out = strip(JSON.stringify({ name: "Dummy Person", aadhaarNumber: "234567890123", pehchanCardNumber: "PC-1", aadhaarNotShared: false }));
+    expect(out.stripped).toBe(true);
+    expect(JSON.parse(out.body)).toEqual({ name: "Dummy Person", aadhaarNotShared: false });
+    const plain = JSON.stringify({ name: "Dummy Person", aadhaarNumber: null });
+    expect(strip(plain)).toEqual({ body: plain, stripped: false });
+  });
 });
