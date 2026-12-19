@@ -122,6 +122,13 @@ class OutboxAadhaarAtRestTest {
         }
     }
 
+    @Test
+    fun `the manifest turns allowBackup off`() {
+        val manifest = File(resDir().parentFile, "AndroidManifest.xml").readText()
+        assertTrue(manifest.contains("""android:allowBackup="false""""))
+        assertFalse(manifest.contains("""android:allowBackup="true""""))
+    }
+
     private fun resDir(): File {
         var dir: File? = File(".").absoluteFile
         while (dir != null) {

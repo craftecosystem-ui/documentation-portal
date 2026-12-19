@@ -120,14 +120,12 @@ three days after they were made.
 made. At the next reconnect or sign-in it is sent if it is later than the server row's `updatedAt`,
 and otherwise the server row is applied.
 
-**Backups.** `res/xml/backup_rules.xml` (Android 11 and older) and
-`res/xml/data_extraction_rules.xml` (Android 12 and newer) back up the outbox with its media,
-drafts with their media, captures and settings, so a lost or replaced phone keeps unsent work. They
+**Backups.** The manifest sets `allowBackup="false"`, and `res/xml/backup_rules.xml` (Android 11 and older) and
+`res/xml/data_extraction_rules.xml` (Android 12 and newer) also exclude the outbox with its media,
+drafts with their media, captures and settings, so a lost or replaced phone starts without unsent work. They
 exclude the sign-in session (`field_repository_auth.xml`, which holds the bearer token and cached
 profile), the staged-object journal and WorkManager's own database. Interview audio
-(`questionnaire-recordings/`) stays out of cloud backup, whose 25 MB cap would skip the whole
-backup, and goes in a device-to-device transfer, which has no cap. A restored session whose clip is
-missing marks that step failed and says so, rather than finishing without it. A restored phone therefore signs in again and is asked for
+(`questionnaire-recordings/`) stays out of both. A restored phone therefore signs in again and is asked for
 its two-step code again. Two-step state and secrets are never stored on the device.
 
 **Reads come from a device cache when offline.** `OfflineReadCache` puts an OkHttp disk cache, one
@@ -209,7 +207,7 @@ AI keys and two-step state.
 | Entries the server refused were invisible after the toast, and counted as "uploading" | `outboxFailures` had no caller | RISK | **Fixed**: listed with the reason and **Try again** in the banner |
 | App update: a queue written by the previous build must still decode | every new field is defaulted; `OfflineQueueFileTest` decodes the old shape | OK | OK |
 | Queue file atomic and damage-tolerant | `OfflineQueueFile` (`Offline.kt:203`) | OK | OK (moved into a testable object) |
-| Auto-backup copied the bearer token to the cloud and onto a restored phone; nothing excluded it | `android:allowBackup="true"` with no rules | RISK | **Fixed**: backup and data-extraction rules exclude the session and keep the outbox and drafts |
+| Auto-backup copied the bearer token to the cloud and onto a restored phone; nothing excluded it | `android:allowBackup="true"` with no rules | RISK | **Fixed**: `allowBackup="false"`, and backup and data-extraction rules exclude the session, the outbox, drafts and captures |
 | Staged-object journal written with a plain `writeText` (a kill mid-write lost every multipart upload id) | `StagedJournal.kt:40` | RISK | **Fixed**: `writeFileAtomically` |
 
 ## How this document is kept true
