@@ -104,6 +104,34 @@ class OutboxAadhaarAtRestTest {
         }
     }
 
+    @Test
+    fun `every storage domain is kept out of cloud backup, device transfer and the legacy backup`() {
+        val res = resDir()
+        val extraction = File(res, "xml/data_extraction_rules.xml").readText()
+        val cloud = extraction.substringAfter("<cloud-backup>").substringBefore("</cloud-backup>")
+        val transfer = extraction.substringAfter("<device-transfer>").substringBefore("</device-transfer>")
+        val legacy = File(res, "xml/backup_rules.xml").readText()
+        val lines = listOf(
+            """<exclude domain="root" path="." />""",
+            """<exclude domain="file" path="." />""",
+            """<exclude domain="database" path="." />""",
+            """<exclude domain="sharedpref" path="." />""",
+            """<exclude domain="external" path="." />""",
+        )
+        for ((name, rules) in listOf("cloud-backup" to cloud, "device-transfer" to transfer, "full-backup-content" to legacy)) {
+            for (line in lines) {
+                assertTrue("$name is missing $line", rules.contains(line))
+            }
+        }
+    }
+
+    @Test
+    fun `the manifest turns allowBackup off`() {
+        val manifest = File(resDir().parentFile, "AndroidManifest.xml").readText()
+        assertTrue(manifest.contains("""android:allowBackup="false""""))
+        assertFalse(manifest.contains("""android:allowBackup="true""""))
+    }
+
     private fun resDir(): File {
         var dir: File? = File(".").absoluteFile
         while (dir != null) {

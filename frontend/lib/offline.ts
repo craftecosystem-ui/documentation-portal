@@ -263,13 +263,11 @@ export async function claimUnownedOutboxEntries(): Promise<void> {
   await refreshOutbox();
 }
 
-export async function discardHeldOutboxEntries(which: "otherAccount" | "unowned"): Promise<void> {
+export async function discardHeldOutboxEntries(): Promise<void> {
   const owner = outboxSessionUserId;
   if (!owner) return;
-  for (const entry of await refreshOutbox()) {
-    if (entry.id === undefined) continue;
-    const held = which === "unowned" ? !entry.ownerUserId : outboxEntryIsForAnotherAccount(entry.ownerUserId, owner);
-    if (held) await tx("readwrite", (store) => store.delete(entry.id!));
+  for (const id of outboxEntryIdsToDiscard(await refreshOutbox())) {
+    await tx("readwrite", (store) => store.delete(id));
   }
   await refreshOutbox();
 }
@@ -458,6 +456,30 @@ export async function queueMediaOnly({ label, media }: { label: string; media: O
   });
 }
 
+const IDENTITY_NUMBER_KEYS = ["aadhaarNumber", "pehchanCardNumber"] as const;
+
+export const IDENTITY_NEEDS_SIGNAL_MESSAGE =
+  "This artisan has an Aadhaar or Pehchan card number, which is never kept on this device. Nothing was saved and the form is kept as it is. Save again when you are online.";
+
+export const IDENTITY_SEND_DROPPED_MESSAGE =
+  "The connection dropped while this artisan was being saved, so it may or may not have been saved. When you are online, look for the artisan in the list before saving again; add the photos there if it is already recorded.";
+
+export function bodyCarriesIdentityNumber(payload: string): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(payload);
+  } catch {
+    return false;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+  const record = parsed as Record<string, unknown>;
+  return IDENTITY_NUMBER_KEYS.some((key) => typeof record[key] === "string" && record[key] !== "");
+}
+
+export function outboxEntryIdsToDiscard(entries: readonly OutboxEntry[]): number[] {
+  return entries.filter((entry) => entry.id !== undefined && !entry.ownerUserId).map((entry) => entry.id as number);
+}
+
 export type SaveOutcome<T> = { queued: true } | { queued: false; saved: T };
 
 export async function saveOrQueue<T extends { id: string }>({
@@ -477,17 +499,24 @@ export async function saveOrQueue<T extends { id: string }>({
 }): Promise<SaveOutcome<T>> {
   if (method === "PATCH" && base && body && typeof body === "object") body = editedFields(body as Record<string, unknown>, base);
   const payload = JSON.stringify(bodyWithClientKey(endpoint, method, writeBody(body, method)));
-  const queue = async () => {
-    await queueOffline({ label, endpoint, method, body: payload, media: (media ?? []).filter((batch) => batch.files.length) });
+  const queue = async (afterSend: boolean) => {
+    if (bodyCarriesIdentityNumber(payload)) throw new Error(afterSend ? IDENTITY_SEND_DROPPED_MESSAGE : IDENTITY_NEEDS_SIGNAL_MESSAGE);
+    await queueOffline({
+      label,
+      endpoint,
+      method,
+      body: payload,
+      media: (media ?? []).filter((batch) => batch.files.length)
+    });
     return { queued: true } as const;
   };
 
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return queue();
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return queue(false);
 
   try {
     return { queued: false, saved: await apiFetch<T>(endpoint, { method, body: payload }) };
   } catch (error) {
-    if (isTransient(error) && !(error instanceof ApiError)) return queue();
+    if (isTransient(error) && !(error instanceof ApiError)) return queue(true);
     throw error;
   }
 }

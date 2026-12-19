@@ -16,6 +16,7 @@ import {
   enqueueStep,
   existingSessionUnit,
   fetchTransport,
+  heldIdsToSettle,
   heldUnits,
   indexedDbQueueStore,
   memoryQueueStore,
@@ -214,11 +215,10 @@ export async function trayAct(unitId: string, key: string, act: "again" | "disca
 }
 
 export async function settleHeld(act: "claim" | "discard", which: keyof HeldUnits) {
-  const ids = state.held[which];
+  const ids = heldIdsToSettle(state.held, act, which, owner);
   if (!ids.length) return;
   if (act === "claim") {
-    if (!owner || which !== "unowned") return;
-    await claimUnits(getStore(), ids, owner);
+    await claimUnits(getStore(), ids, owner as string);
   } else {
     await discardUnits(getStore(), ids);
   }

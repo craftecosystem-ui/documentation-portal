@@ -137,7 +137,7 @@ export function OutboxBanner() {
           .then(() => drain("manual"))
           .catch(() => undefined)
       }
-      onDiscard={(which) => void discardHeldOutboxEntries(which).catch(() => undefined)}
+      onDiscard={() => void discardHeldOutboxEntries().catch(() => undefined)}
     />
   ) : null;
 

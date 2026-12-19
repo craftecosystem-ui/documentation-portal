@@ -37,7 +37,7 @@ const FAQS = [
   },
   {
     q: "Does it work offline?",
-    a: "Yes. Both the Android app and the website save offline and send when you’re back online."
+    a: "Yes. Both the Android app and the website save offline and send when you’re back online. On the website, an artisan with an Aadhaar or Pehchan number is saved only when you are online."
   },
   {
     q: "How do I get the Android app?",

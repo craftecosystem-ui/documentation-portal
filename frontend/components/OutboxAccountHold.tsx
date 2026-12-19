@@ -29,7 +29,7 @@ export function OutboxAccountHold({
   unowned: number;
   busy?: boolean;
   onClaim: () => void;
-  onDiscard: (which: Held) => void;
+  onDiscard: () => void;
 }) {
   const [kept, setKept] = useState(false);
   const [confirming, setConfirming] = useState<Held | null>(null);
@@ -70,7 +70,7 @@ export function OutboxAccountHold({
                   disabled={busy}
                   onClick={() => {
                     setConfirming(null);
-                    onDiscard(which);
+                    onDiscard();
                   }}
                 >
                   Discard
@@ -87,14 +87,16 @@ export function OutboxAccountHold({
                     Send as me
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="field-button-secondary field-danger"
-                  disabled={busy}
-                  onClick={() => setConfirming(which)}
-                >
-                  Discard
-                </button>
+                {which === "unowned" ? (
+                  <button
+                    type="button"
+                    className="field-button-secondary field-danger"
+                    disabled={busy}
+                    onClick={() => setConfirming(which)}
+                  >
+                    Discard
+                  </button>
+                ) : null}
               </ButtonRow>
             )}
           </div>
