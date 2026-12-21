@@ -19,6 +19,9 @@
 
 # Normalise text, and let Git decide the working-copy ending per platform.
 * text=auto
+*.tf            text eol=lf
+*.tfvars        text eol=lf
+*.hcl           text eol=lf
 
 # Never touch these. `binary` is `-text -diff`: no line-ending conversion, no attempt to diff.
 *.png           binary

@@ -316,6 +316,13 @@ pattern as designer-portal. `infra/terraform/imports.tf` adopted all 27 live res
 "27 imported, 0 added, 0 changed, 0 destroyed" and the next plan "No changes". `fieldrepo.auto.tfvars`
 (committed) supplies the names, so no `-var` flags:
 
+`.gitattributes` pins the Terraform files to LF, but git applies that only when it writes a file, so an existing
+Windows checkout keeps CRLF after a pull, and a plan then replaces `aws_cloudfront_public_key.media` (the key
+is an inline heredoc). Before `terraform init`, run `git ls-files --eol infra/terraform` from the repository
+root; every line must read `w/lf`. If any reads `w/crlf`, with no uncommitted edits there, run from the
+repository root `git ls-files -z infra/terraform | xargs -0 rm && git checkout -- infra/terraform`
+(it removes only the files git tracks, so an ignored local `*.tfvars` or `override.tf` stays), then check again. A fresh clone or new worktree needs nothing.
+
 ```bash
 cd infra/terraform
 terraform init
