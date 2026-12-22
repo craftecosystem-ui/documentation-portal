@@ -154,7 +154,7 @@ parametrised cases expand. Neither the backend suite nor the e2e suite is a CI g
 |---|---|---|---|---|
 | `backend/app` | 451 | 117,116 | 451 | 117,116 |
 | `frontend/app` | 105 | 18,527 | 105 | 18,527 |
-| `frontend/components` | 433 | 82,906 | 433 | 82,906 |
+| `frontend/components` | 433 | 82,921 | 433 | 82,921 |
 | `frontend/lib` | 266 | 52,617 | 266 | 52,617 |
 | `android/app/src/main/java` | 445 | 124,569 | 445 | 124,569 |
 
