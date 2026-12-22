@@ -25,6 +25,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.util.UUID
+import com.fieldrepository.app.data.USAGE_CONSENT_REFUSED
 
 object ScreenTracker {
     const val MIN_VIEW_MS: Long = 250
@@ -62,6 +63,7 @@ object ScreenTracker {
     private var store: ScreenEventStore? = null
     private var flushLoop: Job? = null
     private var persistSoon: Job? = null
+    private var answered: Pair<String, String>? = null
     private val sending = Mutex()
 
     val lifecycle: DefaultLifecycleObserver = object : DefaultLifecycleObserver {
@@ -108,6 +110,7 @@ object ScreenTracker {
     fun actionOn(screen: ScreenId?, action: ScreenAction) {
         if (screen == null || action == ScreenAction.VIEW || action == ScreenAction.RESUME) return
         val events = store ?: return
+        if (refused()) return
         events.add(
             StoredScreenEvent(
                 id = UUID.randomUUID().toString(),
@@ -120,10 +123,27 @@ object ScreenTracker {
         schedulePersist()
     }
 
+    fun consentAnswered(state: String) {
+        val owner = currentOwner() ?: return
+        synchronized(lock) { answered = owner to state }
+        if (state != USAGE_CONSENT_REFUSED) return
+        val events = store ?: return
+        AppScope.io.launch {
+            events.load()
+            events.forget(owner)
+            events.persist()
+        }
+    }
+
     suspend fun flush(): Delivery = sending.withLock {
         val events = store ?: return@withLock Delivery.NOTHING
         val app = context ?: return@withLock Delivery.NOTHING
         events.load()
+        if (refused()) {
+            currentOwner()?.let { events.forget(it) }
+            events.persist()
+            return@withLock Delivery.NOTHING
+        }
         var outcome = Delivery.NOTHING
         repeat(BATCHES_PER_FLUSH) {
             val owner = currentOwner()
@@ -200,6 +220,7 @@ object ScreenTracker {
     private fun record(visit: Visit) {
         if (visit.shownMs < MIN_VIEW_MS) return
         val events = store ?: return
+        if (refused()) return
         val action = if (visit.viewed) ScreenAction.RESUME else ScreenAction.VIEW
         visit.viewed = true
         events.add(
@@ -235,6 +256,14 @@ object ScreenTracker {
         val held = tokens ?: return null
         if (held.getToken().isNullOrBlank()) return null
         return held.getUser()?.id
+    }
+
+    private fun refused(): Boolean {
+        val held = tokens ?: return false
+        if (held.getToken().isNullOrBlank()) return false
+        val user = held.getUser() ?: return false
+        val state = synchronized(lock) { answered }?.takeIf { it.first == user.id }?.second ?: user.usageConsent
+        return state == USAGE_CONSENT_REFUSED
     }
 
     private fun wallClock(): Instant = Instant.ofEpochMilli(System.currentTimeMillis() + ClientClock.offsetMs())

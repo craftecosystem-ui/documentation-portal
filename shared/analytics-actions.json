@@ -1,7 +1,9 @@
 {
   "ignoredRequests": [
+    {"method": "GET", "route": "/data/report"},
     {"method": "DELETE", "route": "/media/object"},
-    {"method": "POST", "route": "/themes/tags/{id}/decision"}
+    {"method": "POST", "route": "/themes/tags/{id}/decision"},
+    {"method": "GET", "route": "/report-share/{id}"}
   ],
   "requestRules": [
     {"method": "DELETE", "route": "/aadhaar/self", "action": "delete"},
@@ -30,7 +32,6 @@
     {"method": "POST", "route": "/data-access/comments", "action": "save"},
     {"method": "POST", "route": "/data-access/grants", "action": "share"},
     {"method": "POST", "route": "/data-access/requests", "action": "submit"},
-    {"method": "GET", "route": "/data/report", "action": "export"},
     {"method": "PUT", "route": "/data/report-options", "action": "save"},
     {"method": "GET", "route": "/data/report/pack", "action": "export"},
     {"method": "POST", "route": "/data/report/schedules", "action": "save"},
@@ -253,7 +254,6 @@
     {"method": "POST", "route": "/questionnaires/{id}/sections", "action": "save"},
     {"method": "POST", "route": "/questionnaires/{id}/upload", "action": "upload"},
     {"method": "GET", "route": "/questionnaires/{id}/xlsx", "action": "export"},
-    {"method": "GET", "route": "/report-share/{id}", "action": "download"},
     {"method": "DELETE", "route": "/sanction-orders/{id}", "action": "delete"},
     {"method": "PATCH", "route": "/sanction-orders/{id}", "action": "save"},
     {"method": "POST", "route": "/sanction-orders/{id}/credential-link", "action": "share"},

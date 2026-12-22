@@ -65,6 +65,7 @@ import com.fieldrepository.app.data.apiErrorMessage
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.usageNowStamp
 import kotlinx.coroutines.launch
+import com.fieldrepository.app.analytics.ScreenTracker
 
 @Stable
 class UsageDoorState internal constructor(private val store: UsageNoticeStore) {
@@ -142,6 +143,7 @@ suspend fun usageAnswerAtTheDoor(
     val recorded = attempt {
         UsageClient.of(context).recordConsent(usageSignInAnswer(door.agreed, door.answeredAt, version))
     }.getOrNull() ?: return user
+    ScreenTracker.consentAnswered(recorded.consent.state)
 
     return attempt { refreshUser() }
         .getOrElse { user.copy(usageConsentGate = recorded.gate, usageConsent = recorded.consent.state) }
@@ -499,6 +501,7 @@ fun UsageConsentGateScreen(
                                         usageSignInAnswer(agreed, answeredAt, notice.version)
                                     )
                                 }.onSuccess { recorded ->
+                                    ScreenTracker.consentAnswered(recorded.consent.state)
                                     val refreshed = attempt { refreshUser() }
                                         .getOrElse {
                                             user.copy(

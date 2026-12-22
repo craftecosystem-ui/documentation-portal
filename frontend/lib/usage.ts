@@ -218,6 +218,12 @@ export type UsageConsentResult = {
   withdrawal?: UsageWithdrawal;
 };
 
+export function usageConsentOf(user: unknown): UsageConsentState | null {
+  if (!user || typeof user !== "object") return null;
+  const state = (user as { usageConsent?: unknown }).usageConsent;
+  return state === "GRANTED" || state === "REFUSED" || state === "NOT_RECORDED" ? state : null;
+}
+
 export function usageConsentGateOf(user: unknown): UsageConsentGate | null {
   if (!user || typeof user !== "object") return null;
   const gate = (user as { usageConsentGate?: unknown }).usageConsentGate;

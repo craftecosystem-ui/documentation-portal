@@ -1488,6 +1488,7 @@ class FieldRepository(
         body.byteStream().use { input -> FileOutputStream(tmp).use { out -> input.copyTo(out) } }
         val location = persistFileToDownloads(context, tmp, name, XLSX_MIME)
         tmp.delete()
+        trackAction(ScreenAction.EXPORT)
         location
     }
 
@@ -2330,8 +2331,9 @@ class FieldRepository(
             OutboxKind.SEQUENCE -> List(steps) { ScreenAction.SAVE }
             OutboxKind.ACTION -> listOf(
                 when (type) {
-                    "review-approve" -> ScreenAction.APPROVE
-                    "review-reject" -> ScreenAction.REJECT
+                    REVIEW_APPROVE, REVIEW_BULK_APPROVE -> ScreenAction.APPROVE
+                    REVIEW_REJECT -> ScreenAction.REJECT
+                    REVIEW_REVISE -> ScreenAction.SEND_BACK
                     else -> ScreenAction.SAVE
                 }
             )

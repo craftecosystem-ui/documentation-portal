@@ -42,7 +42,6 @@ export async function fetchDownload(url: string, options: FetchOptions): Promise
   const response = await fetch(url, { signal: options.signal, headers, credentials: "same-origin", cache: "no-store" });
   if (!response.ok) throw await refusalOf(response, "The download didn't start.");
   const continuing = Boolean(resume && resume.bytes > 0 && response.status === 206);
-  if (!continuing && url.startsWith("/api/")) noteRequestSucceeded("GET", url.slice("/api".length));
   const chunks: Uint8Array[] = continuing && resume ? [...resume.chunks] : [];
   let bytes = continuing && resume ? resume.bytes : 0;
   const total = totalOf(response, continuing ? bytes : 0);
@@ -81,5 +80,6 @@ export async function fetchDownload(url: string, options: FetchOptions): Promise
     const head = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
     if (!looksLikeZip(head)) throw new NotAFile("The report came back damaged. Nothing was saved.");
   }
+  if (url.startsWith("/api/")) noteRequestSucceeded("GET", url.slice("/api".length));
   return { blob, name: fileNameFrom(response.headers.get("content-disposition"), options.fallbackName) };
 }
