@@ -27,7 +27,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.attempt
@@ -52,7 +56,6 @@ internal fun PassageTagSheet(
     turnIds: List<String>,
     range: String?,
     onDismiss: () -> Unit,
-    onTagged: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var bookId by remember { mutableStateOf(books.firstOrNull()?.id) }
@@ -61,6 +64,7 @@ internal fun PassageTagSheet(
     var note by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var done by remember { mutableStateOf(false) }
     var here by remember { mutableStateOf<List<TagOut>?>(null) }
     var hereNext by remember { mutableStateOf<String?>(null) }
     var hereMore by remember { mutableStateOf(false) }
@@ -124,11 +128,17 @@ internal fun PassageTagSheet(
                     val last = turnIds.lastOrNull() ?: return@Button
                     busy = true
                     error = null
+                    done = false
                     scope.launch {
                         attempt {
                             api.tagPassage(PassageTagBody(themeId = chosen, mediaId = mediaId, startTurnId = first, endTurnId = last, note = note.trim().ifBlank { null }))
                         }
-                            .onSuccess { onTagged() }
+                            .onSuccess {
+                                done = true
+                                note = ""
+                                attempt { api.tags(mediaId = mediaId) }
+                                    .onSuccess { page -> here = page.items; hereNext = page.nextCursor; hereError = null }
+                            }
                             .onFailure { error = it.themesMessage(TranscriptTagText.tagFailed) }
                         busy = false
                     }
@@ -137,6 +147,14 @@ internal fun PassageTagSheet(
             ) {
                 if (busy) FieldCircularProgressIndicator(Modifier.size(18.dp)) else Text(TranscriptTagText.tag)
             }
+        }
+        if (done) {
+            Text(
+                TranscriptTagText.tagged,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
         HorizontalDivider()
         Text(TranscriptTagText.taggedHere, style = MaterialTheme.typography.labelLarge)
