@@ -28,6 +28,7 @@ from app.core.validation_errors import install_validation_handler
 from app.release import live_release
 from app.services import aadhaar_fingerprint, usage
 from app.services.app_versions import AppVersionMiddleware
+from app.services.archive.cap import install_handler as install_archive_cap_handler
 from app.services.email_outbox import process_next_email_jobs
 from app.services.media_queue import process_next_media_jobs, queue_work_due
 from app.services.usage_middleware import UsageEventMiddleware, install_route_allow_list
@@ -289,6 +290,7 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json" if expose_docs else None,
     )
     install_validation_handler(app)
+    install_archive_cap_handler(app)
     cors_origins = settings.cors_origins
     allow_credentials = settings.cors_allow_credentials
     if not allow_credentials:
