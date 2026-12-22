@@ -20,6 +20,8 @@ MAX_DOCUMENT_CHARS = 200_000
 MAX_BLOCKS = 2_000
 MAX_HEADING_LEVEL = 4
 MAX_LIST_DEPTH = 3
+MAX_LINK_LENGTH = 2_048
+LINK_SCHEMES = ("https://", "http://", "mailto:")
 
 
 class Mark(str, Enum):
@@ -51,6 +53,7 @@ class BlockKind(str, Enum):
 class RichSpan:
     text: str
     marks: frozenset[Mark] = frozenset()
+    link: str | None = None
 
     @property
     def bold(self) -> bool:
@@ -139,6 +142,33 @@ EMPTY = RichDoc()
 
 
 
+def clean_link(raw: Any) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    link = raw.strip()
+    if not link or len(link) > MAX_LINK_LENGTH:
+        return None
+    if any(char.isspace() or ord(char) < 0x20 or ord(char) == 0x7F for char in link):
+        return None
+    lowered = link.lower()
+    scheme = next((s for s in LINK_SCHEMES if lowered.startswith(s)), None)
+    if scheme is None or len(link) == len(scheme):
+        return None
+    return link
+
+
+def _coerce_span(span_raw: Any) -> RichSpan | None:
+    if isinstance(span_raw, str):
+        return RichSpan(clean_text(span_raw))
+    if isinstance(span_raw, dict):
+        return RichSpan(
+            clean_text(span_raw.get("text")),
+            _coerce_marks(span_raw.get("marks")),
+            clean_link(span_raw.get("link")),
+        )
+    return None
+
+
 def _coerce_marks(raw: Any) -> frozenset[Mark]:
     if not isinstance(raw, (list, tuple, set, frozenset)):
         return frozenset()
@@ -194,21 +224,16 @@ def from_json(raw: Any) -> RichDoc:
         kind = _coerce_kind(entry.get("kind"))
         spans: list[RichSpan] = []
         for span_raw in (entry.get("spans") or ())[:512]:
-            if isinstance(span_raw, str):
-                text = clean_text(span_raw)
-                marks: frozenset[Mark] = frozenset()
-            elif isinstance(span_raw, dict):
-                text = clean_text(span_raw.get("text"))
-                marks = _coerce_marks(span_raw.get("marks"))
-            else:
+            span = _coerce_span(span_raw)
+            if span is None:
                 continue
-            text = text.replace("\n", " ")
+            text = span.text.replace("\n", " ")
             if budget <= 0:
                 break
             text = text[:budget]
             budget -= len(text)
             if text:
-                spans.append(RichSpan(text=text, marks=marks))
+                spans.append(RichSpan(text=text, marks=span.marks, link=span.link))
         level = entry.get("level")
         level = int(level) if isinstance(level, (int, float)) and not isinstance(level, bool) else 0
         if kind is BlockKind.HEADING:
@@ -263,21 +288,16 @@ def _coerce_rows(raw: Any, budget: int) -> tuple[tuple[RichRow, ...], int]:
                 cells.append(())
                 continue
             for span_raw in items[:64]:
-                if isinstance(span_raw, str):
-                    text = clean_text(span_raw)
-                    marks: frozenset[Mark] = frozenset()
-                elif isinstance(span_raw, dict):
-                    text = clean_text(span_raw.get("text"))
-                    marks = _coerce_marks(span_raw.get("marks"))
-                else:
+                span = _coerce_span(span_raw)
+                if span is None:
                     continue
-                text = text.replace("\n", " ")
+                text = span.text.replace("\n", " ")
                 if budget <= 0:
                     break
                 text = text[:budget]
                 budget -= len(text)
                 if text:
-                    spans.append(RichSpan(text=text, marks=marks))
+                    spans.append(RichSpan(text=text, marks=span.marks, link=span.link))
             cells.append(tuple(spans))
         if cells:
             rows.append(tuple(cells))
@@ -301,11 +321,12 @@ def from_plain(text: Any) -> RichDoc:
 
 def to_json(doc: RichDoc) -> dict[str, Any]:
     def span_json(span: RichSpan) -> dict[str, Any]:
-        return (
-            {"text": span.text, "marks": sorted(m.value for m in span.marks)}
-            if span.marks
-            else {"text": span.text}
-        )
+        out: dict[str, Any] = {"text": span.text}
+        if span.marks:
+            out["marks"] = sorted(m.value for m in span.marks)
+        if span.link:
+            out["link"] = span.link
+        return out
 
     blocks: list[dict[str, Any]] = []
     for block in doc.blocks:
@@ -407,7 +428,7 @@ def _is_unformatted(document: RichDoc) -> bool:
             return False
         if block.align is not Align.LEFT or block.level or block.rows or block.media:
             return False
-        if any(span.marks for span in block.spans):
+        if any(span.marks or span.link for span in block.spans):
             return False
     return True
 
@@ -596,6 +617,7 @@ def to_preview_json(raw: Any) -> list[dict[str, Any]]:
             "superscript": span.superscript,
             "subscript": span.subscript,
             "highlight": span.highlight,
+            "link": span.link,
         }
 
     out: list[dict[str, Any]] = []

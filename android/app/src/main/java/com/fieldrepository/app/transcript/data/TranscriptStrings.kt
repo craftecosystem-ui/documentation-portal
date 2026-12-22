@@ -58,7 +58,7 @@ object TranscriptStrings {
     const val translationNotRequested = "Not translated"
     const val translateTurn = "Translate this turn"
     const val retranslateTurn = "Re-translate this turn"
-    const val englishDeclined = "Gemini declined to translate this recording"
+    const val englishDeclined = "This recording couldn't be translated automatically"
     const val englishDeclinedHint = "Add the English yourself: edit a turn, or paste the whole translation."
     const val englishUnavailable = "English isn't available for this recording."
     const val englishNotAutomatic = "English isn't made automatically for this transcript."
@@ -127,7 +127,7 @@ object TranscriptStrings {
     const val settingsModeTranslate = "Transcribe and translate"
     const val settingsModeTranslateHint = "English, a summary and quotes are made for every transcript."
     const val settingsModeTranscribeOnly = "Transcribe only"
-    const val settingsModeTranscribeOnlyHint = "No English is made automatically, so no Gemini cost. People can still translate a turn or add English."
+    const val settingsModeTranscribeOnlyHint = "No English is made automatically, so there is no translation cost. People can still translate a turn or add English."
     const val settingsAutoVideoOnly = "Transcribe all new videos"
     const val settingsAutoAudioOnly = "Transcribe all new audio"
     const val settingsBackfillOnly = "Transcribe all previously uploaded media"
@@ -224,7 +224,7 @@ object TranscriptStrings {
         "translationNotRequested" to "Not translated",
         "translateTurn" to "Translate this turn",
         "retranslateTurn" to "Re-translate this turn",
-        "englishDeclined" to "Gemini declined to translate this recording",
+        "englishDeclined" to "This recording couldn't be translated automatically",
         "englishDeclinedHint" to "Add the English yourself: edit a turn, or paste the whole translation.",
         "englishUnavailable" to "English isn't available for this recording.",
         "englishNotAutomatic" to "English isn't made automatically for this transcript.",
@@ -293,7 +293,7 @@ object TranscriptStrings {
         "settingsModeTranslate" to "Transcribe and translate",
         "settingsModeTranslateHint" to "English, a summary and quotes are made for every transcript.",
         "settingsModeTranscribeOnly" to "Transcribe only",
-        "settingsModeTranscribeOnlyHint" to "No English is made automatically, so no Gemini cost. People can still translate a turn or add English.",
+        "settingsModeTranscribeOnlyHint" to "No English is made automatically, so there is no translation cost. People can still translate a turn or add English.",
         "settingsAutoVideoOnly" to "Transcribe all new videos",
         "settingsAutoAudioOnly" to "Transcribe all new audio",
         "settingsBackfillOnly" to "Transcribe all previously uploaded media",

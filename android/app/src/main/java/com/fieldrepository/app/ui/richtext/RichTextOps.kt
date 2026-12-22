@@ -44,19 +44,19 @@ private fun sortMarks(marks: Collection<Mark>): Set<Mark> {
     return marks.distinct().sortedBy { it.name }.toCollection(LinkedHashSet())
 }
 
-private fun makeSpan(text: String, marks: Collection<Mark> = emptySet()): RichSpan =
-    RichSpan(text = text, marks = sortMarks(marks))
+private fun makeSpan(text: String, marks: Collection<Mark> = emptySet(), link: String? = null): RichSpan =
+    RichSpan(text = text, marks = sortMarks(marks), link = link)
 
 private fun mergeSpans(spans: List<RichSpan>): List<RichSpan> {
     val out = ArrayList<RichSpan>(spans.size)
     for (span in spans) {
         if (span.text.isEmpty()) continue
         val previous = out.lastOrNull()
-        if (previous != null && previous.marks == span.marks) {
+        if (previous != null && previous.marks == span.marks && previous.link == span.link) {
             out[out.size - 1] = previous.copy(text = previous.text + span.text)
             continue
         }
-        out.add(RichSpan(text = span.text, marks = sortMarks(span.marks)))
+        out.add(span.copy(marks = sortMarks(span.marks)))
     }
     return out
 }
@@ -74,7 +74,7 @@ private fun sliceSpans(spans: List<RichSpan>, start: Int, end: Int): List<RichSp
         val from = maxOf(0, start - spanStart)
         val to = minOf(span.text.length, end - spanStart)
         val text = span.text.substring(from, to)
-        if (text.isNotEmpty()) out.add(RichSpan(text = text, marks = span.marks))
+        if (text.isNotEmpty()) out.add(span.copy(text = text))
     }
     return out
 }
@@ -342,7 +342,7 @@ fun insertText(doc: RichDoc, range: DocRange, text: String, marks: List<String> 
     val length = blockLength(block)
     blocks[point.block] = withSpans(
         block,
-        sliceSpans(block.spans, 0, point.offset) + makeSpan(cleaned, marksOf(marks)) +
+        sliceSpans(block.spans, 0, point.offset) + makeSpan(cleaned, marksOf(marks), linkInside(block, point.offset)) +
             sliceSpans(block.spans, point.offset, length),
     )
     return EditResult(RichDoc(blocks), collapsedAt(DocPoint(point.block, point.offset + cleaned.length)))
@@ -710,8 +710,125 @@ fun orderedNumbers(doc: RichDoc): List<Int?> {
     }
 }
 
+private val TYPED_EMAIL = Regex("^[^\\s@/:]+@[^\\s@/]+\\.[^\\s@/]+$")
+
+private val TYPED_DOMAIN = Regex("^[^\\s/:]+\\.[^\\s/]+")
+
+private val MAILTO_PREFIX = Regex("^mailto:", RegexOption.IGNORE_CASE)
+
+fun linkFromTyped(raw: String): String? {
+    val typed = raw.trim()
+    if (typed.isEmpty()) return null
+    if (cleanLink(typed) != null) return typed
+    if (TYPED_EMAIL.matches(typed)) return cleanLink("mailto:$typed")
+    if (TYPED_DOMAIN.containsMatchIn(typed)) return cleanLink("https://$typed")
+    return null
+}
+
+private fun linkInside(block: RichBlock, offset: Int): String? {
+    var position = 0
+    for (span in block.spans) {
+        val end = position + span.text.length
+        if (offset > position && offset < end) return span.link
+        if (offset < end) return null
+        position = end
+    }
+    return null
+}
+
+private data class LinkRun(val from: Int, val to: Int, val link: String)
+
+private fun linkRunAt(block: RichBlock, offset: Int): LinkRun? {
+    val starts = IntArray(block.spans.size)
+    val ends = IntArray(block.spans.size)
+    var position = 0
+    block.spans.forEachIndexed { index, span ->
+        starts[index] = position
+        position += span.text.length
+        ends[index] = position
+    }
+    val links = block.spans.map { it.link }
+    val at = links.indices.firstOrNull { links[it] != null && offset > starts[it] && offset < ends[it] }
+        ?: links.indices.firstOrNull { links[it] != null && (offset == starts[it] || offset == ends[it]) }
+        ?: return null
+    val link = links[at] ?: return null
+    var first = at
+    while (first > 0 && links[first - 1] == link) first -= 1
+    var last = at
+    while (last < links.size - 1 && links[last + 1] == link) last += 1
+    return LinkRun(starts[first], ends[last], link)
+}
+
+fun linkAt(doc: RichDoc, range: DocRange): String? {
+    if (doc.blocks.isEmpty()) return null
+    val clamped = clampRange(doc, range)
+    if (clamped.isCollapsed()) {
+        val block = doc.blocks.getOrNull(clamped.focus.block) ?: return null
+        return if (block.kind.isStructural) null else linkRunAt(block, clamped.focus.offset)?.link
+    }
+    val ordered = normaliseRange(doc, range)
+    val start = ordered.anchor
+    val end = ordered.focus
+    var found: String? = null
+    for (index in start.block..end.block) {
+        val block = doc.blocks[index]
+        val from = if (index == start.block) start.offset else 0
+        val to = if (index == end.block) end.offset else blockLength(block)
+        for (span in sliceSpans(block.spans, from, to)) {
+            val link = span.link ?: return null
+            if (found != null && found != link) return null
+            found = link
+        }
+    }
+    return found
+}
+
+fun linkTargetRange(doc: RichDoc, range: DocRange): DocRange {
+    val clamped = clampRange(doc, range)
+    if (!clamped.isCollapsed()) return clamped
+    val point = clamped.focus
+    val block = doc.blocks.getOrNull(point.block) ?: return clamped
+    if (block.kind.isStructural) return clamped
+    val run = linkRunAt(block, point.offset) ?: return clamped
+    return DocRange(DocPoint(point.block, run.from), DocPoint(point.block, run.to))
+}
+
+fun applyLink(doc: RichDoc, range: DocRange, link: String?): EditResult {
+    if (doc.blocks.isEmpty()) return EditResult(doc, range)
+    val target = linkTargetRange(doc, range)
+    val clean = link?.let { cleanLink(it) }
+    if (link != null && clean == null) return EditResult(doc, clampRange(doc, range))
+    val ordered = normaliseRange(doc, target)
+    val start = ordered.anchor
+    val end = ordered.focus
+    val blocks = doc.blocks.toMutableList()
+    for (index in start.block..end.block) {
+        val block = blocks[index]
+        if (block.kind.isStructural) continue
+        val length = blockLength(block)
+        val from = if (index == start.block) start.offset else 0
+        val to = if (index == end.block) end.offset else length
+        if (to <= from) continue
+        val middle = sliceSpans(block.spans, from, to).map { it.copy(link = clean) }
+        blocks[index] = withSpans(block, sliceSpans(block.spans, 0, from) + middle + sliceSpans(block.spans, to, length))
+    }
+    return EditResult(RichDoc(blocks), target)
+}
+
+fun insertLink(doc: RichDoc, range: DocRange, link: String, text: String): EditResult {
+    val clean = cleanLink(link)
+    val clamped = clampRange(doc, range)
+    if (clean == null) return EditResult(doc, clamped)
+    if (!linkTargetRange(doc, clamped).isCollapsed()) return applyLink(doc, clamped, clean)
+    val words = jsTrim(NEWLINE_RUN.replace(cleanText(text), " ")).ifEmpty { clean.replaceFirst(MAILTO_PREFIX, "") }
+    val point = clamped.focus
+    val inserted = insertText(doc, clamped, words)
+    return applyLink(inserted.doc, DocRange(point, DocPoint(point.block, point.offset + words.length)), clean)
+}
+
 data class RichToolbarState(
     val marks: Set<String>,
+    val link: String?,
     val kind: String?,
     val level: Int?,
     val align: String?,
@@ -730,6 +847,7 @@ fun toolbarState(doc: RichDoc, range: DocRange, pending: List<String>?): RichToo
     for (mark in Mark.entries) if (isMarkActiveIn(doc, range, mark, pendingMarks)) active.add(mark.name)
     return RichToolbarState(
         marks = active,
+        link = linkAt(doc, range),
         kind = if (sameKind) first.kind.name else null,
         level = if (sameLevel) first.level else null,
         align = if (sameAlign) first.align.name else null,

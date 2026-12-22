@@ -178,9 +178,7 @@ _TRANSCRIPTION_MESSAGES = transcription_service.Messages(
     all_failed=lambda sentences: (
         f"Transcription failed: {'; '.join(sentences)}." if sentences else "Transcription failed."
     ),
-    unavailable=(
-        "Transcription isn't available right now. An administrator can turn it on in Settings."
-    ),
+    unavailable="Transcription isn't available right now.",
     budget_deferred="The transcription budget is used up; it will continue in the next window.",
 )
 
@@ -516,10 +514,7 @@ async def transcribe_audio_bytes(
             "status": "UNAVAILABLE",
             "text": None,
             "formattedTranscript": None,
-            "message": (
-                "Transcription isn't available right now. An administrator can turn it on in "
-                "Settings."
-            ),
+            "message": "Transcription isn't available right now.",
         }
     store = PrismaTranscriptionStore()
     state = await store.load_state(job_id=job_id, providers=chain)
@@ -632,6 +627,24 @@ def _refine_prompts(text: str, translate_to_english: bool) -> tuple[str, str]:
         + "\n\nRaw transcript:\n\n" + clipped
     )
     return system, user
+
+
+async def ai_features(user_id: str | None, settings: Settings) -> dict[str, bool]:
+    await managed_secrets.refresh_if_stale()
+    refine = await user_ai_keys.resolve(None, AiTask.TRANSLATE) is not None
+    transcription = False
+    if user_id:
+        personal = await user_ai_keys.resolve(user_id, AiTask.TRANSCRIBE)
+        transcription = personal is not None and personal.is_user_supplied
+    if not transcription:
+        transcription = bool(
+            transcription_provider_chain(
+                settings,
+                await app_settings.load_stt_provider_order(),
+                disabled=app_settings.stt_providers_disabled(await app_settings.load_app_settings()),
+            )
+        )
+    return {"refine": refine, "transcription": transcription}
 
 
 async def refine_transcript_text(
@@ -845,7 +858,10 @@ async def analyze_measurement_image_bytes(
             "available": False,
             "status": "UNAVAILABLE",
             "analysis": None,
-            "message": "Gemini measurement analysis unavailable; fill in the value manually.",
+            "message": (
+                "Grid measurement isn't available right now. Measure the object and type the "
+                "value in."
+            ),
             **_measurement_provenance(None, settings).payload(),
         }
     await paid_ai_allowance.take(paid_ai_allowance.MEASUREMENT, user_id)

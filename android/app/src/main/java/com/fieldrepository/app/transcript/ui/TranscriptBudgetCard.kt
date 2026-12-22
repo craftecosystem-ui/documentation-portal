@@ -84,7 +84,7 @@ fun BudgetMeterCard(meter: BudgetMeter, modifier: Modifier = Modifier) {
             Text(TranscriptUiText.usd(meter.spentUsd), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.field.body)
         }
         Text(
-            "Scribe ${TranscriptUiText.usd(meter.sttUsd)} · Gemini ${TranscriptUiText.usd(meter.translationUsd)}",
+            "Transcription ${TranscriptUiText.usd(meter.sttUsd)} · Translation ${TranscriptUiText.usd(meter.translationUsd)}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.field.muted
         )

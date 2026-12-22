@@ -209,11 +209,11 @@ MANAGED_KEYS: dict[str, ManagedKey] = {
         ),
         ManagedKey(
             key="ANTHROPIC_API_KEY",
-            label="Anthropic Claude",
+            label="Anthropic",
             description=(
                 "Proofreading, expanding, summarising, translating and photo captions when a "
-                "designer has not supplied their own key. Claude cannot transcribe audio — no "
-                "Claude model accepts a sound file — so transcription is unaffected by this key."
+                "designer has not supplied their own key. Anthropic models cannot transcribe audio, "
+                "so transcription is unaffected by this key."
             ),
             settings_attr="anthropic_api_key",
             probe=_probe_anthropic,
@@ -247,16 +247,16 @@ MANAGED_KEYS: dict[str, ManagedKey] = {
         ),
         ManagedKey(
             key="GEMINI_API_KEY",
-            label="Gemini",
+            label="Google",
             description="Vision model that measures craft objects photographed on the 1-inch grid sheet.",
             settings_attr="gemini_api_key",
             probe=_probe_gemini,
         ),
         ManagedKey(
             key="GEMINI_API_KEYS",
-            label="Gemini key pool",
+            label="Google key pool",
             description=(
-                "Optional comma-separated extra Gemini keys. Measurement requests rotate across the "
+                "Optional comma-separated extra Google keys. Measurement requests rotate across the "
                 "pool so free-tier quota on any single key is not the ceiling."
             ),
             settings_attr="gemini_api_keys_raw",
