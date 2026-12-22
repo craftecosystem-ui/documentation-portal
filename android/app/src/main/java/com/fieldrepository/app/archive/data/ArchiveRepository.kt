@@ -9,10 +9,14 @@ import com.fieldrepository.app.data.httpRefusalSentence
 import com.fieldrepository.app.data.userMessage
 import java.io.File
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
 import retrofit2.HttpException
 
 class ArchiveRepository internal constructor(
     private val api: ArchiveApi,
+    private val asking: ArchiveApi,
     private val store: ArchiveStore,
     private val online: () -> Boolean,
 ) {
@@ -36,7 +40,10 @@ class ArchiveRepository internal constructor(
         val ids = scope.ids?.distinct()?.take(ArchiveLimits.MAX_IDS)?.takeIf { it.isNotEmpty() }
         val body = ArchiveAskBody(scope = scope.copy(ids = ids), question = question.trim())
         val answer = try {
-            api.ask(body)
+            asking.ask(body)
+        } catch (failure: SocketTimeoutException) {
+            if (failure.message.orEmpty().contains("connect", ignoreCase = true)) throw ArchiveOffline()
+            throw ArchiveStillWorking()
         } catch (failure: IOException) {
             throw ArchiveOffline()
         }
@@ -82,8 +89,15 @@ class ArchiveRepository internal constructor(
 
         private fun create(app: Context): ArchiveRepository {
             val tokens = TokenStore(app)
+            val retrofit = ApiClient.retrofit(tokens)
+            val patient = (retrofit.callFactory() as? OkHttpClient)?.let { client ->
+                retrofit.newBuilder()
+                    .client(client.newBuilder().readTimeout(ArchiveLimits.ASK_READ_SECONDS, TimeUnit.SECONDS).build())
+                    .build()
+            } ?: retrofit
             return ArchiveRepository(
-                api = ApiClient.retrofit(tokens).create(ArchiveApi::class.java),
+                api = retrofit.create(ArchiveApi::class.java),
+                asking = patient.create(ArchiveApi::class.java),
                 store = ArchiveStore(File(app.filesDir, "archive-answers")) { tokens.getUser()?.id },
                 online = { ConnectivityObserver.isOnline(app) },
             )
