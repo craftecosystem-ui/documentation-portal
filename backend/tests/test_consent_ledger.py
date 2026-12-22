@@ -62,7 +62,15 @@ class _Ledger:
         self.rows.append((*natural, migrated, args[4]))
         return 1
 
-    async def query_raw(self, _sql: str, migrated: str) -> list[dict[str, int]]:
+    async def query_raw(self, sql: str, *args: Any) -> list[dict[str, Any]]:
+        if "consent_current_v" in sql:
+            subject_type, purpose, ids = args
+            return [
+                {"subjectId": row[1], "state": row[6]}
+                for row in self.rows
+                if row[0] == subject_type and row[2] == purpose and row[1] in ids
+            ]
+        (migrated,) = args
         return [{"x": 1}] if any(row[5] == migrated for row in self.rows) else []
 
 
@@ -93,11 +101,22 @@ def test_two_answers_in_one_millisecond_are_both_kept() -> None:
         {"state": "NOT_RECORDED"},
         {"basis": "GUESSED"},
         {"subject_id": " "},
+        {"basis": "UNASKED_DEFAULT"},
+        {"basis": "PRETICKED_UNCHANGED", "state": "REFUSED"},
+        {"basis": "PRETICKED_UNCHANGED", "subject_type": "RECORDING"},
     ],
 )
 def test_a_row_that_says_nothing_is_refused(bad: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         _append(_Ledger(), **bad)
+
+
+def test_a_box_left_ticked_never_overrides_an_answer_on_file() -> None:
+    client = _Ledger()
+    _append(client, state=ledger.REFUSED)
+    assert _append(client, basis=ledger.PRETICKED_UNCHANGED, recorded_at=T0 + timedelta(days=1)) is None
+    assert [row[6] for row in client.rows] == ["REFUSED"]
+    assert _append(client, subject_id="a-2", basis=ledger.PRETICKED_UNCHANGED) is not None
 
 
 def test_the_migration_is_additive_and_safe_to_run_twice() -> None:

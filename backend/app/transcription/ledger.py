@@ -27,7 +27,11 @@ VERBAL_RECORDED = "VERBAL_RECORDED"
 VERBAL_WITNESSED = "VERBAL_WITNESSED"
 SIGNED_FORM = "SIGNED_FORM"
 OWNER_ATTESTATION = "OWNER_ATTESTATION"
-BASES = (VERBAL_RECORDED, VERBAL_WITNESSED, SIGNED_FORM, OWNER_ATTESTATION)
+PRETICKED_UNCHANGED = "PRETICKED_UNCHANGED"
+UNASKED_DEFAULT = "UNASKED_DEFAULT"
+ACTIVE_BASES = (VERBAL_RECORDED, VERBAL_WITNESSED, SIGNED_FORM, OWNER_ATTESTATION)
+WRITTEN_BASES = (*ACTIVE_BASES, PRETICKED_UNCHANGED)
+BASES = (*WRITTEN_BASES, UNASKED_DEFAULT)
 
 SOURCE_RESEARCHER = "researcher"
 SOURCE_OWNER = "owner attestation"
@@ -92,6 +96,20 @@ def state_for(verdict: str) -> str:
     return {ALLOW: GRANTED, REFUSED: REFUSED}.get(verdict, NOT_RECORDED)
 
 
+def basis_of(row: Any) -> str | None:
+    if row is None:
+        return UNASKED_DEFAULT
+    value = row.get("basis") if isinstance(row, Mapping) else getattr(row, "basis", None)
+    return None if value is None else str(getattr(value, "value", value))
+
+
+def _refuse_preticked(subject_type: str, state: str) -> None:
+    if state != GRANTED:
+        raise ValueError("a box left ticked is a grant; a refusal is always an answer somebody gave")
+    if subject_type == RECORDING:
+        raise ValueError("a recording's own grant outranks its artisans' refusals, so it is never pre-ticked")
+
+
 
 def _utc_text(moment: datetime) -> str:
     aware = moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
@@ -151,11 +169,17 @@ async def append(
         raise ValueError(f"unknown consent purpose {purpose!r}")
     if state not in DECISIONS:
         raise ValueError("a consent records GRANTED or REFUSED; NOT_RECORDED is the absence of one")
-    if basis not in BASES:
+    if basis == UNASKED_DEFAULT:
+        raise ValueError("UNASKED_DEFAULT is what a reader reports when nobody answered; it is never written")
+    if basis not in WRITTEN_BASES:
         raise ValueError(f"unknown consent basis {basis!r}")
     if not str(subject_id or "").strip() or not str(actor_id or "").strip():
         raise ValueError("a consent names its subject and the person who recorded it")
     when = recorded_at or datetime.now(UTC)
+    if basis == PRETICKED_UNCHANGED:
+        _refuse_preticked(subject_type, state)
+        if await current_states(client, subject_type, [subject_id], purpose=purpose):
+            return None
     row_id = uuid4().hex
     for _ in range(5):
         written = await client.execute_raw(

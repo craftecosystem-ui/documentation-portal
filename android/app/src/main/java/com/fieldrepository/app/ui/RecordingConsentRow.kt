@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.fieldrepository.app.data.ConsentChoice
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QConsentGet
 import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
@@ -20,6 +21,16 @@ import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
 import com.fieldrepository.app.data.RecordingConsentCopy
 import com.fieldrepository.app.data.consentDay
 import kotlinx.coroutines.launch
+
+@Composable
+fun RecordingConsentChoice(choice: ConsentChoice, onChange: (ConsentChoice) -> Unit) {
+    AppToggle(
+        label = RecordingConsentCopy.LABEL,
+        description = RecordingConsentCopy.DESCRIPTION,
+        checked = choice.on,
+        onCheckedChange = { onChange(choice.chosen(it)) },
+    )
+}
 
 @Composable
 fun RecordingConsentRow(artisanId: String) {

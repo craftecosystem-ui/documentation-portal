@@ -1,4 +1,4 @@
-import { API_BASE, ApiError, apiFetch, assertApiConfigured, describeApiBody, statusFallback } from "@/lib/api";
+import { API_BASE, ApiError, apiFetch, assertApiConfigured, describeApiBody, noteRequestSucceeded, statusFallback } from "@/lib/api";
 import { saveBlobToDevice } from "@/lib/saveToDevice";
 import { deferredExportFilename } from "@/lib/namingDeferred";
 
@@ -83,6 +83,7 @@ async function fetchWorkbook(path: string, fallbackName: string): Promise<QWorkb
       payload
     );
   }
+  noteRequestSucceeded("GET", path);
   return {
     blob: await response.blob(),
     fileName: fileNameFromDisposition(response.headers.get("content-disposition")) ?? fallbackName
