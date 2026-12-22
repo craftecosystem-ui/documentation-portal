@@ -70,13 +70,19 @@ fun WorkshopReportScreen(
     val repository = remember(context) { ReportRepository.get(context) }
     val state = remember(repository, workshopId) { ReportScreenState(repository, workshopId) }
     var selectedId by rememberSaveable(workshopId) { mutableStateOf<String?>(null) }
+    var makeKey by rememberSaveable(workshopId) { mutableStateOf<String?>(null) }
     var making by remember(workshopId) { mutableStateOf(false) }
     var fetching by remember(workshopId) { mutableStateOf(false) }
     var playing by remember(workshopId) { mutableStateOf<ArchiveCitation?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(state, state.round) { state.poll() }
+    val missingId = selectedId?.takeIf { state.missing(it) }
+    LaunchedEffect(state, missingId, state.linkedRound) {
+        if (missingId != null && state.linkedFor(missingId) == null) state.loadLinked(missingId)
+    }
     val selected = state.selected(selectedId)
+    val linked = state.linkedFor(missingId)
     LaunchedEffect(state, selected?.id, selected?.done, selected?.finishedAt, state.detailRound) {
         if (selected != null && selected.done) state.loadDetail(selected)
     }
@@ -84,8 +90,10 @@ fun WorkshopReportScreen(
     fun make() {
         scope.launch {
             making = true
-            attempt { repository.make(workshopId) }
+            val key = makeKey ?: ReportRepository.clientKey().also { makeKey = it }
+            attempt { repository.make(workshopId, key) }
                 .onSuccess {
+                    makeKey = null
                     selectedId = it.id
                     state.added(it)
                 }
@@ -139,6 +147,29 @@ fun WorkshopReportScreen(
                 }
             }
             items == null -> ArchiveWaitLine(ReportCopy.LOADING)
+            selected == null && missingId != null && linked?.failure != null -> {
+                Text(linked.failure, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                ActionRow {
+                    OutlinedButton(onClick = state::retryLinked, modifier = Modifier.heightIn(min = 48.dp)) { Text(ReportCopy.TRY_AGAIN) }
+                }
+            }
+            selected == null && missingId != null && linked?.gone == true -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.field.surface100, RoundedCornerShape(16.dp))
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(ReportCopy.GONE, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(ReportCopy.GONE_BODY, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.field.muted)
+                }
+                ActionRow {
+                    OutlinedButton(onClick = { selectedId = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text(ReportCopy.ALL_REPORTS) }
+                }
+            }
+            selected == null && missingId != null -> ArchiveWaitLine(ReportCopy.LOADING)
             selected == null -> {
                 Column(
                     modifier = Modifier

@@ -67,38 +67,42 @@ async def _targeted(section_id: str) -> list[str]:
     return targeted
 
 
-async def _versions(media_ids: list[str]) -> dict[str, str]:
+_TRANSCRIPT_SQL = (
+    'SELECT v."mediaFileId", v."id", md5(string_agg(json_build_array(coalesce(t."editedText", t."machineText"), '
+    'coalesce(t."editedEnglish", t."machineEnglish"), t."speakerKey", t."startMs", t."endMs")::text, chr(30) '
+    'ORDER BY t."position")) AS digest FROM "TranscriptVersion" v LEFT JOIN "TranscriptTurn" t ON t."versionId" = v."id" '
+    'WHERE v."mediaFileId" = ANY($1::text[]) AND v."supersededAt" IS NULL GROUP BY v."mediaFileId", v."id"'
+)
+
+
+async def _transcripts(media_ids: list[str]) -> dict[str, str]:
     if not media_ids:
         return {}
-    rows = await db.query_raw(
-        'SELECT "mediaFileId", "id" FROM "TranscriptVersion" WHERE "mediaFileId" = ANY($1::text[]) '
-        'AND "supersededAt" IS NULL',
-        media_ids,
-    )
-    return {str(r["mediaFileId"]): str(r["id"]) for r in rows}
+    rows = await db.query_raw(_TRANSCRIPT_SQL, media_ids)
+    return {str(r["mediaFileId"]): f'{r["id"]}:{r["digest"]}' for r in rows}
 
 
 def _section_input(
-    section: dict[str, Any], targeted: list[str], present: set[str], allowed: set[str], versions: dict[str, str]
+    section: dict[str, Any], targeted: list[str], present: set[str], allowed: set[str], transcripts: dict[str, str]
 ) -> SectionInput:
     media = tuple(sorted(set(targeted) & present))
     ok = tuple(m for m in media if m in allowed)
-    key = _digest([section["sectionId"], section["title"], [[m, versions.get(m), m in allowed] for m in media]])
+    key = _digest([section["sectionId"], section["title"], [[m, transcripts.get(m), m in allowed] for m in media]])
     return SectionInput(section["sectionId"], str(section["code"] or ""), str(section["title"] or ""), media, ok, key)
 
 
-async def gather(workshop_id: str) -> Inputs:
+async def gather(workshop_id: str, viewer: Any) -> Inputs:
     questionnaire_id = await questionnaire_of(workshop_id)
     rows, capped = await retrieval.scope_media(Scope(WORKSHOP, workshop_id))
-    present = [str(r.id) for r in rows]
+    present = await retrieval.readable_media(rows, viewer)
     allowed, _withheld = await retrieval.consented(present)
     sections: list[dict[str, Any]] = []
     if questionnaire_id:
         sections = (await coverage.instrument_sections(db, [questionnaire_id])).get(questionnaire_id, [])
     targeted = await gather_reads(*(_targeted(s["sectionId"]) for s in sections)) if sections else []
-    versions = await _versions(present)
+    transcripts = await _transcripts(present)
     built = tuple(
-        _section_input(s, list(t), set(present), set(allowed), versions)
+        _section_input(s, list(t), set(present), set(allowed), transcripts)
         for s, t in zip(sections, targeted, strict=True)
     )
     return Inputs(workshop_id, questionnaire_id, built, tuple(present), frozenset(allowed), capped)

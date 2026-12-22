@@ -17,8 +17,10 @@ router = APIRouter(tags=["field-visit-reports"])
 
 NO_STORE = {"Cache-Control": "no-store"}
 GENERATE_LEVEL = "CONTRIBUTE"
+READ_LEVEL = "VIEW"
 NOT_READY = "This report is not finished yet."
 NOT_ALLOWED = "Making a field-visit report needs contribute or edit access to this workshop."
+NO_ACCESS = "Field-visit reports need access to this workshop."
 
 
 class FieldVisitReportBody(APIModel):
@@ -29,15 +31,25 @@ def _error(code: str, message: str, status_code: int) -> HTTPException:
     return HTTPException(status_code=status_code, detail={"code": code, "message": message})
 
 
+def _not_found() -> HTTPException:
+    return _error("NOT_FOUND", "Not found", status.HTTP_404_NOT_FOUND)
+
+
 async def _may_generate(user: Any, workshop_id: str) -> bool:
     return (await resolve_workshop_access(user, workshop_id)).at_least(GENERATE_LEVEL)
 
 
-async def _report(report_id: str) -> Any:
+async def _may_read(user: Any, workshop_id: str) -> bool:
+    return (await resolve_workshop_access(user, workshop_id)).at_least(READ_LEVEL)
+
+
+async def _report(report_id: str, user: Any) -> Any:
     row = await db.fieldvisitreport.find_unique(where={"id": report_id})
     if row is None:
-        raise _error("NOT_FOUND", "Not found", status.HTTP_404_NOT_FOUND)
+        raise _not_found()
     await require_record(db.workshop, row.workshopId)
+    if not await _may_read(user, row.workshopId):
+        raise _not_found()
     return row
 
 
@@ -49,7 +61,10 @@ async def make_report(
     if not await _may_generate(user, workshop_id):
         raise _error("FORBIDDEN", NOT_ALLOWED, status.HTTP_403_FORBIDDEN)
     row = await queueing.enqueue(user, workshop_id, body.clientKey)
-    return JSONResponse(status_code=202, content=await views.one(row), headers=NO_STORE)
+    content = await views.opened(row, user)
+    if content is None:
+        raise _not_found()
+    return JSONResponse(status_code=202, content=content, headers=NO_STORE)
 
 
 @router.get("/workshops/{workshop_id}/field-visit-reports")
@@ -59,23 +74,30 @@ async def list_reports(
     user: Any = Depends(get_current_user),
 ) -> JSONResponse:
     await require_record(db.workshop, workshop_id)
-    items, next_cursor = await views.page(workshop_id, cursor)
+    if not await _may_read(user, workshop_id):
+        raise _error("FORBIDDEN", NO_ACCESS, status.HTTP_403_FORBIDDEN)
+    items, next_cursor = await views.page(workshop_id, user, cursor)
     content = {"items": items, "nextCursor": next_cursor, "canGenerate": await _may_generate(user, workshop_id)}
     return JSONResponse(content=content, headers=NO_STORE)
 
 
 @router.get("/field-visit-reports/{report_id}")
-async def get_report(report_id: str, _user: Any = Depends(get_current_user)) -> JSONResponse:
-    return JSONResponse(content=await views.one(await _report(report_id)), headers=NO_STORE)
+async def get_report(report_id: str, user: Any = Depends(get_current_user)) -> JSONResponse:
+    content = await views.opened(await _report(report_id, user), user)
+    if content is None:
+        raise _not_found()
+    return JSONResponse(content=content, headers=NO_STORE)
 
 
 @router.get("/field-visit-reports/{report_id}/download")
 async def download_report(
     report_id: str,
     format: Literal["pdf", "docx"] = Query(files.PDF),
-    _user: Any = Depends(get_current_user),
+    user: Any = Depends(get_current_user),
 ) -> RedirectResponse:
-    row = await _report(report_id)
+    row = await _report(report_id, user)
+    if not await views.openable(row, user):
+        raise _not_found()
     if row.status != store.DONE or not row.fileName:
         raise _error("NOT_READY", NOT_READY, status.HTTP_409_CONFLICT)
     return RedirectResponse(files.link(row, format), status_code=status.HTTP_302_FOUND, headers=NO_STORE)

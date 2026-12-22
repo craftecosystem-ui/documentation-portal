@@ -12,6 +12,14 @@ import com.fieldrepository.app.fieldvisitreport.data.ReportRepository
 import com.fieldrepository.app.fieldvisitreport.data.reportFailure
 import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
+import retrofit2.HttpException
+
+internal data class LinkedReport(
+    val id: String,
+    val report: FieldVisitReport? = null,
+    val gone: Boolean = false,
+    val failure: String? = null,
+)
 
 @Stable
 internal class ReportScreenState(private val repository: ReportRepository, private val workshopId: String) {
@@ -37,9 +45,18 @@ internal class ReportScreenState(private val repository: ReportRepository, priva
         private set
     var detailRound by mutableIntStateOf(0)
         private set
+    var linkedRound by mutableIntStateOf(0)
+        private set
+    private var linked by mutableStateOf<LinkedReport?>(null)
     private var pagedOn = false
 
-    fun selected(id: String?): FieldVisitReport? = items?.let { list -> list.firstOrNull { it.id == id } ?: list.firstOrNull() }
+    fun selected(id: String?): FieldVisitReport? = items?.let { list ->
+        if (id == null) list.firstOrNull() else list.firstOrNull { it.id == id } ?: linkedFor(id)?.report
+    }
+
+    fun missing(id: String?): Boolean = id != null && items?.none { it.id == id } == true
+
+    fun linkedFor(id: String?): LinkedReport? = linked?.takeIf { id != null && it.id == id }
 
     fun detailFor(report: FieldVisitReport?): FieldVisitReport? = detail?.takeIf { report != null && it.id == report.id }
 
@@ -47,11 +64,28 @@ internal class ReportScreenState(private val repository: ReportRepository, priva
         val started = TimeSource.Monotonic.markNow()
         gaveUp = false
         if (round > 0) delay(ReportLimits.POLL_EVERY_MS)
+        var failures = 0
         while (true) {
-            val page = attempt { repository.page(workshopId) }.getOrElse {
-                if (items == null) failure = reportFailure(it, ReportCopy.LIST_FAILED, ReportCopy.LIST_FAILED)
+            val page = attempt { repository.page(workshopId) }.getOrElse { error ->
+                if (items == null) {
+                    failure = reportFailure(error, ReportCopy.LIST_FAILED, ReportCopy.LIST_FAILED)
+                    return
+                }
                 null
-            } ?: return
+            }
+            if (page == null) {
+                if (items.orEmpty().none { it.pending }) return
+                failures += 1
+                if (failures >= ReportLimits.POLL_FAILURES_MAX ||
+                    started.elapsedNow().inWholeMilliseconds >= ReportLimits.POLL_FOR_MS
+                ) {
+                    gaveUp = true
+                    return
+                }
+                delay(ReportLimits.pollBackoff(failures))
+                continue
+            }
+            failures = 0
             items = merged(page.items, items.orEmpty())
             if (!pagedOn) nextCursor = page.nextCursor
             canGenerate = page.canGenerate
@@ -81,6 +115,25 @@ internal class ReportScreenState(private val repository: ReportRepository, priva
         loadingMore = false
     }
 
+    suspend fun loadLinked(id: String) {
+        attempt { repository.report(id) }
+            .onSuccess { found ->
+                linked = if (found.workshopId == workshopId) LinkedReport(id, report = found) else LinkedReport(id, gone = true)
+            }
+            .onFailure { error ->
+                linked = if (error is HttpException && error.code() in GONE_CODES) {
+                    LinkedReport(id, gone = true)
+                } else {
+                    LinkedReport(id, failure = reportFailure(error, ReportCopy.LIST_FAILED, ReportCopy.LIST_FAILED))
+                }
+            }
+    }
+
+    fun retryLinked() {
+        linked = null
+        linkedRound += 1
+    }
+
     suspend fun loadDetail(report: FieldVisitReport) {
         detailFailed = false
         attempt { repository.report(report.id) }
@@ -100,6 +153,10 @@ internal class ReportScreenState(private val repository: ReportRepository, priva
 
     fun retryDetail() {
         detailRound += 1
+    }
+
+    private companion object {
+        val GONE_CODES = setOf(403, 404)
     }
 
     private fun merged(fresh: List<FieldVisitReport>, current: List<FieldVisitReport>): List<FieldVisitReport> {

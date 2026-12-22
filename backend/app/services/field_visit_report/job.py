@@ -7,8 +7,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from botocore.exceptions import BotoCoreError, ClientError
-
 from app.core.db import db
 from app.services import transcript_pipeline as pipeline
 from app.services.archive import cap, engine
@@ -22,8 +20,10 @@ logger = logging.getLogger(__name__)
 WORKER_ID = "queue-service"
 PASS_SECONDS = 30.0
 GONE = "The account that asked for this report is gone."
-STORAGE_FAILED = "The report could not be saved. It will try again shortly."
+RETRYING = "The report could not be finished just now. It will try again shortly."
+GAVE_UP = "The report could not be finished. Make it again."
 SUMMARY_FAILED = "Summaries could not be written just now. It will try again shortly."
+DAILY_SPENT = cap.ASKS_SPENT.format(limit=cap.ASK_DAILY_LIMIT)
 PENDING_LINE = "Summary to follow. Make the report again to add it."
 HALTS = {
     "BUDGET_PAUSED": "This month's transcription budget is used up, so {n} without a summary. "
@@ -40,6 +40,7 @@ class Progress:
     model: str | None = None
     halt: str | None = None
     retry: bool = False
+    wait_seconds: int | None = None
     left: list[SectionInput] = field(default_factory=list)
 
 
@@ -54,8 +55,12 @@ async def _ask(requester: Any, facts: Inputs, progress: Progress, report_id: str
             return
         try:
             written = await synthesis.write(requester, facts.workshop_id, section)
-        except cap.ArchiveCapUnavailable:
-            progress.halt = "CAP"
+        except cap.ArchiveCapUnavailable as exc:
+            if exc.detail == DAILY_SPENT:
+                progress.halt = "CAP"
+            else:
+                progress.retry = True
+                progress.wait_seconds = exc.retry_after_seconds
             return
         except engine.ArchiveRefused as exc:
             if exc.code == "AI_UNAVAILABLE":
@@ -85,9 +90,10 @@ def _warnings(progress: Progress, facts: Inputs, rendered: files.Rendered) -> li
 
 
 async def _publish(row: Any, requester: Any, facts: Inputs, progress: Progress) -> None:
-    gathered = await contents.collect(facts)
+    gathered = await contents.collect(facts, requester)
     pending = PENDING_LINE if progress.halt and progress.left else None
     gathered.coverage["summariesPending"] = pending is not None
+    gathered.coverage[store.SOURCES] = contents.sources(facts, progress.entries, gathered)
     await store.save_coverage(row.id, gathered.coverage)
     now = datetime.now(UTC)
     pictures, blobs = await asyncio.to_thread(files.load_pictures, gathered.photos, gathered.portraits)
@@ -119,13 +125,13 @@ async def _advance(report_id: str, deadline: float) -> None:
     if requester is None:
         await store.fail(report_id, GONE)
         return
-    facts = await inputs.gather(row.workshopId)
+    facts = await inputs.gather(row.workshopId, requester)
     entries = await inputs.starting_sections(facts)
     progress = Progress(entries, float(row.costUsd or 0.0), row.model, left=inputs.missing(facts, entries))
     if progress.left and pipeline.enabled():
         await _ask(requester, facts, progress, report_id, deadline)
     if progress.retry and row.attempts < store.ATTEMPTS_MAX:
-        await store.retry_later(report_id, SUMMARY_FAILED)
+        await store.retry_later(report_id, SUMMARY_FAILED, wait_seconds=progress.wait_seconds)
         return
     if progress.retry:
         progress.halt = "UNAVAILABLE"
@@ -133,18 +139,18 @@ async def _advance(report_id: str, deadline: float) -> None:
         await store.yield_turn(report_id)
         return
     await store.save_sections(report_id, progress.entries, progress.cost_usd)
-    try:
-        await _publish(row, requester, facts, progress)
-    except (BotoCoreError, ClientError):
-        logger.warning("field visit report %s: storage failed; retrying", report_id, exc_info=True)
-        await store.retry_later(report_id, STORAGE_FAILED)
+    await _publish(row, requester, facts, progress)
 
 
 async def run_next(deadline: float) -> bool:
     report_id = await store.claim(WORKER_ID)
     if report_id is None:
         return False
-    await _advance(report_id, deadline)
+    try:
+        await _advance(report_id, deadline)
+    except Exception:
+        logger.exception("field visit report %s: pass failed; retrying", report_id)
+        await store.retry_later(report_id, RETRYING, final=GAVE_UP)
     return True
 
 

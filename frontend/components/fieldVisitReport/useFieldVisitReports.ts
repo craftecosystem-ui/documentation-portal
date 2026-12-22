@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
+  REPORT_POLL_FAILURES_MAX,
   REPORT_POLL_LIMIT_MS,
   REPORT_POLL_MS,
   fetchReport,
   fetchReports,
   isPending,
+  pollBackoff,
   type FieldVisitReport
 } from "@/lib/fieldVisitReport/api";
 
@@ -41,10 +43,16 @@ export function useFieldVisitReports(workshopId: string): ReportList {
   const generation = useRef(0);
   const startedAt = useRef(0);
   const pagedOn = useRef(false);
+  const latest = useRef<FieldVisitReport[] | null>(null);
+
+  useEffect(() => {
+    latest.current = items;
+  }, [items]);
 
   useEffect(() => {
     const mine = ++generation.current;
     let timer: number | undefined;
+    let failures = 0;
     startedAt.current = Date.now();
     setGaveUp(false);
 
@@ -57,12 +65,19 @@ export function useFieldVisitReports(workshopId: string): ReportList {
             if (!pagedOn.current) setNextCursor(page.nextCursor);
             setCanGenerate(page.canGenerate);
             setFailure(null);
+            failures = 0;
             if (!page.items.some(isPending)) return;
             if (Date.now() - startedAt.current >= REPORT_POLL_LIMIT_MS) setGaveUp(true);
             else load(REPORT_POLL_MS);
           })
           .catch((error: unknown) => {
-            if (generation.current === mine) setFailure(error ?? new Error("load failed"));
+            if (generation.current !== mine) return;
+            setFailure(error ?? new Error("load failed"));
+            if (!(latest.current ?? []).some(isPending)) return;
+            failures += 1;
+            const late = Date.now() - startedAt.current >= REPORT_POLL_LIMIT_MS;
+            if (late || failures >= REPORT_POLL_FAILURES_MAX) setGaveUp(true);
+            else load(pollBackoff(failures));
           });
       }, delay);
     };
