@@ -2,7 +2,8 @@ package com.fieldrepository.app.analytics
 
 internal object RequestActions {
     val IGNORED: List<Pair<String, String>> = listOf(
-        "DELETE" to "/media/object"
+        "DELETE" to "/media/object",
+        "POST" to "/themes/tags/{id}/decision"
     )
 
     val RULES: List<Pair<Pair<String, String>, ScreenAction>> = listOf(
@@ -91,6 +92,8 @@ internal object RequestActions {
         ("PUT" to "/settings/transcription-providers") to ScreenAction.SAVE,
         ("POST" to "/tasks") to ScreenAction.SAVE,
         ("POST" to "/tasks/batch") to ScreenAction.SAVE,
+        ("POST" to "/themes/codebooks") to ScreenAction.SAVE,
+        ("POST" to "/themes/tags") to ScreenAction.SAVE,
         ("POST" to "/tools") to ScreenAction.SAVE,
         ("PUT" to "/transcripts/budget") to ScreenAction.SAVE,
         ("POST" to "/usage/consent") to ScreenAction.SAVE,
@@ -262,6 +265,12 @@ internal object RequestActions {
         ("DELETE" to "/tasks/batch/{id}") to ScreenAction.DELETE,
         ("DELETE" to "/tasks/{id}") to ScreenAction.DELETE,
         ("PATCH" to "/tasks/{id}") to ScreenAction.SAVE,
+        ("PATCH" to "/themes/codebooks/{id}") to ScreenAction.SAVE,
+        ("GET" to "/themes/codebooks/{id}/export") to ScreenAction.EXPORT,
+        ("POST" to "/themes/codebooks/{id}/suggestions") to ScreenAction.SUBMIT,
+        ("POST" to "/themes/codebooks/{id}/themes") to ScreenAction.SAVE,
+        ("DELETE" to "/themes/tags/{id}") to ScreenAction.DELETE,
+        ("PATCH" to "/themes/{id}") to ScreenAction.SAVE,
         ("DELETE" to "/tools/{id}") to ScreenAction.DELETE,
         ("PATCH" to "/tools/{id}") to ScreenAction.SAVE,
         ("POST" to "/tools/{id}/artisans") to ScreenAction.SAVE,

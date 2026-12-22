@@ -20,6 +20,7 @@ from app.services.search_indexer import (
     drain as drain_search_index,
     embed_pending as embed_search_documents,
 )
+from app.services.themes import suggest as theme_suggestions
 from app.services.weekly_digest import run_weekly_digests
 from app.services.workshop_auto_map import maybe_run_nightly_auto_map
 from app.transcription import workdir
@@ -140,6 +141,10 @@ async def _run() -> None:
                 await archive_engine.drain(recover_stale=True)
             except Exception:
                 logger.exception("Archive answer pass failed; backing off")
+            try:
+                await theme_suggestions.drain(recover_stale=True)
+            except Exception:
+                logger.exception("Theme suggestion pass failed; backing off")
             with suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(stop.wait(), timeout=interval)
     finally:

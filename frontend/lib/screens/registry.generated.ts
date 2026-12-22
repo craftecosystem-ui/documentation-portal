@@ -97,7 +97,10 @@ export const SCREEN_NAMES = [
   "users.view",
   "settings",
   "ask.list",
-  "ask.answer"
+  "ask.answer",
+  "theme.codebooks",
+  "theme.codebook",
+  "theme.matrix"
 ] as const;
 
 export type ScreenName = (typeof SCREEN_NAMES)[number];
@@ -183,7 +186,10 @@ export const SCREEN_ROUTES: ReadonlyArray<readonly [string, ScreenName]> = [
   ["/users/[id]", "users.view"],
   ["/settings", "settings"],
   ["/ask", "ask.list"],
-  ["/ask/[id]", "ask.answer"]
+  ["/ask/[id]", "ask.answer"],
+  ["/themes", "theme.codebooks"],
+  ["/themes/[id]", "theme.codebook"],
+  ["/themes/[id]/matrix", "theme.matrix"]
 ];
 
 export const PUBLIC_SCREENS: ReadonlySet<ScreenName> = new Set<ScreenName>([
@@ -199,7 +205,8 @@ export const PUBLIC_SCREENS: ReadonlySet<ScreenName> = new Set<ScreenName>([
 ]);
 
 export const IGNORED_REQUESTS: ReadonlyArray<readonly [string, string]> = [
-  ["DELETE", "/media/object"]
+  ["DELETE", "/media/object"],
+  ["POST", "/themes/tags/{id}/decision"]
 ];
 
 export const REQUEST_RULES: ReadonlyArray<readonly [string, string, ScreenAction]> = [
@@ -288,6 +295,8 @@ export const REQUEST_RULES: ReadonlyArray<readonly [string, string, ScreenAction
   ["PUT", "/settings/transcription-providers", "save"],
   ["POST", "/tasks", "save"],
   ["POST", "/tasks/batch", "save"],
+  ["POST", "/themes/codebooks", "save"],
+  ["POST", "/themes/tags", "save"],
   ["POST", "/tools", "save"],
   ["PUT", "/transcripts/budget", "save"],
   ["POST", "/usage/consent", "save"],
@@ -459,6 +468,12 @@ export const REQUEST_RULES: ReadonlyArray<readonly [string, string, ScreenAction
   ["DELETE", "/tasks/batch/{id}", "delete"],
   ["DELETE", "/tasks/{id}", "delete"],
   ["PATCH", "/tasks/{id}", "save"],
+  ["PATCH", "/themes/codebooks/{id}", "save"],
+  ["GET", "/themes/codebooks/{id}/export", "export"],
+  ["POST", "/themes/codebooks/{id}/suggestions", "submit"],
+  ["POST", "/themes/codebooks/{id}/themes", "save"],
+  ["DELETE", "/themes/tags/{id}", "delete"],
+  ["PATCH", "/themes/{id}", "save"],
   ["DELETE", "/tools/{id}", "delete"],
   ["PATCH", "/tools/{id}", "save"],
   ["POST", "/tools/{id}/artisans", "save"],

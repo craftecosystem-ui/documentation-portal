@@ -1,6 +1,7 @@
 {
   "ignoredRequests": [
-    {"method": "DELETE", "route": "/media/object"}
+    {"method": "DELETE", "route": "/media/object"},
+    {"method": "POST", "route": "/themes/tags/{id}/decision"}
   ],
   "requestRules": [
     {"method": "DELETE", "route": "/aadhaar/self", "action": "delete"},
@@ -88,6 +89,8 @@
     {"method": "PUT", "route": "/settings/transcription-providers", "action": "save"},
     {"method": "POST", "route": "/tasks", "action": "save"},
     {"method": "POST", "route": "/tasks/batch", "action": "save"},
+    {"method": "POST", "route": "/themes/codebooks", "action": "save"},
+    {"method": "POST", "route": "/themes/tags", "action": "save"},
     {"method": "POST", "route": "/tools", "action": "save"},
     {"method": "PUT", "route": "/transcripts/budget", "action": "save"},
     {"method": "POST", "route": "/usage/consent", "action": "save"},
@@ -259,6 +262,12 @@
     {"method": "DELETE", "route": "/tasks/batch/{id}", "action": "delete"},
     {"method": "DELETE", "route": "/tasks/{id}", "action": "delete"},
     {"method": "PATCH", "route": "/tasks/{id}", "action": "save"},
+    {"method": "PATCH", "route": "/themes/codebooks/{id}", "action": "save"},
+    {"method": "GET", "route": "/themes/codebooks/{id}/export", "action": "export"},
+    {"method": "POST", "route": "/themes/codebooks/{id}/suggestions", "action": "submit"},
+    {"method": "POST", "route": "/themes/codebooks/{id}/themes", "action": "save"},
+    {"method": "DELETE", "route": "/themes/tags/{id}", "action": "delete"},
+    {"method": "PATCH", "route": "/themes/{id}", "action": "save"},
     {"method": "DELETE", "route": "/tools/{id}", "action": "delete"},
     {"method": "PATCH", "route": "/tools/{id}", "action": "save"},
     {"method": "POST", "route": "/tools/{id}/artisans", "action": "save"},

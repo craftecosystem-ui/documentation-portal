@@ -71,6 +71,7 @@ import com.fieldrepository.app.transcript.data.TranscriptUnavailable
 import com.fieldrepository.app.transcript.data.TurnHistoryEntry
 import com.fieldrepository.app.transcript.data.transcriptError
 import com.fieldrepository.app.transcript.portal.TranscriptPortal
+import com.fieldrepository.app.themes.data.ThemesApi
 import com.fieldrepository.app.ui.FieldCircularProgressIndicator
 import com.fieldrepository.app.ui.field
 import kotlinx.coroutines.CancellationException
@@ -199,6 +200,8 @@ private class RepositoryHost(
     private val onReload: () -> Unit,
 ) : TranscriptHost() {
     private val server get() = repo.server
+
+    override val themes: ThemesApi? = TranscriptPortal.themes(context)
 
     override fun copy(text: String) = copyToClipboard(context, text)
 

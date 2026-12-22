@@ -37,7 +37,23 @@ const WEB = {
   back10: "Back 10 seconds",
   forward10: "Forward 10 seconds",
   speed: "Speed {rate}×",
-  speedLabel: "Playback speed {rate}×"
+  speedLabel: "Playback speed {rate}×",
+  tagPassage: "Tag passage",
+  tagPassageTitle: "Tag passage",
+  themeCodebook: "Codebook",
+  themeChoose: "Theme",
+  themeNone: "This codebook has no themes yet.",
+  themeLoading: "Loading themes…",
+  themeNote: "Note",
+  themeTag: "Tag",
+  themeTagged: "Tagged",
+  themeTaggedHere: "Tagged here",
+  themeTranscriptChanged: "Transcript changed since this tag",
+  themeRange: "From {start} to {end}",
+  themeRemove: "Remove",
+  themeMore: "Show more",
+  themeLoadFailed: "Couldn't load the themes.",
+  themeTagFailed: "Couldn't save the tag. Try again."
 } as const;
 
 export type TranscriptStringKey = keyof typeof SHARED.strings | keyof typeof WEB;
