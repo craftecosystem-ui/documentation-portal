@@ -4,6 +4,13 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.insert
+import com.fieldrepository.app.analytics.Door
+import com.fieldrepository.app.analytics.ScreenAction
+import com.fieldrepository.app.analytics.ScreenId
+import com.fieldrepository.app.analytics.ScreenNames
+import com.fieldrepository.app.analytics.ScreenTracker
+import com.fieldrepository.app.analytics.TrackScreen
+import com.fieldrepository.app.analytics.trackAction
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.portal.sessionLocationCard
 import com.fieldrepository.app.questionnaire.ui.LocalSessionLocationCard
@@ -671,6 +678,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        ScreenTracker.start(applicationContext)
+        lifecycle.addObserver(ScreenTracker.lifecycle)
         takePasswordLink(intent, restored = savedInstanceState != null)
         if (savedInstanceState == null) LocalAlerts.takeTap(intent)
         if (savedInstanceState == null) com.fieldrepository.app.explorer.data.ExplorerDownloadsTap.take(intent)
@@ -710,7 +719,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class EntryMode(
+internal enum class EntryMode(
     val label: String,
     val actionTitle: String,
     val editable: Boolean = false,
@@ -798,7 +807,7 @@ internal fun restorableScreenSamples(): List<String> = listOf(
     Screen.RemoteRecord("craft", "c1", from = Screen.Dashboard),
 ).plus(restorableObjects.values).map(::encodeScreen)
 
-private sealed interface Screen {
+internal sealed interface Screen {
     data object Dashboard : Screen
     data class Create(
         val mode: EntryMode,
@@ -822,12 +831,10 @@ private sealed interface Screen {
     data object DataBrowser : Screen
     data class AdminHub(val section: AdminHubEntry? = null) : Screen
     data class RemoteRecord(val type: String, val id: String, val from: Screen? = null) : Screen
-    data object UsageRecording : Screen {
-        override val analyticsName: String = "settings.usage"
-    }
+    data object UsageRecording : Screen
 }
 
-private data class Prefill(
+internal data class Prefill(
     val artisanId: String? = null,
     val artisanName: String? = null,
     val place: String? = null,
@@ -1107,6 +1114,18 @@ private fun RepositoryApp(
             .safeDrawingPadding()
             .padding(16.dp)
     ) {
+        TrackScreen(
+            when {
+                loading -> null
+                user == null && challenge != null -> Door.TWO_STEP
+                user == null && redeemingLink -> Door.SET_PASSWORD_LINK
+                user == null && forgotPassword -> Door.FORGOT_PASSWORD
+                user == null -> Door.SIGN_IN
+                usageConsentBlocks(user) -> Door.USAGE_CONSENT
+                mustChangePasswordBlocks(user) -> Door.PASSWORD_CHANGE
+                else -> null
+            }?.let { ScreenNames.of(it) }
+        )
         when {
             loading -> Text("Loading…", color = Muted, modifier = Modifier.align(Alignment.Center))
             user == null && challenge != null -> TwoStepChallengeForm(
@@ -1796,6 +1815,8 @@ private fun HomeScreen(
         scrollRestoreFor = if (leaving is Screen.View || leaving is Screen.Edit || leaving is Screen.RemoteRecord) target else null
         screen = target
     }
+
+    TrackScreen(ScreenNames.of(screen))
 
     val headerTitle: String? = when (val s = screen) {
         is Screen.Dashboard -> null
@@ -2608,6 +2629,7 @@ private fun HomeScreen(
                 }
 
                 if (showWalkthrough && pendingUpdate == null) {
+                    TrackScreen(ScreenId.WALKTHROUGH)
                     WalkthroughDialog(
                         user = user,
                         onFinish = { finishWalkthrough() },
@@ -4566,6 +4588,7 @@ internal fun AudioClipRecorder(
             val target = createAppFile(context, "question-audio-", ".m4a").also { file = it }
             val started = com.fieldrepository.app.legacyrecording.LegacyTake.start(takeOwner, target) { com.fieldrepository.app.legacyrecording.LegacyTake.Media(createAudioRecorder(context, target).also { it.start() }) }.recorder
             com.fieldrepository.app.legacyrecording.LegacyRecordingService.start(context)
+            trackAction(ScreenAction.RECORD)
             recorder = started
             recordingFile = target
             phase = RecPhase.RECORDING
@@ -4699,6 +4722,7 @@ private val heldTakeOwner = Any()
 private fun startHeldTake(context: Context, file: File): MediaRecorder {
     val started = com.fieldrepository.app.legacyrecording.LegacyTake.start(heldTakeOwner, file) { com.fieldrepository.app.legacyrecording.LegacyTake.Media(createAudioRecorder(context, file).also { it.start() }) }.recorder
     com.fieldrepository.app.legacyrecording.LegacyRecordingService.start(context)
+    trackAction(ScreenAction.RECORD)
     return started
 }
 
@@ -4792,7 +4816,10 @@ private fun MediaCaptureSection(
     )
     val takeVideo = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { success ->
         val uri = pendingCaptureUri
-        if (success && uri != null) media.uris = media.uris + uri
+        if (success && uri != null) {
+            media.uris = media.uris + uri
+            trackAction(ScreenAction.RECORD)
+        }
         pendingCaptureUri = null
     }
     val pickMeasurement = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -9533,7 +9560,7 @@ private fun OrphanRecordingsCard(repository: FieldRepository, onError: (String) 
 
 private const val COMPLETION_OPTION_ID = "__completion__"
 
-private enum class AdminHubEntry(
+internal enum class AdminHubEntry(
     val label: String,
     val description: String,
     val icon: ImageVector,

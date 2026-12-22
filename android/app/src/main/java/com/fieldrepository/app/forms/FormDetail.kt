@@ -56,6 +56,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import java.io.File
+import com.fieldrepository.app.analytics.ScreenAction
+import com.fieldrepository.app.analytics.trackAction
 
 data class FormActions(
     val edit: Boolean,
@@ -456,4 +458,5 @@ fun shareBundle(context: Context, form: QForm) {
     val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
     val send = Intent(Intent.ACTION_SEND).setType(FormBundles.MIME).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     context.startActivity(Intent.createChooser(send, FormsCopy.SEND_TO_PHONE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    trackAction(ScreenAction.SHARE)
 }

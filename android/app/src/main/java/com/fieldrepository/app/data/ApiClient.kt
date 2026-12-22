@@ -2,6 +2,7 @@ package com.fieldrepository.app.data
 
 import com.fieldrepository.app.questionnaire.data.ClientClock
 import com.fieldrepository.app.BuildConfig
+import com.fieldrepository.app.analytics.screenActionInterceptor
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -136,6 +137,7 @@ object ApiClient {
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
+            .addInterceptor(screenActionInterceptor())
             .addInterceptor(clientAppInterceptor())
             .addInterceptor(gatewayRetry())
             .addInterceptor(RequestGate.shared.interceptor { tokenStore.getToken() })
