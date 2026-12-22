@@ -64,7 +64,9 @@ turn back to the queue without spending an attempt.
    transcription budget is used up, or the asker's daily questions run out), the report still
    finishes, with a warning saying which sections are waiting and when to make it again.
 5. A short limit, such as the hourly allowance for paid calls, puts the report back in the queue
-   until the limit says it may try again, for up to three attempts.
+   until the limit says it may try again, for up to three attempts. So does a consent change on a
+   recording while its section is being summarised (`CONSENT_CHANGED`): the next pass reads consent
+   again and writes the section without the refused recording.
 6. Any other failure in a pass is logged and retried with backoff; after three attempts the report
    is `FAILED` with its reason.
 
