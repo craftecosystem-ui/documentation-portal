@@ -168,6 +168,19 @@ sealed interface ReviewSend {
     data object Queued : ReviewSend
 }
 
+sealed interface BulkReviewSend {
+    data class Sent(val answer: BulkApproveResponse) : BulkReviewSend
+
+    data object Queued : BulkReviewSend
+}
+
+data class ReviewRefusal(val reason: String?, val notes: String?)
+
+const val REVIEW_APPROVE = "review-approve"
+const val REVIEW_REJECT = "review-reject"
+const val REVIEW_REVISE = "review-revise"
+const val REVIEW_BULK_APPROVE = "review-bulk-approve"
+
 internal fun isUnanswered(error: Throwable): Boolean =
     error is IOException || error.isTransportFailure() ||
         (error is HttpException && error.code() in setOf(502, 503, 504))
@@ -900,16 +913,46 @@ class FieldRepository(
 
     suspend fun myReturnedRecords(): ReturnedListDto = api.myReturnedRecords()
 
-    suspend fun bulkApprove(items: List<PendingReviewDto>): BulkApproveResponse =
-        api.bulkApprove(BulkApproveRequest(items = items.map { BulkApproveItem(it.recordType, it.id) }))
+    suspend fun bulkApprove(context: Context, items: List<PendingReviewDto>, label: String): BulkReviewSend {
+        val body = BulkApproveRequest(items = items.map { BulkApproveItem(it.recordType, it.id) })
+        val payload = offlineJson.encodeToString(BulkApproveRequest.serializer(), body)
+        val answer = sendOrQueue(context, REVIEW_BULK_APPROVE, payload, label, targetId = null) { key ->
+            api.bulkApprove(body, key)
+        }
+        return answer?.let { BulkReviewSend.Sent(it) } ?: BulkReviewSend.Queued
+    }
 
     suspend fun approveRecord(context: Context, recordType: String, recordId: String, label: String): ReviewSend =
-        sendReviewDecision(context, "review-approve", QueuedReviewDecision(recordType, recordId), label)
+        sendReviewDecision(context, REVIEW_APPROVE, QueuedReviewDecision(recordType, recordId), label)
+
+    suspend fun rejectRecord(
+        context: Context,
+        recordType: String,
+        recordId: String,
+        label: String,
+        decision: ReviewRefusal
+    ): ReviewSend = sendReviewDecision(
+        context,
+        REVIEW_REJECT,
+        QueuedReviewDecision(recordType, recordId, decision.notes?.blankToNull(), decision.reason?.blankToNull()),
+        label
+    )
+
+    suspend fun reviseRecord(
+        context: Context,
+        recordType: String,
+        recordId: String,
+        label: String,
+        decision: ReviewRefusal
+    ): ReviewSend = sendReviewDecision(
+        context,
+        REVIEW_REVISE,
+        QueuedReviewDecision(recordType, recordId, decision.notes?.blankToNull(), decision.reason?.blankToNull()),
+        label
+    )
 
     suspend fun rejectMedia(context: Context, mediaId: String, label: String, reason: String?, notes: String?): ReviewSend =
-        sendReviewDecision(
-            context, "review-reject", QueuedReviewDecision("media", mediaId, notes?.blankToNull(), reason), label
-        )
+        rejectRecord(context, "media", mediaId, label, ReviewRefusal(reason = reason, notes = notes))
 
     suspend fun recordMediaReview(recordType: String, recordId: String): RecordMediaReviewDto =
         api.recordMediaReview(recordType, recordId)
@@ -917,8 +960,9 @@ class FieldRepository(
     private suspend fun postReviewDecision(type: String, decision: QueuedReviewDecision, key: String?): JsonElement {
         val body = ReviewActionRequest(notes = decision.notes?.blankToNull(), reason = decision.reason?.blankToNull())
         return when (type) {
-            "review-approve" -> api.approveRecord(decision.recordType, decision.recordId, body, key)
-            "review-reject" -> api.rejectRecord(decision.recordType, decision.recordId, body, key)
+            REVIEW_APPROVE -> api.approveRecord(decision.recordType, decision.recordId, body, key)
+            REVIEW_REJECT -> api.rejectRecord(decision.recordType, decision.recordId, body, key)
+            REVIEW_REVISE -> api.reviseRecord(decision.recordType, decision.recordId, body, key)
             else -> throw SerializationException("Unknown review decision: $type")
         }
     }
@@ -929,32 +973,37 @@ class FieldRepository(
         decision: QueuedReviewDecision,
         label: String
     ): ReviewSend {
+        val payload = offlineJson.encodeToString(QueuedReviewDecision.serializer(), decision)
+        val answer = sendOrQueue(context, type, payload, label, targetId = decision.recordId) { key ->
+            postReviewDecision(type, decision, key) as? JsonObject ?: JsonObject(emptyMap())
+        } ?: return ReviewSend.Queued
+        return ReviewSend.Sent(
+            status = (answer["status"] as? JsonPrimitive)?.contentOrNull,
+            mediaApproved = (answer["mediaApproved"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+        )
+    }
+
+    private suspend fun <T : Any> sendOrQueue(
+        context: Context,
+        type: String,
+        payloadJson: String,
+        label: String,
+        targetId: String?,
+        post: suspend (String) -> T
+    ): T? {
         val key = java.util.UUID.randomUUID().toString()
         return try {
-            val answer = postReviewDecision(type, decision, key) as? JsonObject
-            ReviewSend.Sent(
-                status = (answer?.get("status") as? JsonPrimitive)?.contentOrNull,
-                mediaApproved = (answer?.get("mediaApproved") as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
-            )
+            post(key)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             if (!isUnanswered(e)) throw e
             queueOfflineEntry(
-                context, type, offlineJson.encodeToString(QueuedReviewDecision.serializer(), decision), label,
-                emptyList(), kind = OutboxKind.ACTION, targetId = decision.recordId, idempotencyKey = key
+                context, type, payloadJson, label, emptyList(),
+                kind = OutboxKind.ACTION, targetId = targetId, idempotencyKey = key
             )
-            ReviewSend.Queued
+            null
         }
-    }
-
-    suspend fun rejectRecord(recordType: String, recordId: String, reason: String? = null, notes: String? = null): String? {
-        val answer = api.rejectRecord(recordType, recordId, ReviewActionRequest(notes = notes?.blankToNull(), reason = reason))
-        return ((answer as? JsonObject)?.get("status") as? JsonPrimitive)?.contentOrNull
-    }
-
-    suspend fun reviseRecord(recordType: String, recordId: String, notes: String, reason: String? = null) {
-        api.reviseRecord(recordType, recordId, ReviewActionRequest(notes = notes, reason = reason))
     }
 
     suspend fun editReviewedRecord(recordType: String, recordId: String, fields: Map<String, String>, note: String?) {
@@ -2596,10 +2645,14 @@ class FieldRepository(
                 offlineJson.decodeFromString<TaskUpdateBody>(entry.payloadJson)
             ).id
         )
-        "review-approve", "review-reject" -> {
+        REVIEW_APPROVE, REVIEW_REJECT, REVIEW_REVISE -> {
             val decision = offlineJson.decodeFromString<QueuedReviewDecision>(entry.payloadJson)
             postReviewDecision(entry.type, decision, entry.idempotencyKey)
             CreatedRecord(decision.recordId)
+        }
+        REVIEW_BULK_APPROVE -> {
+            api.bulkApprove(offlineJson.decodeFromString<BulkApproveRequest>(entry.payloadJson), entry.idempotencyKey)
+            CreatedRecord(entry.id)
         }
         else -> throw SerializationException("Unknown offline action: ${entry.type}")
     }

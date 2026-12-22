@@ -37,6 +37,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import com.fieldrepository.app.data.FieldRepository
+import com.fieldrepository.app.data.BulkReviewSend
+import com.fieldrepository.app.data.ReviewRefusal
 import com.fieldrepository.app.data.ReviewSend
 import com.fieldrepository.app.data.LatestReviewDto
 import com.fieldrepository.app.data.RecordMediaReviewDto
@@ -110,6 +112,18 @@ object ReviewFeedbackCopy {
     fun approvalOutcome(label: String?, sent: ReviewSend): String = when (sent) {
         is ReviewSend.Queued -> QUEUED
         is ReviewSend.Sent -> approvedReceipt(label, sent.mediaApproved)
+    }
+
+    fun refusalReceipt(label: String?, sent: ReviewSend): String = when {
+        sent is ReviewSend.Queued -> QUEUED
+        (sent as ReviewSend.Sent).status == "NEEDS_REVISION" ->
+            label?.let { "Sent $it back for revision." } ?: "Sent back for revision."
+        else -> label?.let { "Rejected $it." } ?: "Rejected."
+    }
+
+    fun bulkReceipt(sent: BulkReviewSend): String = when (sent) {
+        is BulkReviewSend.Queued -> QUEUED
+        is BulkReviewSend.Sent -> bulkReceipt(sent.answer.approved, sent.answer.failed, sent.answer.mediaApproved)
     }
 
     const val QUEUED = "Saved on this phone. It sends when you reconnect."
@@ -405,14 +419,20 @@ fun RecordReviewBar(
                     "approve" -> ReviewFeedbackCopy.approvalOutcome(
                         null, repository.approveRecord(context, recordType, recordId, "Approval")
                     )
-                    "revise" -> {
-                        repository.reviseRecord(recordType, recordId, note.trim(), reason?.takeIf { it.fixable }?.code)
-                        "Sent back for revision."
-                    }
-                    else -> {
-                        val outcome = repository.rejectRecord(recordType, recordId, reason?.code, note)
-                        if (outcome == "NEEDS_REVISION") "Sent back for revision." else "Rejected."
-                    }
+                    "revise" -> ReviewFeedbackCopy.refusalReceipt(
+                        null,
+                        repository.reviseRecord(
+                            context, recordType, recordId, "Revision",
+                            ReviewRefusal(reason = reason?.takeIf { it.fixable }?.code, notes = note.trim())
+                        )
+                    )
+                    else -> ReviewFeedbackCopy.refusalReceipt(
+                        null,
+                        repository.rejectRecord(
+                            context, recordType, recordId, "Refusal",
+                            ReviewRefusal(reason = reason?.code, notes = note)
+                        )
+                    )
                 }
             }.onSuccess { message ->
                 decided = true

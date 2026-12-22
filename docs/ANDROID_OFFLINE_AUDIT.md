@@ -198,6 +198,7 @@ AI keys and two-step state.
 | Sign-in and two-step challenge (`LoginScreen` `MainActivity.kt:1006`, `TwoStepChallengeForm`). An already signed-in user opens the app offline from the cached profile (`MainActivity.kt:695`) | OK | OK |
 | Two-step verification settings, My AI keys, API keys (secrets): never cached | OK | OK |
 | Reviews and approvals, Recovered recordings, User feedback (admin), Tool assignments (`ToolAssignScreen`), Tasks admin (`TaskAdminScreen.kt`), Workshop assignments and access requests, Access roster (`AccessRosterScreen.kt`), Settings, Users (`UserManagementForm`), Sharing (`SharingForm`), Workshop access (`WorkshopAccessScreen`), Questionnaire builder (`QuestionnaireBuilder`), Delete record (`DeleteRecordSection`). Reads were not cached | GAP (reads) | OK by decision: reads now cached, writes online-only |
+| Review decisions: approve, reject, send back, approve ticked records, reject a file (`FieldRepository.sendReviewDecision`, `bulkApprove`) | GAP (writes) | Queued in the outbox under the `Idempotency-Key` the attempt sent; the server answers a replay with the first decision |
 
 ### Across every screen
 
