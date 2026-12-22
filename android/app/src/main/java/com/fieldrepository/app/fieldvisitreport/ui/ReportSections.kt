@@ -1,6 +1,5 @@
 package com.fieldrepository.app.fieldvisitreport.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,17 +7,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -28,7 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.archive.data.ArchiveCitation
-import com.fieldrepository.app.archive.data.ArchiveText
+import com.fieldrepository.app.archive.ui.CitationRow
 import com.fieldrepository.app.fieldvisitreport.data.CoverageInterview
 import com.fieldrepository.app.fieldvisitreport.data.CoverageSection
 import com.fieldrepository.app.fieldvisitreport.data.ReportCell
@@ -187,34 +180,6 @@ internal fun Coverage(coverage: ReportCoverage) {
 }
 
 @Composable
-private fun QuoteRow(citation: ArchiveCitation, onPlay: () -> Unit) {
-    val source = listOfNotNull(
-        citation.recording.title?.takeIf { it.isNotBlank() },
-        citation.recording.recorded?.takeIf { it.isNotBlank() },
-        ArchiveText.clock(citation.startMs),
-    ).joinToString(" · ")
-    Surface(
-        onClick = onPlay,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("“${citation.quote}”", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                Text(source, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted)
-            }
-        }
-    }
-}
-
-@Composable
 private fun Finding(row: CoverageSection, entry: ReportSection?, pending: Boolean, onPlay: (ArchiveCitation) -> Unit) {
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -232,7 +197,7 @@ private fun Finding(row: CoverageSection, entry: ReportSection?, pending: Boolea
                 }
                 entry.citations.forEachIndexed { index, citation ->
                     key(citation.turnId ?: "${citation.mediaId}:$index") {
-                        QuoteRow(citation = citation, onPlay = { onPlay(citation) })
+                        CitationRow(citation = citation, onPlay = { onPlay(citation) })
                     }
                 }
             }
