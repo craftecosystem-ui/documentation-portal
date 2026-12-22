@@ -9,6 +9,7 @@ from app.transcription.contract import ApiKey
 from app.transcription.transcript import gemini
 from app.transcription.transcript.citations import (
     ANSWER_MAX_CHARS,
+    CONTEXT_MAX_CHARS,
     QUESTION_MAX_CHARS,
     CiteTurn,
     short_ids_for,
@@ -16,9 +17,6 @@ from app.transcription.transcript.citations import (
 )
 from app.transcription.transcript.render import timestamp
 
-BATCH_CHARS = 160_000
-BATCHES_MAX = 6
-CITATIONS_MAX = 12
 PASSAGE_OVERHEAD_CHARS = 60
 NOT_COVERED = "These recordings don't cover this."
 
@@ -31,19 +29,6 @@ ARCHIVE_SYSTEM = (
     "set covered to false and say so in one sentence.\n"
     "When they do: answer in plain English in at most six sentences. Where recordings agree or "
     "differ, say so and name the recording. Keep names, numbers and craft terms exactly. Cite every "
-    "turn you used by its id, each with a short quote copied EXACTLY, character for character, from "
-    "that turn's original or its English.\n"
-    "Reply with JSON only, in the schema given."
-)
-
-MERGE_SYSTEM = (
-    "You combine partial answers to one researcher's question. Each partial answer was written from "
-    "a different batch of interview passages; the passages they cited are given, grouped by "
-    "recording, each turn with an id, a time, a speaker, the original text and its English.\n"
-    "THE MOST IMPORTANT RULE: answer only from these passages. Never use outside knowledge and never "
-    "guess. If they do not answer the question, set covered to false and say so in one sentence.\n"
-    "When they do: write one answer in plain English in at most six sentences. Where recordings agree "
-    "or differ, say so and name the recording. Keep names, numbers and craft terms exactly. Cite every "
     "turn you used by its id, each with a short quote copied EXACTLY, character for character, from "
     "that turn's original or its English.\n"
     "Reply with JSON only, in the schema given."
@@ -79,6 +64,7 @@ class Passage:
     recording: Recording
     turn: CiteTurn
     position: int
+    end_ms: int = 0
     score: float = 0.0
 
     @property
@@ -91,6 +77,7 @@ class ArchiveCitation:
     media_id: str
     turn_id: str
     start_ms: int
+    end_ms: int
     quote: str
 
     def as_json(self) -> dict[str, Any]:
@@ -98,6 +85,7 @@ class ArchiveCitation:
             "mediaId": self.media_id,
             "turnId": self.turn_id,
             "startMs": self.start_ms,
+            "endMs": self.end_ms,
             "quote": self.quote,
         }
 
@@ -116,12 +104,8 @@ class ArchiveResult:
 
 @dataclass(frozen=True)
 class Plan:
-    batches: list[list[Passage]]
+    passages: list[Passage]
     left_out: int
-
-    @property
-    def passages(self) -> list[Passage]:
-        return [p for batch in self.batches for p in batch]
 
     @property
     def media_ids(self) -> list[str]:
@@ -132,25 +116,15 @@ def clean_question(question: str) -> str:
     return " ".join(str(question or "").split())[:QUESTION_MAX_CHARS]
 
 
-def pack(
-    passages: list[Passage], *, batch_chars: int = BATCH_CHARS, batches_max: int = BATCHES_MAX
-) -> Plan:
-    batches: list[list[Passage]] = [[]]
+def pack(passages: list[Passage], *, room: int = CONTEXT_MAX_CHARS) -> Plan:
+    kept: list[Passage] = []
     size = 0
-    left_out = 0
     for passage in passages:
-        if passage.size > batch_chars:
-            left_out += 1
+        if size + passage.size > room:
             continue
-        if size + passage.size > batch_chars:
-            if len(batches) >= batches_max:
-                left_out += 1
-                continue
-            batches.append([])
-            size = 0
-        batches[-1].append(passage)
+        kept.append(passage)
         size += passage.size
-    return Plan([in_reading_order(b) for b in batches if b], left_out)
+    return Plan(in_reading_order(kept), len(passages) - len(kept))
 
 
 def in_reading_order(batch: list[Passage]) -> list[Passage]:
@@ -186,13 +160,23 @@ def context_message(batch: list[Passage], short: dict[str, str]) -> list[dict[st
 
 
 def verified(raw: Any, batch: list[Passage], by_short: dict[str, str]) -> list[ArchiveCitation]:
-    turns = [p.turn for p in batch]
-    media_of = {p.turn.id: p.recording.media_id for p in batch}
-    found = verify_citations(raw, turns, by_short, limit=CITATIONS_MAX)
+    quoted = (
+        [item for item in raw if isinstance(item, dict) and item.get("quote")]
+        if isinstance(raw, list)
+        else []
+    )
+    by_turn = {p.turn.id: p for p in batch}
+    found = verify_citations(quoted, [p.turn for p in batch], by_short)
     return [
-        ArchiveCitation(media_of[c.turn_id], c.turn_id, c.start_ms, c.quote)
+        ArchiveCitation(
+            by_turn[c.turn_id].recording.media_id,
+            c.turn_id,
+            c.start_ms,
+            max(by_turn[c.turn_id].end_ms, c.start_ms),
+            c.quote,
+        )
         for c in found
-        if c.quote and c.turn_id in media_of
+        if c.quote and c.turn_id in by_turn
     ]
 
 
@@ -205,50 +189,6 @@ def parse(data: dict[str, Any], batch: list[Passage], by_short: dict[str, str]) 
     return ArchiveResult(True, answer, citations)
 
 
-def _call(
-    system: str,
-    payload: dict[str, Any],
-    batch: list[Passage],
-    *,
-    keys: list[ApiKey],
-    post: Callable[..., Any] | None,
-    models: tuple[str, ...],
-) -> ArchiveResult:
-    short = short_ids_for([p.turn for p in batch])
-    by_short = {v: k for k, v in short.items()}
-    reply = gemini.generate_json(
-        system=system,
-        user=json.dumps(
-            {**payload, "recordings": context_message(batch, short)}, ensure_ascii=False
-        ),
-        keys=keys,
-        schema=ARCHIVE_SCHEMA,
-        models=models,
-        post=post,
-    )
-    result = parse(reply.data, batch, by_short)
-    result.model = reply.model
-    result.cost_usd = reply.cost_usd
-    result.input_tokens = reply.input_tokens
-    result.output_tokens = reply.output_tokens
-    result.calls = 1
-    return result
-
-
-def _cited_passages(results: list[ArchiveResult], passages: list[Passage]) -> list[Passage]:
-    cited = {c.turn_id for r in results for c in r.citations}
-    return in_reading_order([p for p in passages if p.turn.id in cited])
-
-
-def _merge_costs(target: ArchiveResult, parts: list[ArchiveResult]) -> ArchiveResult:
-    target.cost_usd = round(target.cost_usd + sum(p.cost_usd for p in parts), 6)
-    target.input_tokens += sum(p.input_tokens for p in parts)
-    target.output_tokens += sum(p.output_tokens for p in parts)
-    target.calls += sum(p.calls for p in parts)
-    target.model = target.model or next((p.model for p in parts if p.model), None)
-    return target
-
-
 def answer(
     question: str,
     plan: Plan,
@@ -258,19 +198,25 @@ def answer(
     models: tuple[str, ...] = gemini.MODELS,
 ) -> ArchiveResult:
     question = clean_question(question)
-    if not plan.batches:
+    if not plan.passages:
         return ArchiveResult(False, NOT_COVERED)
-    ask = {"question": question}
-    parts = [
-        _call(ARCHIVE_SYSTEM, ask, batch, keys=keys, post=post, models=models)
-        for batch in plan.batches
-    ]
-    if len(parts) == 1:
-        return parts[0]
-    covered = [p for p in parts if p.covered]
-    if not covered:
-        return _merge_costs(ArchiveResult(False, NOT_COVERED), parts)
-    evidence = _cited_passages(covered, plan.passages)
-    merge = {"question": question, "partialAnswers": [p.answer for p in covered]}
-    final = _call(MERGE_SYSTEM, merge, evidence, keys=keys, post=post, models=models)
-    return _merge_costs(final, parts)
+    short = short_ids_for([p.turn for p in plan.passages])
+    by_short = {v: k for k, v in short.items()}
+    reply = gemini.generate_json(
+        system=ARCHIVE_SYSTEM,
+        user=json.dumps(
+            {"question": question, "recordings": context_message(plan.passages, short)},
+            ensure_ascii=False,
+        ),
+        keys=keys,
+        schema=ARCHIVE_SCHEMA,
+        models=models,
+        post=post,
+    )
+    result = parse(reply.data, plan.passages, by_short)
+    result.model = reply.model
+    result.cost_usd = reply.cost_usd
+    result.input_tokens = reply.input_tokens
+    result.output_tokens = reply.output_tokens
+    result.calls = 1
+    return result
