@@ -103,5 +103,5 @@ way. A figure can tell default grants from active ones by basis.
 ## How this document is kept true
 
 The rule is enforced in `ledger.py` and `sharing_consent.py` and held by
-`backend/tests/test_consent_ledger.py`; the refusal effects are held by
-`backend/tests/test_consent_refusal_effects_db.py`. Change this page in both portals together.
+`backend/tests/test_consent_ledger.py`; the refusal effects module is shared with the Design
+Prototype Workshop and held by one database test there. Change this page in both portals together.
