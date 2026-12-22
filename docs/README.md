@@ -73,6 +73,7 @@ flowchart TD
 | [questionnaire/API.md](questionnaire/API.md) | Questionnaire v2 on the shared engine: sessions, takes, coverage, canonical answers, the routes both clients call |
 | [questionnaire/ANDROID.md](questionnaire/ANDROID.md) | The Android half of the questionnaire engine and how it is kept identical to the designer portal's |
 | [SEARCH.md](SEARCH.md) | One search across both portals: the per-portal index and its triggers, full-text, trigram and (behind the AI flag) meaning ranking, the signed peer search with the designer portal, consent, and the rollout order |
+| [DECISION-artisan-consent-default.md](DECISION-artisan-consent-default.md) | Owner decision, 2026-12-22: every artisan consent control starts ticked, anything unanswered counts as agreed until refused, a box left ticked is stored as `PRETICKED_UNCHANGED` and nobody asked is reported as `UNASKED_DEFAULT`. Sharing with the designer portal is refused only by a recorded refusal |
 
 ### Operating it
 

@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from app.core.db import db
+from app.services import sharing_consent
 
 CANDIDATES = 200
 TRIGRAM_THRESHOLD = 0.45
@@ -70,11 +71,7 @@ def _where(scope: Scope, p: _Params) -> str:
     if scope.shareable_only:
         clauses.append('d."shareable"')
     if scope.require_artisan_consent:
-        clauses.append(
-            'NOT EXISTS (SELECT 1 FROM unnest(d."artisanIds") AS a(id) '
-            'LEFT JOIN "ArtisanSharingConsent" c ON c."artisanId" = a.id '
-            'WHERE c."granted" IS NOT TRUE)'
-        )
+        clauses.append("NOT " + sharing_consent.refused_sql('d."artisanIds"'))
     if scope.craft_ids:
         clauses.append(f'd."craftIds" && {p.array(scope.craft_ids)}')
     if scope.craft_codes:
