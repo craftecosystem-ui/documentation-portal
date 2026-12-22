@@ -74,13 +74,14 @@ A report carries `id`, `workshopId`, `status` (`QUEUED`, `RUNNING`, `DONE`, `FAI
 `error`, `formats` and `progress` (`{done, total}` while it runs).
 
 `sections[]` holds `sectionId`, `code`, `title`, `archiveAnswerId`, `covered`, `answer`,
-`citations[]` (`mediaId`, `turnId`, `startMs`, `endMs`, `quote`, `recording`), `recordings`,
+`citations[]` (`mediaId`, `turnId`, `startMs`, `endMs`, `quote`, `openPath`, `recording`), `recordings`,
 `withheld` and `truncated`.
 
 `coverage` holds `questionnaire`, `workshop`, `sections[]` (`interviews`, `answered`, `partial`,
 `skipped`, `followUps`, `recordings`, `withheld`), `interviews[]` with one cell per section,
 `interviewees[]` with `consent` and `photo`, `followUps[]` per person, `consents`
-(`refused`, `notAsked`, `withheldRecordings`), `photos` and `photoIds`.
+(`refused`, `notAsked`, `withheldRecordings`), `photos`, `photoIds` and `summariesPending` (true when
+sections wait for a summary because a limit was reached).
 
 ## File names
 

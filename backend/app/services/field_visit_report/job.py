@@ -86,9 +86,10 @@ def _warnings(progress: Progress, facts: Inputs, rendered: files.Rendered) -> li
 
 async def _publish(row: Any, requester: Any, facts: Inputs, progress: Progress) -> None:
     gathered = await contents.collect(facts)
+    pending = PENDING_LINE if progress.halt and progress.left else None
+    gathered.coverage["summariesPending"] = pending is not None
     await store.save_coverage(row.id, gathered.coverage)
     now = datetime.now(UTC)
-    pending = PENDING_LINE if progress.halt and progress.left else None
     pictures, blobs = await asyncio.to_thread(files.load_pictures, gathered.photos, gathered.portraits)
     doc = document.build(
         gathered, progress.entries, pictures, requester=str(requester.name or ""), generated=card_date(now), pending=pending
