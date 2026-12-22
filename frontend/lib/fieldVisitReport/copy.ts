@@ -1,4 +1,12 @@
-import type { CellState, ConsentState, CoverageSection, FieldVisitReport, FollowUpKind, ReportFormat } from "@/lib/fieldVisitReport/api";
+import type {
+  CellState,
+  ConsentState,
+  CoverageSection,
+  FieldVisitReport,
+  FollowUpKind,
+  ReportCoverage,
+  ReportFormat
+} from "@/lib/fieldVisitReport/api";
 
 export const REPORT_COPY = {
   title: "Field-visit report",
@@ -112,6 +120,11 @@ export function sizeLine(report: Pick<FieldVisitReport, "pageCount" | "fileSizeB
     parts.push(mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.max(1, Math.round(report.fileSizeBytes / 1024))} KB`);
   }
   return parts.join(" · ");
+}
+
+export function workshopLine(workshop: ReportCoverage["workshop"]): string {
+  if (!workshop) return "";
+  return [workshop.dates, workshop.place, (workshop.crafts ?? []).join(", ")].filter((part) => part && part.trim()).join(" · ");
 }
 
 export function byLine(name: string): string {

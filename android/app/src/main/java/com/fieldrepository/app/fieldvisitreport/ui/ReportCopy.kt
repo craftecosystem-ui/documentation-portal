@@ -7,6 +7,7 @@ import com.fieldrepository.app.fieldvisitreport.data.FollowUpItem
 import com.fieldrepository.app.fieldvisitreport.data.ReportConsent
 import com.fieldrepository.app.fieldvisitreport.data.ReportFormat
 import com.fieldrepository.app.fieldvisitreport.data.ReportStatus
+import com.fieldrepository.app.fieldvisitreport.data.ReportWorkshop
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -78,6 +79,11 @@ object ReportCopy {
     fun download(format: String): String = "Download ${formatLabel(format)}"
 
     fun by(name: String): String = "By $name"
+
+    fun workshopLine(workshop: ReportWorkshop?): String =
+        if (workshop == null) "" else listOf(workshop.dates, workshop.place, workshop.crafts.joinToString(", "))
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
 
     fun count(n: Int, one: String, many: String = "${one}s"): String =
         "${String.format(Locale.ENGLISH, "%,d", n)} ${if (n == 1) one else many}"

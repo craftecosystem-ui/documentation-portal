@@ -7,7 +7,7 @@ import { Coverage, Glance, People } from "@/components/fieldVisitReport/ReportCo
 import { Consent, FollowUps, Findings } from "@/components/fieldVisitReport/ReportFindings";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { isPending, type FieldVisitReport } from "@/lib/fieldVisitReport/api";
-import { REPORT_COPY, byLine, progressLine, sizeLine } from "@/lib/fieldVisitReport/copy";
+import { REPORT_COPY, byLine, progressLine, sizeLine, workshopLine } from "@/lib/fieldVisitReport/copy";
 import { formatDateTime } from "@/lib/format";
 
 function percentOf(report: FieldVisitReport): number {
@@ -56,6 +56,7 @@ export function ReportView({
   return (
     <article className="panel grid gap-5 p-5 sm:p-6" aria-busy={isPending(report)}>
       <header className="grid gap-3">
+        {workshopLine(coverage?.workshop) ? <p className="text-sm text-ink-700">{workshopLine(coverage?.workshop)}</p> : null}
         <p className="text-xs text-ink-500">
           {[formatDateTime(report.createdAt), report.requestedBy?.name ? byLine(report.requestedBy.name) : "", done ? sizeLine(report) : ""]
             .filter(Boolean)
