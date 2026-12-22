@@ -1,6 +1,7 @@
 package com.fieldrepository.app.archive.data
 
 import com.fieldrepository.app.data.attempt
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -13,6 +14,7 @@ object ArchiveText {
 
     fun day(iso: String?): String? {
         if (iso.isNullOrBlank()) return null
+        if (iso.length == 10) return attempt { DAY.format(LocalDate.parse(iso)) }.getOrNull()
         val instant = attempt { OffsetDateTime.parse(iso).toInstant() }.getOrNull()
             ?: attempt { LocalDateTime.parse(iso).toInstant(ZoneOffset.UTC) }.getOrNull()
             ?: return null

@@ -28,6 +28,9 @@ object ArchiveLimits {
     const val PAGE = 20
     const val POLL_EVERY_MS = 3_000L
     const val POLL_FOR_MS = 300_000L
+    const val ASK_READ_SECONDS = 200L
+    const val INTERVIEW_PAGE = 40
+    const val SEARCH_DELAY_MS = 250L
 }
 
 @Serializable
@@ -118,3 +121,5 @@ data class ArchiveAnswerPage(
 data class ArchiveRead<T>(val value: T, val cached: Boolean)
 
 class ArchiveOffline : Exception("offline")
+
+class ArchiveStillWorking : Exception("still working")

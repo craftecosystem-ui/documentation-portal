@@ -26,6 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,6 +37,7 @@ import com.fieldrepository.app.archive.data.ArchiveAnswer
 import com.fieldrepository.app.archive.data.ArchiveLimits
 import com.fieldrepository.app.archive.data.ArchiveRepository
 import com.fieldrepository.app.archive.data.ArchiveScope
+import com.fieldrepository.app.archive.data.ArchiveStillWorking
 import com.fieldrepository.app.archive.data.ArchiveText
 import com.fieldrepository.app.archive.data.archiveFailure
 import com.fieldrepository.app.data.attempt
@@ -46,17 +50,19 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun AskQuestionForm(
     repository: ArchiveRepository,
-    scope: ArchiveScope,
+    scope: ArchiveScope?,
     onAsked: (ArchiveAnswer) -> Unit,
+    onStillWorking: () -> Unit,
     onError: (String) -> Unit,
     modifier: Modifier = Modifier,
+    draftKey: String = "${scope?.kind}:${scope?.id}",
 ) {
-    var question by rememberSaveable(scope.kind, scope.id) { mutableStateOf("") }
+    var question by rememberSaveable(draftKey) { mutableStateOf("") }
     var asking by remember { mutableStateOf(false) }
     val coroutines = rememberCoroutineScope()
-    val ready = !asking && question.trim().length >= ArchiveLimits.QUESTION_MIN
+    val ready = scope != null && !asking && question.trim().length >= ArchiveLimits.QUESTION_MIN
     val submit: () -> Unit = {
-        if (ready) {
+        if (ready && scope != null) {
             coroutines.launch {
                 asking = true
                 attempt { repository.ask(question, scope) }
@@ -64,7 +70,14 @@ internal fun AskQuestionForm(
                         question = ""
                         onAsked(answer)
                     }
-                    .onFailure { onError(archiveFailure(it, ArchiveCopy.ASK_FAILED, ArchiveCopy.OFFLINE)) }
+                    .onFailure { failure ->
+                        if (failure is ArchiveStillWorking) {
+                            question = ""
+                            onStillWorking()
+                        } else {
+                            onError(archiveFailure(failure, ArchiveCopy.ASK_FAILED, ArchiveCopy.OFFLINE))
+                        }
+                    }
                 asking = false
             }
         }
@@ -109,6 +122,19 @@ internal fun ArchiveWaitLine(text: String?, modifier: Modifier = Modifier) {
         FieldCircularProgressIndicator(modifier = Modifier.size(18.dp))
         text?.let { Text(it, color = MaterialTheme.field.muted, style = MaterialTheme.typography.bodyMedium) }
     }
+}
+
+@Composable
+internal fun ArchiveNotice(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.field.muted,
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("ask.notice"),
+    )
 }
 
 @Composable

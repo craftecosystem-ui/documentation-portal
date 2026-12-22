@@ -67,6 +67,7 @@ fun AskAnswerScreen(
     var confirmDelete by rememberSaveable(answerId) { mutableStateOf(false) }
     var playing by remember(answerId) { mutableStateOf<ArchiveCitation?>(null) }
     var polling by remember(answerId) { mutableStateOf(true) }
+    var gaveUp by remember(answerId) { mutableStateOf(false) }
     val coroutines = rememberCoroutineScope()
 
     LaunchedEffect(answerId) {
@@ -81,7 +82,10 @@ fun AskAnswerScreen(
                 .onFailure { if (answer == null) failure = archiveFailure(it, ArchiveCopy.ANSWER_FAILED, ArchiveCopy.OFFLINE) }
             val current = answer ?: break
             if (!current.pending || cached) break
-            if (started.elapsedNow().inWholeMilliseconds >= ArchiveLimits.POLL_FOR_MS) break
+            if (started.elapsedNow().inWholeMilliseconds >= ArchiveLimits.POLL_FOR_MS) {
+                gaveUp = true
+                break
+            }
             delay(ArchiveLimits.POLL_EVERY_MS)
         }
         polling = false
@@ -97,6 +101,7 @@ fun AskAnswerScreen(
                 answer = shown,
                 cached = cached,
                 polling = polling,
+                gaveUp = gaveUp,
                 sharing = sharing,
                 deleting = deleting,
                 onShare = { next ->
@@ -174,6 +179,7 @@ private fun AnswerBody(
     answer: ArchiveAnswer,
     cached: Boolean,
     polling: Boolean,
+    gaveUp: Boolean,
     sharing: Boolean,
     deleting: Boolean,
     onShare: (Boolean) -> Unit,
@@ -198,7 +204,7 @@ private fun AnswerBody(
         when {
             answer.pending && polling -> ArchiveWaitLine(ArchiveCopy.QUEUED)
             answer.pending -> Text(
-                ArchiveCopy.QUEUED,
+                if (gaveUp) ArchiveCopy.STILL_WORKING else ArchiveCopy.QUEUED,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.field.muted,
             )
