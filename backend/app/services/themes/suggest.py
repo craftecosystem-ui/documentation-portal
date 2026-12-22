@@ -7,13 +7,11 @@ from typing import Any
 from prisma.errors import UniqueViolationError
 
 from app.core.db import db
-from app.core.deps import is_content_admin
 from app.services import transcript_pipeline as pipeline, transcript_portal, transcript_store
-from app.services.themes import access, cap, codebooks, scope as scopes
+from app.services.themes import access, cap, codebooks, runs, scope as scopes
 from app.services.themes.errors import conflict, invalid, not_found, refusal
 from app.services.themes.prompt import ThemeRef, suggest as ask_model
 from app.services.themes.schemas import SuggestionCreate
-from app.services.themes.wire import iso
 from app.transcription.contract import ApiKey
 from app.transcription.transcript import gemini, insight
 from app.transcription.transcript.errors import PipelineRefused
@@ -23,7 +21,6 @@ ATTEMPTS_MAX = 3
 STALE_RUN_SECONDS = 20 * 60
 BACKOFF_SECONDS = 120
 PASS_SECONDS = 30.0
-RECENT_RUNS = 5
 WORKER_ID = "queue-service"
 NO_THEMES = "Add a theme before asking for suggestions."
 NO_TRANSCRIPT = "Choose recordings that have a transcript."
@@ -33,43 +30,8 @@ INTERRUPTED = "The suggestions were interrupted. Ask again."
 GONE = "The account that asked is gone."
 
 
-def enabled() -> bool:
-    return pipeline.enabled()
-
-
-def run_view(run: Any) -> dict[str, Any]:
-    return {
-        "id": run.id,
-        "codebookId": run.codebookId,
-        "status": str(getattr(run.status, "value", run.status)),
-        "suggested": run.suggested,
-        "withheld": run.withheld,
-        "error": run.error,
-        "mediaIds": list(run.mediaFileIds or []),
-        "createdAt": iso(run.createdAt),
-        "finishedAt": iso(run.finishedAt),
-    }
-
-
-async def recent_runs(codebook_id: str, viewer: Any) -> list[dict[str, Any]]:
-    rows = await db.themesuggestionrun.find_many(
-        where={"codebookId": codebook_id, "requestedById": access.user_id(viewer)},
-        order=[{"createdAt": "desc"}, {"id": "desc"}],
-        take=RECENT_RUNS,
-    )
-    return [run_view(r) for r in rows]
-
-
-async def get_run(run_id: str, viewer: Any) -> dict[str, Any]:
-    access.require_coder(viewer)
-    run = await db.themesuggestionrun.find_unique(where={"id": run_id})
-    if run is None or not (run.requestedById == access.user_id(viewer) or is_content_admin(viewer)):
-        raise not_found()
-    return run_view(run)
-
-
 async def spend_gate() -> list[ApiKey]:
-    if not enabled():
+    if not runs.enabled():
         raise PipelineRefused("NOT_FOUND", "Not found", 404)
     budget = await pipeline.budget_view()
     if budget.get("pausedByBudget") or budget.get("state") == insight.PAUSED:
@@ -140,8 +102,8 @@ async def create_run(codebook_id: str, body: SuggestionCreate, viewer: Any) -> d
     media_ids = await _checked_media(codebook, body.mediaIds, viewer)
     found = await _existing(viewer, body.clientKey)
     if found is not None:
-        return run_view(found)
-    if not enabled():
+        return runs.run_view(found)
+    if not runs.enabled():
         raise not_found()
     uid = access.user_id(viewer)
     await cap.take_allowance(uid)
@@ -155,7 +117,7 @@ async def create_run(codebook_id: str, body: SuggestionCreate, viewer: Any) -> d
         raise
     if not created:
         await cap.refund_allowance(uid)
-    return run_view(run)
+    return runs.run_view(run)
 
 
 def _status(value: str) -> str:
@@ -294,8 +256,22 @@ async def _one(run: Any, media_id: str, themes: list[ThemeRef], requester: Any) 
     return SENT
 
 
+_SENT_SQL = (
+    'SELECT DISTINCT s."mediaFileId" FROM "TranscriptSpend" s JOIN "ThemeSuggestionRun" r ON r."id" = $1 '
+    'WHERE s."kind" = $2 AND s."mediaFileId" = ANY(r."mediaFileIds") AND r."startedAt" IS NOT NULL '
+    'AND s."createdAt" >= r."startedAt"'
+)
+
+
+async def sent_media(run_id: str) -> set[str]:
+    rows = await db.query_raw(_SENT_SQL, run_id, KIND_THEME_SUGGEST)
+    return {str(r["mediaFileId"]) for r in rows}
+
+
 async def _run(run_id: str) -> bool:
-    run = await db.themesuggestionrun.find_unique(where={"id": run_id}, include={"codebook": {"include": {"themes": True}}})
+    run = await db.themesuggestionrun.find_unique(
+        where={"id": run_id}, include={"codebook": {"include": {"themes": True}}}
+    )
     if run is None:
         return False
     requester = await db.user.find_unique(where={"id": run.requestedById}) if run.requestedById else None
@@ -311,10 +287,7 @@ async def _run(run_id: str) -> bool:
         await _finish(run.id, "FAILED", error=NO_THEMES)
         return False
     await spend_gate()
-    done = {
-        t.mediaFileId
-        for t in await db.themetag.find_many(where={"suggestionRunId": run.id}, distinct=["mediaFileId"])
-    }
+    done = await sent_media(run.id)
     outcomes = [
         await _one(run, media_id, themes, requester)
         for media_id in run.mediaFileIds or []
@@ -323,6 +296,12 @@ async def _run(run_id: str) -> bool:
     await _withheld(run.id, outcomes.count(WITHHELD))
     await _finish(run.id, "DONE")
     return SENT in outcomes or bool(done)
+
+
+async def _fail(run_id: str, requester: str | None, message: str) -> None:
+    await _finish(run_id, "FAILED", error=message)
+    if not await sent_media(run_id):
+        await cap.refund_allowance(requester)
 
 
 async def run_next() -> bool:
@@ -339,8 +318,10 @@ async def run_next() -> bool:
         if exc.code == AI_UNAVAILABLE and row is not None and row.attempts < ATTEMPTS_MAX:
             await _requeue(run_id, BACKOFF_SECONDS)
         else:
-            await _finish(run_id, "FAILED", error=INTERRUPTED if exc.code == "NOT_FOUND" else exc.message)
-            await cap.refund_allowance(requester)
+            await _fail(run_id, requester, INTERRUPTED if exc.code == "NOT_FOUND" else exc.message)
+    except Exception:
+        await _fail(run_id, requester, INTERRUPTED)
+        raise
     return True
 
 

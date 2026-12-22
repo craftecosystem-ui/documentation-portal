@@ -13,6 +13,7 @@ from app.services.themes import (
     codebooks,
     export,
     matrix,
+    runs,
     scope as scopes,
     sources,
     suggest,
@@ -135,7 +136,7 @@ async def create_suggestions(
 
 @router.get("/suggestions/{run_id}")
 async def get_suggestions(run_id: str, user: Any = Depends(get_current_user)) -> dict[str, Any]:
-    return await suggest.get_run(run_id, user)
+    return await runs.get_run(run_id, user)
 
 
 @router.get("/codebooks/{codebook_id}/matrix")

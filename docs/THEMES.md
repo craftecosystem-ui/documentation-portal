@@ -39,8 +39,10 @@ The backend is the same in both portals: shared files are listed in `shared/them
   rejecting a suggestion records who decided and when. Tagging a range that already holds a suggestion for the
   same theme accepts that suggestion.
 - **Matrix and export** count accepted tags only, on recordings and answers the viewer can read, grouped by
-  questionnaire session, else by recording. Both stop at 5,000 tags and say so (`capped`, `X-Themes-Capped`).
-  The export name follows the naming convention: `<Portal>_<Workshop|DesignWorkshop|Craft|Dataset>_<Date>_<Place>_<Craft>_<Subject>_Themes.xlsx|.csv`.
+  questionnaire session, else by recording. The matrix shows active themes; the export also keeps the accepted
+  tags of retired themes. Both stop at 5,000 tags and say so (`capped`, `X-Themes-Capped`).
+  The export name follows the naming convention: `<Portal>_<Workshop|Craft|Dataset>_<Date>_<Place>_<Craft>_<Subject>_Themes.xlsx|.csv`; a design
+  workshop is a `Workshop` with its code as the subject, as its report is.
 
 ## Suggestions
 
@@ -79,3 +81,4 @@ A provider throttle requeues the run after two minutes, up to three attempts. Cl
 | The two portals run the same backend | `scripts/sync_common.py --manifest shared/themes.sha256 --check` in the Shared-file manifests job |
 | The export file names | the `Themes` rows of `shared/naming-golden.json`, read by every naming test |
 | Paths in the tables above | `docs/tools/check-docs.mjs` in the Docs check job |
+| Rejected suggestions and unreadable recordings stay out of the matrix and the export | the themes database test in the designer portal, which holds the same backend, against a migrated Postgres in CI |

@@ -20,7 +20,7 @@ SEARCH_MAX = 60
 ENTITY: dict[str, str] = {
     REPOSITORY: "Dataset",
     WORKSHOP: "Workshop",
-    DESIGN_WORKSHOP: "DesignWorkshop",
+    DESIGN_WORKSHOP: "Workshop",
     CRAFT: "Craft",
 }
 

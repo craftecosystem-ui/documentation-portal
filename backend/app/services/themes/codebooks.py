@@ -7,7 +7,7 @@ from prisma.errors import UniqueViolationError
 
 from app.core.db import db
 from app.services import themes_portal
-from app.services.themes import access, scope as scopes
+from app.services.themes import access, runs, scope as scopes
 from app.services.themes.errors import conflict, invalid, not_found
 from app.services.themes.schemas import CodebookCreate, CodebookPatch, ThemeCreate, ThemePatch
 from app.services.themes.wire import iso, user_ref
@@ -164,8 +164,6 @@ async def list_codebooks(
 
 
 async def detail(codebook_id: str, viewer: Any) -> dict[str, Any]:
-    from app.services.themes import suggest
-
     codebook, label = await load_readable(codebook_id, viewer)
     themes = ordered(list(codebook.themes or []))
     counts = await theme_counts([t.id for t in themes])
@@ -173,8 +171,8 @@ async def detail(codebook_id: str, viewer: Any) -> dict[str, Any]:
         **codebook_view(codebook, viewer, label=label),
         "themes": [theme_view(t, counts) for t in themes],
         "palette": list(PALETTE),
-        "suggestionsEnabled": suggest.enabled(),
-        "recentRuns": await suggest.recent_runs(codebook.id, viewer),
+        "suggestionsEnabled": runs.enabled(),
+        "recentRuns": await runs.recent_runs(codebook.id, viewer),
     }
 
 
