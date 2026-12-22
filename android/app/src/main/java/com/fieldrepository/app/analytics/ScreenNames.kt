@@ -26,6 +26,7 @@ internal object ScreenNames {
         Screen.DataBrowser -> ScreenId.DATA_EXPLORER
         is Screen.AdminHub -> screen.section?.let { of(it) } ?: ScreenId.ADMIN_HUB
         is Screen.RemoteRecord -> ScreenId.REMOTE_RECORD
+        is Screen.WorkshopReport -> ScreenId.WORKSHOP_REPORT
         Screen.UsageRecording -> ScreenId.SETTINGS_USAGE_RECORDING
         Screen.ReviewQueue -> ScreenId.REVIEW_QUEUE
         Screen.Ask -> ScreenId.ASK_LIST

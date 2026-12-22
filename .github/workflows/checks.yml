@@ -1308,6 +1308,7 @@ jobs:
           python3 scripts/sync_common.py --manifest shared/screen-analytics.sha256 --check
           python3 scripts/sync_common.py --manifest shared/workshop-setup-web.sha256 --check
           python3 scripts/sync_common.py --manifest shared/themes.sha256 --check
+          python3 scripts/sync_common.py --manifest shared/field-visit-report.sha256 --check
 
   comment-stripper:
     name: Comment stripper

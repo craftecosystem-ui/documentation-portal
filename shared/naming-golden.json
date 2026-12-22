@@ -200,6 +200,19 @@
     },
     {
       "input": {
+        "portal": "FieldRepository",
+        "entity": "Workshop",
+        "date": "2026-12-23T10:30:00+05:30",
+        "place": "Pingla-Paschim-Medinipur",
+        "craft": "Patachitra",
+        "subject": "Naya Village Field Visit",
+        "what": "Field-Visit-Report",
+        "ext": "pdf"
+      },
+      "name": "FieldRepository_Workshop_2026-12-23_Pingla-Paschim-Medinipur_Patachitra_Naya-Village-Field-Visit_Field-Visit-Report.pdf"
+    },
+    {
+      "input": {
         "portal": "DesignWorkshop",
         "entity": "Workshop",
         "date": "2026-10-18",
