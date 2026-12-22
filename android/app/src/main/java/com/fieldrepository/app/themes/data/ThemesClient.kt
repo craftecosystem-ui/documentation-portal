@@ -45,11 +45,12 @@ fun Throwable.themesRefusal(fallback: String): ThemesRefusal {
     return ThemesRefusal(code, said ?: statusSentence(http.code()) ?: fallback, retry, http.code())
 }
 
-fun Throwable.themesMessage(fallback: String): String {
-    val refusal = themesRefusal(fallback)
-    val wait = refusal.retryAfterSeconds ?: return refusal.message
-    return refusal.message + " " + ThemesText.retryIn(wait)
+fun ThemesRefusal.sentence(): String {
+    val wait = retryAfterSeconds ?: return message
+    return message + " " + ThemesText.retryIn(wait)
 }
+
+fun Throwable.themesMessage(fallback: String): String = themesRefusal(fallback).sentence()
 
 object ThemesExport {
     const val XLSX = "xlsx"

@@ -20,6 +20,7 @@ object TranscriptTagText {
     const val themesFailed = "The themes could not be loaded."
     const val booksFailed = "The codebooks could not be loaded."
     const val booksNone = "No codebook covers this recording."
+    const val offline = "Tagging needs a connection."
     const val tryAgain = "Try again"
 
     fun range(start: String, end: String): String = "From $start to $end"

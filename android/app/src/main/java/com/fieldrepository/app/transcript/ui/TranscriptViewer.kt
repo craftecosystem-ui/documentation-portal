@@ -169,6 +169,7 @@ fun TranscriptViewer(
     var tagNote by remember(view.mediaId) { mutableStateOf<String?>(null) }
     var tagFailed by remember(view.mediaId) { mutableStateOf(false) }
     var tagLoad by remember(view.mediaId) { mutableIntStateOf(0) }
+    var tagCoder by remember(view.mediaId) { mutableStateOf(false) }
     val themesApi = host.themes
     var retranscribeOpen by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -186,11 +187,16 @@ fun TranscriptViewer(
         listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) following = false }
     }
     LaunchedEffect(selecting, view.mediaId, offline, tagLoad) {
-        if (!selecting || offline || themesApi == null || view.mediaId.isBlank()) return@LaunchedEffect
+        if (!selecting || themesApi == null || view.mediaId.isBlank()) return@LaunchedEffect
         tagNote = null
         tagFailed = false
+        if (offline) {
+            if (tagCoder) tagNote = TranscriptTagText.offline
+            return@LaunchedEffect
+        }
         attempt { codebooksFor(themesApi, view.mediaId) }
             .onSuccess { books ->
+                tagCoder = true
                 tagBooks = books
                 tagNote = if (books.isEmpty()) TranscriptTagText.booksNone else null
             }
@@ -344,7 +350,7 @@ fun TranscriptViewer(
                     canQuote = view.permissions.quoteCard,
                     onCopy = { track -> copied(TranscriptFormat.selected(view, selected.toList(), track)) },
                     onQuote = { quoteFor = turns.filter { it.id in selected }.map { it.id }.take(6) },
-                    onTag = if (tagBooks.isNotEmpty()) ({ tagFor = turns.filter { it.id in selected }.map { it.id } }) else null,
+                    onTag = if (tagBooks.isNotEmpty() && !offline) ({ tagFor = turns.filter { it.id in selected }.map { it.id } }) else null,
                     onCancel = { selecting = false; selected.clear() },
                     tagNote = tagNote,
                     onRetryTag = if (tagFailed) ({ tagLoad++ }) else null,
