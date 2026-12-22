@@ -789,6 +789,7 @@ private fun encodeScreen(screen: Screen): String = when (screen) {
     is Screen.ThemeCodebook -> screenTokens("themeCodebook", screen.codebookId)
     is Screen.ThemeMatrix -> screenTokens("themeMatrix", screen.codebookId)
     is Screen.Themes -> screenTokens("themes")
+    is Screen.WorkshopReport -> screenTokens("workshopReport", screen.workshopId, screen.from?.let(::encodeScreen))
     else -> restorableObjects.entries.firstOrNull { it.value == screen }?.let { screenTokens("object", it.key) } ?: "home"
 }
 
@@ -817,6 +818,7 @@ private fun decodeScreenTokens(t: List<String?>): Screen? {
         "object" -> restorableObjects[id(1)]
         "ask" -> Screen.Ask
         "askAnswer" -> Screen.AskAnswer(id(1), from = from(2))
+        "workshopReport" -> Screen.WorkshopReport(id(1), from = from(2))
         else -> null
     }
 }
@@ -837,6 +839,7 @@ internal fun restorableScreenSamples(): List<String> = listOf(
     Screen.ThemeCodebook("c1"),
     Screen.ThemeMatrix("c1"),
     Screen.Themes,
+    Screen.WorkshopReport("w1", from = Screen.Dashboard),
 ).plus(restorableObjects.values).map(::encodeScreen)
 
 internal sealed interface Screen {
@@ -871,6 +874,7 @@ internal sealed interface Screen {
     data object Themes : Screen
     data class ThemeCodebook(val codebookId: String) : Screen
     data class ThemeMatrix(val codebookId: String) : Screen
+    data class WorkshopReport(val workshopId: String, val from: Screen? = null) : Screen
 }
 
 internal data class Prefill(
@@ -1859,6 +1863,7 @@ private fun HomeScreen(
             is Screen.Themes -> Screen.Dashboard
             is Screen.ThemeCodebook -> Screen.Themes
             is Screen.ThemeMatrix -> Screen.ThemeCodebook(s.codebookId)
+            is Screen.WorkshopReport -> s.from ?: Screen.Dashboard
         }
         scrollRestoreFor = if (leaving is Screen.View || leaving is Screen.Edit || leaving is Screen.RemoteRecord) target else null
         if (leaving is Screen.ThemeCodebook) scrollRestoreFor = target
@@ -1894,6 +1899,7 @@ private fun HomeScreen(
         is Screen.AskAnswer -> null
         is Screen.WorkshopSetup -> WorkshopSetupCopy.TITLE
         is Screen.Themes, is Screen.ThemeCodebook, is Screen.ThemeMatrix -> null
+        is Screen.WorkshopReport -> null
     }
 
     val currentDestination: NavDestination? = when (val s = screen) {
@@ -1938,6 +1944,7 @@ private fun HomeScreen(
         is Screen.Ask, is Screen.AskAnswer -> NavDestination.ASK
         is Screen.WorkshopSetup -> NavDestination.RECORD_WORKSHOP
         is Screen.Themes, is Screen.ThemeCodebook, is Screen.ThemeMatrix -> NavDestination.THEMES
+        is Screen.WorkshopReport -> null
     }
 
     fun searchLocalItems(): List<AppSearchItem> =
@@ -2041,6 +2048,7 @@ private fun HomeScreen(
                 com.fieldrepository.app.ui.LocalMayDelete provides canDelete,
                 com.fieldrepository.app.ui.LocalAudioExpand provides canDownloadDataset,
                 com.fieldrepository.app.archive.ui.LocalAskArchiveOpen provides { id -> message = null; screen = Screen.AskAnswer(id, from = screen) },
+                com.fieldrepository.app.fieldvisitreport.ui.LocalFieldVisitReportOpen provides { id -> message = null; screen = Screen.WorkshopReport(id, from = screen) },
                 com.fieldrepository.app.ui.richtext.LocalRichMediaUrl provides richMediaUrl
             ) {
             val ownsViewport = screen is Screen.DataBrowser || screen is Screen.Appearance ||
@@ -2661,6 +2669,11 @@ private fun HomeScreen(
                     screen = Screen.View(EntryMode.WORKSHOP, id, back = Screen.Browse(EntryMode.WORKSHOP))
                 },
                 unsavedGuard = { dirty, save -> RegisterUnsavedGuard(dirty, save) },
+            )
+
+            is Screen.WorkshopReport -> com.fieldrepository.app.fieldvisitreport.ui.WorkshopReportScreen(
+                workshopId = s.workshopId,
+                onError = { showMessage(it) }
             )
         }
 
@@ -11177,6 +11190,7 @@ private fun ViewDataDetail(
                 DetailRow("Artisans", v.artisans.mapNotNull { it.artisan?.name }.joinToString(", ").ifBlank { null })
                 RecordMediaSection(repository, context, mode.linkedRecordType(), recordId, onError)
                 com.fieldrepository.app.archive.ui.AskArchiveButton(mode.name, recordId, v.title)
+                com.fieldrepository.app.fieldvisitreport.ui.FieldVisitReportButton(recordId)
                 HorizontalDivider()
                 com.fieldrepository.app.questionnaire.ui.RecordingsList(
                     remember { com.fieldrepository.app.questionnaire.data.QuestionnaireV2.get(context) },

@@ -45,6 +45,7 @@ enum class ScreenId(val wire: String) {
     WORKSHOP_VIEW("workshop.view"),
     WORKSHOP_EDIT("workshop.edit"),
     WORKSHOP_SETUP("workshop.setup"),
+    WORKSHOP_REPORT("workshop.report"),
     MEDIA_LIST("media.list"),
     MEDIA_UPLOAD("media.upload"),
     MEDIA_VIEW("media.view"),
