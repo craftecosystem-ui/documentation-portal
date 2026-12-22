@@ -430,6 +430,12 @@ def plain_from_stored(value: Any) -> Any:
     return value
 
 
+def plain_if_document(value: Any) -> Any:
+    if isinstance(value, str) or (isinstance(value, dict) and isinstance(value.get("blocks"), list)):
+        return plain_from_stored(value)
+    return value
+
+
 def search_needles(term: str) -> tuple[str, ...]:
     escaped = json.dumps(term, ensure_ascii=False)[1:-1]
     return (term,) if escaped == term else (term, escaped)
