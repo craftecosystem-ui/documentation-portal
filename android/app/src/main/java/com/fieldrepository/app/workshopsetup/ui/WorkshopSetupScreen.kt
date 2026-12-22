@@ -1,7 +1,12 @@
 package com.fieldrepository.app.workshopsetup.ui
 
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -11,39 +16,53 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.analytics.ScreenAction
 import com.fieldrepository.app.analytics.trackAction
+import com.fieldrepository.app.data.ConnectivityObserver
 import com.fieldrepository.app.data.LocationRequest
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.userMessage
 import com.fieldrepository.app.ui.ActionRow
+import com.fieldrepository.app.ui.LoadFailedCard
 import com.fieldrepository.app.ui.Text
+import com.fieldrepository.app.workshopsetup.data.SetupDraftFile
 import com.fieldrepository.app.workshopsetup.data.SetupPersonDto
 import com.fieldrepository.app.workshopsetup.data.SetupPreviewDto
 import com.fieldrepository.app.workshopsetup.data.SetupResultDto
+import com.fieldrepository.app.workshopsetup.data.SetupSourceQuestionnaireDto
+import com.fieldrepository.app.workshopsetup.data.SetupSourceWorkshopDto
 import com.fieldrepository.app.workshopsetup.data.SetupSourcesDto
 import com.fieldrepository.app.workshopsetup.data.SetupStep
 import com.fieldrepository.app.workshopsetup.data.WorkshopSetupApi
 import com.fieldrepository.app.workshopsetup.data.WorkshopSetupDraft
 import com.fieldrepository.app.workshopsetup.data.WorkshopSetupRules
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import java.util.concurrent.atomic.AtomicBoolean
 
 private val setupStateJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
@@ -58,6 +77,7 @@ private val ResultSaver: Saver<SetupResultDto?, String> = Saver(
 )
 
 private const val SEARCH_DELAY_MS = 300L
+private const val SAVE_DELAY_MS = 400L
 
 object WorkshopSetupCopy {
     const val TITLE = "Set up a field visit"
@@ -67,50 +87,124 @@ object WorkshopSetupCopy {
     const val SUBMIT = "Set up the visit"
     const val SUBMITTING = "Setting up…"
     const val SOURCES_FAILED = "Couldn't load workshops and questionnaires."
+    const val PEOPLE_FAILED = "Couldn't load people."
     const val SUBMIT_FAILED = "Couldn't set up the visit. Try again."
     const val COPY_FAILED = "Couldn't copy that team."
     const val PREVIEW_FAILED = "Couldn't prepare the preview."
+    const val RESTORED = "Restored your unsaved draft."
+    const val START_OVER = "Start over"
 
     fun stepLine(index: Int, total: Int, label: String): String = "Step ${index + 1} of $total · $label"
 }
 
+@OptIn(FlowPreview::class)
 @Composable
 fun WorkshopSetupScreen(
     api: WorkshopSetupApi,
     selfId: String?,
+    anyone: Boolean,
     placeStep: @Composable (location: LocationRequest?, onChange: (LocationRequest?) -> Unit, showError: Boolean) -> Unit,
     onOpenWorkshop: (String) -> Unit,
-    unsavedGuard: @Composable (dirty: Boolean, save: () -> Unit) -> Unit,
+    unsavedGuard: @Composable (dirty: Boolean, keep: () -> Unit, discard: () -> Unit) -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val steps = SetupStep.entries
     var draft by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf(WorkshopSetupRules.newDraft()) }
     var stepIndex by rememberSaveable { mutableIntStateOf(0) }
     var dirty by rememberSaveable { mutableStateOf(false) }
+    var storedChecked by rememberSaveable { mutableStateOf(false) }
+    var restored by rememberSaveable { mutableStateOf(false) }
     var result by rememberSaveable(stateSaver = ResultSaver) { mutableStateOf<SetupResultDto?>(null) }
     var directorySearch by rememberSaveable { mutableStateOf("") }
+    var workshopSearch by rememberSaveable { mutableStateOf("") }
+    var questionnaireSearch by rememberSaveable { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     var showErrors by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
     var sources by remember { mutableStateOf<SetupSourcesDto?>(null) }
     var sourcesError by remember { mutableStateOf<String?>(null) }
+    var sourcesAttempt by remember { mutableIntStateOf(0) }
+    var foundWorkshops by remember { mutableStateOf<List<SetupSourceWorkshopDto>>(emptyList()) }
+    var foundQuestionnaires by remember { mutableStateOf<List<SetupSourceQuestionnaireDto>>(emptyList()) }
+    var workshopSearchFailed by remember { mutableStateOf(false) }
+    var questionnaireSearchFailed by remember { mutableStateOf(false) }
     var directory by remember { mutableStateOf<List<SetupPersonDto>?>(null) }
+    var directoryError by remember { mutableStateOf<String?>(null) }
+    var directoryAttempt by remember { mutableIntStateOf(0) }
     var copy by remember { mutableStateOf(CopyState()) }
     var preview by remember { mutableStateOf(PreviewState()) }
     var copyGeneration by remember { mutableIntStateOf(0) }
+    val draftFile = remember(selfId) { selfId?.let { SetupDraftFile(context, it) } }
 
-    LaunchedEffect(Unit) {
+    val workshopsCapped = sources?.let { it.workshopsTotal > it.workshops.size } == true
+    val questionnairesCapped = sources?.let { (it.questionnairesTotal ?: 0) > it.questionnaires.size } == true
+    val workshopList = remember(sources, foundWorkshops) {
+        sources?.let { WorkshopSetupRules.mergedById(it.workshops, foundWorkshops) { workshop -> workshop.id } }
+    }
+    val questionnaireList = remember(sources, foundQuestionnaires) {
+        sources?.let { WorkshopSetupRules.mergedById(it.questionnaires, foundQuestionnaires) { form -> form.id } }
+    }
+
+    LaunchedEffect(draftFile) {
+        val file = draftFile ?: return@LaunchedEffect
+        if (!storedChecked) {
+            storedChecked = true
+            if (!dirty && result == null) {
+                file.load()?.let { stored ->
+                    draft = stored.draft
+                    stepIndex = stored.step.coerceIn(0, steps.lastIndex)
+                    dirty = true
+                    restored = true
+                }
+            }
+        }
+        snapshotFlow { if (dirty && result == null) draft to stepIndex else null }
+            .debounce(SAVE_DELAY_MS)
+            .collect { kept -> if (kept != null) file.save(kept.first, kept.second) else file.clear() }
+    }
+
+    LaunchedEffect(sourcesAttempt) {
+        sourcesError = null
         attempt { api.sources(null) }
             .onSuccess { sources = it }
             .onFailure { sourcesError = it.userMessage(WorkshopSetupCopy.SOURCES_FAILED) }
     }
 
-    LaunchedEffect(directorySearch) {
+    LaunchedEffect(directorySearch, directoryAttempt) {
         if (directorySearch.isNotEmpty()) delay(SEARCH_DELAY_MS)
         attempt { api.directory(directorySearch.trim().ifEmpty { null }) }
-            .onSuccess { directory = it }
-            .onFailure { directory = emptyList() }
+            .onSuccess {
+                directory = it
+                directoryError = null
+            }
+            .onFailure { directoryError = it.userMessage(WorkshopSetupCopy.PEOPLE_FAILED) }
     }
+
+    LaunchedEffect(workshopSearch, workshopsCapped) {
+        val term = workshopSearch.trim()
+        workshopSearchFailed = false
+        if (term.isEmpty() || !workshopsCapped) return@LaunchedEffect
+        delay(SEARCH_DELAY_MS)
+        attempt { api.sources(term) }
+            .onSuccess { answer -> foundWorkshops = WorkshopSetupRules.mergedById(foundWorkshops, answer.workshops) { it.id } }
+            .onFailure { workshopSearchFailed = true }
+    }
+
+    LaunchedEffect(questionnaireSearch, questionnairesCapped) {
+        val term = questionnaireSearch.trim()
+        questionnaireSearchFailed = false
+        if (term.isEmpty() || !questionnairesCapped) return@LaunchedEffect
+        delay(SEARCH_DELAY_MS)
+        attempt { api.sources(term) }
+            .onSuccess { answer ->
+                foundQuestionnaires = WorkshopSetupRules.mergedById(foundQuestionnaires, answer.questionnaires) { it.id }
+            }
+            .onFailure { questionnaireSearchFailed = true }
+    }
+
+    OnConnectionBack(enabled = sourcesError != null) { sourcesAttempt += 1 }
+    OnConnectionBack(enabled = directoryError != null) { directoryAttempt += 1 }
 
     fun update(next: WorkshopSetupDraft) {
         draft = next
@@ -128,6 +222,7 @@ fun WorkshopSetupScreen(
                     draft.copy(copyFromWorkshopId = "", copiedRemoved = false),
                     WorkshopSetupRules.withoutCopiedTeam(draft.team),
                     selfId,
+                    anyone,
                 )
             )
             return
@@ -143,6 +238,7 @@ fun WorkshopSetupScreen(
                             draft.copy(copyFromWorkshopId = workshopId, copiedRemoved = false),
                             WorkshopSetupRules.withCopiedTeam(draft.team, answer.roster),
                             selfId,
+                            anyone,
                         )
                     )
                 }
@@ -185,10 +281,12 @@ fun WorkshopSetupScreen(
         submitting = true
         problem = null
         scope.launch {
-            attempt { api.setUp(body) }
+            attempt { api.setUp(body, body.clientKey) }
                 .onSuccess { answer ->
+                    draftFile?.clear()
                     result = answer
                     dirty = false
+                    restored = false
                     if (answer.announced > 0) trackAction(ScreenAction.SHARE)
                 }
                 .onFailure { problem = it.userMessage(WorkshopSetupCopy.SUBMIT_FAILED) }
@@ -201,13 +299,23 @@ fun WorkshopSetupScreen(
         result = null
         stepIndex = 0
         dirty = false
+        restored = false
         problem = null
         showErrors = false
         copy = CopyState()
         preview = PreviewState()
     }
 
-    unsavedGuard(dirty && result == null) { submit() }
+    fun keepDraft() {
+        if (dirty && result == null) draftFile?.save(draft, stepIndex)
+    }
+
+    fun discardDraft() {
+        draftFile?.clear()
+        startAgain()
+    }
+
+    unsavedGuard(dirty && result == null, { keepDraft() }, { discardDraft() })
 
     val finished = result
     if (finished != null) {
@@ -222,8 +330,21 @@ fun WorkshopSetupScreen(
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
         Text(WorkshopSetupCopy.SUMMARY, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        if (restored) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    WorkshopSetupCopy.RESTORED,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { discardDraft() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(WorkshopSetupCopy.START_OVER)
+                }
+            }
+        }
         SetupStepper(steps = steps, current = stepIndex)
-        sourcesError?.let { SetupError(it) }
+        sourcesError?.let { LoadFailedCard(it, onRetry = { sourcesAttempt += 1 }) }
         ElevatedCard(
             colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
             shape = RoundedCornerShape(16.dp),
@@ -237,19 +358,31 @@ fun WorkshopSetupScreen(
                     SetupStep.CRAFTS -> SetupCraftsStep(draft = draft, crafts = sources?.crafts.orEmpty(), onChange = ::update)
                     SetupStep.QUESTIONNAIRE -> SetupQuestionnaireStep(
                         draft = draft,
-                        questionnaires = sources?.questionnaires,
+                        questionnaires = questionnaireList,
+                        shown = sources?.questionnaires?.size ?: 0,
+                        total = sources?.questionnairesTotal ?: 0,
+                        search = questionnaireSearch,
+                        searchFailed = questionnaireSearchFailed,
+                        onSearch = { questionnaireSearch = it },
                         onChange = ::update,
                     )
                     SetupStep.TEAM -> SetupTeamStep(
                         draft = draft,
                         selfId = selfId,
-                        workshops = sources?.workshops,
+                        anyone = anyone,
+                        workshops = workshopList,
+                        workshopsShown = sources?.workshops?.size ?: 0,
                         workshopsTotal = sources?.workshopsTotal ?: 0,
+                        workshopSearch = workshopSearch,
+                        workshopSearchFailed = workshopSearchFailed,
                         directory = directory,
+                        directoryError = directoryError,
                         directorySearch = directorySearch,
                         copy = copy,
                         onCopyFrom = ::copyFrom,
+                        onWorkshopSearch = { workshopSearch = it },
                         onDirectorySearch = { directorySearch = it },
+                        onDirectoryRetry = { directoryAttempt += 1 },
                         onChange = ::update,
                     )
                     SetupStep.INTERVIEWEE -> SetupIntervieweeStep(
@@ -261,6 +394,7 @@ fun WorkshopSetupScreen(
                     SetupStep.ANNOUNCE -> SetupAnnounceStep(
                         draft = draft,
                         selfId = selfId,
+                        anyone = anyone,
                         directory = directory,
                         preview = preview,
                         onPreview = ::showPreview,
@@ -290,6 +424,35 @@ fun WorkshopSetupScreen(
                         else -> WorkshopSetupCopy.SUBMIT
                     }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnConnectionBack(enabled: Boolean, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val latest by rememberUpdatedState(onBack)
+    DisposableEffect(enabled) {
+        val manager = if (enabled) context.getSystemService(ConnectivityManager::class.java) else null
+        if (manager == null) return@DisposableEffect onDispose {}
+        val main = Handler(Looper.getMainLooper())
+        val offline = AtomicBoolean(!ConnectivityObserver.isOnline(context))
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: Network) {
+                offline.set(true)
+            }
+
+            override fun onAvailable(network: Network) {
+                if (offline.compareAndSet(true, false)) {
+                    val _ = main.post { latest() }
+                }
+            }
+        }
+        val registered = attempt { manager.registerDefaultNetworkCallback(callback) }.isSuccess
+        onDispose {
+            if (registered) {
+                val _ = attempt { manager.unregisterNetworkCallback(callback) }
             }
         }
     }

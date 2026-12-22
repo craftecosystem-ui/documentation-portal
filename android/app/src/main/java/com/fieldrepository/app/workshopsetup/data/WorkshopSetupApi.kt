@@ -4,6 +4,7 @@ import com.fieldrepository.app.data.LocationRequest
 import kotlinx.serialization.Serializable
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -22,7 +23,7 @@ interface WorkshopSetupApi {
     suspend fun preview(@Body body: SetupPreviewBody): SetupPreviewDto
 
     @POST("workshops/setup")
-    suspend fun setUp(@Body body: WorkshopSetupBody): SetupResultDto
+    suspend fun setUp(@Body body: WorkshopSetupBody, @Header("Idempotency-Key") idempotencyKey: String): SetupResultDto
 }
 
 @Serializable
@@ -49,6 +50,7 @@ data class SetupSourcesDto(
     val workshops: List<SetupSourceWorkshopDto> = emptyList(),
     val workshopsTotal: Int = 0,
     val questionnaires: List<SetupSourceQuestionnaireDto> = emptyList(),
+    val questionnairesTotal: Int? = null,
     val crafts: List<SetupCraftDto> = emptyList(),
 )
 
