@@ -662,6 +662,7 @@ import com.fieldrepository.app.data.ScanTarget
 import com.fieldrepository.app.data.dispatchScan
 import com.fieldrepository.app.workshopsetup.portal.WorkshopSetupPlaceStep
 import com.fieldrepository.app.workshopsetup.portal.WorkshopSetupPortal
+import com.fieldrepository.app.workshopsetup.ui.PlaceholderBadge
 import com.fieldrepository.app.workshopsetup.ui.WorkshopSetupCopy
 import com.fieldrepository.app.workshopsetup.ui.WorkshopSetupEntryCard
 import com.fieldrepository.app.workshopsetup.ui.WorkshopSetupScreen
@@ -11116,6 +11117,7 @@ private fun ViewDataDetail(
             LaunchedEffect(recordId, loadAttempt) { attempt { repository.artisan(recordId) }.onSuccess { d = it; onStatus(it.status); onCompleteness(it.completeness) }.onFailure { loadError = it.apiErrorMessage("Couldn't load this artisan.") } }
             val v = d ?: return run { LoadingCard(mode, loadError, retryLoad) }
             RecordCard(title = v.name.ifBlank { "Artisan" }) {
+                if (v.isPlaceholder) PlaceholderBadge()
                 if (showProvenance) ProvenanceSection(meta = v.extraMetadata, createdByName = v.createdBy?.name)
                 DetailRow("Craft", v.craft?.name)
                 DetailRow("Place", v.place)
