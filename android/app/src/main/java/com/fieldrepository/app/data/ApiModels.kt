@@ -110,7 +110,8 @@ data class ArtisanDto(
     val completeness: CompletenessDto? = null,
     val card: ArtisanCardCodesDto? = null,
     val aadhaarLast4: String? = null,
-    val linkedCardCodes: List<String> = emptyList()
+    val linkedCardCodes: List<String> = emptyList(),
+    val isPlaceholder: Boolean = false
 )
 
 @Serializable
@@ -942,7 +943,8 @@ data class ArtisanDetailDto(
     val createdBy: UserDto? = null,
     val extraMetadata: JsonObject? = null,
     val completeness: CompletenessDto? = null,
-    val editAccess: String? = null
+    val editAccess: String? = null,
+    val isPlaceholder: Boolean = false
 )
 
 @Serializable
