@@ -10,6 +10,7 @@ import com.fieldrepository.app.ui.richtext.isEmptyDoc
 import com.fieldrepository.app.ui.richtext.toJson
 import com.fieldrepository.app.ui.richtext.toPlain
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -70,6 +71,12 @@ fun appendSpokenToRecord(existing: String, spoken: String): String = when {
 internal fun looksLikeRichDocument(stored: String): Boolean {
     val trimmed = stored.trim()
     return trimmed.startsWith("{") && trimmed.endsWith("}") && trimmed.contains("\"blocks\"")
+}
+
+fun recordPlainFromStored(stored: String): String {
+    if (!looksLikeRichDocument(stored)) return stored
+    val parsed = attempt { Json.parseToJsonElement(stored.trim()) }.getOrNull()
+    return if (parsed is JsonObject && parsed["blocks"] is JsonArray) toPlain(fromJson(parsed)) else stored
 }
 
 fun recordDocFromStored(stored: String?): RichDoc {

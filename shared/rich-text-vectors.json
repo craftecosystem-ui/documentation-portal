@@ -1,0 +1,42 @@
+{
+  "about": [
+    "Each row is a stored rich-text value and the plain text every renderer gives for it: backend rich_text.plain_from_stored, web plainFromStoredRichText and Android recordPlainFromStored."
+  ],
+  "plain": [
+    {
+      "case": "headings, marks, lists, a table and images",
+      "stored": "{\"blocks\":[{\"kind\":\"HEADING\",\"level\":1,\"spans\":[{\"text\":\"Dyeing\"}]},{\"kind\":\"PARAGRAPH\",\"spans\":[{\"text\":\"Indigo, \"},{\"text\":\"twice\",\"marks\":[\"BOLD\"]}]},{\"kind\":\"ORDERED_ITEM\",\"spans\":[{\"text\":\"Soak\"}]},{\"kind\":\"ORDERED_ITEM\",\"spans\":[{\"text\":\"Dry\"}]},{\"kind\":\"BULLET_ITEM\",\"level\":1,\"spans\":[{\"text\":\"Wear gloves\"}]},{\"kind\":\"TABLE\",\"spans\":[],\"rows\":[[[{\"text\":\"Vat\"}],[{\"text\":\"Hours\"}]],[[{\"text\":\"A\"}],[{\"text\":\"3\"}]]]},{\"kind\":\"IMAGE\",\"media\":\"m1\",\"spans\":[{\"text\":\"The vat\"}]},{\"kind\":\"IMAGE\",\"media\":\"m2\",\"spans\":[]}]}",
+      "plain": "Dyeing\nIndigo, twice\n1. Soak\n2. Dry\n  • Wear gloves\nVat | Hours\nA | 3\nThe vat"
+    },
+    {
+      "case": "numbering restarts after a paragraph",
+      "stored": "{\"blocks\":[{\"kind\":\"ORDERED_ITEM\",\"spans\":[{\"text\":\"Card\"}]},{\"kind\":\"ORDERED_ITEM\",\"spans\":[{\"text\":\"Spin\"}]},{\"kind\":\"PARAGRAPH\",\"spans\":[{\"text\":\"Then\"}]},{\"kind\":\"ORDERED_ITEM\",\"spans\":[{\"text\":\"Weave\"}]}]}",
+      "plain": "1. Card\n2. Spin\nThen\n1. Weave"
+    },
+    {
+      "case": "a quote reads as its words",
+      "stored": "{\"blocks\":[{\"kind\":\"QUOTE\",\"spans\":[{\"text\":\"Slow is \"},{\"text\":\"smooth\",\"marks\":[\"ITALIC\"]},{\"text\":\".\"}]}]}",
+      "plain": "Slow is smooth."
+    },
+    {
+      "case": "an empty document is empty",
+      "stored": "{\"blocks\":[]}",
+      "plain": ""
+    },
+    {
+      "case": "plain text is left alone",
+      "stored": "Indigo, twice",
+      "plain": "Indigo, twice"
+    },
+    {
+      "case": "JSON that is not a document is left alone",
+      "stored": "{\"note\": \"not a document\"}",
+      "plain": "{\"note\": \"not a document\"}"
+    },
+    {
+      "case": "broken JSON is left alone",
+      "stored": "{\"blocks\": broken",
+      "plain": "{\"blocks\": broken"
+    }
+  ]
+}

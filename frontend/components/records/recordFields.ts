@@ -1,3 +1,4 @@
+import { plainFromStoredRichText } from "@/components/richtext/storedRichText";
 import { formatDate } from "@/lib/format";
 import type { RecordViewType } from "@/lib/recordView";
 import { workshopDisplayTitle, type WorkshopTitleFields } from "@/lib/workshopTitle";
@@ -14,7 +15,7 @@ function text(value: unknown): string {
   if (value === null || value === undefined) return NOT_RECORDED;
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : NOT_RECORDED;
-  const trimmed = String(value).trim();
+  const trimmed = (typeof value === "string" ? plainFromStoredRichText(value) : String(value)).trim();
   return trimmed ? trimmed : NOT_RECORDED;
 }
 

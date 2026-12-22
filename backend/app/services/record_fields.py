@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -8,6 +7,7 @@ from typing import Any
 from app.services import aadhaar_fingerprint
 from app.services.artisan_identity import mask_aadhaar
 from app.services.records import derive_age, derive_experience_years
+from app.services.rich_text import plain_from_stored
 from app.services.standard_values import (
     TRADITION_UNANSWERED,
     language_name,
@@ -76,59 +76,8 @@ def human_size(value: Any) -> str:
     return ""  # pragma: no cover
 
 
-def flatten_rich_text(value: str) -> str | None:
-    text = value.strip()
-    if not (text.startswith("{") and '"blocks"' in text):
-        return None
-    try:
-        doc = json.loads(text)
-    except ValueError:
-        return None
-    blocks = doc.get("blocks") if isinstance(doc, dict) else None
-    if not isinstance(blocks, list) or not all(isinstance(b, dict) for b in blocks):
-        return None
-
-    def spans_text(spans: Any) -> str:
-        if not isinstance(spans, list):
-            return ""
-        return "".join(str(s.get("text", "")) for s in spans if isinstance(s, dict))
-
-    lines: list[str] = []
-    ordinal = 0
-    for block in blocks:
-        kind = str(block.get("kind", "PARAGRAPH"))
-        level = block.get("level") if isinstance(block.get("level"), int) else 0
-        if kind == "IMAGE":
-            ordinal = 0
-            caption = spans_text(block.get("spans")).strip()
-            if caption:
-                lines.append(caption)
-            continue
-        if kind == "TABLE":
-            ordinal = 0
-            for row in block.get("rows") or []:
-                if isinstance(row, list):
-                    lines.append(" | ".join(spans_text(c).strip() for c in row))
-            continue
-        body = spans_text(block.get("spans")).strip()
-        if kind == "ORDERED_ITEM":
-            ordinal += 1
-            lines.append("  " * level + f"{ordinal}. " + body)
-            continue
-        ordinal = 0
-        lines.append("  " * level + "• " + body if kind == "BULLET_ITEM" else body)
-    return "\n".join(lines).strip()
-
-
 def cell(value: Any) -> str:
-    if value is None:
-        return ""
-    text = str(value).strip()
-    if isinstance(value, str):
-        flat = flatten_rich_text(text)
-        if flat is not None:
-            return flat
-    return text
+    return "" if value is None else str(plain_from_stored(value)).strip()
 
 
 def _first_answer(*values: Any) -> Any:

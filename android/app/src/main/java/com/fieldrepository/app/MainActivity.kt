@@ -482,6 +482,7 @@ import com.fieldrepository.app.ui.dataFolderArtisan
 import com.fieldrepository.app.ui.FieldRepositoryTheme
 import com.fieldrepository.app.ui.MapScreen
 import com.fieldrepository.app.ui.RecordProseField
+import com.fieldrepository.app.ui.recordPlainFromStored
 import com.fieldrepository.app.ui.RecordFormKind
 import com.fieldrepository.app.ui.recordDictationFor
 import com.fieldrepository.app.ui.WorkshopScopeSelect
@@ -8610,7 +8611,8 @@ private fun DetailRow(label: String, value: String?) {
     if (!value.isNullOrBlank()) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(label, color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(120.dp))
-            Text(value, color = Body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            val plain = remember(value) { recordPlainFromStored(value) }
+            Text(plain, color = Body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         }
     }
 }
