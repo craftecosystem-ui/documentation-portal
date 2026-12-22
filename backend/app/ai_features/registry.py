@@ -158,7 +158,7 @@ TEXT_VERBS = ProviderDescriptor(
         "translation chunk, run one at a time",
         money="per token on the resolved AI key",
         notes=(
-            "The interview text leaves the server for OpenAI, Anthropic or Gemini, whichever key "
+            "The interview text leaves the server for OpenAI, Anthropic or Google, whichever key "
             "resolves. Automatic runs and the backfill use the deployment's key; a researcher's "
             "Regenerate uses their own key when they have one. No audio is loaded."
         ),
