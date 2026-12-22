@@ -9,6 +9,8 @@ import com.fieldrepository.app.transcript.data.TranscriptApi
 import com.fieldrepository.app.transcript.data.TranscriptBackend
 import com.fieldrepository.app.transcript.data.TranscriptRepository
 import com.fieldrepository.app.transcript.data.TranscriptStore
+import com.fieldrepository.app.themes.data.ThemesApi
+import com.fieldrepository.app.themes.data.ThemesClient
 import kotlinx.serialization.json.Json
 
 object TranscriptPortal {
@@ -26,6 +28,8 @@ object TranscriptPortal {
 
     fun repository(context: Context): TranscriptRepository? =
         store(context)?.let { TranscriptRepository(backend(context), it, json) }
+
+    fun themes(context: Context): ThemesApi = ThemesClient.of(context)
 
     fun requestSync(context: Context) = OutboxSyncWorker.schedule(context.applicationContext)
 

@@ -70,6 +70,7 @@ flowchart TD
 | [DATA_EXPLORER_WEB.md](DATA_EXPLORER_WEB.md) | The `/data` page on the web, shared by both portals: the tree-first layout, every download in one place, the worker that keeps zips going in a background tab, browser limits, resume into a folder, and the tables memory |
 | [TRACE_ENGINE.md](TRACE_ENGINE.md) | The offline trace engine both portals run: its stages, parameters, styles and materials, the spec its settings screens read, the conformance suite, and how designer-portal's copy reaches this repository |
 | [TRANSCRIPT_PIPELINE.md](TRANSCRIPT_PIPELINE.md) | Scribe v3 turns, Gemini 3.8 Flash English, the transcript API, its switches, budget, keys and backfill |
+| [THEMES.md](THEMES.md) | Thematic coding: codebooks per scope seeded from a questionnaire, passage and answer tags, queued theme suggestions and their caps, the cross-interview matrix and its export |
 | [SECURITY.md](SECURITY.md) | Transport, secrets, PII and Aadhaar handling, the authorisation model's security properties, and the open risk register |
 | [METHODOLOGY-usage-instrumentation.md](METHODOLOGY-usage-instrumentation.md) | How platform use is recorded: what each request row holds, the consent asked at sign-in and its default, who may read what, and what the figures cannot support |
 | [questionnaire/API.md](questionnaire/API.md) | Questionnaire v2 on the shared engine: sessions, takes, coverage, canonical answers, the routes both clients call |

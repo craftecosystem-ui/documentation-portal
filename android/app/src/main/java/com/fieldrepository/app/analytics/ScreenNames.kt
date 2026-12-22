@@ -31,6 +31,9 @@ internal object ScreenNames {
         Screen.Ask -> ScreenId.ASK_LIST
         is Screen.AskAnswer -> ScreenId.ASK_ANSWER
         Screen.WorkshopSetup -> ScreenId.WORKSHOP_SETUP
+        Screen.Themes -> ScreenId.THEME_CODEBOOKS
+        is Screen.ThemeCodebook -> ScreenId.THEME_CODEBOOK
+        is Screen.ThemeMatrix -> ScreenId.THEME_MATRIX
     }
 
     fun of(entry: AdminHubEntry): ScreenId = when (entry) {
