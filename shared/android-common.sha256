@@ -55,8 +55,8 @@ f9fd4b468327999006a17d8efda17e972971ecd737b946035a16c016da9a1980  android/app/sr
 449549d6f168074a793bf03ea9452f83e28520ef0f6fc141cdb62ba794dbbb3b  android/app/src/main/java/<pkg>/ui/TextFieldSync.kt
 48b99b64e96882c888aa3dbe56f4184a02895d59ccefb01c895b4047d031f65d  android/app/src/main/java/<pkg>/ui/TopBarScanSheet.kt
 5d3617970cf68516e99d871e9c2276ab305ca2d3bd36a955372c58437ce2a2fd  android/app/src/main/java/<pkg>/ui/TranscriptInsightEditor.kt
-0d75819fa110eaa10d184d2a8a32bf01ff393a3e17dbbbcccc0a3932d1684f5a  android/app/src/main/java/<pkg>/ui/UsageConsentGate.kt
-aa90ed9a882973f15f512712595689eaaf443b19c67bd4a26a7e27869330a91a  android/app/src/main/java/<pkg>/ui/UsageCopy.kt
+1469f999ce0f8f227350b23f5cc18dc0ac4f31b6b5c7c2ca20fad04b58b023a5  android/app/src/main/java/<pkg>/ui/UsageConsentGate.kt
+a4da616e939433182d4f020a6979f568f6103850fecb121f211050d6e22efd60  android/app/src/main/java/<pkg>/ui/UsageCopy.kt
 bd45bbef6e2aaa656171f87822728fec139bd91011f2b8529d3824254b609ec0  android/app/src/main/java/<pkg>/ui/UsageRecordingScreen.kt
 3e9edf073662d0eda65b0c3940a37dcee42aae7d172ffdf8bc747c3f2ed35052  android/app/src/main/java/<pkg>/ui/UsageScreen.kt
 7e08225256a5d5a736bd1b42fce112255263ac682bcb0887708bd5d3582e3402  android/app/src/main/java/<pkg>/ui/WalkthroughScreen.kt

@@ -53,6 +53,13 @@ internal const val USAGE_GATE_LINE: String =
 internal const val USAGE_NOTICE_NOT_FILED_LINE: String =
     "Notice unavailable, so this answer is not filed yet. You'll be asked again after signing in."
 
+internal fun usageUnsavedLine(required: Boolean): String =
+    if (required) {
+        "Your answer could not be saved. You are signed in. You'll be asked again, and Settings can answer it at any time."
+    } else {
+        "Your answer could not be saved. You are signed in. Settings can answer it at any time."
+    }
+
 internal fun usageDoorHint(noticeReady: Boolean, stillFetching: Boolean): String =
     if (noticeReady || stillFetching) USAGE_DOOR_LINE else USAGE_NOTICE_NOT_FILED_LINE
 

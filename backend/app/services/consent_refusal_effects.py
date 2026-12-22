@@ -7,7 +7,7 @@ from app.services.archive import answers, retrieval
 from app.services.archive.scope import ARTISAN, Bind, Scope, clause
 
 SUGGESTION = "SUGGESTION"
-SUGGESTED = "SUGGESTED"
+MACHINE_STATUSES = ["SUGGESTED", "REJECTED"]
 
 CITING_ANSWERS_SQL = (
     'SELECT "id" FROM "ArchiveAnswer" WHERE "status" <> $1 AND "sourceMediaIds" && $2::text[]'
@@ -44,8 +44,8 @@ WHERE EXISTS (
 )
 """
 
-PENDING_SUGGESTIONS_SQL = (
-    'DELETE FROM "ThemeTag" WHERE "origin" = $1::"ThemeTagOrigin" AND "status" = $2::"ThemeTagStatus" '
+MACHINE_SUGGESTIONS_SQL = (
+    'DELETE FROM "ThemeTag" WHERE "origin" = $1::"ThemeTagOrigin" AND "status"::text = ANY($2::text[]) '
     'AND "mediaFileId" = ANY($3::text[])'
 )
 
@@ -68,6 +68,12 @@ async def artisan_media(artisan_id: str) -> list[str]:
     return sorted({str(row["id"]) for row in rows if row.get("id")})
 
 
+async def scope_media(scope: Scope) -> list[str]:
+    bind = Bind()
+    rows = await db.query_raw(f'SELECT m."id" FROM "MediaFile" m WHERE {clause(scope, bind)}', *bind.values)
+    return sorted({str(row["id"]) for row in rows if row.get("id")})
+
+
 async def withdraw(media_ids: Iterable[str]) -> None:
     ids = sorted({str(m) for m in media_ids if m})
     if not ids:
@@ -76,14 +82,21 @@ async def withdraw(media_ids: Iterable[str]) -> None:
     await db.execute_raw(STALE_REPORTS_SQL, cited, ids)
     for answer_id in cited:
         await answers.tombstone(answer_id)
-    await db.execute_raw(PENDING_SUGGESTIONS_SQL, SUGGESTION, SUGGESTED, ids)
+    await db.execute_raw(MACHINE_SUGGESTIONS_SQL, SUGGESTION, MACHINE_STATUSES, ids)
 
 
-async def after_artisan_refused(artisan_id: str) -> None:
-    candidates = await artisan_media(artisan_id)
+async def _withdraw_unsendable(candidates: list[str]) -> None:
     allowed, _ = await retrieval.consented(candidates)
     still_sent = set(allowed)
     await withdraw(m for m in candidates if m not in still_sent)
+
+
+async def after_artisan_refused(artisan_id: str) -> None:
+    await _withdraw_unsendable(await artisan_media(artisan_id))
+
+
+async def after_scope_refused(scope: Scope) -> None:
+    await _withdraw_unsendable(await scope_media(scope))
 
 
 async def after_recording_refused(media_id: str) -> None:

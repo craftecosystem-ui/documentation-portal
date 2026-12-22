@@ -77,10 +77,11 @@ removal are written in one transaction.
 
 ## After a processing refusal
 
-When an artisan refuses (or withdraws) external processing, or a recording's own consent is refused,
-`services/consent_refusal_effects.py` takes back what machines made from the recordings that may no
-longer be sent: Ask-the-archive answers that drew on them are deleted, pending theme suggestions on
-them are deleted (tags a person accepted or wrote stay), and field-visit reports that cited them lose
+When an artisan refuses (or withdraws) external processing, a recording's own consent is refused, or
+a design workshop's dictation consent is refused, `services/consent_refusal_effects.py` takes back
+what machines made from the recordings that may no longer be sent: Ask-the-archive answers that drew
+on them are deleted, machine theme suggestions on them are deleted whether pending or rejected (tags a
+person accepted or wrote stay), and field-visit reports that cited them lose
 their sections and go back in the queue, so they are made again from what may still be sent before
 anyone can open them. It runs on every refusal, so repeating one repairs a partial run.
 
