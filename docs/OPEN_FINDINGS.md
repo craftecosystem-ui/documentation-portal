@@ -96,18 +96,6 @@ been removed along with the admission.
 **To close it.** One shared renderer from the stored document to plain text, used by the backend
 exports, the review panel and Android.
 
-### Transcription order on a backend that predates it — S
-
-**What happens.** The transcription-order panel in Settings (web: `ProviderOrderPanel.tsx`; Android:
-`ui/ProviderOrderPanel.kt` and `ui/TranscriptionProviders.kt`) reads a backend route. A backend
-deployed before that route existed answers 404.
-
-**What users see.** "The transcription order isn't available right now." The panel shows the default
-order, and its controls wait until the order loads.
-
-**To close it.** Deploy the current backend everywhere the clients run. The 404 state then never
-appears.
-
 ---
 
 ## How this document is kept true
