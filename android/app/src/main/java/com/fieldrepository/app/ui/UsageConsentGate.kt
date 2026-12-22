@@ -118,7 +118,7 @@ class UsageDoorState internal constructor(private val store: UsageNoticeStore) {
     }
 
     companion object {
-        fun saver(store: UsageNoticeStore): Saver<UsageDoorState, Any> = listSaver(
+        fun saver(store: UsageNoticeStore): Saver<UsageDoorState, Any> = listSaver<UsageDoorState, Any?>(
             save = { listOf(it.agreed, it.answeredAt) },
             restore = { saved -> UsageDoorState(store).also { it.seedFromDevice(); it.restore(saved) } },
         )
