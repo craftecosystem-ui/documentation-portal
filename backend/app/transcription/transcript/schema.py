@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 SpeakerRole = Literal["RESEARCHER", "ARTISAN", "OTHER"]
 Track = Literal["original", "english", "both"]
+ArchiveScopeKind = Literal["WORKSHOP", "DESIGN_WORKSHOP", "CRAFT", "ARTISAN", "INTERVIEWS", "RECORDINGS", "ALL"]
+RecordId = Annotated[str, Field(min_length=1, max_length=64)]
 
 
 class _Body(BaseModel):
@@ -73,3 +75,25 @@ class RetranscribeBody(_Body):
         if found is None:
             raise ValueError("Pick a language from the list.")
         return found
+
+
+class ArchiveScopeBody(_Body):
+    kind: ArchiveScopeKind
+    id: RecordId | None = None
+    ids: list[RecordId] = Field(default_factory=list, max_length=200)
+
+
+class ArchiveAskBody(_Body):
+    scope: ArchiveScopeBody
+    question: str = Field(min_length=3, max_length=500)
+
+
+class ArchiveShareBody(_Body):
+    shared: bool
+
+
+class ArchiveSynthesisBody(_Body):
+    workshopId: RecordId
+    workshopKind: Literal["WORKSHOP", "DESIGN_WORKSHOP"] = "WORKSHOP"
+    sectionId: RecordId
+    prompt: str | None = Field(default=None, max_length=500)
