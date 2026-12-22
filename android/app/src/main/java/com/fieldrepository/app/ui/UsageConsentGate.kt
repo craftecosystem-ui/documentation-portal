@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -101,7 +102,7 @@ class UsageDoorState internal constructor(private val store: UsageNoticeStore) {
         fetching = notice == null
         val fresh = attempt { UsageClient.of(context).consentNotice() }.getOrNull()
         if (fresh != null && fresh.isUsable) {
-            if (fresh.version != notice?.version) reset()
+            if (fresh.version != notice?.version && agreed) reset()
             notice = fresh
             store.write(fresh)
         }
@@ -134,7 +135,8 @@ suspend fun usageAnswerAtTheDoor(
     door: UsageDoorState,
 ): UserDto {
     val gate = user.usageConsentGate ?: return user
-    if (!gate.required) return user
+    val changesAnswer = door.answeredAt != null && door.agreed == (gate.state == USAGE_CONSENT_REFUSED)
+    if (!gate.required && !changesAnswer) return user
     val version = door.notice?.version?.takeIf { it.isNotBlank() } ?: return user
 
     val recorded = attempt {
@@ -305,23 +307,23 @@ private fun UsageAgreeRow(
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodyMedium,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.toggleable(
-                value = agreed,
-                role = Role.Checkbox,
-                onValueChange = onAgree
-            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(
+                    value = agreed,
+                    role = Role.Checkbox,
+                    onValueChange = onAgree
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FieldCheckbox(checked = agreed, onCheckedChange = null)
             Text(
                 USAGE_AGREE_LABEL,
+                modifier = Modifier.weight(1f),
                 color = MaterialTheme.colorScheme.onSurface,
                 style = style
             )
@@ -329,7 +331,6 @@ private fun UsageAgreeRow(
         Text(
             USAGE_TERMS_LINK,
             modifier = Modifier
-                .weight(1f)
                 .clickable(
                     role = Role.Button,
                     onClickLabel = "Read the terms and conditions"
