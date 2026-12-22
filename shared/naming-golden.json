@@ -693,6 +693,29 @@
         "ext": "m4a"
       },
       "name": "FieldRepository_Interview_2026-06-24_Giriraj-Prasad-Chhipa_Quote-Card.m4a"
+    },
+    {
+      "input": {
+        "portal": "DesignWorkshop",
+        "entity": "Workshop",
+        "date": "2026-12-05",
+        "place": "Pingla, Paschim Medinipur",
+        "subject": "Pingla Field Visit",
+        "what": "Themes",
+        "ext": "xlsx"
+      },
+      "name": "DesignWorkshop_Workshop_2026-12-05_Pingla-Paschim-Medinipur_Pingla-Field-Visit_Themes.xlsx"
+    },
+    {
+      "input": {
+        "portal": "FieldRepository",
+        "entity": "Dataset",
+        "date": "2026-12-22",
+        "subject": "Livelihood codebook",
+        "what": "Themes",
+        "ext": "csv"
+      },
+      "name": "FieldRepository_Dataset_2026-12-22_Livelihood-Codebook_Themes.csv"
     }
   ],
   "titles": [
