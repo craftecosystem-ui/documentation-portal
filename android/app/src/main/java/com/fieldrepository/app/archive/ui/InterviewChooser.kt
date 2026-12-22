@@ -3,10 +3,13 @@ package com.fieldrepository.app.archive.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -20,6 +23,7 @@ import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QSession
 import com.fieldrepository.app.questionnaire.data.QuestionnaireFilters
 import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
+import com.fieldrepository.app.ui.ActionRow
 import com.fieldrepository.app.ui.SelectOption
 import com.fieldrepository.app.ui.ServerMultiSelectField
 import com.fieldrepository.app.ui.Text
@@ -40,9 +44,12 @@ internal fun InterviewChooser(
     var found by remember { mutableStateOf<List<SelectOption>>(emptyList()) }
     var seen by remember { mutableStateOf<List<SelectOption>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
-    LaunchedEffect(questionnaire, term) {
+    var failed by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(questionnaire, term, reload) {
         val search = term.trim()
         loading = true
+        failed = false
         if (search.isNotEmpty()) delay(ArchiveLimits.SEARCH_DELAY_MS)
         attempt {
             withContext(Dispatchers.IO) {
@@ -52,8 +59,12 @@ internal fun InterviewChooser(
             .onSuccess { page ->
                 found = page.items.map { interviewOption(it) }
                 seen = (seen + found).distinctBy { it.value }
+                failed = page.offline && page.items.isEmpty()
             }
-            .onFailure { found = emptyList() }
+            .onFailure {
+                found = emptyList()
+                failed = true
+            }
         loading = false
     }
     val known = (chosen + seen).distinctBy { it.value }
@@ -62,19 +73,35 @@ internal fun InterviewChooser(
         modifier = modifier.fillMaxWidth().testTag("ask.interviews"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        ServerMultiSelectField(
-            label = ArchiveCopy.PICK_INTERVIEWS,
-            known = known,
-            rows = rows,
-            selected = chosen.map { it.value }.toSet(),
-            loading = loading,
-            onQuery = { term = it },
-            emptyMessage = ArchiveCopy.NO_INTERVIEWS,
-        ) { ids ->
-            val pool = known.associateBy { it.value }
-            val kept = chosen.filter { it.value in ids }
-            val added = ids.filter { id -> kept.none { it.value == id } }.mapNotNull { pool[it] }
-            onChange((kept + added).take(ArchiveLimits.MAX_IDS))
+        if (known.isNotEmpty() || !failed) {
+            ServerMultiSelectField(
+                label = ArchiveCopy.PICK_INTERVIEWS,
+                known = known,
+                rows = rows,
+                selected = chosen.map { it.value }.toSet(),
+                loading = loading,
+                onQuery = { term = it },
+                emptyMessage = ArchiveCopy.NO_INTERVIEWS,
+            ) { ids ->
+                val pool = known.associateBy { it.value }
+                val kept = chosen.filter { it.value in ids }
+                val added = ids.filter { id -> kept.none { it.value == id } }.mapNotNull { pool[it] }
+                onChange((kept + added).take(ArchiveLimits.MAX_IDS))
+            }
+        }
+        if (failed) {
+            Text(
+                ArchiveCopy.INTERVIEWS_FAILED,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            ActionRow {
+                OutlinedButton(
+                    onClick = { reload++ },
+                    enabled = !loading,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("ask.interviews.retry"),
+                ) { Text(ArchiveCopy.TRY_AGAIN) }
+            }
         }
         if (chosen.size >= ArchiveLimits.MAX_IDS) {
             Text(

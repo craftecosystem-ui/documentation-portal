@@ -26,6 +26,18 @@ import kotlinx.coroutines.launch
 fun AskScreen(
     onOpen: (String) -> Unit,
     onError: (String) -> Unit,
+    onUnavailable: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ArchiveGate(onUnavailable = onUnavailable, modifier = modifier) {
+        AskHome(onOpen = onOpen, onError = onError, modifier = modifier)
+    }
+}
+
+@Composable
+private fun AskHome(
+    onOpen: (String) -> Unit,
+    onError: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current

@@ -196,7 +196,7 @@ val FIELD_NAV_ITEMS: List<NavEntry> = listOf(
     NavEntry(NavDestination.SHARE_DATA_ACCESS, "Share data access", Icons.Filled.Share, NavGroup.BROWSE, everyone, "get_current_user"),
     NavEntry(NavDestination.ASSIGN_TOOLS, "Assign tools to artisans", Icons.Filled.Handyman, NavGroup.BROWSE, FieldPermissions::canCreateRecords, "get_current_user + owner/EDIT-grant/admin per artisan"),
     NavEntry(NavDestination.REVIEW, "Review", Icons.Filled.Visibility, NavGroup.BROWSE, FieldPermissions::canReview, "require_reviewer"),
-    NavEntry(NavDestination.ASK, "Ask the archive", Icons.Filled.FormatQuote, NavGroup.BROWSE, everyone, "get_current_user (GET /archive/answers)"),
+    NavEntry(NavDestination.ASK, "Ask the archive", Icons.Filled.FormatQuote, NavGroup.BROWSE, { com.fieldrepository.app.archive.ui.ArchiveSwitch.on == true }, "get_current_user (GET /archive/answers)"),
 
     NavEntry(NavDestination.SETTINGS_HUB, "Settings hub", Icons.Filled.Tune, NavGroup.ADMIN, FieldPermissions::isAdmin, "require_admin", adminSurface = true),
     NavEntry(NavDestination.ACCESS_ROSTER, "Access roster", Icons.Filled.HowToReg, NavGroup.ADMIN, FieldPermissions::isAdmin, "require_admin", adminSurface = true),
