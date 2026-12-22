@@ -32,7 +32,6 @@ object ThemesText {
     const val createFailed = "The codebook could not be created."
     const val searchToChoose = "Type to search"
     const val noOptions = "Nothing matches."
-    const val chooseTarget = "Choose what this codebook covers."
 
     const val tabThemes = "Themes"
     const val tabReview = "Review"
