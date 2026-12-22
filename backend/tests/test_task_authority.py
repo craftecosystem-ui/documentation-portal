@@ -1,5 +1,7 @@
 import asyncio
 import sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -121,6 +123,18 @@ class _UserDelegate(_Delegate):
         return [PEOPLE[uid] for uid in wanted if uid in PEOPLE]
 
 
+class _ChangeLog:
+    def __init__(self) -> None:
+        self.created: list[dict] = []
+
+    async def create(self, data: dict, **_: Any) -> Any:
+        self.created.append(data)
+        return SimpleNamespace(**data)
+
+    async def find_many(self, **_: Any) -> list:
+        return []
+
+
 _CURRENT: dict[str, Any] = {"user": None}
 
 
@@ -134,10 +148,16 @@ def _build_app() -> FastAPI:
 _APP = _build_app()
 
 
+@asynccontextmanager
+async def _same_client(client: Any) -> AsyncIterator[Any]:
+    yield client
+
+
 class _Board:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.assignedtask = _Delegate(_task())
         self.user = _UserDelegate()
+        self.taskstatuschange = _ChangeLog()
         fake_db = SimpleNamespace(
             assignedtask=self.assignedtask,
             user=self.user,
@@ -150,7 +170,9 @@ class _Board:
             tooldocumentation=_Delegate(),
             process=_Delegate(),
             mediafile=_Delegate(),
+            taskstatuschange=self.taskstatuschange,
         )
+        fake_db.tx = lambda: _same_client(fake_db)
         real_db = core_db.db
         monkeypatch.setattr(core_db, "db", fake_db)
         for module in list(sys.modules.values()):

@@ -13,43 +13,6 @@ fix is: **S** means days or less, **M** days to weeks, **L** weeks and several s
 
 ## Missing features
 
-### F7. A review queue on Android — M
-
-**What is missing.** The web has a review queue. On Android, the "Review" row opens the record
-browser, which is where a reviewer reads a submission and acts on it.
-
-**What users see.** The walkthrough (`ui/WalkthroughSteps.kt`, the "review" step) says what the
-row does in one line. It does not claim the handset has a queue.
-
-**To close it.** A queue screen on Android backed by the same listing the web queue uses. When it
-exists, update the "review" steps in `ui/WalkthroughSteps.kt`.
-
-### F25a. Who changed a task's status — S–M
-
-**What is missing.** When an admin approves a task, marks it done for someone, or overrides its
-status, nothing stores who did it. After a reload, the status reads exactly as if the assignee had
-done it.
-
-**What users see.** The confirmation on Android (`ui/TaskAdminScreen.kt`) says "This marks it done
-for them. If you only think it's done, ask them first." The web board
-(`components/tasks/AccountabilityBoard.tsx`) shows the status alone.
-
-**To close it.** An actor column, plus a timestamp, on the task's status change. Return it from the
-task API, and show "marked done by …" on both clients.
-
-### F25b. A message when a task is sent back — M
-
-**What is missing.** Sending a submitted task back can't carry a reason. The assignee sees only that
-the task is unfinished again.
-
-**What users see.** The assignee is e-mailed that the task came back (when mail is on), with no
-reason. The confirmation asks the admin to tell them directly: "Let them know why."
-(Android) and "{who} won't see a reason here, so let them know why." (web,
-`components/tasks/TaskPrimitives.tsx`).
-
-**To close it.** An optional reason field on send-back. Store it with the status change from F25a,
-and show it on the assignee's task on both clients.
-
 ### Links, text colour and fonts in rich text — L
 
 **What is missing.** The rich-text fields offer bold, italic, lists and the like. They don't offer
@@ -57,56 +20,6 @@ links, text colour or font choices, because the stored document format can't car
 
 **What users see.** The editor offers only what it supports. Its help panel
 (`components/richtext/RichTextEditor.tsx`) no longer lists what it doesn't.
-
-### Review decisions with no signal on Android, beyond approving — S
-
-**What is missing.** Approving a record and rejecting one file wait in the Android outbox when there
-is no signal, and replay under their Idempotency-Key (the server accepts one on every review
-decision). Rejecting a record, sending it back, and the bulk approval still need a connection.
-
-**What users see.** The error a failed request always shows; nothing is queued for those three.
-
-**To close it.** Route `rejectRecord`, `reviseRecord` and `bulkApprove` in
-`data/FieldRepository.kt` through `sendReviewDecision`, as `approveRecord` and `rejectMedia` are.
-
-### A file's own decision on a record's page — S
-
-**What is missing.** A record's page offers Reject on each file a reviewer may still reject, but
-does not say which files are already rejected or approved with their record.
-
-**What users see.** A rejected file simply has no Reject button.
-
-**To close it.** Return each file's status from `GET /review/{type}/{id}/media` and show it as a
-small badge on the file card on both clients.
-
-## Known defects
-
-### Rich-text formatting is lost in exports — M
-
-**What happens.** A field formatted in the rich-text editor is stored as a document. These places
-read the raw stored form, so users see the stored form instead of the sentence they typed:
-
-- the CSV and Excel exports
-- the review panel
-- the Android app
-
-**What users see.** The help panel used to advise leaving such fields unformatted. That advice has
-been removed along with the admission.
-
-**To close it.** One shared renderer from the stored document to plain text, used by the backend
-exports, the review panel and Android.
-
-### Transcription order on a backend that predates it — S
-
-**What happens.** The transcription-order panel in Settings (web: `ProviderOrderPanel.tsx`; Android:
-`ui/ProviderOrderPanel.kt` and `ui/TranscriptionProviders.kt`) reads a backend route. A backend
-deployed before that route existed answers 404.
-
-**What users see.** "The transcription order isn't available right now." The panel shows the default
-order, and its controls wait until the order loads.
-
-**To close it.** Deploy the current backend everywhere the clients run. The 404 state then never
-appears.
 
 ---
 

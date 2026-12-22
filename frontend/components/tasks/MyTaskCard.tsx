@@ -11,7 +11,8 @@ import {
   reviewNoticeCopy,
   ScopeChips,
   TaskKindBadge,
-  TaskStatusPill
+  TaskStatusPill,
+  TaskStatusTrail
 } from "@/components/tasks/TaskPrimitives";
 import type { FieldTask, TaskStatus } from "@/components/tasks/types";
 import { ButtonRow } from "@/components/ui/ButtonRow";
@@ -58,6 +59,8 @@ export function MyTaskCard({
         <TaskKindBadge recordTypes={task.recordTypes} sections={task.sections} />
         <DueBadge dueAt={task.dueAt} overdue={task.isOverdue} />
       </div>
+
+      <TaskStatusTrail task={task} />
 
       {awaitingReview ? (
         <div className="grid gap-1 rounded-md border border-purple-200 bg-purple-50 p-3">

@@ -51,7 +51,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -694,7 +693,7 @@ internal fun SearchResultRow(row: SearchRow, onOpen: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            if (row.status.isNotBlank()) SearchStatusBadge(row.status)
+            if (row.status.isNotBlank()) RecordStatusBadge(row.status)
             Text(
                 formatSearchDateTime(row.date),
                 style = MaterialTheme.typography.bodySmall,
@@ -961,53 +960,6 @@ private fun SearchCountPill(text: String, emphasised: Boolean) {
             .background(background, CircleShape)
             .padding(horizontal = 10.dp, vertical = 4.dp)
     )
-}
-
-@Composable
-private fun SearchStatusBadge(status: String) {
-    val key = status.uppercase(Locale.ROOT)
-    val background: Color
-    val foreground: Color
-    when (key) {
-        "APPROVED" -> {
-            background = MaterialTheme.field.successContainer
-            foreground = MaterialTheme.field.onSuccessContainer
-        }
-        "PENDING" -> {
-            background = MaterialTheme.field.warningContainer
-            foreground = MaterialTheme.field.onWarningContainer
-        }
-        "REJECTED" -> {
-            background = MaterialTheme.colorScheme.errorContainer
-            foreground = MaterialTheme.colorScheme.onErrorContainer
-        }
-        "NEEDS_REVISION" -> {
-            background = MaterialTheme.colorScheme.primaryContainer
-            foreground = MaterialTheme.colorScheme.onPrimaryContainer
-        }
-        else -> {
-            background = MaterialTheme.field.surface100
-            foreground = MaterialTheme.colorScheme.onSurfaceVariant
-        }
-    }
-    Text(
-        searchStatusLabel(key),
-        style = MaterialTheme.typography.labelSmall,
-        color = foreground,
-        maxLines = 1,
-        modifier = Modifier
-            .background(background, CircleShape)
-            .padding(horizontal = 10.dp, vertical = 3.dp)
-    )
-}
-
-private fun searchStatusLabel(status: String): String = when (status) {
-    "DRAFT" -> "Draft"
-    "PENDING" -> "Pending"
-    "APPROVED" -> "Approved"
-    "REJECTED" -> "Rejected"
-    "NEEDS_REVISION" -> "Needs revision"
-    else -> status.replace('_', ' ').lowercase(Locale.ROOT).replaceFirstChar { it.uppercase() }
 }
 
 @Composable

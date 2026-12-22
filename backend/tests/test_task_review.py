@@ -1,5 +1,7 @@
 import asyncio
 import sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -113,6 +115,18 @@ class _UserDelegate(_Delegate):
         return PEOPLE.get(where.get("id"))
 
 
+class _ChangeLog:
+    def __init__(self) -> None:
+        self.created: list[dict] = []
+
+    async def create(self, data: dict, **_: Any) -> Any:
+        self.created.append(data)
+        return SimpleNamespace(**data)
+
+    async def find_many(self, **_: Any) -> list:
+        return []
+
+
 _CURRENT: dict[str, Any] = {"user": None}
 
 
@@ -126,10 +140,16 @@ def _build_app() -> FastAPI:
 _APP = _build_app()
 
 
+@asynccontextmanager
+async def _same_client(client: Any) -> AsyncIterator[Any]:
+    yield client
+
+
 class _Board:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.assignedtask = _Delegate(_task())
         self.user = _UserDelegate()
+        self.taskstatuschange = _ChangeLog()
         fake_db = SimpleNamespace(
             assignedtask=self.assignedtask,
             user=self.user,
@@ -142,7 +162,9 @@ class _Board:
             tooldocumentation=_Delegate(),
             process=_Delegate(),
             mediafile=_Delegate(),
+            taskstatuschange=self.taskstatuschange,
         )
+        fake_db.tx = lambda: _same_client(fake_db)
         real_db = core_db.db
         monkeypatch.setattr(core_db, "db", fake_db)
         for module in list(sys.modules.values()):
@@ -225,13 +247,23 @@ def test_a_manager_may_send_submitted_work_back(board: _Board, back_to: str) -> 
     response = (
         board.holding(status=SUBMITTED, completedAt=datetime(2026, 9, 10, tzinfo=UTC))
         .as_("ADMIN")
-        .patch("/t1", {"status": back_to})
+        .patch("/t1", {"status": back_to, "statusReason": "  Two sections are still empty.  "})
     )
 
     assert response.status_code == 200, response.text
     written = board.assignedtask.updates[0]
     assert written["status"] == back_to
     assert written["completedAt"] is None
+    assert "statusReason" not in written
+    assert board.taskstatuschange.created == [
+        {
+            "taskId": "t1",
+            "fromStatus": SUBMITTED,
+            "toStatus": back_to,
+            "reason": "Two sections are still empty.",
+            "actorId": ADMIN_ID,
+        }
+    ]
 
 
 def test_an_assignee_may_withdraw_their_own_submission(board: _Board) -> None:

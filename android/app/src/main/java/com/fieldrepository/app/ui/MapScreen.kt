@@ -191,15 +191,6 @@ private fun singularRecordType(bucket: String): String = when (bucket) {
     else -> bucket
 }
 
-private fun statusLabel(status: String): String = when (status.uppercase(Locale.ROOT)) {
-    "DRAFT" -> "Draft"
-    "PENDING" -> "Pending"
-    "APPROVED" -> "Approved"
-    "REJECTED" -> "Rejected"
-    "NEEDS_REVISION" -> "Needs revision"
-    else -> status.replace('_', ' ').lowercase(Locale.ROOT).replaceFirstChar { it.uppercaseChar() }
-}
-
 private fun formatSpread(metres: Int): String = when {
     metres < 1 -> "a single point"
     metres < 1000 -> "$metres m"
@@ -1870,7 +1861,7 @@ private fun PointRecordRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        if (row.status.isNotBlank()) MapPill(statusLabel(row.status))
+        if (row.status.isNotBlank()) MapPill(recordStatusLabel(row.status))
     }
 }
 
