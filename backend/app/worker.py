@@ -11,7 +11,7 @@ from typing import Any
 from app.core.config import get_settings
 from app.core.db import connect_db, disconnect_db, ensure_db_connected
 from app.questionnaire.sessions import maybe_close_stale_sessions
-from app.services import artisan_duplicates, transcript_backfill
+from app.services import artisan_duplicates, transcript_backfill, usage
 from app.services.archive import engine as archive_engine
 from app.services.email_outbox import process_next_email_jobs
 from app.services.field_visit_report import job as field_visit_report_job
@@ -174,6 +174,10 @@ async def _run() -> None:
                 await transcript_backfill.maybe_run()
             except Exception:
                 logger.exception("Transcript backfill pass failed; it runs again later")
+            try:
+                await usage.purge_expired()
+            except Exception:
+                logger.exception("Usage retention purge failed; it runs again later")
             with suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(stop.wait(), timeout=interval)
     finally:
