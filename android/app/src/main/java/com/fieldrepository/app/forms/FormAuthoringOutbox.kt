@@ -13,6 +13,9 @@ import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.util.UUID
+import com.fieldrepository.app.analytics.ScreenAction
+import com.fieldrepository.app.analytics.sendQueued
+import com.fieldrepository.app.analytics.trackAction
 
 object StepState {
     const val PENDING = "PENDING"
@@ -114,6 +117,7 @@ class FormAuthoringOutbox(private val store: FormQueueStore, private val clock: 
                 steps = q.steps + FormStep(newKey(), FormStepKind.FORM, localId, null, newKey(), formsJson.encodeToString(QFormCreate.serializer(), body), clock().toString())
             )
         }
+        trackAction(ScreenAction.SAVE)
         return localId
     }
 
@@ -121,6 +125,7 @@ class FormAuthoringOutbox(private val store: FormQueueStore, private val clock: 
         val localId = "local-section-" + newKey()
         val body = QSectionCreate(questionnaireId = formId, code = code.trim(), title = title.trim(), sortOrder = sortOrder)
         change { q -> q.copy(steps = q.steps + FormStep(newKey(), FormStepKind.SECTION, localId, formId, newKey(), formsJson.encodeToString(QSectionCreate.serializer(), body), clock().toString())) }
+        trackAction(ScreenAction.SAVE)
         return localId
     }
 
@@ -128,6 +133,7 @@ class FormAuthoringOutbox(private val store: FormQueueStore, private val clock: 
         val localId = "local-question-" + newKey()
         val body = QQuestionCreate(sectionId = sectionId, prompt = prompt.trim(), helpText = helpText?.trim()?.ifBlank { null }, isRequired = isRequired, sortOrder = sortOrder, artisanField = artisanField)
         change { q -> q.copy(steps = q.steps + FormStep(newKey(), FormStepKind.QUESTION, localId, sectionId, newKey(), formsJson.encodeToString(QQuestionCreate.serializer(), body), clock().toString())) }
+        trackAction(ScreenAction.SAVE)
         return localId
     }
 
@@ -157,7 +163,9 @@ class FormAuthoringOutbox(private val store: FormQueueStore, private val clock: 
         q.copy(steps = q.steps.filterNot { it.localId in gone })
     }
 
-    suspend fun sync(transport: FormTransport, ownerUserId: String?): FormPassResult {
+    suspend fun sync(transport: FormTransport, ownerUserId: String?): FormPassResult = sendQueued { syncPass(transport, ownerUserId) }
+
+    private suspend fun syncPass(transport: FormTransport, ownerUserId: String?): FormPassResult {
         var sent = 0
         val start = queue()
         if (start.ownerUserId != null && ownerUserId != null && start.ownerUserId != ownerUserId) return FormPassResult(0, 0, start.pending.size)
