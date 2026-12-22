@@ -187,6 +187,8 @@ enum ConsentBasis {
   VERBAL_WITNESSED
   SIGNED_FORM
   OWNER_ATTESTATION
+  PRETICKED_UNCHANGED
+  UNASKED_DEFAULT
 }
 
 enum SessionState {
@@ -438,6 +440,20 @@ model User {
 
   @@index([role])
   usageEvents UsageEvent[] @relation("UsageEventUser")
+  usageConsent          UsageConsent           @default(NOT_RECORDED)
+  usageConsentAt        DateTime?
+  usageConsentBasis     UsageConsentBasis?
+  usageConsentVersion   String?
+  usageConsentDecisions UsageConsentDecision[] @relation("UsageConsentDecisionUser")
+  taskStatusChanges          TaskStatusChange[]   @relation("TaskStatusChangeActor")
+  screenEvents               ScreenEvent[]        @relation("ScreenEventUser")
+  archiveAnswers             ArchiveAnswer[]      @relation("ArchiveAnswersAsked")
+  themeCodebooksCreated      ThemeCodebook[]      @relation("ThemeCodebookCreatedBy")
+  themesCreated              Theme[]              @relation("ThemeCreatedBy")
+  themeTagsCreated           ThemeTag[]           @relation("ThemeTagCreatedBy")
+  themeTagsDecided           ThemeTag[]           @relation("ThemeTagDecidedBy")
+  themeSuggestionRuns        ThemeSuggestionRun[] @relation("ThemeSuggestionRunRequestedBy")
+  fieldVisitReportsRequested FieldVisitReport[]   @relation("FieldVisitReportRequestedBy")
   dataReportSchedules  DataReportSchedule[]  @relation("DataReportScheduleOwner")
   dataReportPreference DataReportPreference? @relation("DataReportPreferenceUser")
   dataFolderVisits     DataFolderVisit[]     @relation("DataFolderVisitUser")
@@ -639,11 +655,27 @@ model AssignedTask {
   createdBy   User      @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Cascade)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+  statusChanges TaskStatusChange[] @relation("TaskStatusChanges")
 
   @@index([assigneeId, status])
   @@index([createdById])
   @@index([workshopId])
   @@index([batchId])
+}
+
+model TaskStatusChange {
+  id         String       @id @default(cuid())
+  taskId     String
+  task       AssignedTask @relation("TaskStatusChanges", fields: [taskId], references: [id], onDelete: Cascade)
+  fromStatus String
+  toStatus   String
+  reason     String?
+  actorId    String?
+  actor      User?        @relation("TaskStatusChangeActor", fields: [actorId], references: [id], onDelete: SetNull)
+  createdAt  DateTime     @default(now())
+
+  @@index([taskId, createdAt])
+  @@index([actorId])
 }
 
 /// One piece of app feedback per user: a quantitative rating (1–5) plus a qualitative comment.
@@ -1283,6 +1315,7 @@ model Artisan {
   // every text search in this app is a case-insensitive `contains`, which Postgres runs as ILIKE
   // '%…%' and no btree can answer. That is why `place` and the denormalised name columns on
   // Product/Tool carry no index — see the migration notes in 20260726200000_index_coverage.
+  isPlaceholder Boolean @default(false)
   @@index([name])
   @@index([craftId])
   @@index([createdById])
@@ -1399,6 +1432,7 @@ model Workshop {
   // `startDate` is both the list's primary sort key and the column its date-range filter reads;
   // `date` is what the task-assignment picker orders by. `endDate` is only ever read off a row that
   // has already been fetched, so it is not indexed.
+  fieldVisitReports FieldVisitReport[] @relation("FieldVisitReportWorkshop")
   @@index([date])
   @@index([startDate])
   @@index([createdById])
@@ -1735,6 +1769,7 @@ model MediaFile {
   transcriptGlossary       TranscriptGlossarySighting[] @relation("MediaTranscriptGlossary")
   transcriptDraftCitations TranscriptDraftCitation[]    @relation("MediaTranscriptDraftCitations")
   recordingConsents RecordingConsent[]
+  themeTags ThemeTag[] @relation("ThemeTagMedia")
 
   @@index([mediaType])
   @@index([uploadedById])
@@ -1931,6 +1966,8 @@ model Questionnaire {
   questions  QuestionnaireQuestion[]
   interviews QuestionnaireInterview[]
   workshops  Workshop[]               @relation("WorkshopQuestionnaire")
+  themeCodebooks    ThemeCodebook[]    @relation("ThemeCodebookSeed")
+  fieldVisitReports FieldVisitReport[] @relation("FieldVisitReportQuestionnaire")
 
   @@index([isActive, sortOrder])
   @@index([ownerId])
@@ -3003,10 +3040,6 @@ model UserAiCredential {
 // E-mail: the outbox the queue worker drains, and the send log
 // ======================================================================================
 
-/// ONE ROW PER E-MAIL THIS PRODUCT HAS QUEUED — the outbox the queue worker drains
-/// (`app/services/email_outbox.py`) and, once drained, the send log: who it went to, what kind of
-/// message it was, when it went, SES's message id, or why it did not. THE BODY IS NEVER STORED:
-/// `kind` + `params` are rendered at send time. `status` is QUEUED | SENDING | SENT | FAILED.
 model EmailMessage {
   id                String    @id @default(cuid())
   kind              String
@@ -3015,7 +3048,6 @@ model EmailMessage {
   recipient         User?     @relation("EmailMessageRecipient", fields: [recipientId], references: [id], onDelete: SetNull)
   subject           String
   params            Json?
-  /// A PASSWORD_LINK message's link, Fernet-sealed; cleared when the row is SENT or FAILED.
   sealed            String?
   status            String    @default("QUEUED")
   attempts          Int       @default(0)
@@ -3026,11 +3058,14 @@ model EmailMessage {
   sentAt            DateTime?
   providerMessageId String?
   error             String?
+  topic             String?
+  dedupeKey         String?   @unique
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
   @@index([status, runAfter, createdAt])
   @@index([recipientId])
+  @@index([topic, createdAt])
 }
 
 /// One sign-in that has passed its first factor and is waiting for the authenticator code.
@@ -3396,6 +3431,7 @@ model TranscriptVersion {
 
   mediaFile MediaFile        @relation("MediaTranscriptVersions", fields: [mediaFileId], references: [id], onDelete: Cascade)
   turns     TranscriptTurn[]
+  themeTags ThemeTag[]        @relation("ThemeTagVersion")
 
   @@unique([mediaFileId, version])
   @@index([mediaFileId, supersededAt])
@@ -3433,6 +3469,8 @@ model TranscriptTurn {
 
   version TranscriptVersion    @relation(fields: [versionId], references: [id], onDelete: Cascade)
   edits   TranscriptTurnEdit[]
+  themeTagsStarting ThemeTag[] @relation("ThemeTagStartTurn")
+  themeTagsEnding   ThemeTag[] @relation("ThemeTagEndTurn")
 
   @@unique([versionId, position])
   @@index([mediaFileId])
@@ -3561,12 +3599,41 @@ model UsageEvent {
   durationMs    Int
   clientApp     String
   consentState  String?
+  consentBasis  String?
   createdAt     DateTime @default(now())
 
   user User? @relation("UsageEventUser", fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
   @@index([routeTemplate, createdAt])
+}
+
+enum UsageConsent {
+  NOT_RECORDED
+  GRANTED
+  REFUSED
+}
+
+enum UsageConsentBasis {
+  REQUIRED_AT_SIGN_IN
+  OFFERED_IN_SETTINGS
+  PRETICKED_AT_SIGN_IN
+  UNASKED_DEFAULT
+}
+
+model UsageConsentDecision {
+  id            String            @id @default(cuid())
+  userId        String
+  decision      UsageConsent
+  basis         UsageConsentBasis
+  noticeVersion String
+  note          String?
+  recordedAt    DateTime?
+  createdAt     DateTime          @default(now())
+
+  user User @relation("UsageConsentDecisionUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 model DataReportPreference {
@@ -3735,4 +3802,246 @@ model FieldVoiceGoneMark {
   watermark BigInt?
   resets    Int      @default(0)
   passedAt  DateTime @default(now())
+}
+
+model ScreenEvent {
+  id           String   @id
+  userId       String?
+  screen       String
+  action       String
+  clientApp    String
+  appVersion   String?
+  durationMs   Int?
+  consentState String?
+  consentBasis String?
+  occurredAt   DateTime
+  createdAt    DateTime @default(now())
+
+  user User? @relation("ScreenEventUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([screen, occurredAt])
+  @@index([userId, occurredAt])
+}
+
+model ArchiveAnswer {
+  id             String    @id @default(cuid())
+  askedById      String
+  scopeKind      String
+  scopeId        String?
+  scopeIds       String[]  @default([])
+  scopeLabel     String    @default("")
+  sectionId      String?
+  question       String
+  status         String    @default("QUEUED")
+  covered        Boolean   @default(false)
+  answer         String    @default("")
+  citations      Json      @default("[]")
+  sourceMediaIds String[]  @default([])
+  recordingCount Int       @default(0)
+  passageCount   Int       @default(0)
+  withheldCount  Int       @default(0)
+  truncated      Boolean   @default(false)
+  retrieval      String?
+  model          String?
+  costUsd        Float     @default(0)
+  error          String?
+  attempts       Int       @default(0)
+  shared         Boolean   @default(false)
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  askedBy User @relation("ArchiveAnswersAsked", fields: [askedById], references: [id], onDelete: Cascade)
+
+  @@index([askedById, createdAt(sort: Desc)])
+  @@index([scopeKind, scopeId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+}
+
+enum QueuedJobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum ThemeScope {
+  REPOSITORY
+  WORKSHOP
+  DESIGN_WORKSHOP
+  CRAFT
+}
+
+enum ThemeTagOrigin {
+  RESEARCHER
+  SUGGESTION
+}
+
+enum ThemeTagStatus {
+  SUGGESTED
+  ACCEPTED
+  REJECTED
+}
+
+model ThemeCodebook {
+  id                  String     @id @default(cuid())
+  title               String
+  description         String?
+  scope               ThemeScope
+  scopeId             String?
+  seedQuestionnaireId String?
+  createdById         String?
+  archivedAt          DateTime?
+  version             Int        @default(0)
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  seedQuestionnaire Questionnaire?       @relation("ThemeCodebookSeed", fields: [seedQuestionnaireId], references: [id], onDelete: SetNull)
+  createdBy         User?                @relation("ThemeCodebookCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  themes            Theme[]
+  suggestionRuns    ThemeSuggestionRun[]
+
+  @@index([scope, scopeId])
+  @@index([seedQuestionnaireId])
+  @@index([createdById])
+}
+
+model Theme {
+  id              String    @id @default(cuid())
+  codebookId      String
+  parentId        String?
+  name            String
+  description     String?
+  colour          String?
+  sortOrder       Int       @default(0)
+  sourceSectionId String?
+  createdById     String?
+  retiredAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  codebook  ThemeCodebook @relation(fields: [codebookId], references: [id], onDelete: Cascade)
+  parent    Theme?        @relation("ThemeParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children  Theme[]       @relation("ThemeParent")
+  createdBy User?         @relation("ThemeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  tags      ThemeTag[]
+
+  @@unique([codebookId, name])
+  @@index([parentId])
+  @@index([createdById])
+}
+
+model ThemeTag {
+  id               String         @id @default(cuid())
+  themeId          String
+  origin           ThemeTagOrigin
+  status           ThemeTagStatus
+  mediaFileId      String?
+  versionId        String?
+  startTurnId      String?
+  endTurnId        String?
+  startMs          Int?
+  endMs            Int?
+  quote            String?
+  answerId         String?
+  answerRevisionId String?
+  suggestionRunId  String?
+  confidence       Float?
+  rationale        String?
+  note             String?
+  createdById      String?
+  decidedById      String?
+  decidedAt        DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  theme         Theme               @relation(fields: [themeId], references: [id], onDelete: Cascade)
+  mediaFile     MediaFile?          @relation("ThemeTagMedia", fields: [mediaFileId], references: [id], onDelete: Cascade)
+  version       TranscriptVersion?  @relation("ThemeTagVersion", fields: [versionId], references: [id], onDelete: SetNull)
+  startTurn     TranscriptTurn?     @relation("ThemeTagStartTurn", fields: [startTurnId], references: [id], onDelete: SetNull)
+  endTurn       TranscriptTurn?     @relation("ThemeTagEndTurn", fields: [endTurnId], references: [id], onDelete: SetNull)
+  suggestionRun ThemeSuggestionRun? @relation("ThemeTagSuggestionRun", fields: [suggestionRunId], references: [id], onDelete: SetNull)
+  createdBy     User?               @relation("ThemeTagCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  decidedBy     User?               @relation("ThemeTagDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([themeId, status])
+  @@index([mediaFileId])
+  @@index([versionId])
+  @@index([startTurnId])
+  @@index([endTurnId])
+  @@index([answerId])
+  @@index([answerRevisionId])
+  @@index([suggestionRunId])
+  @@index([createdById])
+  @@index([decidedById])
+  @@index([status, createdAt])
+}
+
+model ThemeSuggestionRun {
+  id            String          @id @default(cuid())
+  codebookId    String
+  mediaFileIds  String[]        @default([])
+  status        QueuedJobStatus @default(QUEUED)
+  suggested     Int             @default(0)
+  withheld      Int             @default(0)
+  model         String?
+  costUsd       Float           @default(0)
+  error         String?
+  attempts      Int             @default(0)
+  runAfter      DateTime        @default(now())
+  lockedAt      DateTime?
+  lockedBy      String?
+  clientKey     String?
+  requestedById String?
+  createdAt     DateTime        @default(now())
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  updatedAt     DateTime        @updatedAt
+
+  codebook    ThemeCodebook @relation(fields: [codebookId], references: [id], onDelete: Cascade)
+  requestedBy User?         @relation("ThemeSuggestionRunRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  tags        ThemeTag[]    @relation("ThemeTagSuggestionRun")
+
+  @@unique([requestedById, clientKey])
+  @@index([codebookId, createdAt])
+  @@index([status, runAfter, createdAt])
+}
+
+model FieldVisitReport {
+  id               String          @id @default(cuid())
+  workshopId       String
+  status           QueuedJobStatus @default(QUEUED)
+  questionnaireId  String?
+  fileName         String?
+  storageKey       String?
+  fileSizeBytes    Int?
+  pageCount        Int?
+  checksumSha256   String?
+  inputFingerprint String?
+  sections         Json?
+  coverage         Json?
+  warnings         String[]        @default([])
+  model            String?
+  costUsd          Float           @default(0)
+  error            String?
+  attempts         Int             @default(0)
+  runAfter         DateTime        @default(now())
+  lockedAt         DateTime?
+  lockedBy         String?
+  clientKey        String?
+  requestedById    String?
+  createdAt        DateTime        @default(now())
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  updatedAt        DateTime        @updatedAt
+
+  workshop      Workshop       @relation("FieldVisitReportWorkshop", fields: [workshopId], references: [id], onDelete: Cascade)
+  questionnaire Questionnaire? @relation("FieldVisitReportQuestionnaire", fields: [questionnaireId], references: [id], onDelete: SetNull)
+  requestedBy   User?          @relation("FieldVisitReportRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+
+  @@unique([requestedById, clientKey])
+  @@index([workshopId, createdAt])
+  @@index([status, runAfter, createdAt])
+  @@index([questionnaireId])
 }
