@@ -5,7 +5,6 @@ import com.fieldrepository.app.BuildConfig
 import com.fieldrepository.app.data.TokenStore
 import com.fieldrepository.app.data.apiErrorMessage
 import com.fieldrepository.app.data.attempt
-import com.fieldrepository.app.data.clientAppInterceptor
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -100,7 +99,6 @@ object SttProviderClient {
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
-            .addInterceptor(clientAppInterceptor())
             .addInterceptor { chain ->
                 val request = chain.request()
                 val retriable = request.method.equals("GET", ignoreCase = true)
