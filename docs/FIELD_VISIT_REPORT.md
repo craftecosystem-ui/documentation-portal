@@ -92,12 +92,13 @@ sections wait for a summary because a limit was reached).
 
 Both show the newest report, the list of earlier ones, progress while one is built, and the report
 itself: at a glance, who was interviewed, coverage, findings with their quotes, outstanding
-follow-ups and consent. A finished report downloads as PDF or Word and shares as a link to the
-screen. The screen polls every 3 seconds for 5 minutes while a report is queued or running.
+follow-ups and consent. A finished report downloads as PDF or Word. Share sends a link to the
+screen on the web and the PDF on Android. The screen polls every 3 seconds for 5 minutes while a report is queued or running.
 
 Screen analytics names the screen `workshop.report`. Making a report counts as `export` and a
 download as `download` through the request rules in `shared/analytics-actions.json`; the web
-download is a browser navigation, so it and a completed share call `trackAction`.
+download is a browser navigation, so it and a completed share call `trackAction`. An Android share
+fetches the PDF when no copy is on the phone yet, which also counts as `download`.
 
 ## File names
 

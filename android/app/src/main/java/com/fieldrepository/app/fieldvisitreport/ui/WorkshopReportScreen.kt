@@ -123,7 +123,10 @@ fun WorkshopReportScreen(
                 modifier = Modifier.semantics { heading() },
             )
             selected?.coverage?.workshop?.title?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.field.muted)
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.field.body)
+            }
+            ReportCopy.workshopLine(selected?.coverage?.workshop).takeIf { it.isNotEmpty() }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted)
             }
         }
         val items = state.items
