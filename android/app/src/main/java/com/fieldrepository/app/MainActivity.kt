@@ -1032,12 +1032,14 @@ private fun RepositoryApp(
                             user = held
                         } else {
                             repository.logout(signOutContext)
+                            consentDoor.reset()
                             user = null
                             error = err.apiErrorMessage("Sign in again to continue.")
                         }
                     }
                     SessionVerdict.REFUSED -> {
                         repository.logout(signOutContext)
+                        consentDoor.reset()
                         user = null
                         val failure = err.apiFailure("Your access to this application has ended.")
                         error = failure.message
@@ -1045,6 +1047,7 @@ private fun RepositoryApp(
                     }
                     SessionVerdict.EXPIRED -> {
                         repository.logout(signOutContext)
+                        consentDoor.reset()
                         user = null
                         doorPassword = ""
                         error = SESSION_ENDED_SENTENCE

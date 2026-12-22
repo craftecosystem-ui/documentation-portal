@@ -129,10 +129,13 @@ export function useUsageSignInConsent(): UsageSignInConsent {
   const [noticeError, setNoticeError] = useState<string | null>(null);
   const [agreed, setAgreed] = useState(true);
   const choice = useRef<Choice>({ agreed: true, touchedAt: null });
+  const noticeLoad = useRef<Promise<UsageConsentNotice | null> | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    loadUsageConsentNotice()
+    const load = loadUsageConsentNotice();
+    noticeLoad.current = load.catch(() => null);
+    load
       .then((result) => {
         if (!cancelled) setNotice(result);
       })
@@ -164,12 +167,17 @@ export function useUsageSignInConsent(): UsageSignInConsent {
   const settle = useCallback(
     async (account: unknown): Promise<UsageConsentGate | null> => {
       const gate = usageConsentGateOf(account);
-      if (!gate || !notice) return null;
+      if (!gate) return null;
       const answer = signInAnswer(choice.current.agreed, choice.current.touchedAt);
       if (answer.basis === "PRETICKED_UNCHANGED" && !gate.required) return gate.state === "REFUSED" ? gate : null;
-      try {
-        await recordUsageConsent({ ...answer, noticeVersion: notice.version });
-      } catch {
+      const shown = notice ?? (await noticeLoad.current) ?? (await loadUsageConsentNotice().catch(() => null));
+      const saved =
+        shown !== null &&
+        (await recordUsageConsent({ ...answer, noticeVersion: shown.version }).then(
+          () => true,
+          () => false
+        ));
+      if (!saved) {
         toast({
           title: "Your answer could not be saved",
           description: "You are signed in. You'll be asked again, and Settings can answer it at any time.",
