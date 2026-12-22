@@ -1,5 +1,8 @@
 package com.fieldrepository.app.questionnaire.data
 
+import com.fieldrepository.app.analytics.ScreenAction
+import com.fieldrepository.app.analytics.sendQueued
+import com.fieldrepository.app.analytics.trackAction
 import com.fieldrepository.app.data.AadhaarAtRest
 import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.async
@@ -305,6 +308,7 @@ class SessionOutbox(
             questionnaireId = body.questionnaireId, workshopId = body.workshopId, steps = steps
         )
         store.write(unit)
+        repeat(steps.size) { trackAction(ScreenAction.SAVE) }
         return unit
     }
 
@@ -347,7 +351,7 @@ class SessionOutbox(
                 respondentLocalIds = listOf(localId)
             ))
         }
-    }
+    }.also { trackAction(ScreenAction.SAVE) }
 
     fun guestsOf(unit: SessionUnit): List<Pair<String, String>> = unit.steps.flatMap { step ->
         val inputs = when (step.kind) {
@@ -360,11 +364,11 @@ class SessionOutbox(
 
     suspend fun addParticipantChange(clientKey: String, change: ParticipantChange) = mutate(clientKey) { unit ->
         unit.copy(steps = unit.steps + SessionStep(newKey(), StepKind.PARTICIPANT, change.at ?: clock().toString(), newKey(), participant = change))
-    }
+    }.also { trackAction(ScreenAction.SAVE) }
 
     suspend fun addClip(clientKey: String, clip: ClipPayload) = mutate(clientKey) { unit ->
         unit.copy(steps = unit.steps + SessionStep(newKey(), StepKind.CLIP, clip.recording.deviceCapturedAt, newKey(), clip = clip))
-    }
+    }.also { trackAction(ScreenAction.UPLOAD) }
 
     suspend fun removePendingParticipant(clientKey: String, artisanId: String): Boolean {
         var changed = false
@@ -415,7 +419,7 @@ class SessionOutbox(
                 bodyJson = outboxJson.encodeToString(QueuedSessionPatch.serializer(), QueuedSessionPatch(recordBy, base, inFlight ?: lastSentRecordBy(unit)))
             ))
         }
-    }
+    }.also { trackAction(ScreenAction.SAVE) }
 
     private fun patchOf(step: SessionStep): QueuedSessionPatch? =
         step.bodyJson?.let { attempt { outboxJson.decodeFromString(QueuedSessionPatch.serializer(), it) }.getOrNull() }
@@ -447,11 +451,16 @@ class SessionOutbox(
 
     suspend fun addAnswers(clientKey: String, body: QAnswersPut) = mutate(clientKey) { unit ->
         unit.copy(steps = unit.steps + SessionStep(newKey(), StepKind.ANSWERS, clock().toString(), newKey(), bodyJson = outboxJson.encodeToString(QAnswersPut.serializer(), body)))
-    }
+    }.also { trackAction(ScreenAction.SAVE) }
 
-    suspend fun finishSession(clientKey: String) = mutate(clientKey) { unit ->
-        if (unit.steps.any { it.kind == StepKind.FINISH }) unit
-        else unit.copy(steps = unit.steps + SessionStep(newKey(), StepKind.FINISH, clock().toString(), newKey()))
+    suspend fun finishSession(clientKey: String): SessionUnit {
+        var queued = false
+        val updated = mutate(clientKey) { unit ->
+            if (unit.steps.any { it.kind == StepKind.FINISH }) unit
+            else unit.copy(steps = unit.steps + SessionStep(newKey(), StepKind.FINISH, clock().toString(), newKey())).also { queued = true }
+        }
+        if (queued) trackAction(ScreenAction.SUBMIT)
+        return updated
     }
 
     suspend fun updateClipSubjects(clientKey: String, clientClipKey: String, answeredIds: Set<String>): Boolean {
@@ -534,7 +543,9 @@ class SessionOutbox(
 
     data class PassResult(val sent: Int, val failed: Int, val remaining: Int)
 
-    suspend fun sync(transport: SessionTransport, ownerUserId: String?): PassResult = passLock.withLock {
+    suspend fun sync(transport: SessionTransport, ownerUserId: String?): PassResult = sendQueued { syncPass(transport, ownerUserId) }
+
+    private suspend fun syncPass(transport: SessionTransport, ownerUserId: String?): PassResult = passLock.withLock {
         var sent = 0; var failed = 0; var remaining = 0
         for (unit in store.all()) {
             if (unit.ownerUserId != null && ownerUserId != null && unit.ownerUserId != ownerUserId) continue
@@ -550,7 +561,9 @@ class SessionOutbox(
         PassResult(sent, failed, remaining)
     }
 
-    suspend fun syncUnit(transport: SessionTransport, clientKey: String): PassResult {
+    suspend fun syncUnit(transport: SessionTransport, clientKey: String): PassResult = sendQueued { sendUnit(transport, clientKey) }
+
+    private suspend fun sendUnit(transport: SessionTransport, clientKey: String): PassResult {
         var sent = 0
         var unit = store.read(clientKey) ?: return PassResult(0, 0, 0)
         val ordered = unit.ordered()

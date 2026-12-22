@@ -45,6 +45,10 @@ USAGE_READ_TEMPLATES: frozenset[str] = frozenset(
         "/usage/consent/notice",
         "/usage/consent/withdraw",
         "/usage/accounts/{user_id}/trail",
+        "/usage/screen-events",
+        "/usage/screen-events/screens",
+        "/usage/screen-events/actions",
+        "/usage/screen-events/timeline",
     }
 )
 

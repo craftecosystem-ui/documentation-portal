@@ -11,6 +11,9 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.UUID
+import com.fieldrepository.app.analytics.ScreenAction
+import com.fieldrepository.app.analytics.sendQueued
+import com.fieldrepository.app.analytics.trackAction
 
 class TranscriptStore(root: File, userId: String, private val json: Json) {
     val dir: File = File(root, "transcripts/" + accountKey(userId))
@@ -126,6 +129,7 @@ class TranscriptRepository(
 
     suspend fun queue(current: Transcript, edit: TranscriptEdit): Transcript {
         store.enqueue(edit)
+        if (edit.type != TranscriptEdit.RETRANSLATE) trackAction(ScreenAction.SAVE)
         val updated = applyLocally(current, edit)
         store.keep(updated)
         return updated
@@ -140,7 +144,9 @@ class TranscriptRepository(
         return updated
     }
 
-    suspend fun drain(): Int {
+    suspend fun drain(): Int = sendQueued { sendPending() }
+
+    private suspend fun sendPending(): Int {
         for (edit in store.pending().filter { it.failure == null }) {
             try {
                 when (edit.type) {
