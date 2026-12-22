@@ -166,8 +166,8 @@ fun ThemeCodebookScreen(
                                 exportMenu = false
                                 exporting = true
                                 scope.launch {
-                                    attempt { ThemesExport.save(context, api, book.id, format) }
-                                        .onSuccess { onMessage(ThemesText.downloaded) }
+                                    attempt { ThemesExport.save(context, api, book, format) }
+                                        .onSuccess { cappedAt -> onMessage(cappedAt?.let(ThemesText::downloadedCapped) ?: ThemesText.downloaded) }
                                         .onFailure { onError(it.themesMessage(ThemesText.exportFailed)) }
                                     exporting = false
                                 }

@@ -45,7 +45,7 @@ export function TagCard({ tag, actions, showTheme = true }: { tag: ThemeTag; act
         {tag.status === "SUGGESTED" ? <Badge>Suggested</Badge> : null}
         {changed ? <Badge tone="attention">{tag.transcriptChanged ? "Transcript changed since this tag" : "Answer changed since this tag"}</Badge> : null}
         {tag.confidence !== null && tag.status === "SUGGESTED" ? (
-          <span className="text-xs text-ink-500">{Math.round(tag.confidence * 100)}% sure</span>
+          <span className="text-xs text-ink-500">{Math.round(tag.confidence * 100)}% confidence</span>
         ) : null}
       </div>
       {tag.quote ? <blockquote className="border-l-2 border-line-200 pl-3 text-sm leading-6 text-ink-700">{tag.quote}</blockquote> : null}
