@@ -98,7 +98,24 @@ export function artisanIn(session: Pick<Session, "participants">, name: string):
 }
 export const lineage = (code: string) => seed().questions[code];
 
+const noticeAnswered = new Set<string>();
+
+async function answerUsageNotice(token: string) {
+  if (noticeAnswered.has(token)) return;
+  const call = stackFetch(token);
+  const mine = await call<{ gate?: { required?: boolean; noticeVersion?: string } }>("/usage/consent").catch(() => undefined);
+  const gate = mine?.gate;
+  if (gate?.required && gate.noticeVersion) {
+    await call("/usage/consent", {
+      method: "POST",
+      body: JSON.stringify({ decision: "GRANTED", basis: "CHOSEN_AT_SIGN_IN", noticeVersion: gate.noticeVersion })
+    });
+  }
+  noticeAnswered.add(token);
+}
+
 export async function signInAs(context: BrowserContext, who: Who = "lead") {
+  await answerUsageNotice(seed().tokens[who]);
   const base = new URL(process.env.E2E_BASE_URL ?? "http://localhost:3000");
   const local = base.hostname === "localhost" || base.hostname === "127.0.0.1";
   const secure = base.protocol === "https:" || local;
