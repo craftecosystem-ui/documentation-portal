@@ -50,6 +50,14 @@ def is_master_admin(user: Any) -> bool:
     return role_value(user) == "MASTER_ADMIN"
 
 
+def can_read_usage(user: Any) -> bool:
+    return is_admin(user)
+
+
+def can_read_person_usage(user: Any) -> bool:
+    return is_master_admin(user)
+
+
 CONTENT_ADMIN_ROLES = frozenset({"ADMIN", "MASTER_ADMIN", "MINISTRY_ADMIN"})
 
 

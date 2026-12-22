@@ -15,7 +15,7 @@ async function signInThroughTheForm(page: Page) {
   await email.waitFor({ state: "visible", timeout: 60_000 });
   await email.fill(EMAIL);
   await page.locator("#password").fill(PASSWORD);
-  const terms = page.getByRole("checkbox", { name: /I agree to the/i });
+  const terms = page.getByRole("checkbox", { name: /I agree to/i });
   if (await terms.isVisible()) await terms.check();
   const submit = page.getByRole("button", { name: /sign in/i });
   await submit.click();

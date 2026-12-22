@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ClipboardCheck, KeyRound, Settings as SettingsIcon, UsersRound, type LucideIcon } from "lucide-react";
+import { Activity, ChevronRight, ClipboardCheck, KeyRound, Settings as SettingsIcon, UsersRound, type LucideIcon } from "lucide-react";
 
 import { PageHeader } from "@/components/PageHeader";
 import { adminChromeVisible, useAdminView } from "@/components/AdminViewProvider";
@@ -126,6 +126,22 @@ export default function SettingsPage() {
 
         {master ? <AppSettingsPanel /> : null}
         {master ? <PublishAppUpdatePanel /> : null}
+
+        <Link
+          href="/settings/usage"
+          className="panel group flex items-center gap-3 p-5 transition hover:border-purple-300 hover:shadow-md"
+        >
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-purple-800">
+            <Activity className="h-5 w-5 text-white" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-display font-bold text-ink-900">Usage</span>
+            <span className="block text-sm text-ink-500">
+              {admin ? "Your recording answer, and screen usage for everyone." : "Your recording answer, record and withdrawal."}
+            </span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-ink-500 transition group-hover:text-ink-900" aria-hidden />
+        </Link>
       </div>
     </>
   );
