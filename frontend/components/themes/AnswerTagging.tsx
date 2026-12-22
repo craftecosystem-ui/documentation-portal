@@ -78,7 +78,7 @@ function AnswerRow({
               <ThemeDot colour={item.theme.colour} />
               {item.theme.name}
               {item.status === "SUGGESTED" ? <span className="text-xs text-ink-500">Suggested</span> : null}
-              {item.answerChanged ? <span className="text-xs text-amber-800">Answer changed</span> : null}
+              {item.answerChanged ? <span className="text-xs text-amber-800">Answer changed since this tag</span> : null}
               {item.canDelete && editable ? (
                 <button
                   type="button"

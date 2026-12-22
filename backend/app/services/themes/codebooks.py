@@ -270,14 +270,15 @@ def _check_parent(codebook: Any, parent_id: str, *, theme: Any = None) -> None:
 
 async def create_theme(codebook_id: str, body: ThemeCreate, viewer: Any) -> dict[str, Any]:
     codebook = await _editable_codebook(codebook_id, viewer)
-    if body.parentId:
-        _check_parent(codebook, body.parentId)
+    parent_id = (body.parentId or "").strip() or None
+    if parent_id:
+        _check_parent(codebook, parent_id)
     themes = list(codebook.themes or [])
     try:
         theme = await db.theme.create(
             data={
                 "codebookId": codebook.id,
-                "parentId": body.parentId,
+                "parentId": parent_id,
                 "name": " ".join(body.name.split()),
                 "description": body.description,
                 "colour": body.colour or PALETTE[len(themes) % len(PALETTE)],
@@ -300,15 +301,17 @@ async def patch_theme(theme_id: str, body: ThemePatch, viewer: Any) -> dict[str,
     data: dict[str, Any] = {}
     if body.name is not None:
         data["name"] = " ".join(body.name.split())
-    for key in ("description", "colour"):
-        if key in fields:
-            data[key] = getattr(body, key)
+    if "description" in fields:
+        data["description"] = body.description
+    if body.colour is not None:
+        data["colour"] = body.colour
     if body.sortOrder is not None:
         data["sortOrder"] = body.sortOrder
     if "parentId" in fields:
-        if body.parentId:
-            _check_parent(codebook, body.parentId, theme=theme)
-        data["parentId"] = body.parentId
+        parent_id = (body.parentId or "").strip() or None
+        if parent_id:
+            _check_parent(codebook, parent_id, theme=theme)
+        data["parentId"] = parent_id
     if body.retired is not None:
         data["retiredAt"] = datetime.now(UTC) if body.retired else None
     if not data:

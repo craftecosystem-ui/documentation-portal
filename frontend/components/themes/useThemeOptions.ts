@@ -8,9 +8,10 @@ import type { ThemeOption, ThemeSearch } from "./ThemeSelects";
 
 const SEARCH_DELAY_MS = 250;
 
-export function useThemeOptions(kind: string | null): { options: ThemeOption[]; failed: boolean; search: ThemeSearch } {
+export function useThemeOptions(kind: string | null, chosen: string): { options: ThemeOption[]; failed: boolean; search: ThemeSearch } {
   const [term, setTerm] = useState("");
   const [items, setItems] = useState<ScopeOption[]>([]);
+  const [known, setKnown] = useState<Record<string, ScopeOption>>({});
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -26,6 +27,7 @@ export function useThemeOptions(kind: string | null): { options: ThemeOption[]; 
         .then((page) => {
           if (cancelled) return;
           setItems(page.items);
+          setKnown((current) => ({ ...current, ...Object.fromEntries(page.items.map((item) => [item.id, item])) }));
           setFailed(false);
         })
         .catch(() => {
@@ -43,10 +45,10 @@ export function useThemeOptions(kind: string | null): { options: ThemeOption[]; 
     };
   }, [kind, term]);
 
-  const options = useMemo<ThemeOption[]>(
-    () => items.map((item) => ({ value: item.id, label: item.label, hint: item.sub ?? undefined })),
-    [items]
-  );
+  const options = useMemo<ThemeOption[]>(() => {
+    const pinned = chosen && !items.some((item) => item.id === chosen) && known[chosen] ? [known[chosen]] : [];
+    return [...pinned, ...items].map((item) => ({ value: item.id, label: item.label, hint: item.sub ?? undefined }));
+  }, [items, known, chosen]);
 
   return { options, failed, search: { term, onSearch: setTerm, pending, truncated: items.length >= OPTIONS_MAX } };
 }

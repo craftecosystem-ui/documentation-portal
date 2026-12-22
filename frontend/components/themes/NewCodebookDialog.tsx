@@ -45,8 +45,8 @@ export function NewCodebookDialog({
 
   const fixed = preset !== null && scope === preset.scope && scopeId === preset.scopeId;
   const needsTarget = scope !== "" && scope !== "REPOSITORY";
-  const targets = useThemeOptions(needsTarget && !fixed ? scope : null);
-  const seeds = useThemeOptions(open ? QUESTIONNAIRE_OPTIONS : null);
+  const targets = useThemeOptions(needsTarget && !fixed ? scope : null, scopeId);
+  const seeds = useThemeOptions(open ? QUESTIONNAIRE_OPTIONS : null, seedId);
   const ready = title.trim() !== "" && scope !== "" && (!needsTarget || scopeId !== "");
 
   function reset() {
