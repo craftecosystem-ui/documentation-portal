@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.core.db import db
+from app.services import job_supersede
 from app.transcription import ledger
 
 REFUSED_WHERE: dict[str, Any] = {"granted": False}
@@ -49,33 +50,33 @@ async def record(
     note: str | None = None,
     client: Any = None,
 ) -> tuple[Any, bool]:
-    target = client or db
-    existing = await target.artisansharingconsent.find_unique(where={"artisanId": artisan_id})
     preticked = basis == ledger.PRETICKED_UNCHANGED
-    if preticked and existing is not None:
-        return existing, False
-    written = await ledger.append(
-        target,
-        subject_type=ledger.ARTISAN,
-        subject_id=artisan_id,
-        state=ledger.GRANTED if granted else ledger.REFUSED,
-        basis=basis,
-        actor_id=actor_id,
-        purpose=ledger.CROSS_PORTAL_SHARING,
-        note=note,
-    )
-    if preticked and written is None:
-        return existing, False
-    data = {
-        "granted": granted,
-        "note": (note or "").strip() or None,
-        "recordedById": actor_id,
-        "recordedAt": datetime.now(UTC),
-    }
-    row = await target.artisansharingconsent.upsert(
-        where={"artisanId": artisan_id},
-        data={"create": {"artisanId": artisan_id, **data}, "update": data},
-    )
-    if not granted:
-        await target.crossportalartisanlink.delete_many(where={"artisanId": artisan_id})
+    async with job_supersede.atomic(client or db) as target:
+        existing = await target.artisansharingconsent.find_unique(where={"artisanId": artisan_id})
+        if preticked and existing is not None:
+            return existing, False
+        written = await ledger.append(
+            target,
+            subject_type=ledger.ARTISAN,
+            subject_id=artisan_id,
+            state=ledger.GRANTED if granted else ledger.REFUSED,
+            basis=basis,
+            actor_id=actor_id,
+            purpose=ledger.CROSS_PORTAL_SHARING,
+            note=note,
+        )
+        if preticked and written is None:
+            return existing, False
+        data = {
+            "granted": granted,
+            "note": (note or "").strip() or None,
+            "recordedById": actor_id,
+            "recordedAt": datetime.now(UTC),
+        }
+        row = await target.artisansharingconsent.upsert(
+            where={"artisanId": artisan_id},
+            data={"create": {"artisanId": artisan_id, **data}, "update": data},
+        )
+        if not granted:
+            await target.crossportalartisanlink.delete_many(where={"artisanId": artisan_id})
     return row, True

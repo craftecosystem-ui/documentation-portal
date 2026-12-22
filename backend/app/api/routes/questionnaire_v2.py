@@ -556,6 +556,10 @@ async def artisan_consent_post(artisan_id: str, request: Request, user: Any = De
         artisan_id, state=payload.state, basis=payload.basis, actor_id=user.id, purpose=payload.purpose,
         note=payload.note, evidence_media_id=payload.evidenceMediaId, client=db,
     )
+    if payload.state == ledger.REFUSED and payload.purpose == ledger.EXTERNAL_PROCESSING:
+        from app.services import consent_refusal_effects
+
+        await consent_refusal_effects.after_artisan_refused(artisan_id)
     if (
         payload.state == ledger.GRANTED
         and payload.purpose == ledger.EXTERNAL_PROCESSING

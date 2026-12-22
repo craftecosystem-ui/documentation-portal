@@ -71,12 +71,18 @@ async def record(
         raise ValueError("decision must be GRANTED or REFUSED")
     if bool(media_id) == bool(artisan_id):
         raise ValueError("a consent is about one recording or one artisan")
+    from app.services import consent_refusal_effects
+
     if media_id:
         await consent_gate.record_recording_consent(media_id, state=decision, actor_id=actor_id, note=note)
+        if decision == REFUSED:
+            await consent_refusal_effects.after_recording_refused(media_id)
     else:
         await consent_gate.record_artisan_consent(
             str(artisan_id), state=decision, basis=ledger.VERBAL_RECORDED, actor_id=actor_id, note=note
         )
+        if decision == REFUSED:
+            await consent_refusal_effects.after_artisan_refused(str(artisan_id))
     return await latest_decision(media_id=media_id, artisan_id=artisan_id) or {}
 
 
