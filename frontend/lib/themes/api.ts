@@ -69,7 +69,7 @@ export type RecordingSource = RecordingCard & { counts: ThemeCounts };
 export type AnswerSource = AnswerCard & { tags: ThemeTag[] };
 export type SourcePage<T> = { items: T[]; nextCursor: string | null };
 
-export type MatrixQuote = { tagId: string; quote: string; startMs: number | null; mediaId: string | null; answerId: string | null };
+export type MatrixQuote = { tagId: string; quote: string; startMs: number | null; mediaId: string | null; mediaType: string | null; answerId: string | null };
 export type MatrixCell = { accepted: number; quotes: MatrixQuote[] };
 export type MatrixRow = {
   key: string;
@@ -81,9 +81,9 @@ export type MatrixRow = {
   cells: Record<string, MatrixCell>;
 };
 export type MatrixTheme = { id: string; name: string; colour: string | null; parentId: string | null; total: number };
-export type ThemeMatrix = { themes: MatrixTheme[]; rows: MatrixRow[]; rowCount: number; nextCursor: string | null; capped: boolean };
+export type ThemeMatrix = { themes: MatrixTheme[]; rows: MatrixRow[]; rowCount: number; nextCursor: string | null };
 
-export type MatrixCellQuotes = { quotes: MatrixQuote[]; capped: boolean };
+export type MatrixCellQuotes = { quotes: MatrixQuote[] };
 
 const send = (method: string, body: unknown): RequestInit => ({
   method,
@@ -95,13 +95,14 @@ const piece = (value: string) => encodeURIComponent(value);
 
 export type ScopeFilter = { scope: ThemeScopeKind; scopeId: string };
 
-export const listCodebooks = (archived: boolean, q: string, filter: ScopeFilter | null) =>
+export const listCodebooks = (archived: boolean, q: string, filter: ScopeFilter | null, cursor?: string) =>
   apiFetch<CodebookList>(
     `/themes/codebooks${buildQuery({
       archived: archived ? "true" : undefined,
       q: q.trim() || undefined,
       scope: filter?.scope,
-      scopeId: filter?.scopeId
+      scopeId: filter?.scopeId,
+      cursor
     })}`
   );
 

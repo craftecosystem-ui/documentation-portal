@@ -41,7 +41,7 @@ internal fun ThemeReviewTab(
     api: ThemesApi,
     codebookId: String,
     refreshKey: Int,
-    onOpenRecording: (String) -> Unit,
+    onOpenRecording: (RecordingAt) -> Unit,
     onDecided: () -> Unit,
     onError: (String) -> Unit,
 ) {
@@ -113,7 +113,7 @@ internal fun ThemeReviewTab(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SuggestionCard(tag: TagOut, busy: Boolean, onOpenRecording: (String) -> Unit, onDecide: (String) -> Unit) {
+private fun SuggestionCard(tag: TagOut, busy: Boolean, onOpenRecording: (RecordingAt) -> Unit, onDecide: (String) -> Unit) {
     ThemeCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ColourDot(tag.theme.colour)
@@ -146,7 +146,7 @@ internal fun TagBody(tag: TagOut) {
 }
 
 @Composable
-internal fun TagSource(tag: TagOut, onOpenRecording: (String) -> Unit) {
+internal fun TagSource(tag: TagOut, onOpenRecording: (RecordingAt) -> Unit) {
     val recording = tag.recording
     val answer = tag.answer
     when {
@@ -154,7 +154,10 @@ internal fun TagSource(tag: TagOut, onOpenRecording: (String) -> Unit) {
             Text(recording.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
             val meta = listOfNotNull(recording.recordedAt?.take(10), recording.artisans.takeIf { it.isNotEmpty() }?.joinToString(", "))
             if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted)
-            TextButton(onClick = { onOpenRecording(recording.mediaId) }) { Text(ThemesText.openRecording) }
+            val at = tag.startMs
+            TextButton(onClick = { onOpenRecording(RecordingAt(recording.mediaId, recording.title, recording.mediaType, at)) }) {
+                Text(if (at != null) ThemesText.openAt(at) else ThemesText.openRecording)
+            }
         }
         answer != null -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(listOfNotNull(answer.questionCode, answer.question.takeIf { it.isNotBlank() }).joinToString(" "), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)

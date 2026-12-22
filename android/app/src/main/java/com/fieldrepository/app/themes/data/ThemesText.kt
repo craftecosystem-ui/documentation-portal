@@ -43,7 +43,6 @@ object ThemesText {
     const val exportXlsx = "Excel (.xlsx)"
     const val exportCsv = "CSV (.csv)"
     const val downloaded = "Downloaded"
-    fun downloadedCapped(max: Int): String = "Downloaded. Holds the first ${"%,d".format(max)} accepted tags."
     const val exportFailed = "The export could not be saved."
 
     const val editCodebook = "Edit codebook"
@@ -89,14 +88,16 @@ object ThemesText {
     const val noRecordings = "No recordings here yet."
     const val suggestFailed = "Suggestions could not be started."
     const val findingPassages = "Finding passages…"
-    const val stillFinding = "Still finding passages. Check back shortly."
+    const val stillFinding = "Still finding passages."
+    const val checkAgain = "Check again"
+    const val checking = "Checking…"
+    const val backToThemes = "Back to themes"
     const val review = "Review"
 
     const val matrixTitle = "Theme matrix"
     const val matrixFailed = "The matrix could not be loaded."
     const val matrixEmpty = "No accepted tags yet"
     const val matrixEmptyHint = "Accept suggestions or tag passages to fill the matrix."
-    const val matrixCapped = "Built from the first 5,000 accepted tags. Export holds the same set."
     const val quotesFailed = "The quotes could not be loaded."
 
     const val maxRecordings = 20
@@ -106,10 +107,10 @@ object ThemesText {
     fun reviewCount(n: Int): String = if (n > 0) "$tabReview ($n)" else tabReview
     fun themeCounts(accepted: Int, suggested: Int): String = "$accepted tagged · $suggested to review"
     fun themeCount(n: Int): String = if (n == 1) "1 theme" else "$n themes"
-    fun capped(n: Int): String = "Showing the $n most recently changed. Search to find the rest."
     fun retiredSection(n: Int): String = "Retired ($n)"
     fun suggestionsToReview(n: Int): String = if (n == 1) "1 suggestion to review" else "$n suggestions to review"
     fun stayedOnServer(n: Int): String = if (n == 1) "1 recording stayed on this server" else "$n recordings stayed on this server"
+    fun skipped(n: Int): String = if (n == 1) "1 recording skipped" else "$n recordings skipped"
     fun picked(n: Int): String = "$n of $maxRecordings chosen"
     fun totalTagged(n: Int): String = "$n tagged"
     fun showAll(n: Int): String = "Show all $n"

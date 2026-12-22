@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.fieldrepository.app.explorer.data.ExplorerEntry
+import com.fieldrepository.app.explorer.ui.ExplorerMediaDialog
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.attempt
@@ -145,15 +147,38 @@ internal fun EmptyBlock(title: String, hint: String?) {
     }
 }
 
+internal data class RecordingAt(val mediaId: String, val title: String, val mediaType: String?, val startMs: Long?)
+
 @Composable
-internal fun FailedBlock(message: String, onRetry: () -> Unit) {
+internal fun RecordingPlayer(target: RecordingAt, onDismiss: () -> Unit) {
+    val entry = remember(target) {
+        ExplorerEntry(
+            name = target.title.ifBlank { target.mediaId },
+            path = target.mediaId,
+            mediaId = target.mediaId,
+            mediaType = target.mediaType?.takeIf { it.isNotBlank() } ?: "AUDIO",
+            transcriptAvailable = true,
+        )
+    }
+    ExplorerMediaDialog(
+        entries = listOf(entry),
+        start = 0,
+        startSeconds = (target.startMs ?: 0L).coerceAtLeast(0L) / 1000.0,
+        onSave = null,
+        onDismiss = onDismiss,
+        positioned = false,
+    )
+}
+
+@Composable
+internal fun FailedBlock(message: String, action: String = ThemesText.tryAgain, onRetry: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.field.muted)
-        ActionRow { OutlinedButton(onClick = onRetry) { Text(ThemesText.tryAgain) } }
+        ActionRow { OutlinedButton(onClick = onRetry) { Text(action) } }
     }
 }
 

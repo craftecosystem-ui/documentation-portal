@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { themeColour, type ThemeTag } from "@/lib/themes/api";
 
+import { RecordingAt } from "./RecordingAt";
+
 export function ThemeDot({ colour }: { colour: string | null | undefined }) {
   return <span aria-hidden className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: themeColour(colour) }} />;
 }
@@ -17,10 +19,6 @@ function clock(ms: number | null): string | null {
 }
 
 function source(tag: ThemeTag): { href: string; label: string } | null {
-  if (tag.recording) {
-    const at = clock(tag.startMs);
-    return { href: `/media/${encodeURIComponent(tag.recording.mediaId)}`, label: at ? `${tag.recording.title} · ${at}` : tag.recording.title };
-  }
   if (tag.answer) {
     return {
       href: `/questionnaire/interviews/${encodeURIComponent(tag.answer.interviewId)}`,
@@ -52,6 +50,13 @@ export function TagCard({ tag, actions, showTheme = true }: { tag: ThemeTag; act
       {tag.rationale && tag.status === "SUGGESTED" ? <p className="text-sm text-ink-500">{tag.rationale}</p> : null}
       {tag.note ? <p className="text-sm text-ink-700">{tag.note}</p> : null}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-500">
+        {tag.recording ? (
+          <RecordingAt
+            recording={tag.recording}
+            startMs={tag.startMs}
+            label={clock(tag.startMs) ? `${tag.recording.title} · ${clock(tag.startMs)}` : tag.recording.title}
+          />
+        ) : null}
         {from ? (
           <Link href={from.href} className="font-medium text-purple-700 underline-offset-2 hover:underline dark:text-purple-300">
             {from.label}

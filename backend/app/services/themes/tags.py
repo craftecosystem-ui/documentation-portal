@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from prisma.errors import UniqueViolationError
+
 from app.core.db import db
 from app.services.themes import access, cards, codebooks, scope as scopes
 from app.services.themes.errors import conflict, forbidden, invalid, not_found
@@ -253,17 +255,25 @@ async def create(body: TagCreate, viewer: Any) -> dict[str, Any]:
             return await _accept_existing(existing, viewer, body.note)
         card = (await cards.answers([answer_id])).get(answer_id) or {}
         target = {"answerId": answer_id, "answerRevisionId": card.get("revisionId"), "quote": clip(card.get("text") or "")}
-    tag = await db.themetag.create(
-        data={
-            "themeId": theme.id,
-            "origin": "RESEARCHER",
-            "status": "ACCEPTED",
-            "note": body.note,
-            "createdById": uid,
-            **decided,
-            **target,
-        }
-    )
+    try:
+        tag = await db.themetag.create(
+            data={
+                "themeId": theme.id,
+                "origin": "RESEARCHER",
+                "status": "ACCEPTED",
+                "note": body.note,
+                "createdById": uid,
+                **decided,
+                **target,
+            }
+        )
+    except UniqueViolationError:
+        same: dict[str, Any] = {"themeId": theme.id}
+        same.update({k: target[k] for k in ("mediaFileId", "startTurnId", "endTurnId", "answerId") if k in target})
+        raced = await db.themetag.find_first(where=same)
+        if raced is None:
+            raise
+        return await _accept_existing(raced, viewer, body.note)
     return (await views([await _load(tag.id)], viewer))[0]
 
 
