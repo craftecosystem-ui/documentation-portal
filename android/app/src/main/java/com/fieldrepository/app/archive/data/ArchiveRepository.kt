@@ -1,6 +1,7 @@
 package com.fieldrepository.app.archive.data
 
 import android.content.Context
+import com.fieldrepository.app.analytics.CountedCalls
 import com.fieldrepository.app.data.ApiClient
 import com.fieldrepository.app.data.ConnectivityObserver
 import com.fieldrepository.app.data.TokenStore
@@ -11,7 +12,6 @@ import java.io.File
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
-import okhttp3.OkHttpClient
 import retrofit2.HttpException
 
 class ArchiveRepository internal constructor(
@@ -90,9 +90,9 @@ class ArchiveRepository internal constructor(
         private fun create(app: Context): ArchiveRepository {
             val tokens = TokenStore(app)
             val retrofit = ApiClient.retrofit(tokens)
-            val patient = (retrofit.callFactory() as? OkHttpClient)?.let { client ->
+            val patient = (retrofit.callFactory() as? CountedCalls)?.let { counted ->
                 retrofit.newBuilder()
-                    .client(client.newBuilder().readTimeout(ArchiveLimits.ASK_READ_SECONDS, TimeUnit.SECONDS).build())
+                    .callFactory(CountedCalls(counted.client.newBuilder().readTimeout(ArchiveLimits.ASK_READ_SECONDS, TimeUnit.SECONDS).build()))
                     .build()
             } ?: retrofit
             return ArchiveRepository(
