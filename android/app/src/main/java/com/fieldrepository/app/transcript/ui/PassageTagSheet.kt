@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -60,6 +61,8 @@ internal fun PassageTagSheet(
     val scope = rememberCoroutineScope()
     var bookId by remember { mutableStateOf(books.firstOrNull()?.id) }
     var themes by remember { mutableStateOf<List<ThemeOut>?>(null) }
+    var themesFailed by remember { mutableStateOf<String?>(null) }
+    var themesLoad by remember { mutableIntStateOf(0) }
     var themeId by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -70,11 +73,17 @@ internal fun PassageTagSheet(
     var hereMore by remember { mutableStateOf(false) }
     var hereError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(bookId) {
+    LaunchedEffect(bookId, themesLoad) {
         val id = bookId ?: return@LaunchedEffect
         themes = null
         themeId = null
-        themes = attempt { api.codebook(id).themes }.getOrDefault(emptyList()).filter { !it.retired }.let(::passageThemeOrder)
+        themesFailed = null
+        attempt { api.codebook(id).themes }
+            .onSuccess { loaded -> themes = loaded.filter { !it.retired }.let(::passageThemeOrder) }
+            .onFailure { failure ->
+                themesFailed = failure.themesMessage(TranscriptTagText.themesFailed)
+                themes = emptyList()
+            }
     }
     LaunchedEffect(mediaId) {
         attempt { api.tags(mediaId = mediaId) }
@@ -94,9 +103,19 @@ internal fun PassageTagSheet(
         }
         Text(TranscriptTagText.theme, style = MaterialTheme.typography.labelLarge)
         val choices = themes
+        val themesError = themesFailed
         when {
             choices == null -> Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                 FieldCircularProgressIndicator(Modifier.size(24.dp))
+            }
+            themesError != null -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    themesError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                TextButton(onClick = { themesLoad++ }) { Text(TranscriptTagText.tryAgain) }
             }
             choices.isEmpty() -> Text(TranscriptTagText.noThemes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted)
             else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

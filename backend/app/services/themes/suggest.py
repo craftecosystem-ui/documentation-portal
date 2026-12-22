@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from typing import Any
 
@@ -8,13 +9,15 @@ from prisma.errors import UniqueViolationError
 
 from app.core.db import db
 from app.services import transcript_pipeline as pipeline, transcript_portal, transcript_store
-from app.services.themes import access, cap, codebooks, runs, scope as scopes
+from app.services.themes import access, cap, codebooks, runs, scope as scopes, tags
 from app.services.themes.errors import conflict, invalid, not_found, refusal
 from app.services.themes.prompt import ThemeRef, suggest as ask_model
 from app.services.themes.schemas import SuggestionCreate
 from app.transcription.contract import ApiKey
 from app.transcription.transcript import gemini, insight
 from app.transcription.transcript.errors import PipelineRefused
+
+logger = logging.getLogger(__name__)
 
 KIND_THEME_SUGGEST = "THEME_SUGGEST"
 ATTEMPTS_MAX = 3
@@ -137,7 +140,8 @@ _RECOVER_SQL = (
     '"error" = CASE WHEN "attempts" >= $1 THEN $2 ELSE "error" END, '
     '"finishedAt" = CASE WHEN "attempts" >= $1 THEN now() ELSE "finishedAt" END, '
     '"lockedAt" = NULL, "lockedBy" = NULL, "runAfter" = now(), "updatedAt" = now() '
-    f'WHERE "status" = {_status("RUNNING")} AND "lockedAt" < now() - make_interval(secs => $3::int)'
+    f'WHERE "status" = {_status("RUNNING")} AND "lockedAt" < now() - make_interval(secs => $3::int) '
+    'RETURNING "id", "requestedById", "status"::text AS status, coalesce(cardinality("doneMediaIds"), 0) AS sent'
 )
 
 
@@ -159,14 +163,27 @@ async def _requeue(run_id: str, seconds: int) -> None:
     )
 
 
-async def _progress(run_id: str, *, suggested: int, cost: float, model: str | None) -> None:
+async def _progress(run_id: str, media_id: str, *, suggested: int, cost: float, model: str | None) -> None:
     await db.execute_raw(
-        'UPDATE "ThemeSuggestionRun" SET "suggested" = "suggested" + $2, "costUsd" = "costUsd" + $3, '
-        '"model" = coalesce($4, "model"), "lockedAt" = now(), "updatedAt" = now() WHERE "id" = $1',
+        'UPDATE "ThemeSuggestionRun" SET "doneMediaIds" = array_append(coalesce("doneMediaIds", ARRAY[]::text[]), $2), '
+        '"suggested" = "suggested" + $3, "costUsd" = "costUsd" + $4, "model" = coalesce($5, "model"), '
+        '"lockedAt" = now(), "updatedAt" = now() WHERE "id" = $1',
         run_id,
+        media_id,
         suggested,
         cost,
         model,
+    )
+
+
+async def _skip(run_id: str, media_id: str, *, cost: float = 0.0) -> None:
+    await db.execute_raw(
+        'UPDATE "ThemeSuggestionRun" SET "skippedMediaIds" = array_append(coalesce("skippedMediaIds", ARRAY[]::text[]), $2), '
+        '"costUsd" = "costUsd" + $3, "lockedAt" = now(), "updatedAt" = now() '
+        'WHERE "id" = $1 AND NOT ($2 = ANY(coalesce("skippedMediaIds", ARRAY[]::text[])))',
+        run_id,
+        media_id,
+        cost,
     )
 
 
@@ -188,7 +205,8 @@ async def _store(run: Any, media_id: str, version_id: str, found: list[Any], tur
     fresh = [s for s in found if (s.theme_id, s.start_turn_id, s.end_turn_id) not in taken]
     if not fresh:
         return 0
-    await db.themetag.create_many(
+    return await db.themetag.create_many(
+        skip_duplicates=True,
         data=[
             {
                 "themeId": s.theme_id,
@@ -207,9 +225,8 @@ async def _store(run: Any, media_id: str, version_id: str, found: list[Any], tur
                 "createdById": run.requestedById,
             }
             for s in fresh
-        ]
+        ],
     )
-    return len(fresh)
 
 
 CONSENT_REFUSED = "CONSENT_REFUSED"
@@ -217,11 +234,24 @@ AI_UNAVAILABLE = "AI_UNAVAILABLE"
 WITHHELD = "withheld"
 SENT = "sent"
 SKIPPED = "skipped"
+REFUSED_KINDS = frozenset({gemini.DECLINED, gemini.REJECTED})
+
+
+async def _still_allowed(media_id: str) -> bool:
+    media = await db.mediafile.find_unique(where={"id": media_id})
+    if media is None or media.removedAt is not None:
+        return False
+    try:
+        await pipeline._send_gate(media)
+    except PipelineRefused as exc:
+        return exc.code not in (CONSENT_REFUSED, "NOT_FOUND")
+    return True
 
 
 async def _one(run: Any, media_id: str, themes: list[ThemeRef], requester: Any) -> str:
     media = await db.mediafile.find_unique(where={"id": media_id})
     if media is None or media.removedAt is not None:
+        await _skip(run.id, media_id)
         return SKIPPED
     if str(media.id) not in await transcript_portal.readable_ids([media], requester):
         return WITHHELD
@@ -234,12 +264,16 @@ async def _one(run: Any, media_id: str, themes: list[ThemeRef], requester: Any) 
     try:
         version, turns, _labels = await pipeline._cite_turns(media_id)
     except PipelineRefused:
-        return SKIPPED
+        turns = []
     if not turns:
+        await _skip(run.id, media_id)
         return SKIPPED
     try:
         result = await asyncio.to_thread(ask_model, themes, turns, keys=keys)
     except gemini.GeminiError as exc:
+        if exc.kind in REFUSED_KINDS:
+            await _skip(run.id, media_id)
+            return SKIPPED
         raise PipelineRefused(AI_UNAVAILABLE if exc.retry else "AI_REFUSED", str(exc), 503) from None
     await transcript_store.record_spend(
         media_id=media_id,
@@ -250,22 +284,19 @@ async def _one(run: Any, media_id: str, themes: list[ThemeRef], requester: Any) 
         output_tokens=result.output_tokens,
         cost_usd=result.cost_usd,
     )
-    await pipeline.check_budget()
+    cost = float(result.cost_usd or 0.0)
+    if not await _still_allowed(media_id):
+        await _skip(run.id, media_id, cost=cost)
+        return SKIPPED
     stored = await _store(run, media_id, version.id, result.suggestions, {t.id: t for t in turns})
-    await _progress(run.id, suggested=stored, cost=float(result.cost_usd or 0.0), model=result.model)
+    await _progress(run.id, media_id, suggested=stored, cost=cost, model=result.model)
+    await pipeline.check_budget()
     return SENT
 
 
-_SENT_SQL = (
-    'SELECT DISTINCT s."mediaFileId" FROM "TranscriptSpend" s JOIN "ThemeSuggestionRun" r ON r."id" = $1 '
-    'WHERE s."kind" = $2 AND s."mediaFileId" = ANY(r."mediaFileIds") AND r."startedAt" IS NOT NULL '
-    'AND s."createdAt" >= r."startedAt"'
-)
-
-
-async def sent_media(run_id: str) -> set[str]:
-    rows = await db.query_raw(_SENT_SQL, run_id, KIND_THEME_SUGGEST)
-    return {str(r["mediaFileId"]) for r in rows}
+async def _sent_any(run_id: str) -> bool:
+    run = await db.themesuggestionrun.find_unique(where={"id": run_id})
+    return bool(run is not None and run.doneMediaIds)
 
 
 async def _run(run_id: str) -> bool:
@@ -287,20 +318,20 @@ async def _run(run_id: str) -> bool:
         await _finish(run.id, "FAILED", error=NO_THEMES)
         return False
     await spend_gate()
-    done = await sent_media(run.id)
+    settled = set(run.doneMediaIds or []) | set(run.skippedMediaIds or [])
     outcomes = [
         await _one(run, media_id, themes, requester)
         for media_id in run.mediaFileIds or []
-        if media_id not in done
+        if media_id not in settled
     ]
     await _withheld(run.id, outcomes.count(WITHHELD))
     await _finish(run.id, "DONE")
-    return SENT in outcomes or bool(done)
+    return SENT in outcomes or bool(run.doneMediaIds)
 
 
 async def _fail(run_id: str, requester: str | None, message: str) -> None:
     await _finish(run_id, "FAILED", error=message)
-    if not await sent_media(run_id):
+    if not await _sent_any(run_id):
         await cap.refund_allowance(requester)
 
 
@@ -326,8 +357,15 @@ async def run_next() -> bool:
 
 
 async def drain(*, recover_stale: bool) -> None:
+    try:
+        await tags.maybe_purge_orphans()
+    except Exception:
+        logger.exception("Theme tag orphan sweep failed; it runs again tomorrow")
     if recover_stale:
-        await db.execute_raw(_RECOVER_SQL, ATTEMPTS_MAX, INTERRUPTED, STALE_RUN_SECONDS)
+        recovered = await db.query_raw(_RECOVER_SQL, ATTEMPTS_MAX, INTERRUPTED, STALE_RUN_SECONDS)
+        for row in recovered:
+            if row.get("status") == "FAILED" and not row.get("sent"):
+                await cap.refund_allowance(row.get("requestedById"))
     started = time.monotonic()
     while time.monotonic() - started < PASS_SECONDS:
         if not await run_next():

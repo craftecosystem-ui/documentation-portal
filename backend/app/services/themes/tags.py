@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
+
+from prisma.errors import UniqueViolationError
 
 from app.core.db import db
 from app.services.themes import access, cards, codebooks, scope as scopes
@@ -10,6 +12,8 @@ from app.services.themes.schemas import TagCreate, TagDecision
 from app.services.themes.wire import iso, user_ref
 
 QUOTE_MAX = 2_000
+PURGE_BATCH = 500
+PURGE_EVERY = timedelta(days=1)
 PASSAGE_TURNS_MAX = 40
 PAGE_DEFAULT = 30
 PAGE_MAX = 100
@@ -206,6 +210,33 @@ async def in_scope_answer(codebook: Any, answer_id: str) -> bool:
     return bool(rows)
 
 
+_ORPHANS_SQL = (
+    'DELETE FROM "ThemeTag" WHERE "id" IN (SELECT t."id" FROM "ThemeTag" t WHERE '
+    '(t."answerId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "QuestionnaireAnswer" a WHERE a."id" = t."answerId")) '
+    'OR (t."answerRevisionId" IS NOT NULL AND NOT EXISTS '
+    '(SELECT 1 FROM "QuestionnaireAnswerRevision" r WHERE r."id" = t."answerRevisionId")) LIMIT $1)'
+)
+_next_purge: datetime | None = None
+
+
+async def purge_orphans(*, batch: int = PURGE_BATCH) -> int:
+    removed = 0
+    while True:
+        count = int(await db.execute_raw(_ORPHANS_SQL, batch) or 0)
+        removed += count
+        if count < batch:
+            return removed
+
+
+async def maybe_purge_orphans(*, now: datetime | None = None) -> int | None:
+    global _next_purge
+    now = now or datetime.now(UTC)
+    if _next_purge is not None and now < _next_purge:
+        return None
+    _next_purge = now + PURGE_EVERY
+    return await purge_orphans()
+
+
 async def _accept_existing(existing: Any, viewer: Any, note: str | None) -> dict[str, Any]:
     data: dict[str, Any] = {
         "status": "ACCEPTED",
@@ -253,17 +284,25 @@ async def create(body: TagCreate, viewer: Any) -> dict[str, Any]:
             return await _accept_existing(existing, viewer, body.note)
         card = (await cards.answers([answer_id])).get(answer_id) or {}
         target = {"answerId": answer_id, "answerRevisionId": card.get("revisionId"), "quote": clip(card.get("text") or "")}
-    tag = await db.themetag.create(
-        data={
-            "themeId": theme.id,
-            "origin": "RESEARCHER",
-            "status": "ACCEPTED",
-            "note": body.note,
-            "createdById": uid,
-            **decided,
-            **target,
-        }
-    )
+    try:
+        tag = await db.themetag.create(
+            data={
+                "themeId": theme.id,
+                "origin": "RESEARCHER",
+                "status": "ACCEPTED",
+                "note": body.note,
+                "createdById": uid,
+                **decided,
+                **target,
+            }
+        )
+    except UniqueViolationError:
+        same: dict[str, Any] = {"themeId": theme.id}
+        same.update({k: target[k] for k in ("mediaFileId", "startTurnId", "endTurnId", "answerId") if k in target})
+        raced = await db.themetag.find_first(where=same)
+        if raced is None:
+            raise
+        return await _accept_existing(raced, viewer, body.note)
     return (await views([await _load(tag.id)], viewer))[0]
 
 

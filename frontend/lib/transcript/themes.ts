@@ -48,6 +48,7 @@ export type SuggestionRun = {
   status: SuggestionRunStatus;
   suggested: number;
   withheld: number;
+  skipped: number;
   error: string | null;
   mediaIds: string[];
   createdAt: string | null;
@@ -63,7 +64,7 @@ export type CodebookDetail = CodebookOut & {
 
 export type ScopeKindOption = { kind: ThemeScopeKind; label: string };
 
-export type CodebookList = { items: CodebookOut[]; capped: boolean; scopes: ScopeKindOption[] };
+export type CodebookList = { items: CodebookOut[]; nextCursor: string | null; scopes: ScopeKindOption[] };
 
 export type RecordingCard = {
   mediaId: string;
@@ -141,8 +142,16 @@ const send = (method: string, body?: unknown): RequestInit => ({
 
 const piece = (value: string) => encodeURIComponent(value);
 
-export const codebooksForRecording = (mediaId: string) =>
-  apiFetch<CodebookList>(`/themes/codebooks${buildQuery({ mediaId })}`);
+export async function codebooksForRecording(mediaId: string): Promise<CodebookOut[]> {
+  const items: CodebookOut[] = [];
+  let cursor: string | undefined;
+  do {
+    const page: CodebookList = await apiFetch<CodebookList>(`/themes/codebooks${buildQuery({ mediaId, cursor })}`);
+    items.push(...page.items);
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  return items;
+}
 
 export const fetchCodebook = (codebookId: string) => apiFetch<CodebookDetail>(`/themes/codebooks/${piece(codebookId)}`);
 
@@ -183,7 +192,7 @@ const EXPORT_ENTITY: Record<ThemeScopeKind, string> = {
   CRAFT: "Craft"
 };
 
-export type CodebookExport = { fileName: string; cappedAt: number | null };
+export type CodebookExport = { fileName: string };
 
 export async function exportCodebook(codebook: Pick<CodebookOut, "id" | "title" | "scope">, format: ExportFormat): Promise<CodebookExport> {
   const file = await fetchTranscriptFile(
@@ -191,6 +200,5 @@ export async function exportCodebook(codebook: Pick<CodebookOut, "id" | "title" 
     exportFilename(EXPORT_ENTITY[codebook.scope], "Themes", format, { subject: codebook.title })
   );
   saveBlob(file.blob, file.fileName);
-  const capped = Number(file.headers.get("X-Themes-Capped") ?? "");
-  return { fileName: file.fileName, cappedAt: Number.isFinite(capped) && capped > 0 ? capped : null };
+  return { fileName: file.fileName };
 }

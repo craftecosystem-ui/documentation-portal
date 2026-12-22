@@ -24,10 +24,7 @@ export function ExportMenu({ codebook }: { codebook: Pick<CodebookOut, "id" | "t
     setBusy(true);
     try {
       const file = await exportCodebook(codebook, format);
-      const description = file.cappedAt
-        ? `${file.fileName} holds the first ${file.cappedAt.toLocaleString("en-IN")} accepted tags.`
-        : file.fileName;
-      toast({ title: "Downloaded", description, tone: "success" });
+      toast({ title: "Downloaded", description: file.fileName, tone: "success" });
     } catch (err) {
       toast({ title: apiErrorMessage(err, "The download didn't finish. Try again."), tone: "error" });
     } finally {

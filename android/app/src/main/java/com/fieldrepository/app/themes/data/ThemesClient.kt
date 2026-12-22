@@ -45,11 +45,12 @@ fun Throwable.themesRefusal(fallback: String): ThemesRefusal {
     return ThemesRefusal(code, said ?: statusSentence(http.code()) ?: fallback, retry, http.code())
 }
 
-fun Throwable.themesMessage(fallback: String): String {
-    val refusal = themesRefusal(fallback)
-    val wait = refusal.retryAfterSeconds ?: return refusal.message
-    return refusal.message + " " + ThemesText.retryIn(wait)
+fun ThemesRefusal.sentence(): String {
+    val wait = retryAfterSeconds ?: return message
+    return message + " " + ThemesText.retryIn(wait)
 }
+
+fun Throwable.themesMessage(fallback: String): String = themesRefusal(fallback).sentence()
 
 object ThemesExport {
     const val XLSX = "xlsx"
@@ -60,19 +61,17 @@ object ThemesExport {
 
     private val ENTITY = mapOf("REPOSITORY" to "Dataset", "WORKSHOP" to "Workshop", "DESIGN_WORKSHOP" to "Workshop", "CRAFT" to "Craft")
 
-    suspend fun save(context: Context, api: ThemesApi, codebook: CodebookDetail, format: String): Int? {
+    suspend fun save(context: Context, api: ThemesApi, codebook: CodebookDetail, format: String) {
         val response = api.export(codebook.id, format)
         if (!response.isSuccessful) throw HttpException(response)
         val body = response.body() ?: throw IllegalStateException(ThemesText.exportFailed)
         val name = QuestionnaireExport.dispositionFileName(response.headers()["Content-Disposition"])
             ?: Naming.exportFilename(ENTITY[codebook.scope], "Themes", format, subject = codebook.title.trim().ifBlank { null })
-        val cappedAt = response.headers()["X-Themes-Capped"]?.toIntOrNull()?.takeIf { it > 0 }
-        return withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO) {
             val output = ExplorerSaver.open(context.applicationContext, name, mimeOf(format))
             try {
                 body.byteStream().use { input -> input.copyTo(output.stream) }
                 output.finish()
-                cappedAt
             } catch (failure: Throwable) {
                 output.abort()
                 throw failure

@@ -38,6 +38,7 @@ function ThemesList() {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setTerm(query.trim()), 250);
@@ -63,6 +64,21 @@ function ThemesList() {
 
   const retry = useCallback(() => setReloadKey((key) => key + 1), []);
   const items = list?.items ?? null;
+  const cursor = list?.nextCursor ?? null;
+
+  const more = useCallback(async () => {
+    if (!cursor) return;
+    setLoadingMore(true);
+    try {
+      const page = await listCodebooks(archived, term, scope ? { scope, scopeId } : null, cursor);
+      setList((current) => (current ? { ...page, items: [...current.items, ...page.items] } : page));
+      setError(null);
+    } catch (err) {
+      setError(apiErrorMessage(err, "Couldn't load the codebooks."));
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [archived, term, scope, scopeId, cursor]);
 
   return (
     <>
@@ -102,7 +118,7 @@ function ThemesList() {
       {error ? (
         <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
-          <button type="button" className="field-button-secondary ml-auto" onClick={retry}>
+          <button type="button" className="field-button-secondary ml-auto" onClick={list ? () => void more() : retry}>
             Try again
           </button>
         </div>
@@ -146,8 +162,12 @@ function ThemesList() {
         </ul>
       ) : null}
 
-      {list?.capped ? (
-        <p className="mt-4 text-center text-sm text-ink-500">Showing the {list.items.length} most recently changed. Search to find the rest.</p>
+      {cursor ? (
+        <div className="mt-4 flex justify-center">
+          <button type="button" className="field-button-secondary" disabled={loadingMore} onClick={() => void more()}>
+            {loadingMore ? "Loading…" : "Show more"}
+          </button>
+        </div>
       ) : null}
 
       <NewCodebookDialog
