@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 
 KIND_ARCHIVE_ASK = "ARCHIVE_ASK"
 ATTEMPTS_MAX = 3
+CONSENT_CHANGED = "CONSENT_CHANGED"
+WITHDRAWN = "Some of these recordings can no longer be used. Ask again."
 BACKOFF_SECONDS = 120
 STALE_RUN_SECONDS = 20 * 60
 PASS_SECONDS = 30.0
@@ -199,20 +201,54 @@ async def _start(
     return row, gathered, plan, keys
 
 
+async def _withdrawn(plan: archive_prompt.Plan) -> bool:
+    sent = sorted(set(plan.media_ids))
+    if not sent:
+        return False
+    allowed, _refused = await retrieval.consented(sent)
+    return len(set(allowed)) < len(sent)
+
+
+async def _answer_consented(
+    viewer: Any,
+    scope: Scope,
+    question: str,
+    focus: Focus,
+    gathered: retrieval.Gathered,
+    plan: archive_prompt.Plan,
+    *,
+    keys: list[ApiKey],
+    calls: list[archive_prompt.Call],
+) -> tuple[retrieval.Gathered, archive_prompt.Plan, archive_prompt.ArchiveResult]:
+    result = await answer(question, plan, keys=keys, spent=calls)
+    if not result.calls or not await _withdrawn(plan):
+        return gathered, plan, result
+    gathered, plan = await gather(viewer, scope, focus.text or question, only=focus.only)
+    result = await answer(question, plan, keys=keys, spent=calls)
+    if result.calls and await _withdrawn(plan):
+        raise ArchiveRefused(CONSENT_CHANGED, WITHDRAWN, 409)
+    return gathered, plan, result
+
+
 async def _settle(
     viewer: Any,
     row: Any,
+    scope: Scope,
     question: str,
+    focus: Focus,
     gathered: retrieval.Gathered,
     plan: archive_prompt.Plan,
     keys: list[ApiKey],
 ) -> Any:
     calls: list[archive_prompt.Call] = []
     try:
-        result = await answer(question, plan, keys=keys, spent=calls)
+        gathered, plan, result = await _answer_consented(
+            viewer, _checked(scope), question, focus, gathered, plan, keys=keys, calls=calls
+        )
     except ArchiveRefused as exc:
-        await answers.fail(row.id, exc.message, cost_usd=_cost(calls))
-        if not calls:
+        charged = exc.code != CONSENT_CHANGED
+        await answers.fail(row.id, exc.message, cost_usd=_cost(calls), charged=charged)
+        if not calls or not charged:
             await cap.refund_allowance(viewer)
         raise
     finally:
@@ -232,7 +268,7 @@ async def ask(
     if row.status == answers.QUEUED:
         return 202, await answers.view_of(row, viewer)
     try:
-        done = await _settle(viewer, row, question, gathered, plan, keys)
+        done = await _settle(viewer, row, scope, question, focus, gathered, plan, keys)
     except ArchiveRefused:
         done = await db.archiveanswer.find_unique(where={"id": row.id})
     return 200, await answers.view_of(done, viewer)
@@ -259,10 +295,9 @@ async def synthesise_section(
     workshop_kind: str = "WORKSHOP",
 ) -> dict[str, Any]:
     question, focus = await _section_focus(section_id, prompt)
-    row, gathered, plan, keys = await _start(
-        viewer, Scope(workshop_kind, workshop_id), question, focus, queue=False
-    )
-    done = await _settle(viewer, row, question, gathered, plan, keys)
+    scope = Scope(workshop_kind, workshop_id)
+    row, gathered, plan, keys = await _start(viewer, scope, question, focus, queue=False)
+    done = await _settle(viewer, row, scope, question, focus, gathered, plan, keys)
     return await answers.view_of(done, viewer)
 
 
@@ -302,7 +337,9 @@ async def _run(answer_id: str, calls: list[archive_prompt.Call]) -> bool:
     keys = await spend_gate()
     scope = _checked(Scope(row.scopeKind, row.scopeId, tuple(row.scopeIds or ())))
     gathered, plan = await gather(viewer, scope, focus.text or row.question, only=focus.only)
-    result = await answer(row.question, plan, keys=keys, spent=calls)
+    gathered, plan, result = await _answer_consented(
+        viewer, scope, row.question, focus, gathered, plan, keys=keys, calls=calls
+    )
     await answers.finish(row.id, gathered, plan, result)
     return result.calls > 0
 
@@ -322,8 +359,9 @@ async def run_next() -> bool:
         if row is not None and exc.code == "AI_UNAVAILABLE" and row.attempts < ATTEMPTS_MAX:
             await answers.requeue(answer_id, cost_usd=_cost(calls), after_seconds=BACKOFF_SECONDS)
         else:
-            await answers.fail(answer_id, exc.message, cost_usd=_cost(calls))
-            if not calls and not (row is not None and row.costUsd):
+            charged = exc.code != CONSENT_CHANGED
+            await answers.fail(answer_id, exc.message, cost_usd=_cost(calls), charged=charged)
+            if not charged or not (calls or (row is not None and row.costUsd)):
                 await cap.refund_allowance(asker)
     finally:
         await _record(calls)
