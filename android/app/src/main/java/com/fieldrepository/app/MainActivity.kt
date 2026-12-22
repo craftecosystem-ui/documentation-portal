@@ -748,7 +748,7 @@ private val ScreenSaver = Saver<Screen, String>(
 private val restorableObjects: Map<String, Screen> = listOf(
     Screen.MyActivity, Screen.ToolAssign, Screen.Feedback, Screen.Notifications, Screen.Settings,
     Screen.Appearance, Screen.MyAiKeys, Screen.TwoStepVerification, Screen.DataBrowser,
-    Screen.UsageRecording, Screen.Themes
+    Screen.UsageRecording
 ).associateBy { it.toString() }
 
 private fun encodeScreen(screen: Screen): String = when (screen) {
@@ -765,6 +765,7 @@ private fun encodeScreen(screen: Screen): String = when (screen) {
     is Screen.RemoteRecord -> screenTokens("remote", screen.type, screen.id, screen.from?.let(::encodeScreen))
     is Screen.ThemeCodebook -> screenTokens("themeCodebook", screen.codebookId)
     is Screen.ThemeMatrix -> screenTokens("themeMatrix", screen.codebookId)
+    is Screen.Themes -> screenTokens("themes")
     else -> restorableObjects.entries.firstOrNull { it.value == screen }?.let { screenTokens("object", it.key) } ?: "home"
 }
 
@@ -789,6 +790,7 @@ private fun decodeScreenTokens(t: List<String?>): Screen? {
         "remote" -> Screen.RemoteRecord(id(1), id(2), from = from(3))
         "themeCodebook" -> Screen.ThemeCodebook(id(1))
         "themeMatrix" -> Screen.ThemeMatrix(id(1))
+        "themes" -> Screen.Themes
         "object" -> restorableObjects[id(1)]
         else -> null
     }
@@ -807,6 +809,7 @@ internal fun restorableScreenSamples(): List<String> = listOf(
     Screen.RemoteRecord("craft", "c1", from = Screen.Dashboard),
     Screen.ThemeCodebook("c1"),
     Screen.ThemeMatrix("c1"),
+    Screen.Themes,
 ).plus(restorableObjects.values).map(::encodeScreen)
 
 private sealed interface Screen {
@@ -1811,7 +1814,8 @@ private fun HomeScreen(
             is Screen.ThemeCodebook -> Screen.Themes
             is Screen.ThemeMatrix -> Screen.ThemeCodebook(s.codebookId)
         }
-        scrollRestoreFor = if (leaving is Screen.View || leaving is Screen.Edit || leaving is Screen.RemoteRecord || leaving is Screen.ThemeCodebook) target else null
+        scrollRestoreFor = if (leaving is Screen.View || leaving is Screen.Edit || leaving is Screen.RemoteRecord) target else null
+        if (leaving is Screen.ThemeCodebook) scrollRestoreFor = target
         screen = target
     }
 
