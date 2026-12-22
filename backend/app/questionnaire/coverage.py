@@ -275,7 +275,9 @@ async def grid(questionnaire_id: str, *, artisan_ids: list[str] | None = None, w
             workshop_id, questionnaire_id,
         )
         artisan_ids = sorted(str(r["artisanId"]) for r in rows)
-    names = await db.query_raw('SELECT "id", "name" FROM "Artisan" WHERE "id" = ANY($1::text[]) ORDER BY "name"', artisan_ids)
+    names = await db.query_raw(
+        'SELECT "id", "name" FROM "Artisan" WHERE "id" = ANY($1::text[]) AND NOT "isPlaceholder" ORDER BY "name"', artisan_ids
+    )
     order = [str(n["id"]) for n in names]
     sections = await _sections(db, questionnaire_id)
     takes = await take_rows(db, questionnaire_id, artisan_ids=order)
