@@ -20,6 +20,7 @@ export type RichAlign = "LEFT" | "CENTER" | "RIGHT" | "JUSTIFY";
 export type RichSpan = {
   text: string;
   marks: RichMark[];
+  link?: string;
 };
 
 export type RichCell = RichSpan[];
@@ -37,7 +38,7 @@ export type RichBlock = {
 
 export type RichDoc = { blocks: RichBlock[] };
 
-export type StoredRichSpan = { text: string; marks?: RichMark[] };
+export type StoredRichSpan = { text: string; marks?: RichMark[]; link?: string };
 export type StoredRichBlock = {
   kind: RichBlockKind;
   spans: StoredRichSpan[];
@@ -72,6 +73,29 @@ export const RICH_MARKS: readonly RichMark[] = [
 const MARK_LOOKUP = new Set<string>(RICH_MARKS);
 
 export const HIGHLIGHT_FILL = "#FFFF00";
+
+export const MAX_LINK_LENGTH = 2_048;
+const LINK_SCHEMES = ["https://", "http://", "mailto:"] as const;
+const LINK_REFUSED = /[\s\u0000-\u001f\u007f]/;
+
+export function cleanLink(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const link = raw.trim();
+  if (!link || link.length > MAX_LINK_LENGTH || LINK_REFUSED.test(link)) return null;
+  const lowered = link.toLowerCase();
+  const scheme = LINK_SCHEMES.find((prefix) => lowered.startsWith(prefix));
+  if (!scheme || link.length === scheme.length) return null;
+  return link;
+}
+
+export function linkFromTyped(raw: string): string | null {
+  const typed = raw.trim();
+  if (!typed) return null;
+  if (cleanLink(typed)) return typed;
+  if (/^[^\s@/:]+@[^\s@/]+\.[^\s@/]+$/.test(typed)) return cleanLink(`mailto:${typed}`);
+  if (/^[^\s/:]+\.[^\s/]+/.test(typed)) return cleanLink(`https://${typed}`);
+  return null;
+}
 
 const MARK_EXCLUDES: Partial<Record<RichMark, RichMark>> = {
   SUPERSCRIPT: "SUBSCRIPT",
@@ -142,8 +166,12 @@ export function clampRange(doc: RichDoc, range: DocRange): DocRange {
 
 export type EditResult = { doc: RichDoc; selection: DocRange };
 
-export function makeSpan(text: string, marks: readonly RichMark[] = []): RichSpan {
-  return { text, marks: sortMarks(marks) };
+export function makeSpan(text: string, marks: readonly RichMark[] = [], link?: string | null): RichSpan {
+  return link ? { text, marks: sortMarks(marks), link } : { text, marks: sortMarks(marks) };
+}
+
+function withoutLink(span: RichSpan): RichSpan {
+  return { text: span.text, marks: span.marks };
 }
 
 export function makeBlock(partial: Partial<RichBlock> = {}): RichBlock {
@@ -231,11 +259,11 @@ export function mergeSpans(spans: readonly RichSpan[]): RichSpan[] {
   for (const span of spans) {
     if (!span.text) continue;
     const previous = out[out.length - 1];
-    if (previous && marksEqual(previous.marks, span.marks)) {
-      out[out.length - 1] = { text: previous.text + span.text, marks: previous.marks };
+    if (previous && marksEqual(previous.marks, span.marks) && (previous.link ?? null) === (span.link ?? null)) {
+      out[out.length - 1] = { ...previous, text: previous.text + span.text };
       continue;
     }
-    out.push({ text: span.text, marks: sortMarks(span.marks) });
+    out.push(makeSpan(span.text, span.marks, span.link));
   }
   return out;
 }
@@ -253,7 +281,7 @@ export function sliceSpans(spans: readonly RichSpan[], start: number, end: numbe
     const from = Math.max(0, start - spanStart);
     const to = Math.min(span.text.length, end - spanStart);
     const text = span.text.slice(from, to);
-    if (text) out.push({ text, marks: span.marks });
+    if (text) out.push({ ...span, text });
   }
   return out;
 }
@@ -309,6 +337,13 @@ function coerceMarks(raw: unknown): RichMark[] {
   return sortMarks(found);
 }
 
+function coerceSpan(raw: unknown): RichSpan | null {
+  if (typeof raw === "string") return makeSpan(cleanText(raw));
+  if (!raw || typeof raw !== "object") return null;
+  const record = raw as Record<string, unknown>;
+  return makeSpan(cleanText(record.text), coerceMarks(record.marks), cleanLink(record.link));
+}
+
 function coerceKind(raw: unknown): RichBlockKind {
   const token = String(raw ?? "").toUpperCase();
   return BLOCK_KINDS.has(token) ? (token as RichBlockKind) : "PARAGRAPH";
@@ -351,23 +386,13 @@ export function fromStored(raw: unknown): RichDoc {
     const rawSpans = Array.isArray(record.spans) ? record.spans.slice(0, MAX_SPANS_PER_BLOCK) : [];
     const spans: RichSpan[] = [];
     for (const rawSpan of rawSpans) {
-      let text: string;
-      let marks: RichMark[];
-      if (typeof rawSpan === "string") {
-        text = cleanText(rawSpan);
-        marks = [];
-      } else if (rawSpan && typeof rawSpan === "object") {
-        const spanRecord = rawSpan as Record<string, unknown>;
-        text = cleanText(spanRecord.text);
-        marks = coerceMarks(spanRecord.marks);
-      } else {
-        continue;
-      }
-      text = text.replace(/\n/g, " ");
+      const read = coerceSpan(rawSpan);
+      if (!read) continue;
+      let text = read.text.replace(/\n/g, " ");
       if (budget <= 0) break;
       text = text.slice(0, budget);
       budget -= text.length;
-      if (text) spans.push(makeSpan(text, marks));
+      if (text) spans.push(makeSpan(text, read.marks, read.link));
     }
     let media = "";
     let widthPct = IMAGE_DEFAULT_WIDTH_PCT;
@@ -411,23 +436,13 @@ function coerceRows(raw: unknown, startBudget: number): { rows: RichRow[]; budge
       const items: unknown[] = typeof cellRaw === "string" ? [cellRaw] : Array.isArray(cellRaw) ? cellRaw : [];
       const spans: RichSpan[] = [];
       for (const spanRaw of items.slice(0, MAX_SPANS_PER_CELL)) {
-        let text: string;
-        let marks: RichMark[];
-        if (typeof spanRaw === "string") {
-          text = cleanText(spanRaw);
-          marks = [];
-        } else if (spanRaw && typeof spanRaw === "object") {
-          const record = spanRaw as Record<string, unknown>;
-          text = cleanText(record.text);
-          marks = coerceMarks(record.marks);
-        } else {
-          continue;
-        }
-        text = text.replace(/\n/g, " ");
+        const read = coerceSpan(spanRaw);
+        if (!read) continue;
+        let text = read.text.replace(/\n/g, " ");
         if (budget <= 0) break;
         text = text.slice(0, budget);
         budget -= text.length;
-        if (text) spans.push(makeSpan(text, marks));
+        if (text) spans.push(makeSpan(text, read.marks, read.link));
       }
       cells.push(mergeSpans(spans));
     }
@@ -507,8 +522,12 @@ export function docFromPastedText(text: string): RichDoc {
 export function toStored(doc: RichDoc): StoredRichDoc {
   return {
     blocks: doc.blocks.map((block) => {
-      const storedSpan = (span: RichSpan): StoredRichSpan =>
-        span.marks.length ? { text: span.text, marks: sortMarks(span.marks) } : { text: span.text };
+      const storedSpan = (span: RichSpan): StoredRichSpan => {
+        const stored: StoredRichSpan = { text: span.text };
+        if (span.marks.length) stored.marks = sortMarks(span.marks);
+        if (span.link) stored.link = span.link;
+        return stored;
+      };
       const entry: StoredRichBlock = {
         kind: block.kind,
         spans: block.spans.map(storedSpan)
@@ -660,7 +679,7 @@ export function applyMark(doc: RichDoc, range: DocRange, mark: RichMark, on: boo
     const to = index === end.block ? end.offset : length;
     if (to <= from) continue;
     const middle = sliceSpans(block.spans, from, to).map((span) => ({
-      text: span.text,
+      ...span,
       marks: on
         ? sortMarks([...span.marks.filter((item) => item !== excluded), mark])
         : span.marks.filter((item) => item !== mark)
@@ -679,7 +698,7 @@ export function clearFormatting(doc: RichDoc, range: DocRange): EditResult {
     const length = blockLength(block);
     const from = index === start.block ? start.offset : 0;
     const to = index === end.block ? end.offset : length;
-    const middle = sliceSpans(block.spans, from, to).map((span) => ({ text: span.text, marks: [] as RichMark[] }));
+    const middle = sliceSpans(block.spans, from, to).map((span) => ({ ...span, marks: [] as RichMark[] }));
     const cleared = withSpans(block, [
       ...sliceSpans(block.spans, 0, from),
       ...middle,
@@ -776,7 +795,7 @@ export function insertText(doc: RichDoc, range: DocRange, text: string, marks: r
   const length = blockLength(block);
   const next = withSpans(block, [
     ...sliceSpans(block.spans, 0, point.offset),
-    makeSpan(cleaned, marks),
+    makeSpan(cleaned, marks, linkInside(block, point.offset)),
     ...sliceSpans(block.spans, point.offset, length)
   ]);
   const blocks = afterDelete.doc.blocks.length ? afterDelete.doc.blocks.slice() : [next];
@@ -1133,12 +1152,105 @@ export function replaceAll(doc: RichDoc, query: string, replacement: string, opt
 
 export type RichToolbarState = {
   marks: RichMark[];
+  link: string | null;
   kind: RichBlockKind | null;
   level: number | null;
   align: RichAlign | null;
   canIndent: boolean;
   canOutdent: boolean;
 };
+
+function linkInside(block: RichBlock, offset: number): string | null {
+  let position = 0;
+  for (const span of block.spans) {
+    const end = position + span.text.length;
+    if (offset > position && offset < end) return span.link ?? null;
+    if (offset < end) return null;
+    position = end;
+  }
+  return null;
+}
+
+function linkRunAt(block: RichBlock, offset: number): { from: number; to: number; link: string } | null {
+  let position = 0;
+  const bounds = block.spans.map((span) => {
+    const start = position;
+    position += span.text.length;
+    return { start, end: position, link: span.link ?? null };
+  });
+  const hit =
+    bounds.find((item) => item.link && offset > item.start && offset < item.end) ??
+    bounds.find((item) => item.link && (offset === item.start || offset === item.end));
+  if (!hit || !hit.link) return null;
+  const at = bounds.indexOf(hit);
+  let first = at;
+  while (first > 0 && bounds[first - 1].link === hit.link) first -= 1;
+  let last = at;
+  while (last < bounds.length - 1 && bounds[last + 1].link === hit.link) last += 1;
+  return { from: bounds[first].start, to: bounds[last].end, link: hit.link };
+}
+
+export function linkAt(doc: RichDoc, range: DocRange): string | null {
+  if (!doc.blocks.length) return null;
+  const clamped = clampRange(doc, range);
+  if (isCollapsed(clamped)) {
+    const point = clamped.focus;
+    const block = doc.blocks[point.block];
+    return block && !isStructuralKind(block.kind) ? (linkRunAt(block, point.offset)?.link ?? null) : null;
+  }
+  const { start, end } = orderedRange(clamped);
+  let found: string | null = null;
+  for (let index = start.block; index <= end.block; index += 1) {
+    const block = doc.blocks[index];
+    const from = index === start.block ? start.offset : 0;
+    const to = index === end.block ? end.offset : blockLength(block);
+    for (const span of sliceSpans(block.spans, from, to)) {
+      if (!span.link || (found !== null && found !== span.link)) return null;
+      found = span.link;
+    }
+  }
+  return found;
+}
+
+export function linkTargetRange(doc: RichDoc, range: DocRange): DocRange {
+  const clamped = clampRange(doc, range);
+  if (!isCollapsed(clamped)) return clamped;
+  const point = clamped.focus;
+  const block = doc.blocks[point.block];
+  const run = block && !isStructuralKind(block.kind) ? linkRunAt(block, point.offset) : null;
+  if (!run) return clamped;
+  return { anchor: { block: point.block, offset: run.from }, focus: { block: point.block, offset: run.to } };
+}
+
+export function applyLink(doc: RichDoc, range: DocRange, link: string | null): EditResult {
+  const target = linkTargetRange(doc, range);
+  const clean = link === null ? null : cleanLink(link);
+  if (link !== null && !clean) return { doc, selection: clampRange(doc, range) };
+  const { start, end } = orderedRange(target);
+  const blocks = doc.blocks.slice();
+  for (let index = start.block; index <= end.block; index += 1) {
+    const block = blocks[index];
+    if (isStructuralKind(block.kind)) continue;
+    const length = blockLength(block);
+    const from = index === start.block ? start.offset : 0;
+    const to = index === end.block ? end.offset : length;
+    if (to <= from) continue;
+    const middle = sliceSpans(block.spans, from, to).map((span) => (clean ? { ...span, link: clean } : withoutLink(span)));
+    blocks[index] = withSpans(block, [...sliceSpans(block.spans, 0, from), ...middle, ...sliceSpans(block.spans, to, length)]);
+  }
+  return { doc: { blocks }, selection: target };
+}
+
+export function insertLink(doc: RichDoc, range: DocRange, link: string, text: string): EditResult {
+  const clean = cleanLink(link);
+  const clamped = clampRange(doc, range);
+  if (!clean) return { doc, selection: clamped };
+  if (!isCollapsed(linkTargetRange(doc, clamped))) return applyLink(doc, clamped, clean);
+  const words = cleanText(text).replace(/[\r\n]+/g, " ").trim() || clean.replace(/^mailto:/i, "");
+  const point = clamped.focus;
+  const inserted = insertText(doc, clamped, words);
+  return applyLink(inserted.doc, { anchor: point, focus: { block: point.block, offset: point.offset + words.length } }, clean);
+}
 
 export function toolbarState(doc: RichDoc, range: DocRange, pending: readonly RichMark[] | null): RichToolbarState {
   const indices = blocksInRange(doc, range);
@@ -1148,6 +1260,7 @@ export function toolbarState(doc: RichDoc, range: DocRange, pending: readonly Ri
   const sameAlign = first !== null && indices.every((index) => doc.blocks[index].align === first.align);
   return {
     marks: RICH_MARKS.filter((mark) => isMarkActive(doc, range, mark, pending)),
+    link: linkAt(doc, range),
     kind: sameKind && first ? first.kind : null,
     level: sameLevel && first ? first.level : null,
     align: sameAlign && first ? first.align : null,
