@@ -377,6 +377,7 @@ performance lane, and `test_trace_engine_parity.py` belongs to the trace engine 
 - `test_interpreter_pin.py`: source-text checks of deploy scripts (6 tests)
 - `test_nginx_response_times.py`: source-text checks of the deploy script (2 tests)
 - `test_s3_client_reuse.py`: client reuse, performance (3 tests)
+- `test_usage_log.py`: request timing telemetry (3 tests)
 
 ### Deleted tests
 
