@@ -6,6 +6,7 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import com.fieldrepository.app.analytics.CountedCalls
 
 private const val MODEL_ARTIFACT_BUFFER = 64 * 1024
 
@@ -70,7 +71,7 @@ fun serverAcceptsRanges(client: OkHttpClient, url: String): Boolean = attempt {
 class ModelArtifactSignedOut : IllegalStateException("you were signed out")
 
 fun modelArtifactHttpClient(tokenStore: TokenStore): OkHttpClient =
-    ApiClient.retrofit(tokenStore).callFactory() as OkHttpClient
+    (ApiClient.retrofit(tokenStore).callFactory() as CountedCalls).client
 
 suspend fun fetchResumable(
     client: OkHttpClient,

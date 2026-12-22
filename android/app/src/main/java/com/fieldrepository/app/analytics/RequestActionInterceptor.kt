@@ -38,6 +38,7 @@ fun screenActionInterceptor(
     apiBase: HttpUrl? = BuildConfig.DEFAULT_API_BASE_URL.toHttpUrlOrNull()
 ): Interceptor = Interceptor { chain ->
     val request = chain.request()
+    if (request.tag(QueuedSend::class.java) != null) return@Interceptor chain.proceed(request)
     val screen = ScreenTracker.currentScreen()
     val response = chain.proceed(request)
     val url = request.url

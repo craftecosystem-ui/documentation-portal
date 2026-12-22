@@ -19,6 +19,7 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import com.fieldrepository.app.analytics.CountedCalls
 
 object ApiClient {
     private val RETRIABLE_GATEWAY_CODES = setOf(502, 503, 504)
@@ -148,7 +149,7 @@ object ApiClient {
 
         return Retrofit.Builder()
             .baseUrl(BuildConfig.DEFAULT_API_BASE_URL)
-            .client(client)
+            .callFactory(CountedCalls(client))
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
     }

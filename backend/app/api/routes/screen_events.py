@@ -2,7 +2,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import Field
 
 from app.core import deps
@@ -34,14 +33,6 @@ class ScreenEventBatchBody(APIModel):
     events: list[ScreenEventBody] = Field(max_length=screen_events.MAX_EVENTS_PER_BATCH)
 
 
-async def signed_in_or_none(
-    credentials: HTTPAuthorizationCredentials | None = Depends(deps.bearer_scheme),
-) -> Any | None:
-    if credentials is None:
-        return None
-    return await deps._user_from_bearer(credentials, allowed_scopes=frozenset())
-
-
 def _bad_request(exc: Exception) -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
@@ -58,7 +49,7 @@ def _window(raw_from: datetime | None, raw_to: datetime | None) -> tuple[datetim
 async def record_screen_events(
     request: Request,
     payload: ScreenEventBatchBody,
-    user: Any | None = Depends(signed_in_or_none),
+    user: Any | None = Depends(deps.get_current_user_or_none),
 ) -> dict[str, Any]:
     sent = usage.normalise_client_app(request.headers.get(usage.CLIENT_APP_HEADER))
     if sent != payload.client:
