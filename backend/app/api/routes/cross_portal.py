@@ -1,11 +1,11 @@
 import logging
 from datetime import UTC, datetime, time
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.core.config import get_settings
 from app.core.db import db
@@ -18,6 +18,7 @@ from app.services import (
     coverage,
     cross_portal,
     cross_portal_peer,
+    sharing_consent,
 )
 from app.services.access import record_edit_privilege, record_revision
 from app.services.artisan_identity import normalize_pehchan
@@ -136,11 +137,18 @@ class ConsentIn(BaseModel):
 
     granted: bool
     note: str | None = Field(default=None, max_length=500)
+    basis: Literal["VERBAL_RECORDED", "PRETICKED_UNCHANGED"] = "VERBAL_RECORDED"
+
+    @model_validator(mode="after")
+    def _preticked_is_a_grant(self) -> ConsentIn:
+        if self.basis == "PRETICKED_UNCHANGED" and not self.granted:
+            raise ValueError("a box left ticked is a grant")
+        return self
 
 
 async def _consenting(artisan_id: str) -> Any | None:
     consent = await db.artisansharingconsent.find_unique(where={"artisanId": artisan_id})
-    if consent is None or not consent.granted:
+    if not sharing_consent.shares(consent):
         return None
     return await db.artisan.find_unique(
         where={"id": artisan_id}, include={"craft": True, "location": True}
@@ -211,30 +219,24 @@ async def peer_lookup(
                 return _signed(
                     settings, request, {"match": _answer(artisan, cross_portal.MATCHED_BY_PEHCHAN)}
                 )
-    if payload.aadhaarCode:
-        consents = await db.artisansharingconsent.find_many(where={"granted": True})
-        ids = [c.artisanId for c in consents]
-        rows = await db.artisan.find_many(where={"id": {"in": ids}}) if ids else []
-        key = cross_portal.aadhaar_key(settings)
-        for row in rows:
-            code = cross_portal.stored_aadhaar_code(row, key)
-            if code and cross_portal.codes_match(code, payload.aadhaarCode) and (
-                getattr(row, "status", None) != "REJECTED"
-            ):
-                artisan = await _consenting(row.id)
-                if artisan is not None:
-                    await _log_access(
-                        request,
-                        ACTION_LOOKUP,
-                        "MATCH",
-                        artisan_id=artisan.id,
-                        matched_by=cross_portal.MATCHED_BY_AADHAAR,
-                    )
-                    return _signed(
-                        settings,
-                        request,
-                        {"match": _answer(artisan, cross_portal.MATCHED_BY_AADHAAR)},
-                    )
+    code = (payload.aadhaarCode or "").strip().lower()
+    if aadhaar_fingerprint.is_fingerprint(code):
+        row = await db.artisan.find_unique(where={aadhaar_fingerprint.FINGERPRINT_FIELD: code})
+        if row is not None and getattr(row, "status", None) != "REJECTED":
+            artisan = await _consenting(row.id)
+            if artisan is not None:
+                await _log_access(
+                    request,
+                    ACTION_LOOKUP,
+                    "MATCH",
+                    artisan_id=artisan.id,
+                    matched_by=cross_portal.MATCHED_BY_AADHAAR,
+                )
+                return _signed(
+                    settings,
+                    request,
+                    {"match": _answer(artisan, cross_portal.MATCHED_BY_AADHAAR)},
+                )
     await _log_access(request, ACTION_LOOKUP, "NO_MATCH")
     return _signed(settings, request, {"match": None})
 
@@ -267,17 +269,12 @@ async def peer_match(
             where={aadhaar_fingerprint.FINGERPRINT_FIELD: {"in": list(codes)}}
         ):
             candidates[row.id] = row
-    consenting: set[str] = set()
-    if candidates:
-        consents = await db.artisansharingconsent.find_many(
-            where={"artisanId": {"in": list(candidates)}, "granted": True}
-        )
-        consenting = {c.artisanId for c in consents}
+    refused = await sharing_consent.refused_ids(candidates, client=db)
     matches: list[dict[str, Any]] = []
     logged: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
     for row in sorted(candidates.values(), key=lambda candidate: candidate.id):
-        if row.id not in consenting or getattr(row, "status", None) == "REJECTED":
+        if row.id in refused or getattr(row, "status", None) == "REJECTED":
             continue
         hits: list[tuple[str, str]] = []
         for ref in pehchans.get(getattr(row, "pehchanCardNumber", None) or "", []):
@@ -537,10 +534,11 @@ async def cross_portal_status(_: Any = Depends(get_current_user)) -> dict[str, A
     }
 
 
-def _consent_payload(consent: Any | None, links: int) -> dict[str, Any]:
+def _consent_payload(consent: Any | None, links: int, basis: str | None) -> dict[str, Any]:
     return {
-        "granted": bool(consent and consent.granted),
+        "granted": sharing_consent.shares(consent),
         "recorded": consent is not None,
+        "basis": basis,
         "note": getattr(consent, "note", None),
         "recordedAt": getattr(consent, "updatedAt", None) or getattr(consent, "recordedAt", None),
         "linkedRecords": links,
@@ -554,7 +552,7 @@ async def get_consent(artisan_id: str, _: Any = Depends(get_current_user)) -> di
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
     consent = await db.artisansharingconsent.find_unique(where={"artisanId": artisan_id})
     links = await db.crossportalartisanlink.count(where={"artisanId": artisan_id})
-    return _consent_payload(consent, links)
+    return _consent_payload(consent, links, await sharing_consent.basis_for(artisan_id, consent, client=db))
 
 
 @router.put("/artisans/{artisan_id}/consent")
@@ -570,24 +568,21 @@ async def set_consent(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only someone who may edit this artisan can record their consent.",
         )
-    data = {
-        "granted": payload.granted,
-        "note": (payload.note or "").strip() or None,
-        "recordedById": get_value(current_user, "id"),
-        "recordedAt": datetime.now(UTC),
-    }
     before = await db.artisansharingconsent.find_unique(where={"artisanId": artisan_id})
-    await record_revision(
-        SimpleNamespace(id=artisan_id, sharingConsent=getattr(before, "granted", None)),
-        current_user,
-        {"sharingConsent": payload.granted},
-        "artisan",
+    consent, written = await sharing_consent.record(
+        artisan_id,
+        granted=payload.granted,
+        basis=payload.basis,
+        actor_id=str(get_value(current_user, "id")),
+        note=payload.note,
+        client=db,
     )
-    consent = await db.artisansharingconsent.upsert(
-        where={"artisanId": artisan_id},
-        data={"create": {"artisanId": artisan_id, **data}, "update": data},
-    )
-    if not payload.granted:
-        await db.crossportalartisanlink.delete_many(where={"artisanId": artisan_id})
+    if written:
+        await record_revision(
+            SimpleNamespace(id=artisan_id, sharingConsent=getattr(before, "granted", None)),
+            current_user,
+            {"sharingConsent": payload.granted},
+            "artisan",
+        )
     links = await db.crossportalartisanlink.count(where={"artisanId": artisan_id})
-    return _consent_payload(consent, links)
+    return _consent_payload(consent, links, await sharing_consent.basis_for(artisan_id, consent, client=db))
