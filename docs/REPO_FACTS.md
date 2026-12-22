@@ -152,7 +152,7 @@ parametrised cases expand. Neither the backend suite nor the e2e suite is a CI g
 
 | Area | Tracked files | Tracked lines | Tree files | Tree lines |
 |---|---|---|---|---|
-| `backend/app` | 451 | 117,093 | 451 | 117,093 |
+| `backend/app` | 451 | 117,100 | 451 | 117,100 |
 | `frontend/app` | 105 | 18,527 | 105 | 18,527 |
 | `frontend/components` | 433 | 82,755 | 433 | 82,755 |
 | `frontend/lib` | 265 | 52,469 | 265 | 52,469 |

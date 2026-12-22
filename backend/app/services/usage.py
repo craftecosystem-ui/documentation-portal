@@ -345,9 +345,16 @@ async def purge_expired(*, now: datetime | None = None) -> int:
         return 0
     _next_purge = moment + PURGE_INTERVAL
     cutoff = moment - RETENTION
-    requests = await db.usageevent.delete_many(where={"createdAt": {"lt": cutoff}})
-    screens = await db.screenevent.delete_many(where={"occurredAt": {"lt": cutoff}})
-    return int(requests) + int(screens)
+    deleted = 0
+    try:
+        deleted += int(await db.usageevent.delete_many(where={"createdAt": {"lt": cutoff}}))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("usage: could not delete requests recorded before %s (%s)", cutoff, exc)
+    try:
+        deleted += int(await db.screenevent.delete_many(where={"occurredAt": {"lt": cutoff}}))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("usage: could not delete screen events from before %s (%s)", cutoff, exc)
+    return deleted
 
 
 async def withdraw(user_id: str) -> Withdrawal:
