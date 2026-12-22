@@ -9,6 +9,11 @@
       "plain": "Dyeing\nIndigo, twice\n1. Soak\n2. Dry\n  • Wear gloves\nVat | Hours\nA | 3\nThe vat"
     },
     {
+      "case": "a link reads as its words",
+      "stored": "{\"blocks\":[{\"kind\":\"PARAGRAPH\",\"spans\":[{\"text\":\"Read \"},{\"text\":\"the guide\",\"marks\":[\"BOLD\"],\"link\":\"https://example.org/guide\"}]}]}",
+      "plain": "Read the guide"
+    },
+    {
       "case": "numbering restarts after a paragraph",
       "stored": "{\"blocks\":[{\"kind\":\"ORDERED_ITEM\",\"spans\":[{\"text\":\"Card\"}]},{\"kind\":\"ORDERED_ITEM\",\"spans\":[{\"text\":\"Spin\"}]},{\"kind\":\"PARAGRAPH\",\"spans\":[{\"text\":\"Then\"}]},{\"kind\":\"ORDERED_ITEM\",\"spans\":[{\"text\":\"Weave\"}]}]}",
       "plain": "1. Card\n2. Spin\nThen\n1. Weave"
