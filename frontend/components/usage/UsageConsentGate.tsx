@@ -54,18 +54,19 @@ export function UsageConsentGateField({
           aria-describedby={AGREE_HINT_ID}
           className="h-4 w-4 shrink-0 rounded border-line-200 [accent-color:oklch(0.47_0.198_305)]"
         />
-        <span className="min-w-0 text-sm leading-6 text-ink-900">
-          <label htmlFor={USAGE_AGREE_BOX_ID}>I agree to usage recording in the</label>{" "}
-          <Link
-            href="/terms"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-medium text-purple-700 dark:text-purple-300 underline underline-offset-2 hover:text-purple-800 dark:hover:text-purple-200"
-          >
-            terms and conditions
-          </Link>
-        </span>
+        <label htmlFor={USAGE_AGREE_BOX_ID} className="min-w-0 text-sm leading-6 text-ink-900">
+          I agree to usage recording
+        </label>
       </div>
+
+      <Link
+        href="/terms"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="w-fit text-sm font-medium leading-6 text-purple-700 dark:text-purple-300 underline underline-offset-2 hover:text-purple-800 dark:hover:text-purple-200"
+      >
+        Terms and conditions
+      </Link>
 
       <p id={AGREE_HINT_ID} role="status" aria-live="polite" className="text-xs leading-5 text-ink-500">
         {noticeError ? "Your answer can't be saved right now. You'll be asked again." : HINTS[place]}
