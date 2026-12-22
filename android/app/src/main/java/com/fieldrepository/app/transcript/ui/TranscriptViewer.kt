@@ -108,6 +108,10 @@ import com.fieldrepository.app.transcript.data.TranscriptUiText
 import com.fieldrepository.app.transcript.data.TranslationStatus
 import com.fieldrepository.app.transcript.data.TurnHistoryEntry
 import com.fieldrepository.app.ui.field
+import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.themes.data.CodebookOut
+import com.fieldrepository.app.themes.data.ThemesApi
+import com.fieldrepository.app.transcript.data.TranscriptTagText
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -132,6 +136,7 @@ open class TranscriptHost {
     open suspend fun glossary(): List<GlossaryTerm> = emptyList()
     open suspend fun quoteCard(turnIds: List<String>): QuoteCard = QuoteCard()
     open fun shareQuoteCard(card: QuoteCard) {}
+    open val themes: ThemesApi? = null
 }
 
 private enum class Sheet { NONE, SPEAKERS, ASK, FILL, GLOSSARY }
@@ -157,6 +162,9 @@ fun TranscriptViewer(
     var editing by remember { mutableStateOf<TranscriptTurn?>(null) }
     var historyOf by remember { mutableStateOf<TranscriptTurn?>(null) }
     var quoteFor by remember { mutableStateOf<List<String>?>(null) }
+    var tagFor by remember { mutableStateOf<List<String>?>(null) }
+    var tagBooks by remember(view.mediaId) { mutableStateOf<List<CodebookOut>>(emptyList()) }
+    val themesApi = host.themes
     var retranscribeOpen by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -171,6 +179,10 @@ fun TranscriptViewer(
     var following by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) following = false }
+    }
+    LaunchedEffect(selecting, view.mediaId, offline) {
+        if (!selecting || offline || themesApi == null || view.mediaId.isBlank()) return@LaunchedEffect
+        tagBooks = attempt { themesApi.codebooks(mediaId = view.mediaId).items }.getOrDefault(emptyList())
     }
     var wasPlaying by remember { mutableStateOf(playback.playing) }
     LaunchedEffect(playback.playing) {
@@ -313,6 +325,7 @@ fun TranscriptViewer(
                     canQuote = view.permissions.quoteCard,
                     onCopy = { track -> copied(TranscriptFormat.selected(view, selected.toList(), track)) },
                     onQuote = { quoteFor = turns.filter { it.id in selected }.map { it.id }.take(6) },
+                    onTag = if (tagBooks.isNotEmpty()) ({ tagFor = turns.filter { it.id in selected }.map { it.id } }) else null,
                     onCancel = { selecting = false; selected.clear() },
                 )
             }
@@ -361,6 +374,21 @@ fun TranscriptViewer(
     editing?.let { turn -> EditTurnDialog(turn, onSave = { text, english -> host.editTurn(turn, text, english); editing = null }, onDismiss = { editing = null }) }
     historyOf?.let { turn -> HistoryDialog(turn, host, onDismiss = { historyOf = null }) }
     quoteFor?.let { ids -> QuoteCardDialog(ids, host, onDismiss = { quoteFor = null; selecting = false; selected.clear() }) }
+    if (themesApi != null) tagFor?.let { ids ->
+        PassageTagSheet(
+            api = themesApi,
+            mediaId = view.mediaId,
+            books = tagBooks,
+            turnIds = ids,
+            onDismiss = { tagFor = null },
+            onTagged = {
+                tagFor = null
+                selecting = false
+                selected.clear()
+                scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(TranscriptTagText.tagged) }
+            },
+        )
+    }
     if (retranscribeOpen) RetranscribeDialog(view, host, onDismiss = { retranscribeOpen = false })
 }
 
@@ -772,7 +800,7 @@ private fun TurnMoreMenu(turn: TranscriptTurn, onEdit: () -> Unit, onRetranslate
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SelectionBar(count: Int, canQuote: Boolean, onCopy: (CopyTrack) -> Unit, onQuote: () -> Unit, onCancel: () -> Unit) {
+private fun SelectionBar(count: Int, canQuote: Boolean, onCopy: (CopyTrack) -> Unit, onQuote: () -> Unit, onCancel: () -> Unit, onTag: (() -> Unit)? = null) {
     var menu by remember { mutableStateOf(false) }
     Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
         FlowRow(
@@ -799,6 +827,7 @@ private fun SelectionBar(count: Int, canQuote: Boolean, onCopy: (CopyTrack) -> U
                 }
             }
             if (canQuote) AssistChip(onClick = onQuote, enabled = count in 1..6, label = { Text(TranscriptStrings.quoteCard) })
+            if (onTag != null) AssistChip(onClick = onTag, enabled = count > 0, label = { Text(TranscriptTagText.tagPassage) }, modifier = Modifier.testTag("transcript.tagPassage"))
             TextButton(onClick = onCancel) { Text(TranscriptStrings.cancel) }
         }
     }
