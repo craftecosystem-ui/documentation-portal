@@ -24,6 +24,7 @@ import {
   saveRefinedTranscript,
   suppressReminder
 } from "@/lib/transcriptRefine";
+import { useAiFeatures } from "@/lib/aiFeatures";
 import type { MediaFile } from "@/lib/types";
 
 type Props = {
@@ -34,6 +35,7 @@ type Props = {
 
 export function TranscriptRefine({ media, readOnly = false, onUpdated }: Props) {
   const { user } = useAuth();
+  const features = useAiFeatures();
   const [refining, setRefining] = useState(false);
   const [refined, setRefined] = useState<string | null>(null);
   const [translated, setTranslated] = useState(false);
@@ -49,7 +51,7 @@ export function TranscriptRefine({ media, readOnly = false, onUpdated }: Props) 
     setSaved(false);
   }, [media.id]);
 
-  if (readOnly || !mayRefine(user, media)) return null;
+  if (readOnly || !features?.refine || !mayRefine(user, media)) return null;
 
   async function run(translate: boolean) {
     setRefining(true);

@@ -13,10 +13,10 @@ fix is: **S** means days or less, **M** days to weeks, **L** weeks and several s
 
 ## Missing features
 
-### Links, text colour and fonts in rich text — L
+### Text colour and fonts in rich text — L
 
-**What is missing.** The rich-text fields offer bold, italic, lists and the like. They don't offer
-links, text colour or font choices, because the stored document format can't carry them.
+**What is missing.** The rich-text fields offer bold, italic, links, lists and the like. They don't
+offer text colour or font choices, because the stored document format can't carry them.
 
 **What users see.** The editor offers only what it supports. Its help panel
 (`components/richtext/RichTextEditor.tsx`) no longer lists what it doesn't.

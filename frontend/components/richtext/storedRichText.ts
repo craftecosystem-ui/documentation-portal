@@ -17,7 +17,7 @@ function isPlainProse(blocks: readonly RichBlock[]): boolean {
       block.align === "LEFT" &&
       !block.media &&
       !block.rows.length &&
-      block.spans.every((span) => !span.marks.length)
+      block.spans.every((span) => !span.marks.length && !span.link)
   );
 }
 

@@ -95,7 +95,7 @@ internal fun isPlainProse(doc: RichDoc): Boolean =
             block.align == Align.LEFT &&
             block.media.isBlank() &&
             block.rows.isEmpty() &&
-            block.spans.all { span -> span.marks.isEmpty() }
+            block.spans.all { span -> span.marks.isEmpty() && span.link == null }
     }
 
 fun recordStoredFromDoc(doc: RichDoc): String? = when {

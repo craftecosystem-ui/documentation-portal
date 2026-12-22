@@ -356,6 +356,12 @@ data class TranscriptUpdateRequest(
 )
 
 @Serializable
+data class AiFeaturesDto(
+    val refine: Boolean = true,
+    val transcription: Boolean = true
+)
+
+@Serializable
 data class TranscriptRefineResponse(
     val available: Boolean = true,
     val status: String? = null,

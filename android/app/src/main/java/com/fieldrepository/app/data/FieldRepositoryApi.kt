@@ -747,6 +747,9 @@ interface FieldRepositoryApi {
     @GET("me/ai-keys")
     suspend fun myAiKeys(): List<UserAiKeyDto>
 
+    @GET("me/ai-features")
+    suspend fun aiFeatures(): AiFeaturesDto
+
     @PUT("me/ai-keys/{provider}")
     suspend fun setMyAiKey(
         @Path("provider") provider: String,

@@ -1082,6 +1082,14 @@ class FieldRepository(
 
     suspend fun transcribeNow(mediaId: String): MediaFileDto = api.transcribeNow(mediaId)
 
+    @Volatile private var aiFeaturesKnown: Pair<AiFeaturesDto, Long>? = null
+
+    fun knownAiFeatures(): AiFeaturesDto? =
+        aiFeaturesKnown?.takeIf { System.currentTimeMillis() - it.second < AI_FEATURES_TTL_MS }?.first
+
+    suspend fun aiFeatures(): AiFeaturesDto =
+        knownAiFeatures() ?: api.aiFeatures().also { aiFeaturesKnown = it to System.currentTimeMillis() }
+
     suspend fun transcriptInsight(mediaId: String): TranscriptInsightViewDto? =
         insightOrHidden { api.transcriptInsight(mediaId) }
 
@@ -3148,3 +3156,5 @@ internal fun CatalogueCraft.asCraftDto(catalogue: CraftCatalogue): CraftDto = Cr
     giStatus = giStatus,
     status = status ?: "ACTIVE",
 )
+
+private const val AI_FEATURES_TTL_MS = 60_000L

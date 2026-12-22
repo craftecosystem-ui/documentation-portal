@@ -119,7 +119,7 @@ _OPENAI = ProviderSpec(
 
 _GEMINI = ProviderSpec(
     provider=AiProvider.GEMINI,
-    label="Google Gemini",
+    label="Google",
     managed_key="GEMINI_API_KEY",
     key_prefix="AIza",
     console_url="https://aistudio.google.com/apikey",
@@ -131,7 +131,7 @@ _GEMINI = ProviderSpec(
         "matter for this app.",
         "Copy the key — it starts with “AIza”. Unlike the other two providers you can come back and "
         "read it again later.",
-        "Gemini has a free allowance that is enough for occasional use. If you exceed it the key "
+        "Google has a free allowance that is enough for occasional use. If you exceed it the key "
         "keeps working but is rate-limited until you enable billing on that Cloud project.",
         "Paste it below and press Test.",
     ),
@@ -184,7 +184,7 @@ _GEMINI = ProviderSpec(
 
 _ANTHROPIC = ProviderSpec(
     provider=AiProvider.ANTHROPIC,
-    label="Anthropic Claude",
+    label="Anthropic",
     managed_key="ANTHROPIC_API_KEY",
     key_prefix="sk-ant-",
     console_url="https://platform.claude.com/settings/keys",
@@ -195,8 +195,8 @@ _ANTHROPIC = ProviderSpec(
         "rather than a monthly invoice, and a key with no credit behind it is refused on first use.",
         "Open Settings → API keys and choose “Create key”.",
         "Copy the key immediately — it starts with “sk-ant-” and is shown only once.",
-        "Claude cannot transcribe audio: no Claude model accepts a sound file. Everything else on "
-        "this page works, and transcription uses the app's standard service.",
+        "Anthropic models cannot transcribe audio. Everything else on this page works, and "
+        "transcription uses the app's standard service.",
         "Paste it below and press Test.",
     ),
     models=(

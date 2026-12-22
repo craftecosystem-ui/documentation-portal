@@ -26,7 +26,7 @@ export type MeasurementFailure = {
 
 export const MEASUREMENT_FALLBACKS: Readonly<Record<MeasurementFailureKind, string>> = {
   "provider-unconfigured":
-    "Photo measuring is off — an administrator can turn it on. Enter the value manually.",
+    "Photo measuring isn't available right now. Enter the value manually.",
   "provider-failed":
     "Couldn’t measure this photo. Try again, or enter the value manually.",
   "app-unconfigured":

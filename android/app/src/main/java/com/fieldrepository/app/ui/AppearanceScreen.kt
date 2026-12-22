@@ -364,7 +364,7 @@ fun AppearanceScreen(
         PreferenceCard {
             PreferenceCardHeading(Icons.Filled.VpnKey, "My AI keys")
             Text(
-                "Optional. Use your own OpenAI, Gemini or Claude key for AI features, billed to you.",
+                "Optional. Use your own OpenAI, Google or Anthropic key for AI features, billed to you.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.field.muted
             )
