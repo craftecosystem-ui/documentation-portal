@@ -21,8 +21,6 @@ import {
   type ThemeMatrix
 } from "@/lib/themes/api";
 
-const TAGGED_MAX = 5000;
-
 function rowHref(row: MatrixRow): string | null {
   if (row.interviewId) return `/questionnaire/interviews/${encodeURIComponent(row.interviewId)}`;
   if (row.mediaId) return `/media/${encodeURIComponent(row.mediaId)}`;
@@ -127,12 +125,6 @@ export default function ThemeMatrixPage() {
       ) : null}
 
       {matrix === null && !error ? <div className="panel h-64 animate-pulse bg-surface-50" aria-busy="true" /> : null}
-
-      {matrix && matrix.capped ? (
-        <p className="mb-3 rounded-md border border-amber-500 bg-amber-100 px-3 py-2 text-sm text-amber-800">
-          Built from the first {TAGGED_MAX.toLocaleString("en-IN")} accepted tags. Export holds the same set.
-        </p>
-      ) : null}
 
       {matrix && (matrix.rows.length === 0 || matrix.themes.length === 0) ? (
         <EmptyState title="No accepted tags yet" body="Accept suggestions or tag passages to fill the matrix." />

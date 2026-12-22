@@ -46,7 +46,7 @@ import com.fieldrepository.app.themes.data.ThemesClient
 import com.fieldrepository.app.themes.data.ThemesExport
 import com.fieldrepository.app.themes.data.ThemesText
 import com.fieldrepository.app.themes.data.themesMessage
-import com.fieldrepository.app.transcript.ui.TranscriptDialog
+import com.fieldrepository.app.themes.data.themesRefusal
 import com.fieldrepository.app.ui.ActionRow
 import com.fieldrepository.app.ui.FieldCircularProgressIndicator
 import com.fieldrepository.app.ui.Text
@@ -65,12 +65,16 @@ fun ThemeCodebookScreen(
     onOpenMatrix: () -> Unit,
     onMessage: (String) -> Unit,
     onError: (String) -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val api = remember { ThemesClient.of(context) }
     val scope = rememberCoroutineScope()
     var detail by remember(codebookId) { mutableStateOf<CodebookDetail?>(null) }
     var failed by remember(codebookId) { mutableStateOf<String?>(null) }
+    var gone by remember(codebookId) { mutableStateOf(false) }
+    var pollRound by remember(codebookId) { mutableIntStateOf(0) }
+    var checking by remember(codebookId) { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var reviewKey by remember { mutableIntStateOf(0) }
     var tab by rememberSaveable { mutableStateOf(CodebookTab.THEMES) }
@@ -81,27 +85,36 @@ fun ThemeCodebookScreen(
     var exporting by remember { mutableStateOf(false) }
     var run by remember(codebookId) { mutableStateOf<SuggestionRun?>(null) }
     var runSlow by remember(codebookId) { mutableStateOf(false) }
-    var openMedia by remember { mutableStateOf<String?>(null) }
+    var openMedia by remember { mutableStateOf<RecordingAt?>(null) }
 
     LaunchedEffect(codebookId, reload) {
         attempt { api.codebook(codebookId) }
             .onSuccess { loaded ->
                 detail = loaded
                 failed = null
+                gone = false
                 if (run == null) run = loaded.recentRuns.firstOrNull { it.status in RUNNING }
             }
-            .onFailure { failed = it.themesMessage(ThemesText.codebookFailed) }
+            .onFailure { failure ->
+                gone = failure.themesRefusal(ThemesText.codebookFailed).status in setOf(403, 404)
+                failed = failure.themesMessage(ThemesText.codebookFailed)
+            }
     }
 
     val runId = run?.takeIf { it.status in RUNNING }?.id
-    LaunchedEffect(runId) {
+    LaunchedEffect(runId, pollRound) {
         val id = runId ?: return@LaunchedEffect
         runSlow = false
         var waited = 0L
+        var now = pollRound > 0
         while (true) {
-            delay(ThemesText.pollMs)
-            waited += ThemesText.pollMs
+            if (!now) {
+                delay(ThemesText.pollMs)
+                waited += ThemesText.pollMs
+            }
+            now = false
             val latest = attempt { api.suggestionRun(id) }.getOrNull()
+            checking = false
             if (latest != null) run = latest
             if (latest != null && latest.status !in RUNNING) {
                 reload++
@@ -119,7 +132,11 @@ fun ThemeCodebookScreen(
     val error = failed
     if (book == null) {
         Column(Modifier.fillMaxWidth()) {
-            if (error != null) FailedBlock(error) { reload++ } else Loading()
+            when {
+                error != null && gone && onBack != null -> FailedBlock(error, ThemesText.backToThemes, onBack)
+                error != null -> FailedBlock(error) { reload++ }
+                else -> Loading()
+            }
         }
         return
     }
@@ -167,7 +184,7 @@ fun ThemeCodebookScreen(
                                 exporting = true
                                 scope.launch {
                                     attempt { ThemesExport.save(context, api, book, format) }
-                                        .onSuccess { cappedAt -> onMessage(cappedAt?.let(ThemesText::downloadedCapped) ?: ThemesText.downloaded) }
+                                        .onSuccess { onMessage(ThemesText.downloaded) }
                                         .onFailure { onError(it.themesMessage(ThemesText.exportFailed)) }
                                     exporting = false
                                 }
@@ -189,6 +206,11 @@ fun ThemeCodebookScreen(
             RunBanner(
                 run = current,
                 slow = runSlow,
+                checking = checking,
+                onCheck = {
+                    checking = true
+                    pollRound++
+                },
                 onReview = {
                     tab = CodebookTab.REVIEW
                     reviewKey++
@@ -270,13 +292,13 @@ fun ThemeCodebookScreen(
             onStarted = { started -> suggesting = false; runSlow = false; run = started },
         )
     }
-    openMedia?.let { mediaId -> TranscriptDialog(mediaId = mediaId, audio = null, onDismiss = { openMedia = null }) }
+    openMedia?.let { target -> RecordingPlayer(target, onDismiss = { openMedia = null }) }
 }
 
 internal data class ThemeEditorTarget(val theme: ThemeOut?)
 
 @Composable
-private fun RunBanner(run: SuggestionRun, slow: Boolean, onReview: () -> Unit) {
+private fun RunBanner(run: SuggestionRun, slow: Boolean, checking: Boolean, onCheck: () -> Unit, onReview: () -> Unit) {
     val working = run.status in RUNNING
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -289,7 +311,10 @@ private fun RunBanner(run: SuggestionRun, slow: Boolean, onReview: () -> Unit) {
                     FieldCircularProgressIndicator(Modifier.size(18.dp))
                     Text(ThemesText.findingPassages, style = MaterialTheme.typography.bodyMedium)
                 }
-                working -> Text(ThemesText.stillFinding, style = MaterialTheme.typography.bodyMedium)
+                working -> {
+                    Text(ThemesText.stillFinding, style = MaterialTheme.typography.bodyMedium)
+                    ActionRow { OutlinedButton(onClick = onCheck, enabled = !checking) { Text(if (checking) ThemesText.checking else ThemesText.checkAgain) } }
+                }
                 run.status == "FAILED" -> Text(
                     run.error?.takeIf { it.isNotBlank() } ?: ThemesText.suggestFailed,
                     style = MaterialTheme.typography.bodyMedium,
@@ -299,6 +324,9 @@ private fun RunBanner(run: SuggestionRun, slow: Boolean, onReview: () -> Unit) {
                     Text(ThemesText.suggestionsToReview(run.suggested), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     if (run.withheld > 0) {
                         Text(ThemesText.stayedOnServer(run.withheld), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted)
+                    }
+                    if (run.skipped > 0) {
+                        Text(ThemesText.skipped(run.skipped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted)
                     }
                     ActionRow { OutlinedButton(onClick = onReview) { Text(ThemesText.review) } }
                 }

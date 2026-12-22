@@ -17,6 +17,10 @@ object TranscriptTagText {
     const val tagFailed = "The passage could not be tagged."
     const val removeFailed = "The tag could not be removed."
     const val loadFailed = "The tags could not be loaded."
+    const val themesFailed = "The themes could not be loaded."
+    const val booksFailed = "The codebooks could not be loaded."
+    const val booksNone = "No codebook covers this recording."
+    const val tryAgain = "Try again"
 
     fun range(start: String, end: String): String = "From $start to $end"
 }

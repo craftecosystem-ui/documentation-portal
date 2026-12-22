@@ -16,7 +16,6 @@ from app.transcription.transcript.render import timestamp
 FORMATS = ("xlsx", "csv")
 WHAT = "Themes"
 SHEET_COLOUR = "5B21B6"
-CAPPED_TITLE = "{title} (first {count} accepted tags)"
 COLUMNS = [
     "Theme",
     "Parent theme",
@@ -48,7 +47,6 @@ class ThemeExport:
     body: bytes
     filename: str
     media_type: str
-    capped: bool
 
 
 def _name(user: Any) -> str:
@@ -81,13 +79,17 @@ def _row(tag: Any, parents: dict[str, str], recordings: dict[str, Any], answers:
     ]
 
 
-async def rows_for(codebook: Any, viewer: Any) -> tuple[list[list[Any]], bool]:
+async def rows_for(codebook: Any, viewer: Any) -> list[list[Any]]:
     found = await matrix.accepted(codebook.id, viewer)
-    ids = [str(r["id"]) for r in found.rows]
-    tags = await db.themetag.find_many(
-        where={"id": {"in": ids}},
-        include={"theme": True, "createdBy": True, "decidedBy": True, "version": True},
-    ) if ids else []
+    ids = [str(r["id"]) for r in found]
+    tags: list[Any] = []
+    for first in range(0, len(ids), matrix.SCAN_BATCH):
+        tags.extend(
+            await db.themetag.find_many(
+                where={"id": {"in": ids[first : first + matrix.SCAN_BATCH]}},
+                include={"theme": True, "createdBy": True, "decidedBy": True, "version": True},
+            )
+        )
     order = {tag_id: index for index, tag_id in enumerate(ids)}
     themes = list(codebook.themes or [])
     rank = {t.id: index for index, t in enumerate(codebooks.ordered(themes))}
@@ -95,7 +97,7 @@ async def rows_for(codebook: Any, viewer: Any) -> tuple[list[list[Any]], bool]:
     parents = {t.id: t.name for t in themes}
     recordings = await cards.recordings([t.mediaFileId for t in tags if t.mediaFileId])
     answers = await cards.answers([t.answerId for t in tags if t.answerId])
-    return [_row(t, parents, recordings, answers) for t in tags], found.capped
+    return [_row(t, parents, recordings, answers) for t in tags]
 
 
 def _csv(rows: list[list[Any]]) -> bytes:
@@ -110,14 +112,13 @@ async def export(codebook_id: str, viewer: Any, *, fmt: str) -> ThemeExport:
     if fmt not in FORMATS:
         raise invalid("Export as xlsx or csv.")
     codebook, _label = await codebooks.load_readable(codebook_id, viewer)
-    rows, capped = await rows_for(codebook, viewer)
+    rows = await rows_for(codebook, viewer)
     fields = await scopes.export_fields(scopes.of(codebook), codebook.title)
     filename = naming.export_filename(fields.pop("entity"), WHAT, fmt, **fields)
     if fmt == "csv":
         body = _csv(rows)
     else:
-        title = CAPPED_TITLE.format(title=codebook.title, count=matrix.TAGGED_MAX) if capped else codebook.title
         body = build_report_workbook(
-            [{"name": WHAT, "columns": COLUMNS, "rows": rows, "color": SHEET_COLOUR}], title
+            [{"name": WHAT, "columns": COLUMNS, "rows": rows, "color": SHEET_COLOUR}], codebook.title
         )
-    return ThemeExport(body, filename, MEDIA_TYPES[fmt], capped)
+    return ThemeExport(body, filename, MEDIA_TYPES[fmt])

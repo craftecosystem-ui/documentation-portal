@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { fetchSuggestionRun, POLL_LIMIT_MS, POLL_MS, runSettled, type SuggestionRun } from "@/lib/themes/api";
 
-export type RunWatch = { run: SuggestionRun | null; stalled: boolean };
+export type RunWatch = { run: SuggestionRun | null; stalled: boolean; checking: boolean; recheck: () => void };
 
 export function useSuggestionRun(initial: SuggestionRun | null, onSettled: () => void): RunWatch {
   const [run, setRun] = useState<SuggestionRun | null>(initial);
   const [stalled, setStalled] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     setRun(initial);
@@ -42,7 +44,23 @@ export function useSuggestionRun(initial: SuggestionRun | null, onSettled: () =>
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [runId, onSettled]);
+  }, [runId, onSettled, round]);
 
-  return { run, stalled };
+  const recheck = useCallback(() => {
+    if (!run) return;
+    setChecking(true);
+    fetchSuggestionRun(run.id)
+      .then((next) => {
+        setRun(next);
+        if (runSettled(next)) onSettled();
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        setChecking(false);
+        setStalled(false);
+        setRound((value) => value + 1);
+      });
+  }, [run, onSettled]);
+
+  return { run, stalled, checking, recheck };
 }

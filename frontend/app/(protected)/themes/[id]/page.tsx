@@ -16,7 +16,7 @@ import { ThemeList } from "@/components/themes/ThemeList";
 import { useSuggestionRun } from "@/components/themes/useSuggestionRun";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
-import { apiErrorMessage } from "@/lib/api";
+import { ApiError, apiErrorMessage } from "@/lib/api";
 import { fetchCodebook, runSettled, type CodebookDetail, type SuggestionRun } from "@/lib/themes/api";
 
 type CodebookTab = "themes" | "review" | "answers";
@@ -25,6 +25,7 @@ export default function CodebookPage() {
   const { id } = useParams<{ id: string }>();
   const [codebook, setCodebook] = useState<CodebookDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [gone, setGone] = useState(false);
   const [tab, setTab] = useState<CodebookTab>("themes");
   const [editing, setEditing] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
@@ -39,10 +40,13 @@ export default function CodebookPage() {
         if (cancelled) return;
         setCodebook(next);
         setError(null);
+        setGone(false);
         setLatestRun((current) => current ?? next.recentRuns.find((run) => !runSettled(run)) ?? null);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(apiErrorMessage(err, "Couldn't load this codebook."));
+        if (cancelled) return;
+        setGone(err instanceof ApiError && (err.status === 403 || err.status === 404));
+        setError(apiErrorMessage(err, "Couldn't load this codebook."));
       });
     return () => {
       cancelled = true;
@@ -62,9 +66,15 @@ export default function CodebookPage() {
         <PageHeader title="Themes" icon={<Tags className="h-5 w-5" aria-hidden />} />
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
-          <button type="button" className="field-button-secondary ml-auto" onClick={reload}>
-            Try again
-          </button>
+          {gone ? (
+            <Link href="/themes" className="field-button-secondary ml-auto">
+              Back to themes
+            </Link>
+          ) : (
+            <button type="button" className="field-button-secondary ml-auto" onClick={reload}>
+              Try again
+            </button>
+          )}
         </div>
       </>
     );

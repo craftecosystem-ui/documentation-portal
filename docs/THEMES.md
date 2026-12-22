@@ -41,10 +41,17 @@ The backend is the same in both portals: shared files are listed in `shared/them
 - **Answer tags** hold the answer and the revision that was tagged; a later revision reads "Answer changed".
 - **Decisions.** A researcher's own tag is accepted at once, with the creator as the decider. Accepting or
   rejecting a suggestion records who decided and when. Tagging a range that already holds a suggestion for the
-  same theme accepts that suggestion.
+  same theme accepts that suggestion. A theme holds one tag per turn range and one per answer, enforced by unique
+  indexes; a request that loses the race accepts the tag that won.
+- **Answer links.** `answerId` and `answerRevisionId` carry no foreign keys: the questionnaire models are pinned
+  word for word across portals. Readers join the live answer, so a tag whose answer is gone is not shown.
+- **Counts** on themes cover only recordings and answers the viewer can read.
+- **Opening a source.** A passage tag opens the recording's player at the tag's start, the same player the archive
+  citations use.
 - **Matrix and export** count accepted tags only, on recordings and answers the viewer can read, grouped by
   questionnaire session, else by recording. The matrix shows active themes; the export also keeps the accepted
-  tags of retired themes. Both stop at 5,000 tags and say so (`capped`, `X-Themes-Capped`, listed in CORS `expose_headers` so the web can read it; both clients name the cap when the download finishes).
+  tags of retired themes. Both read every accepted tag in batches of 2,000; the matrix fetches quote text only for
+  the cells it shows.
   The export name follows the naming convention: `<Portal>_<Workshop|Craft|Dataset>_<Date>_<Place>_<Craft>_<Subject>_Themes.xlsx|.csv`; a design
   workshop is a `Workshop` with its code as the subject, as its report is.
 
@@ -59,19 +66,25 @@ The queue worker claims a run with `FOR UPDATE SKIP LOCKED`, recovers runs left 
 for each recording:
 
 1. skips it and counts it in `withheld` when the requester can no longer read it or consent refuses sending it;
-2. sends the codebook's themes and the current transcript turns with the theme prompt;
-3. keeps only suggestions whose quote is verified word for word against the cited turns, at most 8 turns long;
-4. records the spend as `THEME_SUGGEST` and checks the budget;
-5. stores each new suggestion as a `SUGGESTION` tag in `SUGGESTED`, never over an existing tag on the same theme
-   and range, so a rejected suggestion is not offered again.
+2. skips it and counts it in `skipped` (`skippedMediaIds`) when it was removed, has no transcript turns, or the
+   provider declines or rejects the request;
+3. sends the codebook's themes and the current transcript turns with the theme prompt;
+4. keeps only suggestions whose quote is verified word for word against the cited turns, at most 8 turns long;
+5. records the spend as `THEME_SUGGEST`;
+6. stores each new suggestion as a `SUGGESTION` tag in `SUGGESTED`, never over an existing tag on the same theme
+   and range, so a rejected suggestion is not offered again;
+7. adds the recording to the run's `doneMediaIds` with its count and cost, then checks the budget.
 
-A provider throttle requeues the run after two minutes, up to three attempts. Clients poll
-`GET /themes/suggestions/{runId}` every 3 seconds for at most 5 minutes.
+A retried run skips the recordings in its own `doneMediaIds` and `skippedMediaIds`, never another run's. A provider
+throttle requeues the run after two minutes, up to three attempts. A run that fails with no recording done refunds
+the allowance, including a stale run the worker recovers as failed. Clients poll `GET /themes/suggestions/{runId}`
+every 3 seconds for at most 5 minutes, then offer Check again.
 
 ## API additions beyond the programme contract
 
-- `GET /themes/codebooks?mediaId=&archived=&q=`: `mediaId` gives the codebooks whose scope holds a recording, for the
-  transcript viewer; `q` searches titles. The list carries `scopes`, the scope kinds this portal offers with their labels.
+- `GET /themes/codebooks?mediaId=&archived=&q=&cursor=`: `mediaId` gives the codebooks whose scope holds a recording, for the
+  transcript viewer, which follows every page; `q` searches titles. Pages hold 100 with `nextCursor`. The list carries
+  `scopes`, the scope kinds this portal offers with their labels.
 - `GET /themes/tags?codebookId=`: the review list.
 - `GET /themes/codebooks/{id}/matrix/cell?themeId=&row=`: every quote in one cell; each matrix row carries its `key`.
 - `GET /themes/options?kind=WORKSHOP|DESIGN_WORKSHOP|CRAFT|QUESTIONNAIRE&q=`: scope and questionnaire pickers.

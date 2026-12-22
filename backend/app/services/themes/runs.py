@@ -23,6 +23,7 @@ def run_view(run: Any) -> dict[str, Any]:
         "status": str(getattr(run.status, "value", run.status)),
         "suggested": run.suggested,
         "withheld": run.withheld,
+        "skipped": len(run.skippedMediaIds or []),
         "error": run.error,
         "mediaIds": list(run.mediaFileIds or []),
         "createdAt": iso(run.createdAt),

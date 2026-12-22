@@ -76,6 +76,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -111,6 +112,7 @@ import com.fieldrepository.app.ui.field
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.themes.data.CodebookOut
 import com.fieldrepository.app.themes.data.ThemesApi
+import com.fieldrepository.app.themes.data.themesRefusal
 import com.fieldrepository.app.transcript.data.TranscriptTagText
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
@@ -164,6 +166,9 @@ fun TranscriptViewer(
     var quoteFor by remember { mutableStateOf<List<String>?>(null) }
     var tagFor by remember { mutableStateOf<List<String>?>(null) }
     var tagBooks by remember(view.mediaId) { mutableStateOf<List<CodebookOut>>(emptyList()) }
+    var tagNote by remember(view.mediaId) { mutableStateOf<String?>(null) }
+    var tagFailed by remember(view.mediaId) { mutableStateOf(false) }
+    var tagLoad by remember(view.mediaId) { mutableIntStateOf(0) }
     val themesApi = host.themes
     var retranscribeOpen by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -180,9 +185,23 @@ fun TranscriptViewer(
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) following = false }
     }
-    LaunchedEffect(selecting, view.mediaId, offline) {
+    LaunchedEffect(selecting, view.mediaId, offline, tagLoad) {
         if (!selecting || offline || themesApi == null || view.mediaId.isBlank()) return@LaunchedEffect
-        tagBooks = attempt { themesApi.codebooks(mediaId = view.mediaId).items }.getOrDefault(emptyList())
+        tagNote = null
+        tagFailed = false
+        attempt { codebooksFor(themesApi, view.mediaId) }
+            .onSuccess { books ->
+                tagBooks = books
+                tagNote = if (books.isEmpty()) TranscriptTagText.booksNone else null
+            }
+            .onFailure { failure ->
+                tagBooks = emptyList()
+                val refusal = failure.themesRefusal(TranscriptTagText.booksFailed)
+                if (refusal.status != 403) {
+                    tagNote = refusal.message
+                    tagFailed = true
+                }
+            }
     }
     var wasPlaying by remember { mutableStateOf(playback.playing) }
     LaunchedEffect(playback.playing) {
@@ -327,6 +346,8 @@ fun TranscriptViewer(
                     onQuote = { quoteFor = turns.filter { it.id in selected }.map { it.id }.take(6) },
                     onTag = if (tagBooks.isNotEmpty()) ({ tagFor = turns.filter { it.id in selected }.map { it.id } }) else null,
                     onCancel = { selecting = false; selected.clear() },
+                    tagNote = tagNote,
+                    onRetryTag = if (tagFailed) ({ tagLoad++ }) else null,
                 )
             }
             if (playback.available) {
@@ -797,7 +818,16 @@ private fun TurnMoreMenu(turn: TranscriptTurn, onEdit: () -> Unit, onRetranslate
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SelectionBar(count: Int, canQuote: Boolean, onCopy: (CopyTrack) -> Unit, onQuote: () -> Unit, onCancel: () -> Unit, onTag: (() -> Unit)? = null) {
+private fun SelectionBar(
+    count: Int,
+    canQuote: Boolean,
+    onCopy: (CopyTrack) -> Unit,
+    onQuote: () -> Unit,
+    onCancel: () -> Unit,
+    onTag: (() -> Unit)? = null,
+    tagNote: String? = null,
+    onRetryTag: (() -> Unit)? = null,
+) {
     var menu by remember { mutableStateOf(false) }
     Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
         FlowRow(
@@ -826,8 +856,30 @@ private fun SelectionBar(count: Int, canQuote: Boolean, onCopy: (CopyTrack) -> U
             if (canQuote) AssistChip(onClick = onQuote, enabled = count in 1..6, label = { Text(TranscriptStrings.quoteCard) })
             if (onTag != null) AssistChip(onClick = onTag, enabled = count > 0, label = { Text(TranscriptTagText.tagPassage) }, modifier = Modifier.testTag("transcript.tagPassage"))
             TextButton(onClick = onCancel) { Text(TranscriptStrings.cancel) }
+            if (tagNote != null) {
+                Row(Modifier.fillMaxWidth().testTag("transcript.tagUnavailable"), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        tagNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (onRetryTag != null) MaterialTheme.colorScheme.error else MaterialTheme.field.muted,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (onRetryTag != null) TextButton(onClick = onRetryTag) { Text(TranscriptTagText.tryAgain) }
+                }
+            }
         }
     }
+}
+
+private suspend fun codebooksFor(api: ThemesApi, mediaId: String): List<CodebookOut> {
+    val books = mutableListOf<CodebookOut>()
+    var cursor: String? = null
+    do {
+        val page = api.codebooks(mediaId = mediaId, cursor = cursor)
+        books += page.items
+        cursor = page.nextCursor
+    } while (cursor != null)
+    return books
 }
 
 private data class DownloadChoice(val format: String, val track: CopyTrack, val label: String, val timestamps: Boolean)

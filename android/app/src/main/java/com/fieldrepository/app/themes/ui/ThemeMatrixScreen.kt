@@ -47,7 +47,6 @@ import com.fieldrepository.app.themes.data.ThemesApi
 import com.fieldrepository.app.themes.data.ThemesClient
 import com.fieldrepository.app.themes.data.ThemesText
 import com.fieldrepository.app.themes.data.themesMessage
-import com.fieldrepository.app.transcript.ui.TranscriptDialog
 import com.fieldrepository.app.ui.Text
 import com.fieldrepository.app.ui.field
 import kotlinx.coroutines.launch
@@ -70,7 +69,7 @@ fun ThemeMatrixScreen(codebookId: String, onOpenInterview: (String) -> Unit, onE
     var more by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var open by remember { mutableStateOf<OpenCell?>(null) }
-    var openMedia by remember { mutableStateOf<String?>(null) }
+    var openMedia by remember { mutableStateOf<RecordingAt?>(null) }
     val across = rememberScrollState()
 
     LaunchedEffect(codebookId) {
@@ -88,7 +87,7 @@ fun ThemeMatrixScreen(codebookId: String, onOpenInterview: (String) -> Unit, onE
         val media = row.mediaId
         when {
             interview != null -> onOpenInterview(interview)
-            media != null -> openMedia = media
+            media != null -> openMedia = RecordingAt(media, row.title, null, null)
         }
     }
 
@@ -101,7 +100,6 @@ fun ThemeMatrixScreen(codebookId: String, onOpenInterview: (String) -> Unit, onE
             loaded == null -> Loading()
             rows.isEmpty() || loaded.themes.isEmpty() -> EmptyBlock(ThemesText.matrixEmpty, ThemesText.matrixEmptyHint)
             else -> {
-                if (loaded.capped) Text(ThemesText.matrixCapped, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted)
                 val peak = rows.maxOf { row -> row.cells.values.maxOfOrNull { it.accepted } ?: 0 }.coerceAtLeast(1)
                 Column(Modifier.fillMaxWidth()) {
                     HeaderRow(loaded.themes, across)
@@ -148,7 +146,7 @@ fun ThemeMatrixScreen(codebookId: String, onOpenInterview: (String) -> Unit, onE
             onDismiss = { open = null },
         )
     }
-    openMedia?.let { mediaId -> TranscriptDialog(mediaId = mediaId, audio = null, onDismiss = { openMedia = null }) }
+    openMedia?.let { target -> RecordingPlayer(target, onDismiss = { openMedia = null }) }
 }
 
 @Composable
@@ -248,7 +246,7 @@ private fun CellSheet(
     api: ThemesApi,
     codebookId: String,
     target: OpenCell,
-    onOpenRecording: (String) -> Unit,
+    onOpenRecording: (RecordingAt) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -258,7 +256,7 @@ private fun CellSheet(
     var error by remember { mutableStateOf<String?>(null) }
     ThemeSheet(target.theme.name, onDismiss) {
         Text(target.row.title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.field.muted)
-        quotes.forEach { quote -> key(quote.tagId) { QuoteLine(quote, onOpenRecording) } }
+        quotes.forEach { quote -> key(quote.tagId) { QuoteLine(quote, target.row.title, onOpenRecording) } }
         error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         if (!all && target.cell.accepted > quotes.size && target.row.key.isNotBlank()) {
             ShowAllButton(target.cell.accepted, busy) {
@@ -281,13 +279,13 @@ private fun ShowAllButton(count: Int, busy: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun QuoteLine(quote: MatrixQuote, onOpenRecording: (String) -> Unit) {
+private fun QuoteLine(quote: MatrixQuote, title: String, onOpenRecording: (RecordingAt) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Quote(quote.quote)
         val media = quote.mediaId
         val at = quote.startMs
         if (media != null) {
-            TextButton(onClick = { onOpenRecording(media) }) {
+            TextButton(onClick = { onOpenRecording(RecordingAt(media, title, quote.mediaType, at)) }) {
                 Text(if (at != null) ThemesText.openAt(at) else ThemesText.openRecording)
             }
         }

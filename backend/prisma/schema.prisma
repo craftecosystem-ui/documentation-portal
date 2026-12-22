@@ -3979,28 +3979,32 @@ model ThemeTag {
   @@index([createdById])
   @@index([decidedById])
   @@index([status, createdAt])
+  @@unique([themeId, mediaFileId, startTurnId, endTurnId])
+  @@unique([themeId, answerId])
 }
 
 model ThemeSuggestionRun {
-  id            String          @id @default(cuid())
-  codebookId    String
-  mediaFileIds  String[]        @default([])
-  status        QueuedJobStatus @default(QUEUED)
-  suggested     Int             @default(0)
-  withheld      Int             @default(0)
-  model         String?
-  costUsd       Float           @default(0)
-  error         String?
-  attempts      Int             @default(0)
-  runAfter      DateTime        @default(now())
-  lockedAt      DateTime?
-  lockedBy      String?
-  clientKey     String?
-  requestedById String?
-  createdAt     DateTime        @default(now())
-  startedAt     DateTime?
-  finishedAt    DateTime?
-  updatedAt     DateTime        @updatedAt
+  id              String          @id @default(cuid())
+  codebookId      String
+  mediaFileIds    String[]        @default([])
+  doneMediaIds    String[]        @default([])
+  skippedMediaIds String[]        @default([])
+  status          QueuedJobStatus @default(QUEUED)
+  suggested       Int             @default(0)
+  withheld        Int             @default(0)
+  model           String?
+  costUsd         Float           @default(0)
+  error           String?
+  attempts        Int             @default(0)
+  runAfter        DateTime        @default(now())
+  lockedAt        DateTime?
+  lockedBy        String?
+  clientKey       String?
+  requestedById   String?
+  createdAt       DateTime        @default(now())
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  updatedAt       DateTime        @updatedAt
 
   codebook    ThemeCodebook @relation(fields: [codebookId], references: [id], onDelete: Cascade)
   requestedBy User?         @relation("ThemeSuggestionRunRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)

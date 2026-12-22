@@ -53,6 +53,8 @@ const WEB = {
   themeRemove: "Remove",
   themeMore: "Show more",
   themeLoadFailed: "Couldn't load the themes.",
+  themeBooksFailed: "Couldn't load the codebooks.",
+  themeBooksNone: "No codebook covers this recording.",
   themeTagFailed: "Couldn't save the tag. Try again."
 } as const;
 
