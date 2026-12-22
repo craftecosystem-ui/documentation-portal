@@ -1,4 +1,4 @@
-import { API_BASE, ApiError, apiFetch, assertApiConfigured, describeApiBody, statusFallback } from "@/lib/api";
+import { API_BASE, ApiError, apiFetch, assertApiConfigured, describeApiBody, noteRequestSucceeded, statusFallback } from "@/lib/api";
 import { saveBlobToDevice } from "@/lib/saveToDevice";
 
 export type ArtisanCardFace = {
@@ -89,6 +89,7 @@ async function savePdf(path: string, init: RequestInit, fallbackName: string): P
     const payload = type.includes("application/json") ? await response.json() : await response.text();
     throw new ApiError(response.status, describeApiBody(payload, statusFallback(response.status, "The card couldn't be printed. Try again.")), payload);
   }
+  noteRequestSucceeded(init.method ?? "GET", path);
   const name = fileNameFrom(response.headers.get("content-disposition"), fallbackName);
   saveBlobToDevice(await response.blob(), name);
   return name;

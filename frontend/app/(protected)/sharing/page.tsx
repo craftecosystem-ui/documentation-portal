@@ -28,6 +28,7 @@ import type {
   Workshop
 } from "@/lib/types";
 import { ButtonRow } from "@/components/ui/ButtonRow";
+import { trackAction } from "@/lib/screens/tracker";
 
 type OwnRecord = { recordType: string; recordId: string; label: string };
 
@@ -619,6 +620,7 @@ export default function SharingPage() {
       const blob = await zip.generateAsync({ type: "blob" });
       const { exportFilename } = await import("@/lib/naming");
       saveBlobToDevice(blob, exportFilename("Shared-Data", "Export", "zip", { subject: ownerLabel }));
+      trackAction("export");
     }, "Download ready.");
     if (capped) {
       setMessage(

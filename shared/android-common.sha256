@@ -58,5 +58,5 @@ f9fd4b468327999006a17d8efda17e972971ecd737b946035a16c016da9a1980  android/app/sr
 e1c9cee8e699653cc49103702e499585196519fe529efe238501e2fa70681847  android/app/src/main/java/<pkg>/ui/UsageConsentGate.kt
 aa90ed9a882973f15f512712595689eaaf443b19c67bd4a26a7e27869330a91a  android/app/src/main/java/<pkg>/ui/UsageCopy.kt
 bd45bbef6e2aaa656171f87822728fec139bd91011f2b8529d3824254b609ec0  android/app/src/main/java/<pkg>/ui/UsageRecordingScreen.kt
-a3a2d84eb9c1cbbd7bc9ed0013519156d1df3266f5b276c9848ff8fe995cfde8  android/app/src/main/java/<pkg>/ui/UsageScreen.kt
+3e9edf073662d0eda65b0c3940a37dcee42aae7d172ffdf8bc747c3f2ed35052  android/app/src/main/java/<pkg>/ui/UsageScreen.kt
 7e08225256a5d5a736bd1b42fce112255263ac682bcb0887708bd5d3582e3402  android/app/src/main/java/<pkg>/ui/WalkthroughScreen.kt

@@ -27,6 +27,7 @@ import {
   type TwoFactorSetup,
   type TwoFactorStatus
 } from "@/lib/twoFactor";
+import { trackAction } from "@/lib/screens/tracker";
 
 type Step =
   | { kind: "idle" }
@@ -203,6 +204,7 @@ export function TwoStepVerificationCard() {
     const blob = new Blob([recoveryCodesFileText(codes, user?.email ?? "")], { type: "text/plain" });
     const { exportFilename } = await import("@/lib/naming");
     saveBlobToDevice(blob, exportFilename("Account", "Recovery-Codes", "txt"));
+    trackAction("download");
     setSaved(true);
   }
 
