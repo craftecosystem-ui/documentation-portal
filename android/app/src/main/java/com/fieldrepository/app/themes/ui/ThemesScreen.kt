@@ -12,6 +12,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +60,8 @@ fun ThemesScreen(onOpen: (codebookId: String) -> Unit) {
     var failed by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var creating by rememberSaveable { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(query, showArchived, reload) {
         if (query.isNotBlank()) delay(300)
@@ -90,8 +93,23 @@ fun ThemesScreen(onOpen: (codebookId: String) -> Unit) {
             shown.items.isEmpty() -> EmptyBlock(ThemesText.noCodebooks, ThemesText.noCodebooksHint)
             else -> {
                 shown.items.forEach { book -> key(book.id) { CodebookRow(book) { onOpen(book.id) } } }
-                if (shown.capped) {
-                    Text(ThemesText.capped(shown.items.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted)
+                error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                shown.nextCursor?.let { cursor ->
+                    ActionRow {
+                        OutlinedButton(
+                            enabled = !loadingMore,
+                            onClick = {
+                                loadingMore = true
+                                failed = null
+                                scope.launch {
+                                    attempt { api.codebooks(archived = showArchived, q = query.trim().ifBlank { null }, cursor = cursor) }
+                                        .onSuccess { page -> listing = page.copy(items = shown.items + page.items) }
+                                        .onFailure { failed = it.themesMessage(ThemesText.loadFailed) }
+                                    loadingMore = false
+                                }
+                            },
+                        ) { Text(ThemesText.showMore) }
+                    }
                 }
             }
         }

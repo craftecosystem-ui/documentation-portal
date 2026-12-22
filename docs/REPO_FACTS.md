@@ -19,7 +19,7 @@ API lags the tree by however many commits have not been deployed; see
 | Prisma models | **114** |
 | Prisma enums | **48** |
 | `@@index` declarations | 229 |
-| `@@unique` declarations | 41 |
+| `@@unique` declarations | 43 |
 
 Models: `User`, `PasswordResetToken`, `PasswordResetRequest`, `AccessRoster`, `AssignedTask`, `TaskStatusChange`, `Feedback`, `UserPreference`, `AppRelease`, `AppClientVersion`, `DeviceOutboxReport`, `CraftCategory`, `CraftSubCategory`, `Craft`, `CraftCode`, `CraftSpelling`, `ArtisanSharingConsent`, `CrossPortalArtisanLink`, `ArtisanCard`, `ArtisanCardEvent`, `CrossPortalAccessLog`, `GeoAlias`, `Location`, `Artisan`, `Workshop`, `WorkshopArtisan`, `WorkshopCraft`, `ProductDocumentation`, `ToolDocumentation`, `ToolArtisan`, `ToolCraft`, `MediaFile`, `TranscriptInsight`, `MediaProcessingJob`, `Questionnaire`, `QuestionnaireSection`, `QuestionnaireSectionStatus`, `QuestionnaireQuestion`, `QuestionnaireInterview`, `QuestionnaireInterviewArtisan`, `QuestionnaireInterviewResearcher`, `QuestionnaireRecording`, `QuestionnaireRecordingTarget`, `QuestionnaireRecordingSubject`, `QuestionnaireRecordingEvent`, `QuestionnaireAnswer`, `QuestionnaireAnswerRevision`, `QuestionnaireTakeDraft`, `QuestionnaireRespondent`, `QuestionnaireRecordingRespondent`, `QuestionnaireBinding`, `QuestionnaireTypeDefault`, `MediaUploadIntent`, `Consent`, `QuestionnaireResponse`, `QuestionnaireAnswerDraft`, `Process`, `ProcessStep`, `ReviewLog`, `AppSetting`, `ArtisanMerge`, `WorkshopAssignment`, `ManagedSecret`, `SecretTestResult`, `DataAccessGrant`, `DataAccessScopeItem`, `EntryComment`, `RecordRevision`, `UserAiCredential`, `EmailMessage`, `TwoFactorChallenge`, `IdempotencyKey`, `Notification`, `WeeklyDigest`, `SearchDocument`, `SearchIndexQueue`, `ArtisanDuplicateCandidate`, `SttProviderState`, `SttUsage`, `SttBudget`, `TranscriptionChunk`, `TranscriptCache`, `RecordingConsent`, `TranscriptVersion`, `TranscriptTurn`, `TranscriptTurnEdit`, `TranscriptSpeaker`, `TranscriptSpend`, `PaidAiSpend`, `TranscriptGlossaryTerm`, `TranscriptGlossarySighting`, `TranscriptDraftCitation`, `UsageEvent`, `UsageConsentDecision`, `DataReportPreference`, `DataFolderVisit`, `DataSavedView`, `DataReportShare`, `DataReportShareView`, `DataReportSchedule`, `MediaWaveform`, `DataBundle`, `FieldVoiceItem`, `FieldVoiceRefresh`, `FieldVoiceCopyRelease`, `FieldVoiceChange`, `FieldVoiceGoneMark`, `ScreenEvent`, `ArchiveAnswer`, `ThemeCodebook`, `Theme`, `ThemeTag`, `ThemeSuggestionRun`, `FieldVisitReport`.
 
@@ -152,11 +152,11 @@ parametrised cases expand. Neither the backend suite nor the e2e suite is a CI g
 
 | Area | Tracked files | Tracked lines | Tree files | Tree lines |
 |---|---|---|---|---|
-| `backend/app` | 451 | 117,417 | 451 | 117,417 |
-| `frontend/app` | 105 | 18,536 | 105 | 18,536 |
-| `frontend/components` | 434 | 82,875 | 434 | 82,875 |
-| `frontend/lib` | 265 | 52,489 | 265 | 52,489 |
-| `android/app/src/main/java` | 446 | 124,538 | 446 | 124,538 |
+| `backend/app` | 451 | 117,561 | 451 | 117,561 |
+| `frontend/app` | 105 | 18,558 | 105 | 18,558 |
+| `frontend/components` | 435 | 82,971 | 435 | 82,971 |
+| `frontend/lib` | 265 | 52,500 | 265 | 52,500 |
+| `android/app/src/main/java` | 446 | 124,700 | 446 | 124,700 |
 
 Two columns because the two numbers get quoted interchangeably and disagree by however much work is
 uncommitted. **Tracked** is `git ls-files`, which is the figure to use in a write-up — it is

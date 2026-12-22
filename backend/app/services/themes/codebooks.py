@@ -14,7 +14,7 @@ from app.services.themes.wire import iso, user_ref
 
 LIST_MAX = 100
 SCOPE_ID_SQL = 's."id"'
-APPLICABLE_MAX = 200
+SCOPE_ID_COLUMN = 'c."scopeId"'
 PALETTE: tuple[str, ...] = (
     "#7C3AED", "#0EA5E9", "#16A34A", "#F59E0B", "#DC2626",
     "#DB2777", "#0D9488", "#4F46E5", "#CA8A04", "#64748B",
@@ -43,19 +43,26 @@ def theme_view(theme: Any, counts: dict[str, dict[str, int]]) -> dict[str, Any]:
     }
 
 
-async def theme_counts(theme_ids: list[str]) -> dict[str, dict[str, int]]:
+_COUNT_SQL = (
+    'SELECT "themeId", "status"::text AS status, "mediaFileId", "answerId", count(*)::int AS n FROM "ThemeTag" '
+    'WHERE "themeId" = ANY($1::text[]) AND "status" IN (\'ACCEPTED\', \'SUGGESTED\') GROUP BY 1, 2, 3, 4'
+)
+
+
+async def theme_counts(theme_ids: list[str], viewer: Any) -> dict[str, dict[str, int]]:
     if not theme_ids:
         return {}
-    rows = await db.query_raw(
-        'SELECT "themeId", count(*) FILTER (WHERE "status" = \'ACCEPTED\')::int AS accepted, '
-        'count(*) FILTER (WHERE "status" = \'SUGGESTED\')::int AS suggested '
-        'FROM "ThemeTag" WHERE "themeId" = ANY($1::text[]) GROUP BY 1',
-        theme_ids,
-    )
-    return {
-        str(r["themeId"]): {"accepted": int(r.get("accepted") or 0), "suggested": int(r.get("suggested") or 0)}
-        for r in rows
-    }
+    rows = await db.query_raw(_COUNT_SQL, theme_ids)
+    media = await access.readable_media_ids([str(r["mediaFileId"]) for r in rows if r.get("mediaFileId")], viewer)
+    answers = await access.readable_answer_ids([str(r["answerId"]) for r in rows if r.get("answerId")], viewer)
+    counts: dict[str, dict[str, int]] = {}
+    for r in rows:
+        seen = str(r["mediaFileId"]) in media if r.get("mediaFileId") else str(r.get("answerId")) in answers
+        if not seen:
+            continue
+        cell = counts.setdefault(str(r["themeId"]), {"accepted": 0, "suggested": 0})
+        cell["accepted" if r["status"] == "ACCEPTED" else "suggested"] += int(r.get("n") or 0)
+    return counts
 
 
 def ordered(themes: list[Any]) -> list[Any]:
@@ -129,6 +136,36 @@ async def applicable_scopes(media_id: str, candidates: list[scopes.Scope]) -> se
     return found | {scopes.Scope(str(r["kind"]), str(r["id"])) for r in rows}
 
 
+def _offset(cursor: str | None) -> int:
+    try:
+        return max(0, int(cursor or 0))
+    except ValueError:
+        return 0
+
+
+async def _applicable_ids(
+    media_id: str, *, wanted: scopes.Scope | None, archived: bool, term: str, offset: int
+) -> list[str]:
+    bind = scopes.Bind()
+    media = bind(media_id)
+    arms = " OR ".join(
+        f'(c."scope"::text = \'{kind}\' AND {scopes.media_clause_for(kind, "m", SCOPE_ID_COLUMN)})'
+        for kind in scopes.kinds()
+    )
+    filters = "" if archived else ' AND c."archivedAt" IS NULL'
+    if wanted is not None:
+        filters += f' AND c."scope"::text = {bind(wanted.kind)} AND c."scopeId" IS NOT DISTINCT FROM {bind(wanted.id)}'
+    if term:
+        filters += f' AND c."title" ILIKE {bind(scopes.like_pattern(term))}'
+    rows = await db.query_raw(
+        f'SELECT c."id" FROM "ThemeCodebook" c JOIN "MediaFile" m ON m."id" = {media} '
+        f'WHERE ({arms}){filters} ORDER BY c."updatedAt" DESC, c."id" ASC '
+        f"OFFSET {bind(offset)} LIMIT {bind(LIST_MAX + 1)}",
+        *bind.values,
+    )
+    return [str(r["id"]) for r in rows]
+
+
 async def list_codebooks(
     viewer: Any,
     *,
@@ -137,33 +174,34 @@ async def list_codebooks(
     media_id: str | None,
     archived: bool,
     q: str | None = None,
+    cursor: str | None = None,
 ) -> dict[str, Any]:
     access.require_coder(viewer)
-    where: dict[str, Any] = {} if archived else {"archivedAt": None}
     term = " ".join((q or "").split())
-    if term:
-        where["title"] = {"contains": term, "mode": "insensitive"}
-    if kind:
-        wanted = scopes.checked(kind, scope_id)
-        where["scope"] = wanted.kind
-        where["scopeId"] = wanted.id
+    offset = _offset(cursor)
+    order = [{"updatedAt": "desc"}, {"id": "asc"}]
+    wanted = scopes.checked(kind, scope_id) if kind else None
     if media_id:
         await access.require_media(media_id, viewer)
-    rows = await db.themecodebook.find_many(
-        where=where,
-        include=_INCLUDE,
-        order=[{"updatedAt": "desc"}, {"id": "asc"}],
-        take=APPLICABLE_MAX if media_id else LIST_MAX + 1,
-    )
-    capped = not media_id and len(rows) > LIST_MAX
-    rows = rows[:LIST_MAX] if not media_id else rows
-    labels = await scopes.labels([scopes.of(r) for r in rows], viewer)
-    if media_id:
-        fits = await applicable_scopes(media_id, [scopes.of(r) for r in rows if scopes.of(r) in labels])
-        rows = [r for r in rows if scopes.of(r) in fits]
+        ids = await _applicable_ids(media_id, wanted=wanted, archived=archived, term=term, offset=offset)
+        found = await db.themecodebook.find_many(where={"id": {"in": ids[:LIST_MAX]}}, include=_INCLUDE, order=order)
+        more = len(ids) > LIST_MAX
+    else:
+        where: dict[str, Any] = {} if archived else {"archivedAt": None}
+        if term:
+            where["title"] = {"contains": term, "mode": "insensitive"}
+        if wanted is not None:
+            where["scope"] = wanted.kind
+            where["scopeId"] = wanted.id
+        found = await db.themecodebook.find_many(
+            where=where, include=_INCLUDE, order=order, skip=offset, take=LIST_MAX + 1
+        )
+        more = len(found) > LIST_MAX
+        found = found[:LIST_MAX]
+    labels = await scopes.labels([scopes.of(r) for r in found], viewer)
     return {
-        "items": [codebook_view(r, viewer, label=labels[scopes.of(r)]) for r in rows if scopes.of(r) in labels],
-        "capped": capped,
+        "items": [codebook_view(r, viewer, label=labels[scopes.of(r)]) for r in found if scopes.of(r) in labels],
+        "nextCursor": str(offset + LIST_MAX) if more else None,
         "scopes": scopes.kind_options(),
     }
 
@@ -171,7 +209,7 @@ async def list_codebooks(
 async def detail(codebook_id: str, viewer: Any) -> dict[str, Any]:
     codebook, label = await load_readable(codebook_id, viewer)
     themes = ordered(list(codebook.themes or []))
-    counts = await theme_counts([t.id for t in themes])
+    counts = await theme_counts([t.id for t in themes], viewer)
     return {
         **codebook_view(codebook, viewer, label=label),
         "themes": [theme_view(t, counts) for t in themes],
@@ -315,9 +353,9 @@ async def patch_theme(theme_id: str, body: ThemePatch, viewer: Any) -> dict[str,
     if body.retired is not None:
         data["retiredAt"] = datetime.now(UTC) if body.retired else None
     if not data:
-        return theme_view(theme, await theme_counts([theme.id]))
+        return theme_view(theme, await theme_counts([theme.id], viewer))
     try:
         updated = await db.theme.update(where={"id": theme.id}, data=data)
     except UniqueViolationError:
         raise conflict("DUPLICATE_NAME", DUPLICATE) from None
-    return theme_view(updated, await theme_counts([theme.id]))
+    return theme_view(updated, await theme_counts([theme.id], viewer))

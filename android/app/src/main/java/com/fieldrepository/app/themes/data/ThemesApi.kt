@@ -21,6 +21,7 @@ interface ThemesApi {
         @Query("mediaId") mediaId: String? = null,
         @Query("archived") archived: Boolean? = null,
         @Query("q") q: String? = null,
+        @Query("cursor") cursor: String? = null,
     ): CodebookList
 
     @POST("themes/codebooks")

@@ -85,7 +85,7 @@ data class CodebookOut(
 @Serializable
 data class CodebookList(
     val items: List<CodebookOut> = emptyList(),
-    val capped: Boolean = false,
+    val nextCursor: String? = null,
     val scopes: List<ThemeScopeKind> = emptyList(),
 )
 
@@ -113,6 +113,7 @@ data class SuggestionRun(
     val status: String = "",
     val suggested: Int = 0,
     val withheld: Int = 0,
+    val skipped: Int = 0,
     val error: String? = null,
     val mediaIds: List<String> = emptyList(),
     val createdAt: String? = null,
@@ -239,6 +240,7 @@ data class MatrixQuote(
     val quote: String = "",
     val startMs: Long? = null,
     val mediaId: String? = null,
+    val mediaType: String? = null,
     val answerId: String? = null,
 )
 
@@ -262,8 +264,7 @@ data class ThemeMatrix(
     val rows: List<MatrixRow> = emptyList(),
     val rowCount: Int = 0,
     val nextCursor: String? = null,
-    val capped: Boolean = false,
 )
 
 @Serializable
-data class MatrixCellQuotes(val quotes: List<MatrixQuote> = emptyList(), val capped: Boolean = false)
+data class MatrixCellQuotes(val quotes: List<MatrixQuote> = emptyList())

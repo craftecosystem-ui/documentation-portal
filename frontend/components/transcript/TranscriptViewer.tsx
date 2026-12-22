@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, ArrowDownToLine, BookOpen, CheckSquare, Copy, Download, Languages, ListOrdered, Loader2, MapPin, MessageCircleQuestion, Pause, Play, Quote, RotateCw, Tag, Users, Zap } from "lucide-react";
 
+import { ApiError, apiErrorMessage } from "@/lib/api";
 import {
   addEnglish,
   editTurn,
@@ -84,7 +85,7 @@ export function TranscriptViewer({ mediaId, audioUrl, fallback = null, questionn
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [panel, setPanel] = useState<"speakers" | "ask" | "quote" | "language" | "theme" | null>(null);
-  const [themeBooks, setThemeBooks] = useState<{ mediaId: string; items: CodebookOut[] } | null>(null);
+  const [themeBooks, setThemeBooks] = useState<{ mediaId: string; items: CodebookOut[]; failed?: string; hidden?: boolean } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [open, setOpen] = useState(initiallyOpen);
   const [original, setOriginal] = useState(false);
@@ -133,17 +134,20 @@ export function TranscriptViewer({ mediaId, audioUrl, fallback = null, questionn
   }, [moving, mediaId]);
 
   const chosen = useMemo(() => (transcript ? transcript.turns.filter((turn) => selected.has(turn.id)) : []), [transcript, selected]);
-  const taggable = themeBooks && themeBooks.mediaId === mediaId ? themeBooks.items : [];
+  const books = themeBooks && themeBooks.mediaId === mediaId ? themeBooks : null;
+  const taggable = books ? books.items : [];
 
   useEffect(() => {
     if (!selecting || themeBooks?.mediaId === mediaId) return;
     let cancelled = false;
     codebooksForRecording(mediaId)
-      .then((list) => {
-        if (!cancelled) setThemeBooks({ mediaId, items: list.items });
+      .then((items) => {
+        if (!cancelled) setThemeBooks({ mediaId, items });
       })
-      .catch(() => {
-        if (!cancelled) setThemeBooks({ mediaId, items: [] });
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const hidden = err instanceof ApiError && err.status === 403;
+        setThemeBooks({ mediaId, items: [], hidden, failed: hidden ? undefined : apiErrorMessage(err, ts("themeBooksFailed")) });
       });
     return () => {
       cancelled = true;
@@ -669,6 +673,16 @@ export function TranscriptViewer({ mediaId, audioUrl, fallback = null, questionn
                   </button>
                 ) : null}
               </span>
+              {books && !books.hidden && !taggable.length ? (
+                <p className="flex w-full flex-wrap items-center gap-2 text-sm text-ink-500" role={books.failed ? "alert" : undefined} data-testid="tag-passage-unavailable">
+                  {books.failed ?? ts("themeBooksNone")}
+                  {books.failed ? (
+                    <button type="button" className={SECONDARY} onClick={() => setThemeBooks(null)}>
+                      {ts("tryAgain")}
+                    </button>
+                  ) : null}
+                </p>
+              ) : null}
             </div>
           ) : null}
 

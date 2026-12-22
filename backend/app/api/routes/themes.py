@@ -42,10 +42,11 @@ async def list_codebooks(
     mediaId: str | None = ID,
     archived: bool = False,
     q: str | None = Query(None, max_length=120),
+    cursor: str | None = ID,
     user: Any = Depends(get_current_user),
 ) -> dict[str, Any]:
     return await codebooks.list_codebooks(
-        user, kind=scope, scope_id=scopeId, media_id=mediaId, archived=archived, q=q
+        user, kind=scope, scope_id=scopeId, media_id=mediaId, archived=archived, q=q, cursor=cursor
     )
 
 
@@ -187,6 +188,4 @@ async def export_codebook(
 ) -> Response:
     made = await export.export(codebook_id, user, fmt=format)
     headers = {"Content-Disposition": naming.content_disposition(made.filename), "Cache-Control": "no-store"}
-    if made.capped:
-        headers["X-Themes-Capped"] = str(matrix.TAGGED_MAX)
     return Response(content=made.body, media_type=made.media_type, headers=headers)

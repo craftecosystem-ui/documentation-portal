@@ -7,7 +7,7 @@ function plural(count: number, one: string, many: string): string {
 }
 
 export function RunStatus({ watch, onReview }: { watch: RunWatch; onReview: () => void }) {
-  const { run, stalled } = watch;
+  const { run, stalled, checking, recheck } = watch;
   if (!run) return null;
   const working = run.status === "QUEUED" || run.status === "RUNNING";
   return (
@@ -19,7 +19,12 @@ export function RunStatus({ watch, onReview }: { watch: RunWatch; onReview: () =
       {working ? (
         <>
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-          <span>{stalled ? "Still finding passages. Check back shortly." : "Finding passages…"}</span>
+          <span>{stalled ? "Still finding passages." : "Finding passages…"}</span>
+          {stalled ? (
+            <button type="button" className="field-button-secondary ml-auto" onClick={recheck} disabled={checking} data-testid="suggest-recheck">
+              {checking ? "Checking…" : "Check again"}
+            </button>
+          ) : null}
         </>
       ) : run.status === "FAILED" ? (
         <>
@@ -31,6 +36,7 @@ export function RunStatus({ watch, onReview }: { watch: RunWatch; onReview: () =
           <CheckCircle2 className="h-4 w-4" aria-hidden />
           <span>{plural(run.suggested, "suggestion to review", "suggestions to review")}</span>
           {run.withheld ? <span className="text-ink-700">{plural(run.withheld, "recording stayed", "recordings stayed")} on this server</span> : null}
+          {run.skipped ? <span className="text-ink-700">{plural(run.skipped, "recording", "recordings")} skipped</span> : null}
           {run.suggested ? (
             <button type="button" className="field-button-secondary ml-auto" onClick={onReview}>
               Review
