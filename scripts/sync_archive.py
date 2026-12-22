@@ -30,6 +30,7 @@ SHARED = (
     "frontend/components/archive/AskComposer.tsx",
     "frontend/components/archive/AskHome.tsx",
     "frontend/components/archive/useArchiveAnswer.ts",
+    "frontend/components/archive/useArchiveAvailable.ts",
     "frontend/app/(protected)/ask/page.tsx",
     "frontend/app/(protected)/ask/[id]/page.tsx",
     "scripts/sync_archive.py",

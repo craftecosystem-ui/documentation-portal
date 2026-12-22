@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
@@ -19,7 +19,6 @@ DONE = "DONE"
 FAILED = "FAILED"
 DELETED = "DELETED"
 LIST_MAX = 50
-SCOPE_SCAN_MAX = 1000
 ERROR_MAX_CHARS = 300
 TOMBSTONE_DAYS = 2
 
@@ -85,27 +84,33 @@ async def finish(
             "truncated": gathered.truncated or plan.left_out > 0,
             "retrieval": gathered.retrieval,
             "model": result.model,
-            "costUsd": float(result.cost_usd or 0.0),
+            "costUsd": {"increment": float(result.cost_usd or 0.0)},
             "error": None,
             "finishedAt": datetime.now(UTC),
         },
     )
 
 
-async def fail(answer_id: str, message: str) -> None:
+async def fail(answer_id: str, message: str, *, cost_usd: float = 0.0) -> None:
     await db.archiveanswer.update_many(
         where={"id": answer_id, "status": {"in": [QUEUED, RUNNING]}},
         data={
             "status": FAILED,
             "error": message[:ERROR_MAX_CHARS],
+            "costUsd": {"increment": float(cost_usd)},
             "finishedAt": datetime.now(UTC),
         },
     )
 
 
-async def requeue(answer_id: str) -> None:
+async def requeue(answer_id: str, *, cost_usd: float, after_seconds: int) -> None:
     await db.archiveanswer.update_many(
-        where={"id": answer_id, "status": RUNNING}, data={"status": QUEUED}
+        where={"id": answer_id, "status": RUNNING},
+        data={
+            "status": QUEUED,
+            "costUsd": {"increment": float(cost_usd)},
+            "runAfter": datetime.now(UTC) + timedelta(seconds=after_seconds),
+        },
     )
 
 
@@ -266,58 +271,112 @@ async def get(viewer: Any, answer_id: str) -> dict[str, Any]:
 
 
 ORDER = [{"createdAt": "desc"}, {"id": "desc"}]
+SCAN_CHUNK = 200
+CURSOR_SEPARATOR = "~"
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+MILLISECOND = timedelta(milliseconds=1)
+
+
+class BadCursor(ValueError):
+    pass
+
+
+def encode_cursor(row: Any) -> str:
+    created = row.createdAt if row.createdAt.tzinfo else row.createdAt.replace(tzinfo=UTC)
+    return f"{(created - EPOCH) // MILLISECOND}{CURSOR_SEPARATOR}{row.id}"
+
+
+def _after(cursor: str | None) -> dict[str, Any] | None:
+    if not cursor:
+        return None
+    stamp, _, row_id = cursor.partition(CURSOR_SEPARATOR)
+    if not (stamp.isascii() and stamp.isdigit()) or not row_id:
+        raise BadCursor(cursor)
+    at = EPOCH + int(stamp) * MILLISECOND
+    return {"OR": [{"createdAt": {"lt": at}}, {"createdAt": at, "id": {"lt": row_id}}]}
+
+
+def _paged(where: dict[str, Any], after: dict[str, Any] | None) -> dict[str, Any]:
+    return {"AND": [where, after]} if after else where
 
 
 async def list_mine(viewer: Any, *, cursor: str | None, limit: int) -> dict[str, Any]:
     size = max(1, min(int(limit), LIST_MAX))
     where = {"askedById": user_id(viewer), "status": {"not": DELETED}}
-    args: dict[str, Any] = {"where": where, "order": ORDER, "take": size + 1}
-    if cursor:
-        args["cursor"] = {"id": cursor}
-        args["skip"] = 1
-    rows = await db.archiveanswer.find_many(**args)
+    rows = await db.archiveanswer.find_many(
+        where=_paged(where, _after(cursor)), order=ORDER, take=size + 1
+    )
     total = await db.archiveanswer.count(where=where)
     shown = rows[:size]
     readable = await _readable(shown, viewer)
     return {
         "items": await _views(shown, viewer, readable),
-        "nextCursor": shown[-1].id if len(rows) > size and shown else None,
+        "nextCursor": encode_cursor(shown[-1]) if len(rows) > size and shown else None,
         "total": total,
         "capped": False,
     }
 
 
-def _window(rows: list[Any], cursor: str | None, size: int) -> tuple[list[Any], str | None]:
-    start = 0
-    if cursor:
-        ids = [row.id for row in rows]
-        start = ids.index(cursor) + 1 if cursor in ids else len(rows)
-    page = rows[start : start + size]
-    more = start + size < len(rows)
-    return page, (page[-1].id if more and page else None)
+async def _scan(
+    viewer: Any, where: dict[str, Any], after: dict[str, Any] | None, size: int
+) -> tuple[list[Any], set[str], str | None]:
+    shown: list[Any] = []
+    readable: set[str] = set()
+    while True:
+        chunk = await db.archiveanswer.find_many(
+            where=_paged(where, after), order=ORDER, take=SCAN_CHUNK
+        )
+        if not chunk:
+            return shown, readable, None
+        seen = await _readable(chunk, viewer)
+        for row in chunk:
+            if not _may_open(row, viewer, seen):
+                continue
+            if len(shown) == size:
+                return shown, readable, encode_cursor(shown[-1])
+            shown.append(row)
+            readable |= seen
+        if len(chunk) < SCAN_CHUNK:
+            return shown, readable, None
+        after = _after(encode_cursor(chunk[-1]))
+
+
+async def _openable_count(viewer: Any, where: dict[str, Any]) -> int:
+    total = 0
+    after: dict[str, Any] | None = None
+    while True:
+        chunk = await db.archiveanswer.find_many(
+            where=_paged(where, after), order=ORDER, take=SCAN_CHUNK
+        )
+        if not chunk:
+            return total
+        seen = await _readable(chunk, viewer)
+        total += sum(1 for row in chunk if _may_open(row, viewer, seen))
+        if len(chunk) < SCAN_CHUNK:
+            return total
+        after = _after(encode_cursor(chunk[-1]))
 
 
 async def list_for_scope(
     viewer: Any, *, scope_kind: str, scope_id: str, cursor: str | None, limit: int
 ) -> dict[str, Any]:
     size = max(1, min(int(limit), LIST_MAX))
+    me = user_id(viewer)
+    scoped = {"scopeKind": scope_kind, "scopeId": scope_id, "status": {"not": DELETED}}
     where: dict[str, Any] = {
-        "scopeKind": scope_kind,
-        "scopeId": scope_id,
-        "status": {"not": DELETED},
-        "OR": [{"askedById": user_id(viewer)}, {"shared": True, "status": DONE}],
+        **scoped,
+        "OR": [{"askedById": me}, {"shared": True, "status": DONE}],
     }
-    rows = await db.archiveanswer.find_many(where=where, order=ORDER, take=SCOPE_SCAN_MAX + 1)
-    capped = len(rows) > SCOPE_SCAN_MAX
-    rows = rows[:SCOPE_SCAN_MAX]
-    readable = await _readable(rows, viewer)
-    openable = [row for row in rows if _may_open(row, viewer, readable)]
-    shown, next_cursor = _window(openable, cursor, size)
+    shown, readable, next_cursor = await _scan(viewer, where, _after(cursor), size)
+    own = await db.archiveanswer.count(where={**scoped, "askedById": me})
+    others = await _openable_count(
+        viewer, {**scoped, "askedById": {"not": me}, "shared": True, "status": DONE}
+    )
     return {
         "items": await _views(shown, viewer, readable),
         "nextCursor": next_cursor,
-        "total": len(openable),
-        "capped": capped,
+        "total": own + others,
+        "capped": False,
     }
 
 
@@ -341,4 +400,7 @@ async def set_shared(viewer: Any, answer_id: str, shared: bool) -> dict[str, Any
 
 async def delete(viewer: Any, answer_id: str) -> None:
     row = await _owned(viewer, answer_id, admin_may=True)
+    if row.status == FAILED and not row.costUsd:
+        await db.archiveanswer.delete_many(where={"id": row.id, "status": FAILED})
+        return
     await tombstone(row.id)

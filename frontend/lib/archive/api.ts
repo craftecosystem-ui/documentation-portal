@@ -102,13 +102,24 @@ export async function deleteArchiveAnswer(id: string): Promise<void> {
 }
 
 let availability: Promise<boolean> | null = null;
+let knownAvailable: boolean | null = null;
+
+export function archiveKnownAvailable(): boolean | null {
+  return knownAvailable;
+}
 
 export function archiveAvailable(): Promise<boolean> {
   if (!availability) {
     availability = fetchArchiveAnswers({ limit: 1 })
-      .then(() => true)
+      .then(() => {
+        knownAvailable = true;
+        return true;
+      })
       .catch((error: unknown) => {
-        if (error instanceof ApiError && error.status === 404) return false;
+        if (error instanceof ApiError && error.status === 404) {
+          knownAvailable = false;
+          return false;
+        }
         availability = null;
         return true;
       });

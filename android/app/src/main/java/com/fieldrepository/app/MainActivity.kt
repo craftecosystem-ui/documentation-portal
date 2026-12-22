@@ -1872,6 +1872,7 @@ private fun HomeScreen(
     }
 
     TrackScreen(ScreenNames.of(screen))
+    com.fieldrepository.app.archive.ui.ArchiveSwitchProbe()
 
     val headerTitle: String? = when (val s = screen) {
         is Screen.Dashboard -> null
@@ -2649,13 +2650,15 @@ private fun HomeScreen(
 
             is Screen.Ask -> com.fieldrepository.app.archive.ui.AskScreen(
                 onOpen = { id -> message = null; screen = Screen.AskAnswer(id, from = s) },
-                onError = { showMessage(it) }
+                onError = { showMessage(it) },
+                onUnavailable = { message = null; screen = Screen.Dashboard }
             )
 
             is Screen.AskAnswer -> com.fieldrepository.app.archive.ui.AskAnswerScreen(
                 answerId = s.answerId,
                 onDeleted = { message = null; screen = s.from ?: Screen.Ask },
-                onError = { showMessage(it) }
+                onError = { showMessage(it) },
+                onUnavailable = { message = null; screen = s.from?.takeUnless { it is Screen.Ask || it is Screen.AskAnswer } ?: Screen.Dashboard }
             )
 
             is Screen.WorkshopSetup -> WorkshopSetupScreen(
