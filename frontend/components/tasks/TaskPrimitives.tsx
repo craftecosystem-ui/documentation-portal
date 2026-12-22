@@ -23,6 +23,7 @@ import type {
   TaskProgressSource,
   TaskSectionRef,
   TaskStatus,
+  TaskSentBack,
   TaskStatusChange,
   TaskUserBrief
 } from "@/components/tasks/types";
@@ -423,6 +424,11 @@ export function statusChangeLine(
   return `${who ? `${verb} by ${who}` : verb} · ${formatDate(change.at)}`;
 }
 
+export function sentBackLine(sentBack: TaskSentBack): string {
+  const who = sentBack.by?.name?.trim();
+  return `${who ? `Sent back by ${who}` : "Sent back"} · ${formatDate(sentBack.at)}`;
+}
+
 export function TaskStatusTrail({
   task
 }: {
@@ -430,16 +436,15 @@ export function TaskStatusTrail({
     status: TaskStatus;
     assigneeId: string;
     statusChange?: TaskStatusChange | null;
-    sentBack?: TaskStatusChange | null;
+    sentBack?: TaskSentBack | null;
   };
 }) {
-  const returned = task.sentBack ? statusChangeLine(task.sentBack, task) : null;
-  if (returned && task.sentBack) {
+  if (task.sentBack) {
     return (
       <div className="flex items-start gap-2 rounded-md border border-purple-200 bg-purple-50 px-3 py-2 text-purple-900">
         <MessageSquareWarning className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
         <div className="min-w-0">
-          <p className="text-xs font-semibold">{returned}</p>
+          <p className="text-xs font-semibold">{sentBackLine(task.sentBack)}</p>
           {task.sentBack.reason ? (
             <p className="mt-1 whitespace-pre-line break-words text-sm">{task.sentBack.reason}</p>
           ) : null}

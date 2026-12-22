@@ -221,7 +221,6 @@ export function RecordView({ type, id }: { type: RecordViewType; id: string }) {
               mediaReview
                 ? {
                     rejectable: new Set(mediaReview.rejectable),
-                    fileStatuses: mediaReview.fileStatuses,
                     onRejected: (message) => {
                       setDecided(message);
                       setReloads((n) => n + 1);

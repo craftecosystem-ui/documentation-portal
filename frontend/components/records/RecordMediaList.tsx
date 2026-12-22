@@ -5,7 +5,8 @@ import { useState } from "react";
 import { CleanedCopyChips } from "@/components/media/CleanedCopyChips";
 import { MediaLightbox, MediaPreviewTile, loadMediaPreview, mediaPreview, type PreviewMedia } from "@/components/media/MediaLightbox";
 import { TranscriptBlock } from "@/components/media/TranscriptBlock";
-import { MediaDecisionBadge, MediaRejectAction } from "@/components/review/MediaReview";
+import { MediaDecisionBadge } from "@/components/media/MediaDecisionBadge";
+import { MediaRejectAction } from "@/components/review/MediaReview";
 import { withCopiesBesideOriginals } from "@/lib/cleanPhoto";
 import { formatDateTime } from "@/lib/format";
 import type { MediaFile } from "@/lib/types";
@@ -27,7 +28,7 @@ export function RecordMediaList({ items, empty = "No files attached." }: { items
               <div className="text-xs text-ink-muted">
                 Uploaded by {media.uploadedBy?.name ?? "Unknown"} · {formatDateTime(media.createdAt)}
               </div>
-              <MediaDecisionBadge mediaId={media.id} />
+              <MediaDecisionBadge status={media.status} />
               <CleanedCopyChips
                 media={media}
                 className="mt-1"

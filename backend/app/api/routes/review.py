@@ -447,7 +447,6 @@ _MEDIA_COLUMNS: dict[str, str] = {
 }
 MEDIA_WITH_RECORD_NOTE = "Approved with its {kind} record."
 MEDIA_REJECTABLE_STATUSES = ("PENDING", "APPROVED")
-MEDIA_DECIDED_STATUSES = (*MEDIA_REJECTABLE_STATUSES, "REJECTED", "NEEDS_REVISION")
 
 
 def _media_clauses(key: str, record_id: str, step_ids: list[str]) -> list[dict[str, Any]]:
@@ -783,17 +782,14 @@ async def record_media_review(
     record = await delegate.find_unique(where={"id": record_id})
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
-    every_file = (await media_of_records([(key, record_id)], MEDIA_DECIDED_STATUSES)).get((key, record_id), [])
-    status_of = {str(get_value(media, "id")): str(enum_or_raw(get_value(media, "status"))) for media in every_file}
-    files = [media for media in every_file if status_of[str(get_value(media, "id"))] in MEDIA_REJECTABLE_STATUSES]
-    pending = [media for media in files if status_of[str(get_value(media, "id"))] == "PENDING"]
+    files = (await media_of_records([(key, record_id)], MEDIA_REJECTABLE_STATUSES)).get((key, record_id), [])
+    pending = [media for media in files if str(enum_or_raw(get_value(media, "status"))) == "PENDING"]
     record_pending = str(enum_or_raw(get_value(record, "status"))) == "PENDING"
     return {
         "approvesWith": len(cascade_eligible(pending, reviewer)) if record_pending else 0,
         "rejectable": [
             str(get_value(media, "id")) for media in files if can_review_record(reviewer, _uploader_role(media))
         ],
-        "fileStatuses": status_of,
     }
 
 

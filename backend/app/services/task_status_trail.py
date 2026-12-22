@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -7,8 +6,7 @@ from app.services.concurrency import gather_reads
 
 SENT_BACK_FROM = ("SUBMITTED", "DONE")
 SENT_BACK_TO = ("OPEN", "IN_PROGRESS")
-
-UserBrief = Callable[[Any], dict[str, Any] | None]
+HISTORY_LIMIT = 500
 
 
 def is_sent_back(from_status: str, to_status: str) -> bool:
@@ -33,14 +31,27 @@ async def record_status_change(
     )
 
 
-def _change_payload(change: Any, brief: UserBrief) -> dict[str, Any]:
+def _actor(user: Any) -> dict[str, Any] | None:
+    if user is None:
+        return None
+    return {"id": user.id, "name": user.name}
+
+
+def _status_change(change: Any) -> dict[str, Any]:
     return {
         "fromStatus": change.fromStatus,
         "toStatus": change.toStatus,
         "at": change.createdAt.isoformat(),
-        "by": brief(change.actor),
-        "reason": change.reason,
+        "by": _actor(change.actor),
     }
+
+
+def _sent_back(change: Any) -> dict[str, Any]:
+    return {"at": change.createdAt.isoformat(), "by": _actor(change.actor), "reason": change.reason}
+
+
+def history_entry(change: Any) -> dict[str, Any]:
+    return {**_status_change(change), "reason": change.reason}
 
 
 @dataclass(frozen=True)
@@ -85,8 +96,21 @@ async def load_status_trail(tasks: list[Any]) -> StatusTrail:
     return StatusTrail(latest={change.taskId: change for change in latest}, sent_back=sent_back_by_task)
 
 
-def apply_status_trail(payload: dict[str, Any], task: Any, trail: StatusTrail, brief: UserBrief) -> None:
+def apply_status_trail(payload: dict[str, Any], task: Any, trail: StatusTrail) -> None:
     change = trail.latest.get(task.id)
-    payload["statusChange"] = _change_payload(change, brief) if change else None
+    payload["statusChange"] = _status_change(change) if change else None
     back = trail.sent_back.get(task.id) if task.status in SENT_BACK_TO else None
-    payload["sentBack"] = _change_payload(back, brief) if back else None
+    payload["sentBack"] = _sent_back(back) if back else None
+
+
+async def task_history(task_id: str) -> dict[str, Any]:
+    rows = await db.taskstatuschange.find_many(
+        where={"taskId": task_id},
+        order={"createdAt": "desc"},
+        take=HISTORY_LIMIT + 1,
+        include={"actor": True},
+    )
+    return {
+        "items": [history_entry(change) for change in rows[:HISTORY_LIMIT]],
+        "truncated": len(rows) > HISTORY_LIMIT,
+    }

@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.TaskDto
+import com.fieldrepository.app.data.TaskSentBackDto
 import com.fieldrepository.app.data.TaskStatusChangeDto
 
 private fun statusChangeVerb(change: TaskStatusChangeDto): String? {
@@ -41,11 +42,17 @@ fun statusChangeLine(change: TaskStatusChangeDto?, status: String, assigneeId: S
     return listOfNotNull(if (who.isEmpty()) verb else "$verb by $who", date).joinToString(" · ")
 }
 
+fun sentBackLine(sentBack: TaskSentBackDto): String {
+    val who = sentBack.by?.name?.trim().orEmpty()
+    val date = formatTaskDate(sentBack.at).takeIf { it != "-" }
+    return listOfNotNull(if (who.isEmpty()) "Sent back" else "Sent back by $who", date).joinToString(" · ")
+}
+
 @Composable
 fun TaskStatusTrail(task: TaskDto) {
     val sentBack = task.sentBack
-    val returned = sentBack?.let { statusChangeLine(it, task.status, task.assigneeId) }
-    if (sentBack != null && returned != null) {
+    if (sentBack != null) {
+        val returned = sentBackLine(sentBack)
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier

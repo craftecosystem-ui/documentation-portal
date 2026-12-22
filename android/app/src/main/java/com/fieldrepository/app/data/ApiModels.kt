@@ -401,7 +401,8 @@ data class MediaFileDto(
     val sizeBytes: kotlinx.serialization.json.JsonPrimitive? = null,
     val derivedFromId: String? = null,
     val derivation: JsonObject? = null,
-    val derivedCopyIds: List<String> = emptyList()
+    val derivedCopyIds: List<String> = emptyList(),
+    val status: String? = null
 ) {
     val byteSize: Long? get() = sizeBytes?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content?.toLongOrNull()?.takeIf { it > 0 }
 }
@@ -513,8 +514,7 @@ data class BulkApproveResponse(
 @Serializable
 data class RecordMediaReviewDto(
     val approvesWith: Int = 0,
-    val rejectable: List<String> = emptyList(),
-    val fileStatuses: Map<String, String> = emptyMap()
+    val rejectable: List<String> = emptyList()
 )
 
 @Serializable
@@ -1652,7 +1652,13 @@ data class TaskDto(
     val recordType: String? = null,
     val recordId: String? = null,
     val statusChange: TaskStatusChangeDto? = null,
-    val sentBack: TaskStatusChangeDto? = null
+    val sentBack: TaskSentBackDto? = null
+)
+
+@Serializable
+data class TaskActorDto(
+    val id: String,
+    val name: String = ""
 )
 
 @Serializable
@@ -1660,7 +1666,13 @@ data class TaskStatusChangeDto(
     val fromStatus: String = "",
     val toStatus: String = "",
     val at: String? = null,
-    val by: TaskUserDto? = null,
+    val by: TaskActorDto? = null
+)
+
+@Serializable
+data class TaskSentBackDto(
+    val at: String? = null,
+    val by: TaskActorDto? = null,
     val reason: String? = null
 )
 
@@ -1668,7 +1680,7 @@ data class TaskStatusChangeDto(
 data class TaskUpdateBody(
     val status: String? = null,
     val progressCount: Int? = null,
-    val statusReason: String? = null
+    val reason: String? = null
 )
 
 @Serializable

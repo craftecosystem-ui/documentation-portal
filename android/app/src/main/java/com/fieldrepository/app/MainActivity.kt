@@ -122,7 +122,7 @@ import com.fieldrepository.app.ui.ReviewFeedbackCopy
 import com.fieldrepository.app.ui.ReviewNoteBanner
 import com.fieldrepository.app.ui.RecordReviewBar
 import com.fieldrepository.app.ui.LocalMediaReview
-import com.fieldrepository.app.ui.MediaDecisionBadge
+import com.fieldrepository.app.ui.RecordStatusBadge
 import com.fieldrepository.app.ui.TaskStatusTrail
 import com.fieldrepository.app.ui.MediaRejectAction
 import com.fieldrepository.app.ui.MediaReviewScope
@@ -8617,7 +8617,7 @@ private fun MediaWithTranscript(context: Context, media: MediaFileDto, repositor
         )
     }
     com.fieldrepository.app.questionnaire.ui.RecordingChips(media.questionnaireChips, onChip = QuestionnaireV2Nav::openRecordings)
-    MediaDecisionBadge(mediaId = media.id)
+    media.status?.takeIf { it.isNotBlank() }?.let { RecordStatusBadge(it) }
     MediaRejectAction(mediaId = media.id, label = media.caption?.takeIf { it.isNotBlank() } ?: media.originalFilename)
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -10813,7 +10813,7 @@ private fun RecordViewScreen(
             attempt { repository.recordMediaReview(reviewType, recordId) }
                 .onSuccess { answer ->
                     mediaReviewAnswer.complete(answer)
-                    mediaReview = MediaReviewScope(repository, answer.rejectable.toSet(), answer.fileStatuses, reasons) { message ->
+                    mediaReview = MediaReviewScope(repository, answer.rejectable.toSet(), reasons) { message ->
                         onMessage(message)
                         refresh += 1
                     }
