@@ -1302,6 +1302,7 @@ jobs:
           python3 scripts/sync_field_voices.py --check
           python3 scripts/sync_trace_engine.py --check
           python3 scripts/sync_usage.py --check
+          python3 scripts/sync_archive.py --check
           python3 scripts/sync_common.py --manifest shared/android-common.sha256 --check
           python3 scripts/sync_common.py --manifest shared/backend-common.sha256 --check
           python3 scripts/sync_common.py --manifest shared/screen-analytics.sha256 --check
