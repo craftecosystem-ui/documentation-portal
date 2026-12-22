@@ -195,9 +195,10 @@ async def collection_method(_: Any = Depends(require_usage_reader)) -> dict[str,
             "bases": [option.value for option in usage.UsageConsentBasis],
             "askedAt": (
                 "Everyone is asked when they sign in, on the website and the Android app, and again "
-                "whenever the notice changes. The box starts ticked and must be ticked to sign in, "
-                "so each answer is saved with how it was given: ticked by the person, left as it "
-                "was, or chosen in Settings. Accounts that have not answered yet count as agreeing."
+                "whenever the notice changes. The box starts ticked and can be unticked to decline "
+                "without losing access, so each answer is saved with how it was given: left ticked, "
+                "chosen at sign-in, or chosen in Settings. Accounts that have not answered yet count "
+                "as agreeing."
             ),
             "withdrawalCosts": (
                 "Withdrawing costs nothing: it does not sign anyone out or take anything away."
