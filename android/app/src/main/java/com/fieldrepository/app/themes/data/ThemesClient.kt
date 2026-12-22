@@ -2,6 +2,7 @@ package com.fieldrepository.app.themes.data
 
 import android.content.Context
 import com.fieldrepository.app.data.ApiClient
+import com.fieldrepository.app.data.Naming
 import com.fieldrepository.app.data.TokenStore
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.errorBodyObject
@@ -57,16 +58,21 @@ object ThemesExport {
     private fun mimeOf(format: String): String =
         if (format == CSV) "text/csv" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
-    suspend fun save(context: Context, api: ThemesApi, codebookId: String, format: String): String {
-        val response = api.export(codebookId, format)
+    private val ENTITY = mapOf("REPOSITORY" to "Dataset", "WORKSHOP" to "Workshop", "DESIGN_WORKSHOP" to "Workshop", "CRAFT" to "Craft")
+
+    suspend fun save(context: Context, api: ThemesApi, codebook: CodebookDetail, format: String): Int? {
+        val response = api.export(codebook.id, format)
         if (!response.isSuccessful) throw HttpException(response)
         val body = response.body() ?: throw IllegalStateException(ThemesText.exportFailed)
-        val name = QuestionnaireExport.dispositionFileName(response.headers()["Content-Disposition"]) ?: "themes.$format"
+        val name = QuestionnaireExport.dispositionFileName(response.headers()["Content-Disposition"])
+            ?: Naming.exportFilename(ENTITY[codebook.scope], "Themes", format, subject = codebook.title.trim().ifBlank { null })
+        val cappedAt = response.headers()["X-Themes-Capped"]?.toIntOrNull()?.takeIf { it > 0 }
         return withContext(Dispatchers.IO) {
             val output = ExplorerSaver.open(context.applicationContext, name, mimeOf(format))
             try {
                 body.byteStream().use { input -> input.copyTo(output.stream) }
-                output.finish().first
+                output.finish()
+                cappedAt
             } catch (failure: Throwable) {
                 output.abort()
                 throw failure

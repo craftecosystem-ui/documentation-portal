@@ -43,6 +43,7 @@ object ThemesText {
     const val exportXlsx = "Excel (.xlsx)"
     const val exportCsv = "CSV (.csv)"
     const val downloaded = "Downloaded"
+    fun downloadedCapped(max: Int): String = "Downloaded. Holds the first ${"%,d".format(max)} accepted tags."
     const val exportFailed = "The export could not be saved."
 
     const val editCodebook = "Edit codebook"
@@ -94,7 +95,7 @@ object ThemesText {
     const val matrixTitle = "Theme matrix"
     const val matrixFailed = "The matrix could not be loaded."
     const val matrixEmpty = "No accepted tags yet"
-    const val matrixEmptyHint = "Accepted tags fill the matrix."
+    const val matrixEmptyHint = "Accept suggestions or tag passages to fill the matrix."
     const val matrixCapped = "Built from the first 5,000 accepted tags. Export holds the same set."
     const val quotesFailed = "The quotes could not be loaded."
 

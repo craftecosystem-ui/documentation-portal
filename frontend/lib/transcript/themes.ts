@@ -183,11 +183,14 @@ const EXPORT_ENTITY: Record<ThemeScopeKind, string> = {
   CRAFT: "Craft"
 };
 
-export async function exportCodebook(codebook: Pick<CodebookOut, "id" | "title" | "scope">, format: ExportFormat): Promise<string> {
+export type CodebookExport = { fileName: string; cappedAt: number | null };
+
+export async function exportCodebook(codebook: Pick<CodebookOut, "id" | "title" | "scope">, format: ExportFormat): Promise<CodebookExport> {
   const file = await fetchTranscriptFile(
     `/themes/codebooks/${piece(codebook.id)}/export${buildQuery({ format })}`,
     exportFilename(EXPORT_ENTITY[codebook.scope], "Themes", format, { subject: codebook.title })
   );
   saveBlob(file.blob, file.fileName);
-  return file.fileName;
+  const capped = Number(file.headers.get("X-Themes-Capped") ?? "");
+  return { fileName: file.fileName, cappedAt: Number.isFinite(capped) && capped > 0 ? capped : null };
 }

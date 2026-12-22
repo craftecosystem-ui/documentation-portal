@@ -44,7 +44,7 @@ The backend is the same in both portals: shared files are listed in `shared/them
   same theme accepts that suggestion.
 - **Matrix and export** count accepted tags only, on recordings and answers the viewer can read, grouped by
   questionnaire session, else by recording. The matrix shows active themes; the export also keeps the accepted
-  tags of retired themes. Both stop at 5,000 tags and say so (`capped`, `X-Themes-Capped`).
+  tags of retired themes. Both stop at 5,000 tags and say so (`capped`, `X-Themes-Capped`, listed in CORS `expose_headers` so the web can read it; both clients name the cap when the download finishes).
   The export name follows the naming convention: `<Portal>_<Workshop|Craft|Dataset>_<Date>_<Place>_<Craft>_<Subject>_Themes.xlsx|.csv`; a design
   workshop is a `Workshop` with its code as the subject, as its report is.
 

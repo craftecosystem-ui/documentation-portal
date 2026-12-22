@@ -4,7 +4,7 @@ object TranscriptTagText {
     const val tagPassage = "Tag passage"
     const val codebook = "Codebook"
     const val theme = "Theme"
-    const val note = "Note (optional)"
+    const val note = "Note"
     const val tag = "Tag"
     const val tagged = "Tagged"
     const val taggedHere = "Tagged here"

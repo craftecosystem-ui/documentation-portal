@@ -91,7 +91,7 @@ export const fetchGlossary = (craftId: string, cursor?: string | null) =>
 
 export const fetchBudget = () => apiFetch<BudgetMeter>(TRANSCRIPT_ROUTES.budget);
 
-export async function fetchTranscriptFile(path: string, fallbackName: string): Promise<{ blob: Blob; fileName: string }> {
+export async function fetchTranscriptFile(path: string, fallbackName: string): Promise<{ blob: Blob; fileName: string; headers: Headers }> {
   const url = /^https?:/i.test(path) || path.startsWith("/api/") ? path : `${API_BASE}/api${path}`;
   const response = await fetch(url, { cache: "no-store" });
   if (!response.ok) {
@@ -103,7 +103,7 @@ export async function fetchTranscriptFile(path: string, fallbackName: string): P
   const disposition = response.headers.get("content-disposition") ?? "";
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
   const plain = /filename="?([^";]+)"?/i.exec(disposition)?.[1];
-  return { blob: await response.blob(), fileName: encoded ? decodeURIComponent(encoded) : plain ?? fallbackName };
+  return { blob: await response.blob(), fileName: encoded ? decodeURIComponent(encoded) : plain ?? fallbackName, headers: response.headers };
 }
 
 export { saveBlobToDevice as saveBlob } from "@/lib/saveToDevice";
