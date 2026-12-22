@@ -624,6 +624,7 @@ every one of these routes is reachable by typing the URL.
 | `/users` | `canManageUsers` | `require_professor` |
 | `/admin` | `isAdmin` | `require_admin` |
 | `/settings/api-keys` | `isAdmin` (key **values** are master-admin inside the page) | `require_admin` / `require_master_admin` |
+| `/settings/usage/screens` | `isAdmin` | `require_usage_reader` (`GET /usage/screen-events/screens`, `GET /usage/screen-events/actions`, `GET /usage/screen-events/timeline`). `POST /usage/screen-events` takes signed-out batches for public screens only |
 | `/settings/tasks` | `canAssignTasks` | `require_admin` |
 | `/admin/access-roster` | `canManageAccessRoster` | `require_admin` |
 | `/review` | `canReview` | `require_reviewer` |

@@ -1,6 +1,6 @@
 import type { RecordingChips } from "@/lib/questionnaire/chips";
 import { filtersAsParams, filtersToQuery, type Filters } from "@/lib/questionnaire/filters";
-import { API_BASE, ApiError, apiFetch, assertApiConfigured, buildQuery, describeApiBody, statusFallback } from "@/lib/api";
+import { API_BASE, ApiError, apiFetch, assertApiConfigured, buildQuery, describeApiBody, noteRequestSucceeded, statusFallback } from "@/lib/api";
 import { canManageQuestionnaire, isContentAdmin } from "@/lib/permissions";
 import { saveBlobToDevice } from "@/lib/saveToDevice";
 import type { JsonFetcher } from "@/lib/questionnaireApi";
@@ -292,6 +292,7 @@ export async function fetchDownload(path: string, fallbackName: string): Promise
     const payload = type.includes("application/json") ? await response.json() : await response.text();
     throw new ApiError(response.status, describeApiBody(payload, statusFallback(response.status, "The download didn't start. Try again.")), payload);
   }
+  noteRequestSucceeded("GET", path);
   return { blob: await response.blob(), fileName: fileNameFrom(response.headers.get("content-disposition")) ?? fallbackName };
 }
 
