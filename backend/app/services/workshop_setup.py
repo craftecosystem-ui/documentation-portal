@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import HTTPException, status
 
 from app.core.db import db
 from app.core.deps import get_value, is_admin
+from app.questionnaire import locks
 from app.schemas.workshop_setup import (
     AnnounceIn,
     AnnouncementPreviewIn,
@@ -24,15 +25,18 @@ from app.services import (
 )
 from app.services.artisan_form_contract import DATES_REQUIRED_CONTRACT
 from app.services.records import apply_status_policy_create, contains, merge_field_provenance
-from app.services.workshop_access import enum_str, link_workshop_artisan, resolve_workshop_access
+from app.services.workshop_access import enum_str, resolve_workshop_access
 
 GRANTED = "GRANTED"
 EDIT = "EDIT"
 SOURCE_WORKSHOPS_MAX = 500
+TX_MAX_WAIT = timedelta(seconds=10)
+TX_TIMEOUT = timedelta(seconds=60)
 
 SETUP_REFUSAL = portal.SETUP_REFUSAL
 ROSTER_COPY_REFUSAL = "You can copy the team of a workshop you created or hold Edit access to."
 ANNOUNCE_REFUSAL = "Only an admin or someone with Edit access to this workshop can announce it."
+OUTSIDE_TEAM_REFUSAL = "Announcements go only to this workshop's team. Not on it: {}."
 
 
 def may_set_up(user: Any) -> bool:
@@ -89,6 +93,7 @@ async def sources(user: Any, *, search: str | None = None) -> dict[str, Any]:
         take=SOURCE_WORKSHOPS_MAX,
     )
     counts = await _roster_counts([row.id for row in rows])
+    questionnaires, questionnaires_total = await portal.cloneable_questionnaires(user, search=search)
     crafts = await db.craft.find_many(
         where={"status": "ACTIVE", "mergedIntoId": None}, order=[{"name": "asc"}, {"id": "asc"}]
     )
@@ -103,7 +108,8 @@ async def sources(user: Any, *, search: str | None = None) -> dict[str, Any]:
             for row in rows
         ],
         "workshopsTotal": total,
-        "questionnaires": await portal.cloneable_questionnaires(user),
+        "questionnaires": questionnaires,
+        "questionnairesTotal": questionnaires_total,
         "crafts": [{"id": craft.id, "name": craft.name} for craft in crafts],
     }
 
@@ -185,10 +191,25 @@ async def validate(payload: WorkshopSetupIn, user: Any) -> None:
         raise _refuse(
             status.HTTP_422_UNPROCESSABLE_CONTENT, f"These accounts no longer exist: {', '.join(unknown_people)}."
         )
+    if payload.announce is not None and not is_admin(user):
+        team = set(await _wanted_grants(payload.roster, user))
+        await _refuse_outside_team(payload.announce.userIds, team)
 
 
-async def _ensure_questionnaire(workshop_id: str, spec: SetupQuestionnaire | None, user: Any) -> str | None:
-    attached = await portal.attached_questionnaire(workshop_id)
+async def _refuse_outside_team(user_ids: list[str], team: set[str]) -> None:
+    outside = sorted({uid for uid in user_ids if uid and uid not in team})
+    if not outside:
+        return
+    found = await db.user.find_many(where={"id": {"in": outside}})
+    names = {row.id: str(get_value(row, "name") or get_value(row, "email") or row.id) for row in found}
+    raise _refuse(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        OUTSIDE_TEAM_REFUSAL.format(", ".join(names.get(uid, uid) for uid in outside)),
+    )
+
+
+async def _ensure_questionnaire(tx: Any, workshop_id: str, spec: SetupQuestionnaire | None, user: Any) -> str | None:
+    attached = await portal.attached_questionnaire(workshop_id, client=tx)
     if attached or spec is None:
         return attached
     if spec.build is not None:
@@ -196,13 +217,16 @@ async def _ensure_questionnaire(workshop_id: str, spec: SetupQuestionnaire | Non
             user,
             title=spec.build.title.strip(),
             sections=[section.model_dump() for section in spec.build.sections],
+            client=tx,
         )
     else:
         try:
-            questionnaire_id = await portal.clone_questionnaire(str(spec.cloneFromId), user, title=spec.title)
+            questionnaire_id = await portal.clone_questionnaire(
+                str(spec.cloneFromId), user, title=spec.title, client=tx
+            )
         except LookupError as exc:
             raise _refuse(status.HTTP_404_NOT_FOUND, "That questionnaire no longer exists. Choose another.") from exc
-    await portal.attach_questionnaire(workshop_id, questionnaire_id, user)
+    await portal.attach_questionnaire(workshop_id, questionnaire_id, user, client=tx)
     return questionnaire_id
 
 
@@ -218,10 +242,10 @@ async def _wanted_grants(spec: SetupRoster, user: Any) -> dict[str, str]:
     return grants
 
 
-async def _ensure_roster(workshop_id: str, spec: SetupRoster, user: Any) -> list[dict[str, Any]]:
+async def _ensure_roster(tx: Any, workshop_id: str, spec: SetupRoster, user: Any) -> list[dict[str, Any]]:
     grants = await _wanted_grants(spec, user)
     if grants:
-        existing = await db.workshopassignment.find_many(where={"workshopId": workshop_id})
+        existing = await tx.workshopassignment.find_many(where={"workshopId": workshop_id})
         present = {row.userId for row in existing}
         uid = _user_id(user)
         now = datetime.now(UTC)
@@ -239,8 +263,8 @@ async def _ensure_roster(workshop_id: str, spec: SetupRoster, user: Any) -> list
             if person not in present
         ]
         if fresh:
-            await db.workshopassignment.create_many(data=fresh, skip_duplicates=True)
-    rows = await db.workshopassignment.find_many(
+            await tx.workshopassignment.create_many(data=fresh, skip_duplicates=True)
+    rows = await tx.workshopassignment.find_many(
         where={"workshopId": workshop_id, "status": GRANTED}, order={"createdAt": "asc"}
     )
     return [{"userId": row.userId, "accessLevel": enum_str(row.accessLevel)} for row in rows]
@@ -254,15 +278,15 @@ def completes_placeholder(artisan: Any, contract: int | None) -> bool:
     return bool(_read(artisan, "isPlaceholder")) and contract is not None and contract >= DATES_REQUIRED_CONTRACT
 
 
-async def _placeholder_of(workshop_id: str) -> Any | None:
-    return await db.artisan.find_first(where={"workshopId": workshop_id, "isPlaceholder": True})
+async def _placeholder_of(tx: Any, workshop_id: str) -> Any | None:
+    return await tx.artisan.find_first(where={"workshopId": workshop_id, "isPlaceholder": True})
 
 
 async def _ensure_placeholder(
-    workshop: dict[str, Any], spec: SetupPlaceholder | None, craft_ids: list[str], user: Any
+    tx: Any, workshop: dict[str, Any], spec: SetupPlaceholder | None, craft_ids: list[str], user: Any
 ) -> str | None:
     workshop_id = str(workshop["id"])
-    existing = await _placeholder_of(workshop_id)
+    existing = await _placeholder_of(tx, workshop_id)
     if existing is not None or spec is None:
         return str(existing.id) if existing is not None else None
     location = workshop.get("location") or {}
@@ -278,14 +302,23 @@ async def _ensure_placeholder(
     }
     merge_field_provenance(data, user, previous=None)
     apply_status_policy_create(user, data)
-    created = await db.artisan.create(data=data)
-    await link_workshop_artisan(workshop_id, created.id)
+    created = await tx.artisan.create(data=data)
+    await tx.workshopartisan.create_many(
+        data=[{"workshopId": workshop_id, "artisanId": created.id}], skip_duplicates=True
+    )
     return str(created.id)
 
 
-async def _already_announced(workshop_id: str, user_ids: list[str]) -> set[str]:
-    keys = [workshop_announcement.dedupe_key(workshop_id, uid) for uid in user_ids]
-    queued = await db.emailmessage.find_many(where={"dedupeKey": {"in": keys}})
+async def _team_of(workshop_id: str) -> set[str]:
+    rows = await db.workshopassignment.find_many(where={"workshopId": workshop_id, "status": GRANTED})
+    return {str(row.userId) for row in rows}
+
+
+async def _announcement_state(workshop_id: str, user_ids: list[str]) -> tuple[set[str], set[str], set[str]]:
+    owner = {workshop_announcement.dedupe_key(workshop_id, uid): uid for uid in user_ids}
+    queued = await db.emailmessage.find_many(where={"dedupeKey": {"in": list(owner)}})
+    failed = {owner[row.dedupeKey] for row in queued if enum_str(row.status) == email_outbox.FAILED}
+    mailed = {owner[row.dedupeKey] for row in queued if enum_str(row.status) != email_outbox.FAILED}
     noticed = await db.notification.find_many(
         where={
             "userId": {"in": user_ids},
@@ -293,7 +326,7 @@ async def _already_announced(workshop_id: str, user_ids: list[str]) -> set[str]:
             "link": workshop_announcement.workshop_path(workshop_id),
         }
     )
-    return {str(row.recipientId) for row in queued if row.recipientId} | {str(row.userId) for row in noticed}
+    return mailed, failed, {str(row.userId) for row in noticed}
 
 
 async def announce(workshop: Any, spec: AnnounceIn, user: Any) -> tuple[int, int]:
@@ -303,30 +336,38 @@ async def announce(workshop: Any, spec: AnnounceIn, user: Any) -> tuple[int, int
     unknown = [uid for uid in wanted if uid not in people]
     if unknown:
         raise _refuse(status.HTTP_422_UNPROCESSABLE_CONTENT, f"These accounts no longer exist: {', '.join(unknown)}.")
-    done = await _already_announced(workshop_id, wanted)
+    if not is_admin(user):
+        await _refuse_outside_team(wanted, await _team_of(workshop_id))
+    mailed, failed, noticed = await _announcement_state(workshop_id, wanted)
     params = workshop_announcement.params_for(workshop, actor_name=get_value(user, "name"), message=spec.message)
     note = workshop_announcement.compose(params)
     configured = mailer.mail_configured()
     announced = already = 0
     for uid in wanted:
-        if uid in done:
+        if uid in mailed or (uid in noticed and uid not in failed):
             already += 1
             continue
         person = people[uid]
         address = str(get_value(person, "email") or "").strip()
+        key = workshop_announcement.dedupe_key(workshop_id, uid)
         if address:
+            if uid in failed:
+                await db.emailmessage.update_many(
+                    where={"dedupeKey": key, "status": email_outbox.FAILED}, data={"dedupeKey": None}
+                )
             row = await email_outbox.enqueue(
                 workshop_announcement.KIND,
                 to_address=address,
                 recipient_id=uid,
                 params={"recipientName": get_value(person, "name"), **params},
                 topic=workshop_announcement.topic(workshop_id),
-                dedupe_key=workshop_announcement.dedupe_key(workshop_id, uid),
+                dedupe_key=key,
             )
             if row is None and configured:
                 already += 1
                 continue
-        await notifications.notify(person, workshop_announcement.KIND, note.subject, note.lead, note.path)
+        if uid not in noticed:
+            await notifications.notify(person, workshop_announcement.KIND, note.subject, note.lead, note.path)
         announced += 1
     return announced, already
 
@@ -348,9 +389,11 @@ async def announce_workshop(workshop_id: str, spec: AnnounceIn, user: Any) -> di
 
 async def complete(workshop: dict[str, Any], payload: WorkshopSetupIn, user: Any) -> dict[str, Any]:
     workshop_id = str(workshop["id"])
-    questionnaire_id = await _ensure_questionnaire(workshop_id, payload.questionnaire, user)
-    roster = await _ensure_roster(workshop_id, payload.roster, user)
-    placeholder_id = await _ensure_placeholder(workshop, payload.placeholder, payload.craftIds, user)
+    async with db.tx(max_wait=TX_MAX_WAIT, timeout=TX_TIMEOUT) as tx:
+        await locks.lock_key(tx, f"workshop-setup:{workshop_id}")
+        questionnaire_id = await _ensure_questionnaire(tx, workshop_id, payload.questionnaire, user)
+        roster = await _ensure_roster(tx, workshop_id, payload.roster, user)
+        placeholder_id = await _ensure_placeholder(tx, workshop, payload.placeholder, payload.craftIds, user)
     announced = already = 0
     if payload.announce is not None:
         announced, already = await announce(workshop, payload.announce, user)
