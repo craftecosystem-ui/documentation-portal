@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, Eye, EyeOff, Lock, Mail } from "lucide-react";
 
 import { FieldRepoLogo } from "@/components/FieldRepoLogo";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { TwoStepChallengeForm } from "@/components/TwoStepChallengeForm";
+import { UsageConsentGateField, UsageStandingRefusal, useUsageSignInConsent } from "@/components/usage/UsageConsentGate";
 import { useAuth } from "@/components/AuthProvider";
 import { Button } from "@/components/ui/button";
 import { GLASS_PANEL, GlassSurface } from "@/components/ui/GlassSurface";
@@ -21,11 +22,13 @@ import {
   loginBody,
   parseCallbackFragment,
   takePendingSignIn,
+  type CallbackResult,
   type OidcProvider,
   type OidcProviderId
 } from "@/lib/oidcSignIn";
 import { isTwoFactorChallenge, type TwoFactorChallenge } from "@/lib/twoFactor";
 import type { User } from "@/lib/types";
+import type { UsageConsentGate } from "@/lib/usage";
 
 function MicrosoftMark({ className }: { className?: string }) {
   return (
@@ -76,21 +79,51 @@ function LoginView() {
   const [challenge, setChallenge] = useState<string | null>(null);
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
   const [oidcProviders] = useState<OidcProvider[]>(() => configuredOidcProviders());
+  const consent = useUsageSignInConsent();
+  const [held, setHeld] = useState<UsageConsentGate | null>(null);
+  const signingIn = useRef(false);
 
   useEffect(() => {
     rememberSignInReturn(window.location.search);
   }, []);
 
   useEffect(() => {
-    if (user) router.replace(takeSignInReturn());
-  }, [router, user]);
+    if (user && !signingIn.current && !held && !challenge) router.replace(takeSignInReturn());
+  }, [challenge, held, router, user]);
 
-  const proceed = useCallback(
-    (result: User | TwoFactorChallenge) => {
-      if (isTwoFactorChallenge(result)) setChallenge(result.challenge_token);
+  const settleConsent = consent.settle;
+  const finish = useCallback(
+    async (account: User) => {
+      const standing = await settleConsent(account);
+      if (standing) setHeld(standing);
       else router.replace(takeSignInReturn());
     },
-    [router]
+    [router, settleConsent]
+  );
+
+  const proceedNow = useRef(finish);
+  useEffect(() => {
+    proceedNow.current = finish;
+  }, [finish]);
+
+  const proceed = useCallback(async (result: User | TwoFactorChallenge) => {
+    if (isTwoFactorChallenge(result)) {
+      setChallenge(result.challenge_token);
+      return;
+    }
+    await proceedNow.current(result);
+  }, []);
+
+  const attempt = useCallback(
+    async (run: () => Promise<User | TwoFactorChallenge>) => {
+      signingIn.current = true;
+      try {
+        await proceed(await run());
+      } finally {
+        signingIn.current = false;
+      }
+    },
+    [proceed]
   );
 
   const onGoogleCredential = useCallback(
@@ -98,7 +131,7 @@ function LoginView() {
       setError(null);
       setRefusal(null);
       try {
-        proceed(await loginWithGoogle(credential));
+        await attempt(() => loginWithGoogle(credential));
       } catch (err) {
         const code = accessRefusalCode(err);
         const message = err instanceof Error ? err.message : "Please try again.";
@@ -109,7 +142,7 @@ function LoginView() {
         }
       }
     },
-    [loginWithGoogle, proceed, toast]
+    [attempt, loginWithGoogle, toast]
   );
 
   const onGoogleLoadError = useCallback(
@@ -129,7 +162,7 @@ function LoginView() {
     setError(null);
     setRefusal(null);
     try {
-      proceed(await login(email, password));
+      await attempt(() => login(email, password));
     } catch (err) {
       setRefusal(accessRefusalCode(err));
       setError(err instanceof Error ? err.message : "Couldn’t sign in. Check your connection and try again.");
@@ -143,17 +176,29 @@ function LoginView() {
     setRefusal(null);
     setLoading(true);
     try {
-      window.location.assign(await beginSignIn(provider, window.location.origin, null));
+      window.location.assign(await beginSignIn(provider, window.location.origin, consent.handOff()));
     } catch {
       setLoading(false);
       setError(callbackErrorMessage(provider.id, null));
     }
   }
 
+  const oidcCallback = useRef<CallbackResult | null>(null);
+  const [oidcReturned, setOidcReturned] = useState(false);
+
   useEffect(() => {
     const callback = parseCallbackFragment(window.location.hash);
     if (!callback) return;
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    oidcCallback.current = callback;
+    setOidcReturned(true);
+  }, []);
+
+  const { noticeSettled, resume } = consent;
+  useEffect(() => {
+    const callback = oidcCallback.current;
+    if (!oidcReturned || !callback || !noticeSettled) return;
+    oidcCallback.current = null;
     const pending = takePendingSignIn(callback.state);
     if (!pending) {
       setError("Sign-in didn’t complete. Try again.");
@@ -164,10 +209,11 @@ function LoginView() {
       return;
     }
     const code = callback.code;
+    resume(pending.agreedAt);
     setLoading(true);
     void (async () => {
       try {
-        proceed(await loginWithOidc(loginBody(pending, code)));
+        await attempt(() => loginWithOidc(loginBody(pending, code)));
       } catch (err) {
         setRefusal(accessRefusalCode(err));
         setError(err instanceof Error ? err.message : callbackErrorMessage(pending.provider, null));
@@ -175,7 +221,7 @@ function LoginView() {
         setLoading(false);
       }
     })();
-  }, [loginWithOidc, proceed]);
+  }, [attempt, loginWithOidc, noticeSettled, oidcReturned, resume]);
 
   return (
     <div className="grid min-h-dvh lg:grid-cols-[43%_57%]">
@@ -225,13 +271,23 @@ function LoginView() {
           <div className="mb-6 flex flex-col items-center gap-2 text-center">
             <FieldRepoLogo className="h-12 w-12 rounded-xl shadow-sm lg:hidden" />
             <h1 className="font-display text-2xl font-bold text-ink-900">Welcome back</h1>
-            <p className="text-sm text-ink-500">Sign in to your account</p>
+            <p className="text-sm text-ink-500">{held || challenge ? "One thing before you go on" : "Sign in to your account"}</p>
           </div>
 
-          {challenge ? (
+          {held ? (
+            <UsageStandingRefusal gate={held} onContinue={() => setHeld(null)} />
+          ) : challenge ? (
             <TwoStepChallengeForm
               challengeToken={challenge}
-              onSignedIn={() => router.replace(takeSignInReturn())}
+              onSignedIn={async (account) => {
+                signingIn.current = true;
+                try {
+                  await finish(account);
+                } finally {
+                  signingIn.current = false;
+                  setChallenge(null);
+                }
+              }}
               onCancel={() => {
                 setChallenge(null);
                 setPassword("");
@@ -309,6 +365,8 @@ function LoginView() {
                   </button>
                 </div>
               </div>
+
+              <UsageConsentGateField agreed={consent.agreed} noticeError={consent.noticeError} onChange={consent.choose} />
 
               <Button type="submit" size="auth" disabled={loading} className="mt-1 w-full font-display text-base font-bold">
                 {loading ? "Signing in…" : "Sign in"}
