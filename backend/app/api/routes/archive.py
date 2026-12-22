@@ -77,18 +77,25 @@ async def list_answers(
     limit: int = Query(LIST_DEFAULT, ge=1, le=answers.LIST_MAX),
     user: Any = Depends(get_current_user),
 ) -> JSONResponse:
-    if not scopeKind:
-        found = await answers.list_mine(user, cursor=cursor, limit=limit)
-        return JSONResponse(content=found, headers=NO_STORE)
-    if scopeKind not in ONE_ID_KINDS or not scopeId:
+    if scopeKind and (scopeKind not in ONE_ID_KINDS or not scopeId):
         raise _error(
             "VALIDATION_FAILED", "Choose what to list.", status.HTTP_422_UNPROCESSABLE_CONTENT
         )
-    if scopeKind not in kinds():
+    if scopeKind and scopeKind not in kinds():
         raise _not_found()
-    found = await answers.list_for_scope(
-        user, scope_kind=scopeKind, scope_id=scopeId, cursor=cursor, limit=limit
-    )
+    try:
+        if not scopeKind:
+            found = await answers.list_mine(user, cursor=cursor, limit=limit)
+        else:
+            found = await answers.list_for_scope(
+                user, scope_kind=scopeKind, scope_id=str(scopeId), cursor=cursor, limit=limit
+            )
+    except answers.BadCursor:
+        raise _error(
+            "VALIDATION_FAILED",
+            "Reload to see the latest answers.",
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+        ) from None
     return JSONResponse(content=found, headers=NO_STORE)
 
 

@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS "ArchiveAnswer" (
     "costUsd" DOUBLE PRECISION NOT NULL DEFAULT 0,
     "error" TEXT,
     "attempts" INTEGER NOT NULL DEFAULT 0,
+    "runAfter" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "shared" BOOLEAN NOT NULL DEFAULT false,
     "startedAt" TIMESTAMP(3),
     "finishedAt" TIMESTAMP(3),

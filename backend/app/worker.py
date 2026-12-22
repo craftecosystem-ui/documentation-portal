@@ -4,6 +4,7 @@ import asyncio
 import logging
 import signal
 import time
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from typing import Any
 
@@ -34,6 +35,8 @@ SEARCH_INDEX_BATCH = 100
 SEARCH_EMBED_BATCH = 32
 SEARCH_COMPACT_INTERVAL_SECONDS = 600.0
 
+RECOVERY_INTERVAL_SECONDS = 60.0
+
 _last_search_compaction = {"at": float("-inf")}
 
 
@@ -60,6 +63,38 @@ async def run_reports_lane(stop: asyncio.Event, settings: Any) -> None:
     from app.services.datareport import jobs as report_jobs
 
     await report_jobs.run_lane(stop, between=lambda: run_scheduled_reports(settings))
+
+
+async def _wait_for_stop(stop: asyncio.Event, interval: float) -> None:
+    with suppress(asyncio.TimeoutError):
+        await asyncio.wait_for(stop.wait(), timeout=interval)
+
+
+async def run_drain_lane(
+    stop: asyncio.Event, name: str, drain: Callable[..., Awaitable[None]], interval: float
+) -> None:
+    last_recovery = float("-inf")
+    while not stop.is_set():
+        now = time.monotonic()
+        recover = now - last_recovery >= RECOVERY_INTERVAL_SECONDS
+        try:
+            await drain(recover_stale=recover)
+            if recover:
+                last_recovery = now
+        except Exception:
+            logger.exception("%s pass failed; backing off", name)
+        await _wait_for_stop(stop, interval)
+
+
+def start_drain_lanes(stop: asyncio.Event, interval: float) -> list[asyncio.Task[None]]:
+    lanes: list[tuple[str, Callable[..., Awaitable[None]]]] = [
+        ("Archive answer", archive_engine.drain),
+        ("Theme suggestion", theme_suggestions.drain),
+        ("Field-visit report", field_visit_report_job.drain),
+    ]
+    return [
+        asyncio.create_task(run_drain_lane(stop, name, drain, interval)) for name, drain in lanes
+    ]
 
 
 async def run_field_voices_lane(stop: asyncio.Event, settings: Any) -> None:
@@ -91,6 +126,7 @@ async def _run() -> None:
     lane = asyncio.create_task(run_insights_lane(stop, settings))
     voices = asyncio.create_task(run_field_voices_lane(stop, settings))
     reports = asyncio.create_task(run_reports_lane(stop, settings))
+    drains = start_drain_lanes(stop, interval)
     last_search_pass = 0.0
     try:
         while not stop.is_set():
@@ -138,18 +174,6 @@ async def _run() -> None:
                 await transcript_backfill.maybe_run()
             except Exception:
                 logger.exception("Transcript backfill pass failed; it runs again later")
-            try:
-                await archive_engine.drain(recover_stale=True)
-            except Exception:
-                logger.exception("Archive answer pass failed; backing off")
-            try:
-                await theme_suggestions.drain(recover_stale=True)
-            except Exception:
-                logger.exception("Theme suggestion pass failed; backing off")
-            try:
-                await field_visit_report_job.drain(recover_stale=True)
-            except Exception:
-                logger.exception("Field-visit report pass failed; backing off")
             with suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(stop.wait(), timeout=interval)
     finally:
@@ -157,12 +181,17 @@ async def _run() -> None:
         lane.cancel()
         reports.cancel()
         voices.cancel()
+        for task in drains:
+            task.cancel()
         with suppress(asyncio.CancelledError, Exception):
             await lane
         with suppress(asyncio.CancelledError, Exception):
             await reports
         with suppress(asyncio.CancelledError, Exception):
             await voices
+        for task in drains:
+            with suppress(asyncio.CancelledError, Exception):
+                await task
         await disconnect_db()
         logger.info("Media queue worker stopped")
 

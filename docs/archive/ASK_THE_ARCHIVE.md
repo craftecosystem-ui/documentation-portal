@@ -63,7 +63,8 @@ Every ask passes, before anything is stored:
 1. **Monthly budget and keys:** 409 `BUDGET_PAUSED` once the transcript budget pauses sending;
    503 `AI_UNAVAILABLE` with no Gemini key.
 2. **Daily limit:** 20 `ArchiveAnswer` rows per person per India day, report sections included
-   (a deleted answer still counts until the day is over). Over the limit, or when the count cannot
+   (a deleted answer still counts until the day is over; a failed answer that sent nothing does
+   not count). Over the limit, or when the count cannot
    be read, the ask is refused with 429 `{"detail": "<sentence>", "retryAfterSeconds": n}` and a
    `Retry-After` header; nothing is sent. `cap.ensure_room(user, needed=n)` checks room for `n`
    up front; the handler for `cap.ArchiveCapUnavailable` is registered in `main.py`.
@@ -72,23 +73,35 @@ Every ask passes, before anything is stored:
    same 429 shape. An ask that ends without a request (no match, or a failure) gives its
    allowance back.
 
-Every request is recorded in `TranscriptSpend` as `ARCHIVE_ASK` with its real token counts, and
-the cost is copied onto the answer.
+Every request is recorded in `TranscriptSpend` as `ARCHIVE_ASK` with its real token counts as
+soon as it returns, even when a later request in the same answer fails, and its cost is added to
+the answer.
 
 ## The queue
 
-One guarded call at the end of the worker's drain pass claims queued answers one at a time
-(`FOR UPDATE SKIP LOCKED`) for up to 30 seconds of each pass. A run that stalls for 20 minutes is
-returned to the queue, at most three attempts, then marked `FAILED`; a provider failure is retried
-the same way. Clients poll the answer every 3 seconds for up to 5 minutes, then show its state.
+The worker runs the archive queue in its own lane, beside the theme-suggestion and field-visit
+report lanes, so a long answer never holds up transcription, e-mail or exports. Each pass claims
+queued answers one at a time (`FOR UPDATE SKIP LOCKED`, `runAfter <= now()`) for up to 30
+seconds. A run that stalls for 20 minutes is returned to the queue, at most three attempts, then
+marked `FAILED`, and its allowance is given back if nothing was sent. A provider failure is
+retried two minutes later, at most three attempts. Clients poll the answer every 3 seconds for up
+to 5 minutes, backing off after a failed poll, then offer to check again.
+
+The full-text index the keyword search uses is built by `apply_concurrently.sql` in
+`20261222101000_archive_answers`. Run it against production with
+`psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apply_concurrently.sql` before deploying, so
+transcript writes are never blocked; the migration's own `IF NOT EXISTS` build is then a no-op.
 
 ## Saved answers and sharing
 
-Every answer is saved for its asker. The asker can share a finished answer; it then opens for
+Every answer is saved for its asker. Lists page newest first by a `createdAt~id` cursor, so a
+page is never lost when the answer it ended on is deleted; a scope list reads at most 1,000 rows
+per request and returns a cursor to carry on. The asker can share a finished answer; it then opens for
 anyone signed in who can read every recording it drew on, checked again on each read (404
 otherwise). Content admins can open any answer. A consent change does not hide an answer already
 given. The asker or a content admin can delete it: the text, scope and citations are cleared at
-once and the empty row is removed two days later.
+once and the empty row is removed two days later. A failed answer that sent nothing is removed
+at once.
 
 ## API
 
@@ -145,6 +158,8 @@ consent filter, runs to completion in the caller (batches and merge included), s
   moment and opens its transcript there.
 - An Ask button on the workshop, design workshop, craft and artisan pages opens the same panel
   for that record, with its earlier answers.
+- The menu entry, the Ask buttons and both pages appear only once the archive routes answer; while
+  they answer 404 the entry and buttons are hidden and the pages show not found.
 
 ## Android
 
@@ -153,8 +168,11 @@ consent filter, runs to completion in the caller (batches and merge included), s
 - The answer screen polls like the web, shares, deletes, and opens a citation in the media viewer
   at its moment.
 - An Ask button on the workshop, craft and artisan detail screens (and the design workshop's stage
-  index on the designer portal) opens a bottom sheet for that record with its earlier answers. It
-  is hidden while the archive routes answer 404.
+  index on the designer portal) opens a bottom sheet for that record with its earlier answers.
+- While the archive routes answer 404 the menu entry and Ask buttons are hidden, and both screens
+  go back instead of loading.
+- A failed check on a pending answer is retried with a growing wait until the 5 minutes are up;
+  then the screen offers Check again.
 - Asking needs a connection. Answers and loaded lists are kept on the phone per account and read
   offline, marked as a saved copy.
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -37,7 +37,7 @@ TURN_TSV = (
     'coalesce(t."editedEnglish", t."machineEnglish", \'\'))'
 )
 _CURRENT = 'JOIN "TranscriptVersion" v ON v."id" = t."versionId" AND v."supersededAt" IS NULL'
-_WORD = re.compile(r"[^\W_]+", re.UNICODE)
+WORD_CATEGORIES = frozenset("LMN")
 
 
 @dataclass
@@ -129,8 +129,22 @@ async def consented(media_ids: list[str]) -> tuple[list[str], int]:
     return allowed, len(media_ids) - len(allowed)
 
 
+def words_of(text: str) -> list[str]:
+    words: list[str] = []
+    current: list[str] = []
+    for char in unicodedata.normalize("NFC", text or ""):
+        if unicodedata.category(char)[0] in WORD_CATEGORIES:
+            current.append(char)
+        elif current:
+            words.append("".join(current))
+            current = []
+    if current:
+        words.append("".join(current))
+    return words
+
+
 def query_terms(text: str) -> list[str]:
-    words = [w.lower() for w in _WORD.findall(text or "") if len(w) >= 2]
+    words = [w.lower() for w in words_of(text) if len(w) >= 2]
     return list(dict.fromkeys(words))[:TERMS_MAX]
 
 
