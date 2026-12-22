@@ -136,6 +136,7 @@ object ApiClient {
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
+            .addInterceptor(clientAppInterceptor())
             .addInterceptor(gatewayRetry())
             .addInterceptor(RequestGate.shared.interceptor { tokenStore.getToken() })
             .addInterceptor(sessionInterceptor(tokenStore, BuildConfig.DEFAULT_API_BASE_URL.toHttpUrlOrNull()))
