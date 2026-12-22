@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 KIND_ARCHIVE_ASK = "ARCHIVE_ASK"
 ATTEMPTS_MAX = 3
+BACKOFF_SECONDS = 120
 STALE_RUN_SECONDS = 20 * 60
 PASS_SECONDS = 30.0
 SECTION_QUESTION = "What did people say about {title}?"
@@ -127,11 +128,14 @@ async def answer(
     *,
     keys: list[ApiKey],
     post: Callable[..., Any] | None = None,
+    spent: list[archive_prompt.Call] | None = None,
 ) -> archive_prompt.ArchiveResult:
     if not plan.batches:
         return archive_prompt.ArchiveResult(False, archive_prompt.NOT_COVERED)
     try:
-        return await asyncio.to_thread(archive_prompt.answer, question, plan, keys=keys, post=post)
+        return await asyncio.to_thread(
+            archive_prompt.answer, question, plan, keys=keys, post=post, spent=spent
+        )
     except gemini.GeminiError as exc:
         logger.warning("archive answer failed: %s", exc)
         raise ArchiveRefused("AI_UNAVAILABLE", UNAVAILABLE, 503) from None
@@ -150,19 +154,23 @@ async def compose(
     return Composed(gathered, plan, await answer(question, plan, keys=keys, post=post))
 
 
-async def _record(result: archive_prompt.ArchiveResult) -> None:
-    if not result.calls:
-        return
-    await transcript_store.record_spend(
-        media_id=None,
-        kind=KIND_ARCHIVE_ASK,
-        model=result.model,
-        key_ref=None,
-        input_tokens=result.input_tokens,
-        output_tokens=result.output_tokens,
-        cost_usd=result.cost_usd,
-    )
-    await pipeline.check_budget()
+def _cost(calls: list[archive_prompt.Call]) -> float:
+    return round(sum(call.cost_usd for call in calls), 6)
+
+
+async def _record(calls: list[archive_prompt.Call]) -> None:
+    for call in calls:
+        await transcript_store.record_spend(
+            media_id=None,
+            kind=KIND_ARCHIVE_ASK,
+            model=call.model,
+            key_ref=None,
+            input_tokens=call.input_tokens,
+            output_tokens=call.output_tokens,
+            cost_usd=call.cost_usd,
+        )
+    if calls:
+        await pipeline.check_budget()
 
 
 async def _start(
@@ -199,15 +207,18 @@ async def _settle(
     plan: archive_prompt.Plan,
     keys: list[ApiKey],
 ) -> Any:
+    calls: list[archive_prompt.Call] = []
     try:
-        result = await answer(question, plan, keys=keys)
+        result = await answer(question, plan, keys=keys, spent=calls)
     except ArchiveRefused as exc:
-        await answers.fail(row.id, exc.message)
-        await cap.refund_allowance(viewer)
+        await answers.fail(row.id, exc.message, cost_usd=_cost(calls))
+        if not calls:
+            await cap.refund_allowance(viewer)
         raise
+    finally:
+        await _record(calls)
     if not result.calls:
         await cap.refund_allowance(viewer)
-    await _record(result)
     await answers.finish(row.id, gathered, plan, result)
     return await db.archiveanswer.find_unique(where={"id": row.id})
 
@@ -258,22 +269,26 @@ async def synthesise_section(
 _CLAIM_SQL = (
     'UPDATE "ArchiveAnswer" SET "status" = \'RUNNING\', "startedAt" = now(), "attempts" = "attempts" + 1, '
     '"updatedAt" = now() WHERE "id" = (SELECT "id" FROM "ArchiveAnswer" WHERE "status" = \'QUEUED\' '
-    'ORDER BY "createdAt" FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING "id", "askedById"'
+    'AND "runAfter" <= now() ORDER BY "createdAt" FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING "id", "askedById"'
 )
 _RECOVER_SQL = (
     'UPDATE "ArchiveAnswer" SET "status" = CASE WHEN "attempts" >= $1 THEN \'FAILED\' ELSE \'QUEUED\' END, '
     '"error" = CASE WHEN "attempts" >= $1 THEN $2 ELSE "error" END, '
     '"finishedAt" = CASE WHEN "attempts" >= $1 THEN now() ELSE "finishedAt" END, "updatedAt" = now() '
-    'WHERE "status" = \'RUNNING\' AND "startedAt" < now() - make_interval(secs => $3::int)'
+    'WHERE "status" = \'RUNNING\' AND "startedAt" < now() - make_interval(secs => $3::int) '
+    'RETURNING "askedById", "status", "costUsd"'
 )
 
 
 async def recover() -> None:
-    await db.execute_raw(_RECOVER_SQL, ATTEMPTS_MAX, INTERRUPTED, STALE_RUN_SECONDS)
+    recovered = await db.query_raw(_RECOVER_SQL, ATTEMPTS_MAX, INTERRUPTED, STALE_RUN_SECONDS)
+    for row in recovered:
+        if row.get("status") == answers.FAILED and not float(row.get("costUsd") or 0):
+            await cap.refund_allowance(str(row.get("askedById") or ""))
     await answers.purge_tombstones()
 
 
-async def _run(answer_id: str) -> bool:
+async def _run(answer_id: str, calls: list[archive_prompt.Call]) -> bool:
     row = await db.archiveanswer.find_unique(where={"id": answer_id})
     if row is None or row.status != answers.RUNNING:
         return False
@@ -287,8 +302,7 @@ async def _run(answer_id: str) -> bool:
     keys = await spend_gate()
     scope = _checked(Scope(row.scopeKind, row.scopeId, tuple(row.scopeIds or ())))
     gathered, plan = await gather(viewer, scope, focus.text or row.question, only=focus.only)
-    result = await answer(row.question, plan, keys=keys)
-    await _record(result)
+    result = await answer(row.question, plan, keys=keys, spent=calls)
     await answers.finish(row.id, gathered, plan, result)
     return result.calls > 0
 
@@ -299,16 +313,20 @@ async def run_next() -> bool:
         return False
     answer_id = str(claimed[0]["id"])
     asker = str(claimed[0].get("askedById") or "")
+    calls: list[archive_prompt.Call] = []
     try:
-        if not await _run(answer_id):
+        if not await _run(answer_id, calls):
             await cap.refund_allowance(asker)
     except ArchiveRefused as exc:
         row = await db.archiveanswer.find_unique(where={"id": answer_id})
         if row is not None and exc.code == "AI_UNAVAILABLE" and row.attempts < ATTEMPTS_MAX:
-            await answers.requeue(answer_id)
+            await answers.requeue(answer_id, cost_usd=_cost(calls), after_seconds=BACKOFF_SECONDS)
         else:
-            await answers.fail(answer_id, exc.message)
-            await cap.refund_allowance(asker)
+            await answers.fail(answer_id, exc.message, cost_usd=_cost(calls))
+            if not calls and not (row is not None and row.costUsd):
+                await cap.refund_allowance(asker)
+    finally:
+        await _record(calls)
     return True
 
 

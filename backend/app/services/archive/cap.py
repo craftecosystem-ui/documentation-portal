@@ -64,7 +64,11 @@ async def ensure_daily_room(
 
 async def asks_today(user: Any, start: datetime, end: datetime) -> int:
     return await db.archiveanswer.count(
-        where={"askedById": user_id(user), "createdAt": {"gte": start, "lt": end}}
+        where={
+            "askedById": user_id(user),
+            "createdAt": {"gte": start, "lt": end},
+            "OR": [{"status": {"not": "FAILED"}}, {"costUsd": {"gt": 0}}],
+        }
     )
 
 
