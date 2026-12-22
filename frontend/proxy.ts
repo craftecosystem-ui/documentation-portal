@@ -91,6 +91,7 @@ export const config = {
     "/settings/:path*",
     "/sharing/:path*",
     "/tasks/:path*",
+    "/themes/:path*",
     "/tools/:path*",
     "/users/:path*",
     "/workshop-access/:path*",
