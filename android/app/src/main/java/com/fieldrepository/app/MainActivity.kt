@@ -491,6 +491,7 @@ import com.fieldrepository.app.ui.FieldRepositoryTheme
 import com.fieldrepository.app.ui.MapScreen
 import com.fieldrepository.app.ui.RecordProseField
 import com.fieldrepository.app.ui.recordPlainFromStored
+import com.fieldrepository.app.ui.looksLikeRichDocument
 import com.fieldrepository.app.ui.RecordFormKind
 import com.fieldrepository.app.ui.recordDictationFor
 import com.fieldrepository.app.ui.WorkshopScopeSelect
@@ -8656,10 +8657,10 @@ private fun ToolAssignScreen(
 
 @Composable
 private fun DetailRow(label: String, value: String?) {
-    if (!value.isNullOrBlank()) {
+    val plain = remember(value) { value?.let(::recordPlainFromStored) }
+    if (!plain.isNullOrBlank()) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(label, color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(120.dp))
-            val plain = remember(value) { recordPlainFromStored(value) }
             Text(plain, color = Body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         }
     }
@@ -10376,6 +10377,7 @@ private fun PendingReviewRow(
                                 value,
                                 minLines = if (field.multiline) 2 else 1,
                                 dictate = field.multiline,
+                                rich = field.multiline && looksLikeRichDocument(baseline[field.key].orEmpty()),
                             ) {
                                 edited[field.key] = it
                             }

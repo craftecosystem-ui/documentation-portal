@@ -7,7 +7,7 @@ from typing import Any
 from app.services import aadhaar_fingerprint
 from app.services.artisan_identity import mask_aadhaar
 from app.services.records import derive_age, derive_experience_years
-from app.services.rich_text import plain_from_stored
+from app.services.rich_text import plain_if_document
 from app.services.standard_values import (
     TRADITION_UNANSWERED,
     language_name,
@@ -77,7 +77,7 @@ def human_size(value: Any) -> str:
 
 
 def cell(value: Any) -> str:
-    return "" if value is None else str(plain_from_stored(value)).strip()
+    return "" if value is None else str(plain_if_document(value)).strip()
 
 
 def _first_answer(*values: Any) -> Any:
