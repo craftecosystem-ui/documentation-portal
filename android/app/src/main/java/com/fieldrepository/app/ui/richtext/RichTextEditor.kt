@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -54,6 +55,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -73,12 +75,13 @@ import com.fieldrepository.app.ui.rememberRecordDictationAvailable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
-private fun spanStyleFor(marks: Set<Mark>): SpanStyle {
+private fun spanStyleFor(marks: Set<Mark>, linkColour: Color? = null): SpanStyle {
     val decorations = buildList {
-        if (Mark.UNDERLINE in marks) add(TextDecoration.Underline)
+        if (Mark.UNDERLINE in marks || linkColour != null) add(TextDecoration.Underline)
         if (Mark.STRIKETHROUGH in marks) add(TextDecoration.LineThrough)
     }
     return SpanStyle(
+        color = linkColour ?: Color.Unspecified,
         fontWeight = if (Mark.BOLD in marks) FontWeight.Bold else null,
         fontStyle = if (Mark.ITALIC in marks) FontStyle.Italic else null,
         textDecoration = if (decorations.isEmpty()) null else TextDecoration.combine(decorations),
@@ -86,15 +89,26 @@ private fun spanStyleFor(marks: Set<Mark>): SpanStyle {
     )
 }
 
-private fun RichBlock.toAnnotatedString(): AnnotatedString = buildAnnotatedString {
+private fun RichBlock.toAnnotatedString(linkColour: Color): AnnotatedString = buildAnnotatedString {
     for (span in spans) {
-        if (span.marks.isEmpty()) {
+        val linked = if (span.link != null) linkColour else null
+        if (span.marks.isEmpty() && linked == null) {
             append(span.text)
         } else {
             val start = length
             append(span.text)
-            addStyle(spanStyleFor(span.marks), start, length)
+            addStyle(spanStyleFor(span.marks, linked), start, length)
         }
+    }
+}
+
+private fun RichBlock.toLinkedString(linkColour: Color): AnnotatedString = buildAnnotatedString {
+    append(this@toLinkedString.toAnnotatedString(linkColour))
+    var position = 0
+    for (span in spans) {
+        val end = position + span.text.length
+        span.link?.let { addLink(LinkAnnotation.Url(it), position, end) }
+        position = end
     }
 }
 
@@ -255,13 +269,16 @@ fun RichTextEditor(
     var future by remember { mutableStateOf(listOf<Pair<RichDoc, DocRange>>()) }
     var lastWasTyping by remember { mutableStateOf(false) }
 
+    val linkColour = MaterialTheme.colorScheme.primary
+    var linkTarget by remember { mutableStateOf<DocRange?>(null) }
+
     val fields = remember { mutableMapOf<Int, BlockField>() }
     val focusRequesters = remember { mutableStateMapOf<Int, FocusRequester>() }
 
     fun showDoc() {
         fields.forEach { (index, field) ->
             val block = doc.blocks.getOrNull(index) ?: return@forEach
-            field.show(block.toAnnotatedString(), if (selection.focus.block == index) selection.focus.offset else 0)
+            field.show(block.toAnnotatedString(linkColour), if (selection.focus.block == index) selection.focus.offset else 0)
         }
     }
 
@@ -311,7 +328,7 @@ fun RichTextEditor(
         pendingFocus = null
         val _ = attempt { requester.requestFocus() }
         fields[target.block]?.show(
-            doc.blocks.getOrNull(target.block)?.toAnnotatedString() ?: AnnotatedString(""),
+            doc.blocks.getOrNull(target.block)?.toAnnotatedString(linkColour) ?: AnnotatedString(""),
             target.offset,
         )
     }
@@ -366,6 +383,7 @@ fun RichTextEditor(
                         restore(snapshot)
                     }
                 },
+                onLink = { linkTarget = selection },
                 onInsertImage = null,
             )
             if (dictationAvailable) {
@@ -389,6 +407,24 @@ fun RichTextEditor(
                 )
             }
             Spacer(Modifier.height(6.dp))
+        }
+        linkTarget?.let { target ->
+            RichTextLinkDialog(
+                initialLink = linkAt(doc, target),
+                needsText = linkTargetRange(doc, target).isCollapsed(),
+                onSave = { link, words ->
+                    linkTarget = null
+                    commit(insertLink(doc, target, link, words), moveFocus = true)
+                },
+                onRemove = {
+                    linkTarget = null
+                    commit(applyLink(doc, target, null), moveFocus = true)
+                },
+                onDismiss = {
+                    linkTarget = null
+                    pendingFocus = target.focus
+                },
+            )
         }
 
         Column(
@@ -415,7 +451,7 @@ fun RichTextEditor(
                     field = remember(index) {
                         fields.getOrPut(index) {
                             BlockField(
-                                block.toAnnotatedString(),
+                                block.toAnnotatedString(linkColour),
                                 if (selection.focus.block == index) selection.focus.offset else 0,
                             )
                         }
@@ -486,7 +522,8 @@ private fun RichTextBlockRow(
     onBackspaceAtStart: () -> Unit,
     onIndent: (Int) -> Unit,
 ) {
-    val annotated = block.toAnnotatedString()
+    val linkColour = MaterialTheme.colorScheme.primary
+    val annotated = block.toAnnotatedString(linkColour)
     val colour = MaterialTheme.colorScheme.onSurface
     val textEdited by rememberUpdatedState(onTextEdit)
     val selectionChanged by rememberUpdatedState(onSelectionChanged)
@@ -548,46 +585,54 @@ private fun RichTextBlockRow(
             }
         }
 
-        BasicTextField(
-            state = field.state,
-            inputTransformation = typed,
-            outputTransformation = field.spans,
-            enabled = enabled,
-            textStyle = blockTextStyle(block, colour, MaterialTheme.typography.bodyLarge),
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(focusRequester)
-                .onFocusChanged { onFocused(it.isFocused) }
-                .onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (event.key) {
-                        Key.Enter, Key.NumPadEnter -> {
-                            onEnter()
-                            true
-                        }
-                        Key.Backspace -> {
-                            val current = field.state.selection
-                            if (current.collapsed && current.start == 0) {
-                                onBackspaceAtStart()
+        if (!enabled && block.spans.any { it.link != null }) {
+            BasicText(
+                text = block.toLinkedString(linkColour),
+                style = blockTextStyle(block, colour, MaterialTheme.typography.bodyLarge),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            BasicTextField(
+                state = field.state,
+                inputTransformation = typed,
+                outputTransformation = field.spans,
+                enabled = enabled,
+                textStyle = blockTextStyle(block, colour, MaterialTheme.typography.bodyLarge),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester)
+                    .onFocusChanged { onFocused(it.isFocused) }
+                    .onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (event.key) {
+                            Key.Enter, Key.NumPadEnter -> {
+                                onEnter()
                                 true
-                            } else {
-                                false
                             }
-                        }
-                        Key.Tab -> {
-                            if (block.kind.isListItem) {
-                                onIndent(if (event.isShiftPressed) -1 else 1)
-                                true
-                            } else {
-                                false
+                            Key.Backspace -> {
+                                val current = field.state.selection
+                                if (current.collapsed && current.start == 0) {
+                                    onBackspaceAtStart()
+                                    true
+                                } else {
+                                    false
+                                }
                             }
+                            Key.Tab -> {
+                                if (block.kind.isListItem) {
+                                    onIndent(if (event.isShiftPressed) -1 else 1)
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            else -> false
                         }
-                        else -> false
-                    }
-                },
-        )
+                    },
+            )
+        }
     }
 }
 
