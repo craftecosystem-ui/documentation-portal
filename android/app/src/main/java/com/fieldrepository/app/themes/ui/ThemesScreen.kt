@@ -170,12 +170,14 @@ private fun NewCodebookSheet(
         }
         if (needsTarget) {
             val label = kinds.firstOrNull { it.kind == kind }?.label ?: kind
-            OptionSearch(
-                label = label,
-                chosen = target,
-                onChoose = { target = it },
-                search = { q -> search(kind, q) },
-            )
+            key(kind) {
+                OptionSearch(
+                    label = label,
+                    chosen = target,
+                    onChoose = { target = it },
+                    search = { q -> search(kind, q) },
+                )
+            }
         }
         OptionSearch(
             label = ThemesText.seedFromQuestionnaire,
