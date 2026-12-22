@@ -806,6 +806,9 @@ jobs:
       - name: Verify the trace engine's generated files are current
         run: python3 scripts/tools/trace_engine_spec.py --check
 
+      - name: Every web page and Android screen has a screen name
+        run: python3 scripts/tools/screen_registry.py --check
+
   backend-db:
     name: Backend database tests (${{ matrix.shard }} of 2)
     needs: changes
@@ -1298,8 +1301,10 @@ jobs:
           python3 scripts/sync_data_report.py --check
           python3 scripts/sync_field_voices.py --check
           python3 scripts/sync_trace_engine.py --check
+          python3 scripts/sync_usage.py --check
           python3 scripts/sync_common.py --manifest shared/android-common.sha256 --check
           python3 scripts/sync_common.py --manifest shared/backend-common.sha256 --check
+          python3 scripts/sync_common.py --manifest shared/screen-analytics.sha256 --check
 
   comment-stripper:
     name: Comment stripper

@@ -5,6 +5,7 @@ import { PhonesHoldingRecordings } from "@/components/questionnaire/PhonesHoldin
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
+  Activity,
   AudioLines,
   ClipboardCheck,
   ClipboardList,
@@ -202,6 +203,12 @@ export default function AdminHubPage() {
       href: "/settings",
       icon: Settings,
       visible: isMasterAdmin(user)
+    },
+    {
+      label: "Usage",
+      description: "Screen usage, speed and errors.",
+      href: "/settings/usage",
+      icon: Activity
     }
   ];
 
