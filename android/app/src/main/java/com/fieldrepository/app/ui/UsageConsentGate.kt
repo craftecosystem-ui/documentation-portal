@@ -34,6 +34,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,6 +97,11 @@ class UsageDoorState internal constructor(private val store: UsageNoticeStore) {
         answeredAt = null
     }
 
+    private fun restore(saved: List<Any?>) {
+        agreed = saved.getOrNull(0) as? Boolean ?: true
+        answeredAt = saved.getOrNull(1) as? String
+    }
+
     internal fun seedFromDevice() {
         if (notice == null) notice = store.read()
     }
@@ -108,12 +116,22 @@ class UsageDoorState internal constructor(private val store: UsageNoticeStore) {
         }
         fetching = false
     }
+
+    companion object {
+        fun saver(store: UsageNoticeStore): Saver<UsageDoorState, Any> = listSaver(
+            save = { listOf(it.agreed, it.answeredAt) },
+            restore = { saved -> UsageDoorState(store).also { it.seedFromDevice(); it.restore(saved) } },
+        )
+    }
 }
 
 @Composable
 fun rememberUsageDoorState(): UsageDoorState {
     val context = LocalContext.current
-    val state = remember(context) { UsageDoorState(UsageNoticeStore(context)).also { it.seedFromDevice() } }
+    val store = remember(context) { UsageNoticeStore(context) }
+    val state = rememberSaveable(store, saver = UsageDoorState.saver(store)) {
+        UsageDoorState(store).also { it.seedFromDevice() }
+    }
     LaunchedEffect(state) { state.refresh(context) }
     return state
 }
@@ -135,12 +153,15 @@ suspend fun usageAnswerAtTheDoor(
     door: UsageDoorState,
 ): UserDto {
     val gate = user.usageConsentGate ?: return user
-    val changesAnswer = door.answeredAt != null && door.agreed == (gate.state == USAGE_CONSENT_REFUSED)
+    val agreed = door.agreed
+    val answeredAt = door.answeredAt
+    val changesAnswer = answeredAt != null && agreed == (gate.state == USAGE_CONSENT_REFUSED)
     if (!gate.required && !changesAnswer) return user
+    if (door.notice == null) door.refresh(context)
     val version = door.notice?.version?.takeIf { it.isNotBlank() } ?: return user
 
     val recorded = attempt {
-        UsageClient.of(context).recordConsent(usageSignInAnswer(door.agreed, door.answeredAt, version))
+        UsageClient.of(context).recordConsent(usageSignInAnswer(agreed, answeredAt, version))
     }.getOrNull() ?: return user
 
     return attempt { refreshUser() }
@@ -390,8 +411,8 @@ fun UsageConsentGateScreen(
     val online = ConnectivityObserver.isOnline(context)
     var state by remember { mutableStateOf<UsageConsentStateDto?>(null) }
     var read by remember { mutableStateOf<UsageReadState>(UsageReadState.Loading) }
-    var agreed by remember { mutableStateOf(true) }
-    var answeredAt by remember { mutableStateOf<String?>(null) }
+    var agreed by rememberSaveable { mutableStateOf(true) }
+    var answeredAt by rememberSaveable { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var sendError by remember { mutableStateOf<String?>(null) }
     var showTerms by remember { mutableStateOf(false) }
