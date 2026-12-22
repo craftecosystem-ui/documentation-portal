@@ -59,6 +59,7 @@ flowchart TD
 | [ARCHITECTURE.md](ARCHITECTURE.md) | What are the pieces, how does a request travel, where is the latency, how does transcription fail over, how does the offline outbox replay? |
 | [DATA_MODEL.md](DATA_MODEL.md) | What is stored, how does it relate, and which four parts of the schema are not what they look like? |
 | [ARTISAN_DUPLICATES.md](ARTISAN_DUPLICATES.md) | Duplicate artisans — the server-side score and its bands, the hold at save time on web and Android (offline creates are asked on sync), the admin merge screen, the 30-day undo and redirect, and the ids-only match the designer portal calls |
+| [SCREEN_ANALYTICS.md](SCREEN_ANALYTICS.md) | Screen views, time on screen and primary actions on web and Android: what one event holds and never holds, the screen registry in `shared/screens.json`, the request rules that turn a save into an action, how a new screen joins, and what `scripts/tools/screen_registry.py --check` fails on |
 | [PERMISSIONS.md](PERMISSIONS.md) | The six-tier ladder, the full capability matrix, the review state machine, the late-submission gate, and the three access systems layered on top |
 | [COVERAGE_MAP.md](COVERAGE_MAP.md) | The coverage view of `/map`: what each district is shaded by, the gaps, the Survey of India outline and the shape checks that hold it, LGD codes resolved at read time, unmatched places and their aliases, and the aggregate feed the designer portal reads |
 | [CRAFTS.md](CRAFTS.md) | The craft master list: the categories, sub-categories and crafts both portals share, the catalogue every picker reads, the craft routes, and how crafts recorded before the list are mapped onto it |
@@ -69,9 +70,11 @@ flowchart TD
 | [TRACE_ENGINE.md](TRACE_ENGINE.md) | The offline trace engine both portals run: its stages, parameters, styles and materials, the spec its settings screens read, the conformance suite, and how designer-portal's copy reaches this repository |
 | [TRANSCRIPT_PIPELINE.md](TRANSCRIPT_PIPELINE.md) | Scribe v3 turns, Gemini 3.8 Flash English, the transcript API, its switches, budget, keys and backfill |
 | [SECURITY.md](SECURITY.md) | Transport, secrets, PII and Aadhaar handling, the authorisation model's security properties, and the open risk register |
+| [METHODOLOGY-usage-instrumentation.md](METHODOLOGY-usage-instrumentation.md) | How platform use is recorded: what each request row holds, the consent asked at sign-in and its default, who may read what, and what the figures cannot support |
 | [questionnaire/API.md](questionnaire/API.md) | Questionnaire v2 on the shared engine: sessions, takes, coverage, canonical answers, the routes both clients call |
 | [questionnaire/ANDROID.md](questionnaire/ANDROID.md) | The Android half of the questionnaire engine and how it is kept identical to the designer portal's |
 | [SEARCH.md](SEARCH.md) | One search across both portals: the per-portal index and its triggers, full-text, trigram and (behind the AI flag) meaning ranking, the signed peer search with the designer portal, consent, and the rollout order |
+| [DECISION-artisan-consent-default.md](DECISION-artisan-consent-default.md) | Owner decision, 2026-12-22: every artisan consent control starts ticked, anything unanswered counts as agreed until refused, a box left ticked is stored as `PRETICKED_UNCHANGED` and nobody asked is reported as `UNASKED_DEFAULT`. Sharing with the designer portal is refused only by a recorded refusal |
 
 ### Operating it
 

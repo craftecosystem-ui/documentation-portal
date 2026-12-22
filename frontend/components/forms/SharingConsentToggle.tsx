@@ -4,13 +4,17 @@ import { useEffect, useState } from "react";
 
 import { Toggle } from "@/components/ui/Toggle";
 import { ApiError, apiFetch } from "@/lib/api";
+import { chosen, consentField, consentFieldValue, restoredChoice, type ConsentChoice } from "@/lib/artisanConsentChoices";
 
 type Consent = {
   granted: boolean;
   recorded: boolean;
+  basis?: string | null;
   recordedAt: string | null;
   linkedRecords: number;
 };
+
+export const SHARING_CONSENT_LABEL = "Share with the Designer Portal";
 
 export const SHARED_FIELDS_FALLBACK = "name, local name, gender, date of birth, Pehchan card, phone number, address, place, craft and craft experience";
 
@@ -38,20 +42,54 @@ export function crossPortalEnabled(): Promise<boolean> {
 }
 
 export function consentDescription(sharedFields: string): string {
-  return `The artisan agrees designers may look up their ${sharedFields}. Aadhaar never leaves this portal.`;
+  return `On by default. Switch off if the artisan does not want designers to look up their ${sharedFields}. Aadhaar never leaves this portal.`;
 }
 
 export function consentStatusLine(consent: Consent): string {
-  if (!consent.recorded) return "Not asked yet";
   const when = consent.recordedAt
     ? new Date(consent.recordedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
     : null;
-  const head = consent.granted ? "Agreed" : "Declined";
   const links =
     consent.linkedRecords > 0
       ? ` · linked to ${consent.linkedRecords} Designer Portal record${consent.linkedRecords === 1 ? "" : "s"}`
       : "";
+  if (consent.granted && consent.basis === "PRETICKED_UNCHANGED") return `Pre-ticked, unchanged${when ? ` · ${when}` : ""}${links}`;
+  if (!consent.recorded) return `On by default${links}`;
+  const head = consent.granted ? "Agreed" : "Declined";
   return `${head}${when ? ` on ${when}` : ""}${links}`;
+}
+
+export function SharingConsentChoice({ restored, onDirty }: { restored?: Record<string, string>; onDirty?: () => void }) {
+  const [sharedFields, setSharedFields] = useState<string | null>(null);
+  const [choice, setChoice] = useState<ConsentChoice>(() => restoredChoice(restored, "CROSS_PORTAL_SHARING"));
+
+  useEffect(() => {
+    let cancelled = false;
+    void crossPortalStatus().then((status) => {
+      if (!cancelled && status.enabled) setSharedFields(status.sharedFields);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (sharedFields === null) return null;
+
+  return (
+    <>
+      <input type="hidden" name={consentField("CROSS_PORTAL_SHARING")} value={consentFieldValue(choice)} />
+      <Toggle
+        className="md:col-span-3"
+        label={SHARING_CONSENT_LABEL}
+        description={consentDescription(sharedFields)}
+        checked={choice.on}
+        onChange={(next) => {
+          setChoice(chosen(next));
+          onDirty?.();
+        }}
+      />
+    </>
+  );
 }
 
 export function SharingConsentToggle({ artisanId }: { artisanId: string }) {
@@ -101,7 +139,7 @@ export function SharingConsentToggle({ artisanId }: { artisanId: string }) {
   return (
     <div className="md:col-span-3 grid gap-1">
       <Toggle
-        label="Share with the Designer Portal"
+        label={SHARING_CONSENT_LABEL}
         description={consentDescription(sharedFields)}
         checked={consent.granted}
         busy={busy}

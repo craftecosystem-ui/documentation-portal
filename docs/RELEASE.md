@@ -95,6 +95,13 @@ A server-only fix that installed apps can use deploys without waiting for the fu
 
 Releases that change Android or the web keep the full Checks gate.
 
+## Consent ticked by default (feature programme)
+
+Owner decision 2026-12-22 ([DECISION-artisan-consent-default.md](DECISION-artisan-consent-default.md)). No migration: the two `ConsentBasis` values ship with the programme's schema. Run these on the Field Repository after its deploy; the designer portal needs no data step.
+
+1. **Search reindex**, on the box, through SSM, from the backend directory: `python -m scripts.search_reindex`. Artisans with no sharing answer, and the records that name them, become shareable in search.
+2. **Earlier sharing answers into the ledger**, from the backend directory: `python -m scripts.copy_sharing_consent_to_ledger --allow-host <db host>` prints the dry-run report and writes nothing. After the owner approves it, run it again with `--apply --approved-report <report>`. It copies every `ArtisanSharingConsent` answer as an `ARTISAN` / `CROSS_PORTAL_SHARING` row, so exports stop showing those artisans as "Default (not asked)". A second run copies nothing.
+
 ## Field voices for KalaVigyan (0.0.8)
 
 Both portals serve KalaVigyan their transcripts and craft images over three signed peer routes ([FIELD_VOICES.md](FIELD_VOICES.md); contract `science-behind-craft/docs/contracts/field-voices.md`). The migration `20261218100000_field_voices` adds `PUBLICATION` to `ConsentPurpose` and the `FieldVoiceItem`, `FieldVoiceRefresh` and `FieldVoiceCopyRelease` tables; nothing is backfilled. It ships off.

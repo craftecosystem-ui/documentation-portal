@@ -4,9 +4,12 @@ import { useEffect, useState } from "react";
 
 import { Toggle } from "@/components/ui/Toggle";
 import { ApiError } from "@/lib/api";
+import { chosen, consentField, consentFieldValue, restoredChoice, type ConsentChoice } from "@/lib/artisanConsentChoices";
 import { mintKey, questionnaireApi, type ConsentRecord } from "@/lib/questionnaireApi";
 
-type ConsentStatus = Pick<ConsentRecord, "state" | "source" | "recordedAt">;
+type ConsentStatus = Pick<ConsentRecord, "state" | "source" | "recordedAt"> & { basis?: string | null };
+
+export const RECORDING_CONSENT_LABEL = "Recordings may be transcribed";
 
 export const RECORDING_CONSENT_DESCRIPTION =
   "On by default. Switch off if the artisan does not want their recordings sent to a transcription service.";
@@ -16,9 +19,29 @@ export function recordingConsentStatus(consent: ConsentStatus): string {
   const when = consent.recordedAt
     ? new Date(consent.recordedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
     : null;
+  if (consent.state === "GRANTED" && consent.basis === "PRETICKED_UNCHANGED") return `Pre-ticked, unchanged${when ? ` · ${when}` : ""}`;
   const head = consent.state === "GRANTED" ? "Agreed" : "Declined";
   const by = consent.source === "owner attestation" ? " · confirmed by the owner" : "";
   return `${head}${when ? ` on ${when}` : ""}${by}`;
+}
+
+export function RecordingConsentChoice({ restored, onDirty }: { restored?: Record<string, string>; onDirty?: () => void }) {
+  const [choice, setChoice] = useState<ConsentChoice>(() => restoredChoice(restored, "EXTERNAL_PROCESSING"));
+  return (
+    <>
+      <input type="hidden" name={consentField("EXTERNAL_PROCESSING")} value={consentFieldValue(choice)} />
+      <Toggle
+        className="md:col-span-3"
+        label={RECORDING_CONSENT_LABEL}
+        description={RECORDING_CONSENT_DESCRIPTION}
+        checked={choice.on}
+        onChange={(next) => {
+          setChoice(chosen(next));
+          onDirty?.();
+        }}
+      />
+    </>
+  );
 }
 
 export function RecordingConsentToggle({ artisanId }: { artisanId: string }) {
@@ -68,7 +91,7 @@ export function RecordingConsentToggle({ artisanId }: { artisanId: string }) {
       {consent ? (
         <>
           <Toggle
-            label="Recordings may be transcribed"
+            label={RECORDING_CONSENT_LABEL}
             description={RECORDING_CONSENT_DESCRIPTION}
             checked={consent.state !== "REFUSED"}
             busy={busy}

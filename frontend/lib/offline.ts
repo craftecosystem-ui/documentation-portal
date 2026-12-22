@@ -1,6 +1,6 @@
 "use client";
 
-import { ApiError, apiErrorMessage, apiFetch } from "@/lib/api";
+import { ApiError, apiErrorMessage, apiFetch, noteRequestSucceeded } from "@/lib/api";
 import { holdFromPayload } from "@/lib/duplicates";
 import { setSpokenLanguages, spokenLanguagesOf, transcribeFlags } from "@/lib/transcript/uploadChoice";
 import { writeBody } from "@/lib/writeBody";
@@ -334,10 +334,11 @@ async function runSync(): Promise<SyncResult> {
       }
       if (!progress.created) {
         try {
-          const saved = await apiFetch<{ id: string; steps?: Array<{ id: string }> }>(progress.endpoint, {
-            method: progress.method,
-            body: progress.body
-          });
+          const saved = await apiFetch<{ id: string; steps?: Array<{ id: string }> }>(
+            progress.endpoint,
+            { method: progress.method, body: progress.body },
+            { replay: true }
+          );
           const createdId = typeof saved?.id === "string" && saved.id ? saved.id : null;
           if (!createdId) {
             const files = pendingFileCount(progress);
@@ -508,6 +509,7 @@ export async function saveOrQueue<T extends { id: string }>({
       body: payload,
       media: (media ?? []).filter((batch) => batch.files.length)
     });
+    noteRequestSucceeded(method, endpoint);
     return { queued: true } as const;
   };
 

@@ -188,6 +188,26 @@ export const APP_VERSION_CODE: string | null = /^[1-9]\d{0,8}$/.test((process.en
   ? (process.env.NEXT_PUBLIC_BUILD_NUMBER ?? "").trim()
   : null;
 
+export const CLIENT_APP = "web";
+
+type RequestListener = (method: string, path: string) => void;
+
+const requestListeners = new Set<RequestListener>();
+
+export function onRequestSucceeded(listener: RequestListener): () => void {
+  requestListeners.add(listener);
+  return () => requestListeners.delete(listener);
+}
+
+export function noteRequestSucceeded(method: string, path: string): void {
+  for (const listener of [...requestListeners]) {
+    try {
+      listener(method.toUpperCase(), path);
+    } catch {
+    }
+  }
+}
+
 let clockOffsetMs: number | null = null;
 let clockOffsetAt = 0;
 
@@ -203,7 +223,7 @@ export function recordClockOffset(dateHeader: string | null, sentAt: number, now
   clockOffsetAt = now;
 }
 
-export type ApiFetchOptions = { redirectOn401?: boolean };
+export type ApiFetchOptions = { redirectOn401?: boolean; replay?: boolean };
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}, options: ApiFetchOptions = {}): Promise<T> {
   return (await apiFetchWithHeaders<T>(path, init, options)).body;
@@ -225,6 +245,7 @@ export async function apiFetchWithHeaders<T>(
   headers.set("X-Client-Time", new Date(sentAt).toISOString());
   headers.set("X-App-Version", APP_VERSION);
   headers.set("X-App-Platform", APP_PLATFORM);
+  headers.set("X-Client-App", CLIENT_APP);
   if (APP_VERSION_CODE) headers.set("X-App-Version-Code", APP_VERSION_CODE);
   for (const [name, value] of Object.entries(outboxHeaders())) if (!headers.has(name)) headers.set(name, value);
 
@@ -237,6 +258,7 @@ export async function apiFetchWithHeaders<T>(
   recordClockOffset(response.headers.get("date"), sentAt);
   const method = (init.method ?? "GET").toUpperCase();
 
+  if (response.ok && !options.replay) noteRequestSucceeded(method, path);
   if (response.status === 204) {
     announceWrite(path, method);
     return { body: undefined as T, headers: response.headers };
@@ -269,6 +291,34 @@ export async function apiFetchWithHeaders<T>(
 
   announceWrite(path, method);
   return { body: body as T, headers: response.headers };
+}
+
+export type QuietDelivery = "delivered" | "refused" | "retry";
+
+export function beaconQuietly(path: string, body: unknown): boolean {
+  if (typeof navigator === "undefined" || typeof navigator.sendBeacon !== "function") return false;
+  return navigator.sendBeacon(`${API_BASE}/api${path}`, new Blob([JSON.stringify(body)], { type: "application/json" }));
+}
+
+export async function postQuietly(path: string, body: unknown): Promise<QuietDelivery> {
+  try {
+    const response = await fetch(`${API_BASE}/api${path}`, {
+      method: "POST",
+      keepalive: true,
+      cache: "no-store",
+      headers: {
+        "Content-Type": "application/json",
+        "X-App-Version": APP_VERSION,
+        "X-App-Platform": APP_PLATFORM,
+        "X-Client-App": CLIENT_APP
+      },
+      body: JSON.stringify(body)
+    });
+    if (response.ok) return "delivered";
+    return response.status >= 500 || response.status === 429 ? "retry" : "refused";
+  } catch {
+    return "retry";
+  }
 }
 
 export function buildQuery(params: Record<string, string | number | undefined | null>) {

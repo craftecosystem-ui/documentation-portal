@@ -152,6 +152,7 @@ export function upstreamHeaders(request: Request, token: string | null, source: 
   request.headers.forEach((value, name) => {
     if (FORWARDED_REQUEST_HEADERS.has(name.toLowerCase())) headers.set(name, value);
   });
+  if (!headers.has("x-client-app")) headers.set("x-client-app", "web");
   const callerAuthorization = request.headers.get("authorization");
   if (token) headers.set("authorization", `Bearer ${token}`);
   else if (callerAuthorization) headers.set("authorization", callerAuthorization);

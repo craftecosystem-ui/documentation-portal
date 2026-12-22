@@ -15,8 +15,9 @@ data class CrossPortalStatusDto(
 
 @Serializable
 data class SharingConsentDto(
-    val granted: Boolean = false,
+    val granted: Boolean = true,
     val recorded: Boolean = false,
+    val basis: String? = null,
     val recordedAt: String? = null,
     val linkedRecords: Int = 0,
 )
@@ -56,15 +57,18 @@ object SharingConsentCopy {
     const val SHARED_FIELDS_FALLBACK = "name, local name, gender, date of birth, Pehchan card, phone number, address, place, craft and craft experience"
 
     fun description(sharedFields: String?): String =
-        "The artisan agrees designers may look up their ${sharedFields?.trim()?.ifBlank { null } ?: SHARED_FIELDS_FALLBACK}. Aadhaar never leaves this portal."
+        "On by default. Switch off if the artisan does not want designers to look up their ${sharedFields?.trim()?.ifBlank { null } ?: SHARED_FIELDS_FALLBACK}. Aadhaar never leaves this portal."
     const val SAVE_FAILED = "Couldn't save. Try again."
 
     fun status(consent: SharingConsentDto, date: String?): String {
-        if (!consent.recorded) return "Not asked yet"
-        val head = if (consent.granted) "Agreed" else "Declined"
         val links = if (consent.linkedRecords > 0) {
             " · linked to ${consent.linkedRecords} Designer Portal record${if (consent.linkedRecords == 1) "" else "s"}"
         } else ""
+        if (consent.granted && consent.basis == ConsentBasis.PRETICKED_UNCHANGED.wire) {
+            return "Pre-ticked, unchanged" + (date?.let { " · $it" } ?: "") + links
+        }
+        if (!consent.recorded) return "On by default$links"
+        val head = if (consent.granted) "Agreed" else "Declined"
         return head + (date?.let { " on $it" } ?: "") + links
     }
 }
