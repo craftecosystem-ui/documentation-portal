@@ -61,11 +61,13 @@ the server accepted becomes an action through the first rule whose method and ro
 client in an OkHttp interceptor, against the screen in front when the request started.
 
 A save that waits in an outbox is counted once, when it is queued, against the screen in front,
-and not again when it is sent. The web counts it in `queueOffline`, and the replay passes
-`{ replay: true }`. On Android every outbox calls `trackAction(...)` where it queues: the record
-outbox, the questionnaire session and consent queues, transcript edits, form authoring and
-inspection notes. Each file waiting with a save counts as one upload. Each outbox sends its queue
-inside `sendQueued { }`. `CountedCalls`, the API client's call factory, tags the requests made
+and not again when it is sent. The web counts it with `noteRequestSucceeded` beside `queueOffline`,
+and the replay passes `{ replay: true }`; a queued file's upload is counted when the web sends it.
+On Android every outbox calls `trackAction(...)` where it queues: the record outbox, the
+questionnaire session and consent queues, transcript edits, form authoring and inspection notes.
+Android also counts each queued file as one upload when it is queued, because its outbox often
+sends from the background, where no screen is in front. Each outbox sends its queue inside
+`sendQueued { }`. `CountedCalls`, the API client's call factory, tags the requests made
 there, and the interceptor skips tagged requests. A new outbox does the same. Design-workshop
 stages are drafts, not an outbox: a stage push is counted when it is sent.
 

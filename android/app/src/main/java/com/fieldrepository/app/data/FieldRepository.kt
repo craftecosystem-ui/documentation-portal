@@ -2276,7 +2276,7 @@ class FieldRepository(
     }
 
     private fun queuedActions(kind: String, type: String, steps: Int, files: Int): List<ScreenAction> {
-        val change = when (kind) {
+        val change: List<ScreenAction> = when (kind) {
             OutboxKind.ATTACH -> emptyList()
             OutboxKind.SEQUENCE -> List(steps) { ScreenAction.SAVE }
             OutboxKind.ACTION -> listOf(
