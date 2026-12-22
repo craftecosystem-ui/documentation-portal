@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import quote
 
 from app.core.db import db
 from app.services import archive_portal
@@ -17,11 +18,8 @@ RUNNING = "RUNNING"
 DONE = "DONE"
 FAILED = "FAILED"
 DELETED = "DELETED"
-MINE = "mine"
-SHARED = "shared"
 LIST_MAX = 50
-SHARED_SCAN_MAX = 1000
-SUMMARY_CHARS = 280
+SCOPE_SCAN_MAX = 1000
 ERROR_MAX_CHARS = 300
 TOMBSTONE_DAYS = 2
 
@@ -45,8 +43,15 @@ def _iso(value: Any) -> str | None:
 
 
 async def create(
-    *, asker: Any, scope: Scope, label: str, question: str, section_id: str | None
+    *,
+    asker: Any,
+    scope: Scope,
+    label: str,
+    question: str,
+    section_id: str | None,
+    status: str,
 ) -> Any:
+    running = status == RUNNING
     return await db.archiveanswer.create(
         data={
             "askedBy": {"connect": {"id": user_id(asker)}},
@@ -56,7 +61,9 @@ async def create(
             "scopeLabel": label,
             "sectionId": section_id,
             "question": question,
-            "status": QUEUED,
+            "status": status,
+            "attempts": 1 if running else 0,
+            "startedAt": datetime.now(UTC) if running else None,
         }
     )
 
@@ -152,6 +159,10 @@ def _cited(row: Any) -> list[dict[str, Any]]:
     return [c for c in (row.citations or []) if isinstance(c, dict) and c.get("mediaId")]
 
 
+def open_path(media_id: str, start_ms: int) -> str:
+    return f"/media/{quote(media_id, safe='')}?t={max(0, start_ms) // 1000}"
+
+
 def _citations(
     row: Any, recs: dict[str, dict[str, Any]], readable: set[str]
 ) -> list[dict[str, Any]]:
@@ -169,30 +180,44 @@ def _citations(
                 "startMs": start,
                 "endMs": max(int(item.get("endMs") or 0), start),
                 "quote": item.get("quote"),
-                "recordingTitle": rec["title"],
-                "recordedOn": rec["recorded"],
-                "mediaType": rec["mediaType"],
+                "openPath": open_path(media_id, start),
+                "recording": {
+                    "title": rec["title"],
+                    "recorded": rec["recorded"],
+                    "mediaType": rec["mediaType"],
+                },
             }
         )
     return out
 
 
-def _out(row: Any, viewer: Any, names: dict[str, str], *, sees_spend: bool) -> dict[str, Any]:
+def _view(
+    row: Any,
+    viewer: Any,
+    *,
+    recs: dict[str, dict[str, Any]],
+    readable: set[str],
+    names: dict[str, str],
+    sees_spend: bool,
+) -> dict[str, Any]:
     mine = _mine(row, viewer)
     return {
         "id": row.id,
-        "question": row.question,
-        "scopeKind": row.scopeKind,
-        "scopeId": row.scopeId,
-        "scopeIds": list(row.scopeIds or []),
-        "scopeLabel": row.scopeLabel,
-        "sectionId": row.sectionId,
         "status": row.status,
+        "scope": {
+            "kind": row.scopeKind,
+            "id": row.scopeId,
+            "ids": list(row.scopeIds or []),
+            "label": row.scopeLabel,
+        },
+        "sectionId": row.sectionId,
+        "question": row.question,
         "covered": bool(row.covered),
         "answer": row.answer,
-        "recordingCount": row.recordingCount,
-        "passageCount": row.passageCount,
-        "withheldCount": row.withheldCount,
+        "citations": _citations(row, recs, readable),
+        "recordings": row.recordingCount,
+        "passages": row.passageCount,
+        "withheld": row.withheldCount,
         "truncated": bool(row.truncated),
         "retrieval": row.retrieval,
         "model": gemini.display_name(row.model) if row.model else None,
@@ -200,7 +225,7 @@ def _out(row: Any, viewer: Any, names: dict[str, str], *, sees_spend: bool) -> d
         "shared": bool(row.shared),
         "mine": mine,
         "askedBy": {"id": row.askedById, "name": names.get(row.askedById, "")},
-        "createdAt": _iso(row.createdAt),
+        "askedAt": _iso(row.createdAt),
         "finishedAt": _iso(row.finishedAt),
         "error": row.error if row.status == FAILED else None,
         "canShare": mine and row.status == DONE,
@@ -208,47 +233,58 @@ def _out(row: Any, viewer: Any, names: dict[str, str], *, sees_spend: bool) -> d
     }
 
 
-async def full_view(row: Any, viewer: Any) -> dict[str, Any]:
-    wanted = sorted({*(row.sourceMediaIds or []), *(str(c["mediaId"]) for c in _cited(row))})
-    readable = await retrieval.readable_ids_of(wanted, viewer)
-    if not _may_open(row, viewer, readable):
-        raise AnswerNotFound(row.id)
-    recs = await retrieval.recordings(sorted({str(c["mediaId"]) for c in _cited(row)}))
-    names = await _names([row])
-    view = _out(row, viewer, names, sees_spend=archive_portal.may_see_spend(viewer))
-    view["citations"] = _citations(row, recs, readable)
-    return view
+async def _readable(rows: list[Any], viewer: Any) -> set[str]:
+    wanted = {m for row in rows for m in (row.sourceMediaIds or [])}
+    wanted |= {str(c["mediaId"]) for row in rows for c in _cited(row)}
+    return await retrieval.readable_ids_of(sorted(wanted), viewer)
 
 
-async def _summaries(rows: list[Any], viewer: Any) -> list[dict[str, Any]]:
+async def _views(rows: list[Any], viewer: Any, readable: set[str]) -> list[dict[str, Any]]:
+    recs = await retrieval.recordings(
+        sorted({str(c["mediaId"]) for row in rows for c in _cited(row)})
+    )
     names = await _names(rows)
     sees_spend = archive_portal.may_see_spend(viewer)
-    out = []
-    for row in rows:
-        view = _out(row, viewer, names, sees_spend=sees_spend)
-        if len(view["answer"]) > SUMMARY_CHARS:
-            view["answer"] = view["answer"][: SUMMARY_CHARS - 1].rstrip() + "…"
-        out.append(view)
-    return out
+    return [
+        _view(row, viewer, recs=recs, readable=readable, names=names, sees_spend=sees_spend)
+        for row in rows
+    ]
+
+
+async def view_of(row: Any, viewer: Any) -> dict[str, Any]:
+    readable = await _readable([row], viewer)
+    if not _may_open(row, viewer, readable):
+        raise AnswerNotFound(row.id)
+    return (await _views([row], viewer, readable))[0]
 
 
 async def get(viewer: Any, answer_id: str) -> dict[str, Any]:
     row = await db.archiveanswer.find_unique(where={"id": answer_id})
     if row is None:
         raise AnswerNotFound(answer_id)
-    return await full_view(row, viewer)
+    return await view_of(row, viewer)
 
 
-def _where(view: str, viewer: Any, scope_kind: str | None, scope_id: str | None) -> dict[str, Any]:
-    where: dict[str, Any] = (
-        {"askedById": user_id(viewer), "status": {"not": DELETED}}
-        if view == MINE
-        else {"shared": True, "status": DONE}
-    )
-    if scope_kind:
-        where["scopeKind"] = scope_kind
-        where["scopeId"] = scope_id
-    return where
+ORDER = [{"createdAt": "desc"}, {"id": "desc"}]
+
+
+async def list_mine(viewer: Any, *, cursor: str | None, limit: int) -> dict[str, Any]:
+    size = max(1, min(int(limit), LIST_MAX))
+    where = {"askedById": user_id(viewer), "status": {"not": DELETED}}
+    args: dict[str, Any] = {"where": where, "order": ORDER, "take": size + 1}
+    if cursor:
+        args["cursor"] = {"id": cursor}
+        args["skip"] = 1
+    rows = await db.archiveanswer.find_many(**args)
+    total = await db.archiveanswer.count(where=where)
+    shown = rows[:size]
+    readable = await _readable(shown, viewer)
+    return {
+        "items": await _views(shown, viewer, readable),
+        "nextCursor": shown[-1].id if len(rows) > size and shown else None,
+        "total": total,
+        "capped": False,
+    }
 
 
 def _window(rows: list[Any], cursor: str | None, size: int) -> tuple[list[Any], str | None]:
@@ -261,44 +297,24 @@ def _window(rows: list[Any], cursor: str | None, size: int) -> tuple[list[Any], 
     return page, (page[-1].id if more and page else None)
 
 
-async def page(
-    viewer: Any,
-    *,
-    view: str,
-    scope_kind: str | None,
-    scope_id: str | None,
-    cursor: str | None,
-    limit: int,
+async def list_for_scope(
+    viewer: Any, *, scope_kind: str, scope_id: str, cursor: str | None, limit: int
 ) -> dict[str, Any]:
     size = max(1, min(int(limit), LIST_MAX))
-    where = _where(view, viewer, scope_kind, scope_id)
-    order = [{"createdAt": "desc"}, {"id": "desc"}]
-    if view == MINE:
-        args: dict[str, Any] = {"where": where, "order": order, "take": size + 1}
-        if cursor:
-            args["cursor"] = {"id": cursor}
-            args["skip"] = 1
-        rows, total = (
-            await db.archiveanswer.find_many(**args),
-            await db.archiveanswer.count(where=where),
-        )
-        shown = rows[:size]
-        return {
-            "items": await _summaries(shown, viewer),
-            "nextCursor": shown[-1].id if len(rows) > size and shown else None,
-            "total": total,
-            "capped": False,
-        }
-    rows = await db.archiveanswer.find_many(where=where, order=order, take=SHARED_SCAN_MAX + 1)
-    capped = len(rows) > SHARED_SCAN_MAX
-    rows = rows[:SHARED_SCAN_MAX]
-    readable = await retrieval.readable_ids_of(
-        sorted({m for row in rows for m in (row.sourceMediaIds or [])}), viewer
-    )
+    where: dict[str, Any] = {
+        "scopeKind": scope_kind,
+        "scopeId": scope_id,
+        "status": {"not": DELETED},
+        "OR": [{"askedById": user_id(viewer)}, {"shared": True, "status": DONE}],
+    }
+    rows = await db.archiveanswer.find_many(where=where, order=ORDER, take=SCOPE_SCAN_MAX + 1)
+    capped = len(rows) > SCOPE_SCAN_MAX
+    rows = rows[:SCOPE_SCAN_MAX]
+    readable = await _readable(rows, viewer)
     openable = [row for row in rows if _may_open(row, viewer, readable)]
     shown, next_cursor = _window(openable, cursor, size)
     return {
-        "items": await _summaries(shown, viewer),
+        "items": await _views(shown, viewer, readable),
         "nextCursor": next_cursor,
         "total": len(openable),
         "capped": capped,
@@ -311,7 +327,7 @@ async def _owned(viewer: Any, answer_id: str, *, admin_may: bool) -> Any:
         raise AnswerNotFound(answer_id)
     if _mine(row, viewer) or (admin_may and archive_portal.is_content_admin(viewer)):
         return row
-    await full_view(row, viewer)
+    await view_of(row, viewer)
     raise AnswerForbidden(answer_id)
 
 
@@ -320,7 +336,7 @@ async def set_shared(viewer: Any, answer_id: str, shared: bool) -> dict[str, Any
     if shared and row.status != DONE:
         raise AnswerNotFinished(answer_id)
     updated = await db.archiveanswer.update(where={"id": row.id}, data={"shared": bool(shared)})
-    return await full_view(updated, viewer)
+    return await view_of(updated, viewer)
 
 
 async def delete(viewer: Any, answer_id: str) -> None:

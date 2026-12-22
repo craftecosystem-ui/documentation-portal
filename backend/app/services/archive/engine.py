@@ -25,14 +25,14 @@ from app.transcription.transcript import archive_prompt, gemini, insight
 logger = logging.getLogger(__name__)
 
 KIND_ARCHIVE_ASK = "ARCHIVE_ASK"
-KIND_REPORT_SECTION = "REPORT_SECTION"
 ATTEMPTS_MAX = 3
-STALE_RUN_SECONDS = 10 * 60
+STALE_RUN_SECONDS = 20 * 60
 PASS_SECONDS = 30.0
 SECTION_QUESTION = "What did people say about {title}?"
 BUDGET_SPENT = "This month's transcription budget is used up."
 INTERRUPTED = "The answer was interrupted. Ask again."
 GONE = "The asker's account is gone."
+UNAVAILABLE = "Answers can't be found right now. Try again later."
 
 
 class ArchiveRefused(Exception):
@@ -62,7 +62,7 @@ async def spend_gate() -> list[ApiKey]:
         raise ArchiveRefused("BUDGET_PAUSED", BUDGET_SPENT, 409)
     keys = await pipeline.gemini_keys()
     if not keys:
-        raise ArchiveRefused("AI_UNAVAILABLE", gemini.MESSAGES[gemini.UNAVAILABLE], 503)
+        raise ArchiveRefused("AI_UNAVAILABLE", UNAVAILABLE, 503)
     return keys
 
 
@@ -97,10 +97,27 @@ async def _section(section_id: str) -> tuple[str, str, list[str]]:
         raise _not_found() from None
 
 
+@dataclass(frozen=True)
+class Focus:
+    section_id: str | None = None
+    text: str = ""
+    only: tuple[str, ...] | None = None
+
+
+async def _section_focus(section_id: str, prompt: str | None) -> tuple[str, Focus]:
+    title, text, targeted = await _section(section_id)
+    question = archive_prompt.clean_question(prompt or "") or SECTION_QUESTION.format(
+        title=title or "this section"
+    )
+    return question, Focus(section_id, f"{question} {text}", tuple(targeted))
+
+
 async def gather(
-    viewer: Any, scope: Scope, text: str, *, only: list[str] | None = None
+    viewer: Any, scope: Scope, text: str, *, only: tuple[str, ...] | list[str] | None = None
 ) -> tuple[retrieval.Gathered, archive_prompt.Plan]:
-    gathered = await retrieval.gather(scope, text, viewer, only=only)
+    gathered = await retrieval.gather(
+        scope, text, viewer, only=list(only) if only is not None else None
+    )
     return gathered, archive_prompt.pack(gathered.passages)
 
 
@@ -111,12 +128,13 @@ async def answer(
     keys: list[ApiKey],
     post: Callable[..., Any] | None = None,
 ) -> archive_prompt.ArchiveResult:
-    if not plan.passages:
+    if not plan.batches:
         return archive_prompt.ArchiveResult(False, archive_prompt.NOT_COVERED)
     try:
         return await asyncio.to_thread(archive_prompt.answer, question, plan, keys=keys, post=post)
     except gemini.GeminiError as exc:
-        raise ArchiveRefused("AI_UNAVAILABLE", str(exc), 503) from None
+        logger.warning("archive answer failed: %s", exc)
+        raise ArchiveRefused("AI_UNAVAILABLE", UNAVAILABLE, 503) from None
 
 
 async def compose(
@@ -132,12 +150,12 @@ async def compose(
     return Composed(gathered, plan, await answer(question, plan, keys=keys, post=post))
 
 
-async def _record(result: archive_prompt.ArchiveResult, kind: str) -> None:
+async def _record(result: archive_prompt.ArchiveResult) -> None:
     if not result.calls:
         return
     await transcript_store.record_spend(
         media_id=None,
-        kind=kind,
+        kind=KIND_ARCHIVE_ASK,
         model=result.model,
         key_ref=None,
         input_tokens=result.input_tokens,
@@ -147,26 +165,78 @@ async def _record(result: archive_prompt.ArchiveResult, kind: str) -> None:
     await pipeline.check_budget()
 
 
-async def ask(
-    viewer: Any, scope: Scope, question: str, *, section_id: str | None = None
-) -> dict[str, Any]:
-    question = archive_prompt.clean_question(question)
+async def _start(
+    viewer: Any, scope: Scope, question: str, focus: Focus, *, queue: bool
+) -> tuple[Any, retrieval.Gathered, archive_prompt.Plan, list[ApiKey]]:
     scope = _checked(scope)
     label = await _label(scope, viewer)
     await _require_readable(scope, viewer)
-    if section_id:
-        await _section(section_id)
-    await spend_gate()
-    await cap.ensure_ask_room(viewer)
+    keys = await spend_gate()
+    await cap.ensure_room(viewer)
     await cap.take_allowance(viewer)
     try:
+        gathered, plan = await gather(viewer, scope, focus.text or question, only=focus.only)
+        status = answers.QUEUED if queue and not plan.inline else answers.RUNNING
         row = await answers.create(
-            asker=viewer, scope=scope, label=label, question=question, section_id=section_id
+            asker=viewer,
+            scope=scope,
+            label=label,
+            question=question,
+            section_id=focus.section_id,
+            status=status,
         )
     except BaseException:
         await cap.refund_allowance(viewer)
         raise
-    return await answers.full_view(row, viewer)
+    return row, gathered, plan, keys
+
+
+async def _settle(
+    viewer: Any,
+    row: Any,
+    question: str,
+    gathered: retrieval.Gathered,
+    plan: archive_prompt.Plan,
+    keys: list[ApiKey],
+) -> Any:
+    try:
+        result = await answer(question, plan, keys=keys)
+    except ArchiveRefused as exc:
+        await answers.fail(row.id, exc.message)
+        await cap.refund_allowance(viewer)
+        raise
+    if not result.calls:
+        await cap.refund_allowance(viewer)
+    await _record(result)
+    await answers.finish(row.id, gathered, plan, result)
+    return await db.archiveanswer.find_unique(where={"id": row.id})
+
+
+async def ask(
+    viewer: Any, scope: Scope, question: str, *, focus: Focus | None = None
+) -> tuple[int, dict[str, Any]]:
+    focus = focus or Focus()
+    question = archive_prompt.clean_question(question)
+    row, gathered, plan, keys = await _start(viewer, scope, question, focus, queue=True)
+    if row.status == answers.QUEUED:
+        return 202, await answers.view_of(row, viewer)
+    try:
+        done = await _settle(viewer, row, question, gathered, plan, keys)
+    except ArchiveRefused:
+        done = await db.archiveanswer.find_unique(where={"id": row.id})
+    return 200, await answers.view_of(done, viewer)
+
+
+async def ask_section(
+    viewer: Any,
+    *,
+    workshop_id: str,
+    section_id: str,
+    prompt: str | None = None,
+    workshop_kind: str = "WORKSHOP",
+) -> tuple[int, dict[str, Any]]:
+    question, focus = await _section_focus(section_id, prompt)
+    return await ask(viewer, Scope(workshop_kind, workshop_id), question, focus=focus)
 
 
 async def synthesise_section(
@@ -176,38 +246,13 @@ async def synthesise_section(
     section_id: str,
     prompt: str | None = None,
     workshop_kind: str = "WORKSHOP",
-    keys: list[ApiKey] | None = None,
-    post: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
-    scope = _checked(Scope(workshop_kind, workshop_id))
-    await _label(scope, viewer)
-    title, focus, targeted = await _section(section_id)
-    question = archive_prompt.clean_question(prompt or "") or SECTION_QUESTION.format(
-        title=title or "this section"
+    question, focus = await _section_focus(section_id, prompt)
+    row, gathered, plan, keys = await _start(
+        viewer, Scope(workshop_kind, workshop_id), question, focus, queue=False
     )
-    keys = keys if keys is not None else await spend_gate()
-    gathered, plan = await gather(viewer, scope, f"{question} {focus}", only=targeted)
-    result = await answer(question, plan, keys=keys, post=post)
-    await _record(result, KIND_REPORT_SECTION)
-    return {
-        "sectionId": section_id,
-        "title": title,
-        "question": question,
-        "covered": result.covered,
-        "answer": result.answer,
-        "citations": [
-            {k: v for k, v in c.as_json().items() if k != "endMs"} for c in result.citations
-        ],
-        "withheldCount": gathered.withheld,
-        "truncated": gathered.truncated or plan.left_out > 0,
-        "recordingCount": len(plan.media_ids),
-        "passageCount": len(plan.passages),
-        "retrieval": gathered.retrieval,
-        "model": result.model,
-        "costUsd": round(float(result.cost_usd or 0.0), 6),
-        "inputTokens": result.input_tokens,
-        "outputTokens": result.output_tokens,
-    }
+    done = await _settle(viewer, row, question, gathered, plan, keys)
+    return await answers.view_of(done, viewer)
 
 
 _CLAIM_SQL = (
@@ -236,14 +281,14 @@ async def _run(answer_id: str) -> bool:
     if viewer is None:
         await answers.fail(row.id, GONE)
         return False
-    only = None
+    focus = Focus()
     if row.sectionId:
-        _title, _focus, only = await _section(row.sectionId)
+        _question, focus = await _section_focus(row.sectionId, row.question)
     keys = await spend_gate()
     scope = _checked(Scope(row.scopeKind, row.scopeId, tuple(row.scopeIds or ())))
-    gathered, plan = await gather(viewer, scope, row.question, only=only)
+    gathered, plan = await gather(viewer, scope, focus.text or row.question, only=focus.only)
     result = await answer(row.question, plan, keys=keys)
-    await _record(result, KIND_ARCHIVE_ASK)
+    await _record(result)
     await answers.finish(row.id, gathered, plan, result)
     return result.calls > 0
 

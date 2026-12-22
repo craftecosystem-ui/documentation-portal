@@ -13,11 +13,13 @@ from app.services.archive.scope import Bind, Scope, UnknownScope, checked, claus
 from app.services.concurrency import gather_reads
 from app.transcription.transcript import insight
 from app.transcription.transcript.archive_prompt import (
+    BATCH_CHARS,
+    BATCHES_MAX,
     PASSAGE_OVERHEAD_CHARS,
     Passage,
     Recording,
 )
-from app.transcription.transcript.citations import CONTEXT_MAX_CHARS, CiteTurn
+from app.transcription.transcript.citations import CiteTurn
 
 FULL = "FULL"
 LEXICAL = "LEXICAL"
@@ -299,7 +301,7 @@ async def _lexical(readable: list[str], text: str, found: Gathered) -> None:
     if not hits:
         return
     found.retrieval = LEXICAL
-    room = CONTEXT_MAX_CHARS
+    room = BATCH_CHARS * BATCHES_MAX
     ordered = _by_media(hits)
     kept: list[dict[str, Any]] = []
     rows: list[dict[str, Any]] = []
@@ -326,7 +328,7 @@ async def gather(
     found.readable = len(readable)
     if not readable:
         return found
-    if await scope_size(readable) <= CONTEXT_MAX_CHARS:
+    if await scope_size(readable) <= BATCH_CHARS:
         allowed, found.withheld = await consented(readable)
         if allowed:
             found.retrieval = FULL
