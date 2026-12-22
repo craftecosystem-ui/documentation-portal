@@ -24,6 +24,7 @@ RETRYING = "The report could not be finished just now. It will try again shortly
 GAVE_UP = "The report could not be finished. Make it again."
 SUMMARY_FAILED = "Summaries could not be written just now. It will try again shortly."
 DAILY_SPENT = cap.ASKS_SPENT.format(limit=cap.ASK_DAILY_LIMIT)
+RETRIED_REFUSALS = frozenset({"AI_UNAVAILABLE", "CONSENT_CHANGED"})
 PENDING_LINE = "Summary to follow. Make the report again to add it."
 HALTS = {
     "BUDGET_PAUSED": "This month's transcription budget is used up, so {n} without a summary. "
@@ -63,7 +64,7 @@ async def _ask(requester: Any, facts: Inputs, progress: Progress, report_id: str
                 progress.wait_seconds = exc.retry_after_seconds
             return
         except engine.ArchiveRefused as exc:
-            if exc.code == "AI_UNAVAILABLE":
+            if exc.code in RETRIED_REFUSALS:
                 progress.retry = True
                 return
             progress.halt = "BUDGET_PAUSED" if exc.code == "BUDGET_PAUSED" else None
