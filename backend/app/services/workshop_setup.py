@@ -23,7 +23,7 @@ from app.services import (
     workshop_setup_portal as portal,
 )
 from app.services.artisan_form_contract import DATES_REQUIRED_CONTRACT
-from app.services.records import apply_status_policy_create, merge_field_provenance
+from app.services.records import apply_status_policy_create, contains, merge_field_provenance
 from app.services.workshop_access import enum_str, link_workshop_artisan, resolve_workshop_access
 
 GRANTED = "GRANTED"
@@ -81,7 +81,7 @@ async def _roster_counts(workshop_ids: list[str]) -> dict[str, int]:
 async def sources(user: Any, *, search: str | None = None) -> dict[str, Any]:
     where = _copyable_where(user)
     if search and search.strip():
-        where = {"AND": [where, {"title": {"contains": search.strip(), "mode": "insensitive"}}]}
+        where = {"AND": [where, {"title": contains(search.strip())}]}
     total = await db.workshop.count(where=where)
     rows = await db.workshop.find_many(
         where=where,

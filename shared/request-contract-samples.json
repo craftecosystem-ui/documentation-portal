@@ -106,7 +106,9 @@
   "booleans": {},
   "overrides": {
     "QConsentPost": {
-      "state": "GRANTED"
+      "purpose": "EXTERNAL_PROCESSING",
+      "state": "GRANTED",
+      "basis": "VERBAL_RECORDED"
     },
     "ArtisanConsentRequest": {
       "state": "GRANTED"
