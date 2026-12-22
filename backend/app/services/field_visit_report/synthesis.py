@@ -7,7 +7,7 @@ from app.core.db import db
 from app.services.archive import engine
 from app.services.field_visit_report.inputs import SectionInput
 
-CITATION_KEYS = ("mediaId", "turnId", "startMs", "endMs", "quote", "recording")
+CITATION_KEYS = ("mediaId", "turnId", "startMs", "endMs", "quote", "openPath", "recording")
 
 
 @dataclass(frozen=True)
