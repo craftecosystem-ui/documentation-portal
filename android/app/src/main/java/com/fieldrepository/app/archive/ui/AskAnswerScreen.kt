@@ -267,7 +267,7 @@ private fun AnswerBody(
 }
 
 @Composable
-private fun CitationRow(citation: ArchiveCitation, onPlay: () -> Unit) {
+internal fun CitationRow(citation: ArchiveCitation, onPlay: () -> Unit) {
     val source = listOfNotNull(
         citation.recording.title?.takeIf { it.isNotBlank() },
         citation.recording.recorded?.takeIf { it.isNotBlank() },
@@ -303,7 +303,7 @@ private fun CitationRow(citation: ArchiveCitation, onPlay: () -> Unit) {
     }
 }
 
-private fun citationEntry(citation: ArchiveCitation): ExplorerEntry = ExplorerEntry(
+internal fun citationEntry(citation: ArchiveCitation): ExplorerEntry = ExplorerEntry(
     name = citation.recording.title?.takeIf { it.isNotBlank() } ?: citation.mediaId,
     path = citation.mediaId,
     mediaId = citation.mediaId,
