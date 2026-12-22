@@ -7,6 +7,7 @@
   ],
   "placeholder": "Sample text",
   "fields": {
+    "at": "2026-11-13T05:26:00Z",
     "state": "Uttar Pradesh",
     "district": "Agra",
     "village": "Taj Ganj",
@@ -67,7 +68,13 @@
     "templateId": "DCH_STANDARD",
     "format": "pdf",
     "kind": "WORKSHOP_INTERVIEW",
-    "workshopKind": "OTHER"
+    "workshopKind": "OTHER",
+    "ordersValue": "12345.00",
+    "salesValue": "4500.00",
+    "monthlyIncomeBefore": "6000.00",
+    "monthlyIncomeNow": "7500.00",
+    "startsOn": "2026-11-13",
+    "endsOn": "2026-11-15"
   },
   "suffixes": {
     "At": "2026-11-13T05:26:00Z",
