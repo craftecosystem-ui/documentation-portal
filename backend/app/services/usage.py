@@ -76,6 +76,10 @@ MIN_IDENTIFIED_USERS_FOR_ROUTE = 5
 
 MAX_RANGE_DAYS = 366
 
+RETENTION = timedelta(days=MAX_RANGE_DAYS)
+
+PURGE_INTERVAL = timedelta(days=1)
+
 MAX_TEMPLATES_PER_QUERY = 50
 
 
@@ -331,6 +335,21 @@ async def _delete_stored(user_id: str) -> tuple[int, bool]:
     return deleted, ran
 
 
+_next_purge: datetime | None = None
+
+
+async def purge_expired(*, now: datetime | None = None) -> int:
+    global _next_purge
+    moment = now or datetime.now(UTC)
+    if _next_purge is not None and moment < _next_purge:
+        return 0
+    _next_purge = moment + PURGE_INTERVAL
+    cutoff = moment - RETENTION
+    requests = await db.usageevent.delete_many(where={"createdAt": {"lt": cutoff}})
+    screens = await db.screenevent.delete_many(where={"occurredAt": {"lt": cutoff}})
+    return int(requests) + int(screens)
+
+
 async def withdraw(user_id: str) -> Withdrawal:
     _WITHDRAWN.add(user_id)
 
@@ -436,7 +455,9 @@ READ_ROUTE_READERS: dict[str, str] = {
 
 
 def retention_note() -> str:
-    return "Kept until you withdraw or your account is deleted."
+    return (
+        "Kept for one year, then deleted. Withdrawing or deleting your account deletes it sooner."
+    )
 
 
 def consent_notice() -> dict[str, Any]:

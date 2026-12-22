@@ -125,10 +125,16 @@ admin hub's Usage entry.
 
 ## 7. Retention
 
-There is no retention period. Rows go when an account is deleted (`onDelete: Cascade`) or when its
-owner withdraws (`usage.withdraw`, which also runs every hook registered with
-`usage.register_withdrawal_hook`). Setting a period means changing `usage.retention_note()` and
-`usage.NOTICE_VERSION`, because the notice people agreed to says there is none.
+Request rows and screen events are kept for one year (`usage.RETENTION`, 366 days, the same as
+`MAX_RANGE_DAYS`). `usage.purge_expired()` deletes `UsageEvent` rows whose `createdAt` and
+`ScreenEvent` rows whose `occurredAt` is older than that. It runs at most once a day per process and
+is called from the worker's drain pass. It is the only thing that removes rows recorded with nobody
+signed in.
+
+Rows go sooner when an account is deleted (`onDelete: Cascade`) or when its owner withdraws
+(`usage.withdraw`, which also runs every hook registered with `usage.register_withdrawal_hook`).
+`usage.retention_note()` says the same in the notice. Changing `RETENTION` means changing that
+sentence and `usage.NOTICE_VERSION`, because retention is part of what people agreed to.
 
 ## 8. Where to look
 

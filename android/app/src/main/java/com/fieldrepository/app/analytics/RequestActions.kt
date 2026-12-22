@@ -2,8 +2,10 @@ package com.fieldrepository.app.analytics
 
 internal object RequestActions {
     val IGNORED: List<Pair<String, String>> = listOf(
+        "GET" to "/data/report",
         "DELETE" to "/media/object",
-        "POST" to "/themes/tags/{id}/decision"
+        "POST" to "/themes/tags/{id}/decision",
+        "GET" to "/report-share/{id}"
     )
 
     val RULES: List<Pair<Pair<String, String>, ScreenAction>> = listOf(
@@ -33,7 +35,6 @@ internal object RequestActions {
         ("POST" to "/data-access/comments") to ScreenAction.SAVE,
         ("POST" to "/data-access/grants") to ScreenAction.SHARE,
         ("POST" to "/data-access/requests") to ScreenAction.SUBMIT,
-        ("GET" to "/data/report") to ScreenAction.EXPORT,
         ("PUT" to "/data/report-options") to ScreenAction.SAVE,
         ("GET" to "/data/report/pack") to ScreenAction.EXPORT,
         ("POST" to "/data/report/schedules") to ScreenAction.SAVE,
@@ -256,7 +257,6 @@ internal object RequestActions {
         ("POST" to "/questionnaires/{id}/sections") to ScreenAction.SAVE,
         ("POST" to "/questionnaires/{id}/upload") to ScreenAction.UPLOAD,
         ("GET" to "/questionnaires/{id}/xlsx") to ScreenAction.EXPORT,
-        ("GET" to "/report-share/{id}") to ScreenAction.DOWNLOAD,
         ("DELETE" to "/sanction-orders/{id}") to ScreenAction.DELETE,
         ("PATCH" to "/sanction-orders/{id}") to ScreenAction.SAVE,
         ("POST" to "/sanction-orders/{id}/credential-link") to ScreenAction.SHARE,

@@ -4,16 +4,19 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
 import { useAuth } from "@/components/AuthProvider";
-import { enterPlace, flushScreenEvents, screenHidden, screenShown, setScreenOwner } from "@/lib/screens/tracker";
+import { enterPlace, flushScreenEvents, screenHidden, screenShown, setScreenConsentRefused, setScreenOwner } from "@/lib/screens/tracker";
+import { usageConsentOf } from "@/lib/usage";
 
 export function useScreenTracking() {
   const pathname = usePathname();
   const { user } = useAuth();
   const userId = user?.id ?? null;
+  const refused = usageConsentOf(user) === "REFUSED";
 
   useEffect(() => {
     setScreenOwner(userId);
-  }, [userId]);
+    setScreenConsentRefused(refused);
+  }, [userId, refused]);
 
   useEffect(() => {
     if (pathname) enterPlace(pathname);

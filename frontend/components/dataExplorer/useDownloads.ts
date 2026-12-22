@@ -10,6 +10,7 @@ import { fetchDownload, NotAFile, type PartialFile } from "@/lib/dataExplorer/fe
 import { bytesOf, formatBytes, pushSample, rateOf, secondsLeft, timeLeftLabel, type RateSample } from "@/lib/dataExplorer/plan";
 import type { JobSource, JobTarget } from "@/lib/dataExplorer/protocol";
 import { DownloadRefused } from "@/lib/dataExplorer/wire";
+import { trackAction } from "@/lib/screens/tracker";
 
 export const IN_MEMORY_FILE_LIMIT = 512 * 1024 * 1024;
 export const AUTO_RETRIES = 3;
@@ -136,6 +137,7 @@ export function useDownloads() {
         partials.current.delete(id);
         attempts.current.delete(id);
         saveBlob(fetched.blob, fetched.name);
+        if (request.kind === "report" || request.kind === "csv") trackAction("export");
         patch(id, {
           status: "saved",
           fileName: fetched.name,
