@@ -6,7 +6,7 @@ from typing import Any
 
 from app.core.db import db
 from app.core.deps import get_value, role_value
-from app.services import cross_portal
+from app.services import cross_portal, sharing_consent
 from app.services.cross_portal_client import (
     SEARCH_TIMEOUT_SECONDS,
     PeerUnavailable,
@@ -116,12 +116,7 @@ async def drop_unconsented(groups: list[Any]) -> list[dict[str, Any]]:
         for item in group.get("items") or []:
             if isinstance(item, dict) and isinstance(item.get("linkedArtisanIds"), list):
                 named.update(str(a) for a in item["linkedArtisanIds"] if a)
-    granted: set[str] = set()
-    if named:
-        rows = await db.artisansharingconsent.find_many(
-            where={"artisanId": {"in": sorted(named)}, "granted": True}
-        )
-        granted = {row.artisanId for row in rows}
+    refused = await sharing_consent.refused_ids(named, client=db)
     out: list[dict[str, Any]] = []
     for group in clean:
         kept, dropped = [], 0
@@ -130,7 +125,7 @@ async def drop_unconsented(groups: list[Any]) -> list[dict[str, Any]]:
                 continue
             linked = item.get("linkedArtisanIds")
             linked = [str(a) for a in linked if a] if isinstance(linked, list) else []
-            if any(a not in granted for a in linked):
+            if any(a in refused for a in linked):
                 dropped += 1
                 continue
             kept.append(item)

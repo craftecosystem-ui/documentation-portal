@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 
@@ -33,6 +33,24 @@ def drop_masked_identity_numbers(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+class ArtisanConsentAnswer(APIModel):
+    purpose: Literal["EXTERNAL_PROCESSING", "CROSS_PORTAL_SHARING"]
+    state: Literal["GRANTED", "REFUSED"]
+    basis: Literal["VERBAL_RECORDED", "PRETICKED_UNCHANGED"] = "VERBAL_RECORDED"
+
+    @model_validator(mode="after")
+    def preticked_is_a_grant(self) -> ArtisanConsentAnswer:
+        if self.basis == "PRETICKED_UNCHANGED" and self.state != "GRANTED":
+            raise ValueError("A box left ticked is a grant; a refusal is recorded as said.")
+        return self
+
+
+def one_answer_per_purpose(answers: list[ArtisanConsentAnswer] | None) -> list[ArtisanConsentAnswer] | None:
+    if answers and len({answer.purpose for answer in answers}) != len(answers):
+        raise ValueError("Send one consent answer per purpose.")
+    return answers
+
+
 class ArtisanCreate(APIModel):
     name: str = Field(min_length=1, max_length=180)
     localName: str | None = None
@@ -63,6 +81,9 @@ class ArtisanCreate(APIModel):
     extraMetadata: dict[str, Any] | None = None
     formContract: int | None = Field(default=None, ge=1, le=2)
     duplicateAcknowledged: list[str] | None = Field(default=None, max_length=20)
+    consents: list[ArtisanConsentAnswer] | None = Field(default=None, max_length=2)
+
+    _one_answer_per_purpose = field_validator("consents")(lambda cls, v: one_answer_per_purpose(v))
 
     _location_required = model_validator(mode="after")(require_location)
 
