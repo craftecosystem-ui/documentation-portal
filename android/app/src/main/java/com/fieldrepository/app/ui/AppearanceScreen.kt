@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material.icons.filled.Lock
@@ -250,7 +251,8 @@ fun AppearanceScreen(
     onOpenMyAiKeys: () -> Unit,
     onOpenTwoStepVerification: () -> Unit,
     modifier: Modifier = Modifier,
-    onSignOut: () -> Unit = {}
+    onSignOut: () -> Unit = {},
+    onOpenUsageRecording: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
@@ -382,11 +384,21 @@ fun AppearanceScreen(
             )
             OutlinedButton(onClick = onOpenTwoStepVerification) { Text("Open two-step verification") }
         }
+
+        PreferenceCard {
+            PreferenceCardHeading(Icons.Filled.Policy, "Usage recording")
+            Text(
+                "What's recorded and how to opt out.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.field.muted
+            )
+            OutlinedButton(onClick = onOpenUsageRecording) { Text("Open usage recording") }
+        }
     }
 }
 
 @Composable
-private fun PreferenceCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun PreferenceCard(content: @Composable ColumnScope.() -> Unit) {
     ElevatedCard(
         colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = MaterialTheme.shapes.large,
@@ -401,7 +413,7 @@ private fun PreferenceCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun PreferenceCardHeading(icon: ImageVector, title: String) {
+internal fun PreferenceCardHeading(icon: ImageVector, title: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(
             modifier = Modifier

@@ -42,7 +42,12 @@ data class UserDto(
     val hasPassword: Boolean? = null,
     val firstLoginAt: String? = null,
     val lastLoginAt: String? = FIELD_NOT_SENT,
-    val createdAt: String? = null
+    val createdAt: String? = null,
+    val usageConsentGate: UsageConsentGateDto? = null,
+    val usageConsent: String? = null,
+    val usageConsentAt: String? = null,
+    val usageConsentBasis: String? = null,
+    val usageConsentVersion: String? = null,
 )
 
 const val FIELD_NOT_SENT = ""
