@@ -109,17 +109,24 @@ class UsageConsentBasis(str, Enum):
 
     OFFERED_IN_SETTINGS = "OFFERED_IN_SETTINGS"
 
-    PRETICKED_AT_SIGN_IN = "PRETICKED_AT_SIGN_IN"
+    PRETICKED_UNCHANGED = "PRETICKED_UNCHANGED"
 
-    UNASKED_DEFAULT = "UNASKED_DEFAULT"
+    CHOSEN_AT_SIGN_IN = "CHOSEN_AT_SIGN_IN"
+
+    UNANSWERED_DEFAULT = "UNANSWERED_DEFAULT"
 
 
 CLIENT_BASES: frozenset[UsageConsentBasis] = frozenset(
     {
         UsageConsentBasis.REQUIRED_AT_SIGN_IN,
-        UsageConsentBasis.PRETICKED_AT_SIGN_IN,
         UsageConsentBasis.OFFERED_IN_SETTINGS,
+        UsageConsentBasis.PRETICKED_UNCHANGED,
+        UsageConsentBasis.CHOSEN_AT_SIGN_IN,
     }
+)
+
+GRANT_ONLY_BASES: frozenset[UsageConsentBasis] = frozenset(
+    {UsageConsentBasis.REQUIRED_AT_SIGN_IN, UsageConsentBasis.PRETICKED_UNCHANGED}
 )
 
 NOTICE_VERSION = "2026-12-22.1"
@@ -246,7 +253,7 @@ def collection_plan(
                 "Accounts that haven't answered yet count as agreeing, so their requests are "
                 "recorded with their name and marked as not asked yet."
             ),
-            consent_basis=UsageConsentBasis.UNASKED_DEFAULT.value,
+            consent_basis=UsageConsentBasis.UNANSWERED_DEFAULT.value,
         )
     return CollectionPlan(
         record=True,
@@ -434,8 +441,8 @@ def consent_notice() -> dict[str, Any]:
         "title": "Recording how you use this platform",
         "required": True,
         "requiredSentence": (
-            "The box at sign-in starts ticked and must stay ticked to sign in. We note whether you "
-            "ticked it yourself or left it as it was."
+            "The box at sign-in starts ticked. Untick it to decline; you can sign in either way. "
+            "We note whether you left it as it was or changed it."
         ),
         "collects": collects(),
         "doesNotCollect": does_not_collect(),
@@ -503,8 +510,7 @@ def consent_gate(user: Any) -> dict[str, Any]:
     else:
         required = True
         reason = (
-            "You haven't answered yet. Agreeing is required to use the platform. Until you answer, "
-            "nothing recorded carries your name."
+            "You haven't answered yet. Until you do, nothing recorded carries your name."
         )
 
     return {
@@ -589,6 +595,12 @@ def consent_decision_plans(
         raise UsageRuleViolation(
             f"{basis.value} describes an account that has not answered; it is not a way to answer. "
             f"Send one of: {', '.join(sorted(item.value for item in CLIENT_BASES))}."
+        )
+    if basis in GRANT_ONLY_BASES and decision is not UsageConsent.GRANTED:
+        raise UsageRuleViolation(
+            f"{basis.value} records an agreement, so it cannot carry {decision.value}. A box unticked "
+            f"at sign-in is {UsageConsentBasis.CHOSEN_AT_SIGN_IN.value}; a withdrawal in Settings is "
+            f"{UsageConsentBasis.OFFERED_IN_SETTINGS.value}."
         )
     version = str(notice_version or "").strip()[:64]
     if not version:

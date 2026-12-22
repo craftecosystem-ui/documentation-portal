@@ -4,15 +4,16 @@
 >
 > * **One service in both portals.** `backend/app/services/usage.py`, `usage_reports.py`,
 >   `usage_middleware.py` and `backend/app/api/routes/usage.py` are byte-identical with
->   designer-portal, edited there and copied here under `shared/backend-common.sha256`. What differs
+>   designer-portal, edited there and copied here with `scripts/sync_usage.py --to` under
+>   `shared/usage.sha256`. What differs
 >   between the portals lives in `backend/app/services/usage_portal.py`.
 > * **The old request logger is gone.** `usage_log.py` kept anonymous timings for 30 days, with no
 >   read routes. Its rows stay in `UsageEvent`, unnamed and marked unanswered; nothing deletes them on
 >   a schedule any more.
-> * **Consent is asked at sign-in, on the web and on Android.** The box starts ticked and must stay
->   ticked to sign in. An account that has not answered counts as agreeing (owner decision,
->   2026-12-22). Withdrawal is one tap in Settings, costs nothing and deletes what was recorded.
-> * **Both clients send `X-Client-App`** on every request, so web and Android can be told apart.
+> * **Consent is asked at sign-in, on the web and on Android.** The box starts ticked; unticking it
+>   declines and the person still signs in. An account that has not answered counts as agreeing
+>   (owner decision, 2026-12-22). Withdrawal is one tap in Settings, costs nothing and deletes what
+>   was recorded.
 
 This note is written to be quoted next to a figure: what is collected, what is not, who may read
 it, how long it is kept, and what conclusions the numbers cannot support. designer-portal's
@@ -32,7 +33,7 @@ One row per API request, written after the response finished:
 | `method` | `GET`, `POST`, `PATCH`, `DELETE` | |
 | `statusCode` | what the client received | 500 when the handler crashed; 499 when the client hung up |
 | `durationMs` | whole milliseconds, server side only | see §6.1 |
-| `clientApp` | `web`, `android` or `api` | from the `X-Client-App` header; `api` means the request did not say |
+| `clientApp` | `web`, `android` or `api` | from the `X-Client-App` header; `api` means the request did not say, which until the clients send it is every row |
 | `userId` | the account | NULL when nobody was signed in, and on every row from before December 2026 |
 | `consentState` | the answer the row was recorded under | `"GRANTED"`, or NULL when no account was asked |
 | `consentBasis` | how that grant was given | see §3 |
@@ -54,7 +55,7 @@ One row per API request, written after the response finished:
 | Situation | What is recorded |
 |---|---|
 | Agreed (`GRANTED`) | the request and the account id; `consentBasis` is the account's stored basis |
-| Not answered yet (`NOT_RECORDED`) | the request and the account id, `consentState = "GRANTED"`, `consentBasis = "UNASKED_DEFAULT"` |
+| Not answered yet (`NOT_RECORDED`) | the request and the account id, `consentState = "GRANTED"`, `consentBasis = "UNANSWERED_DEFAULT"` |
 | Declined or withdrew (`REFUSED`) | **nothing**, not even an unnamed row |
 | No session | the request without an identity |
 | Stored answer unreadable | nothing: the guard fails closed |
@@ -64,13 +65,15 @@ the decision log (`UsageConsentDecision`) and on every attributed `UsageEvent`:
 
 | Basis | Meaning |
 |---|---|
-| `REQUIRED_AT_SIGN_IN` | the person ticked the box at sign-in themselves |
-| `PRETICKED_AT_SIGN_IN` | the box was ticked for them and they signed in without touching it |
-| `OFFERED_IN_SETTINGS` | chosen in Settings, where saying no costs nothing; every withdrawal is one |
-| `UNASKED_DEFAULT` | the account had not answered and counted as agreeing |
+| `PRETICKED_UNCHANGED` | the box was ticked for them and they signed in without touching it |
+| `CHOSEN_AT_SIGN_IN` | the person touched the box at sign-in: ticked to agree, unticked to decline |
+| `OFFERED_IN_SETTINGS` | chosen in Settings; every withdrawal is one |
+| `UNANSWERED_DEFAULT` | the account had not answered and counted as agreeing |
+| `REQUIRED_AT_SIGN_IN` | never written here; designer-portal's answers from when agreeing was required |
 
-Agreeing is a condition of signing in, so a grant at sign-in is not freely given; the basis records
-that rather than hiding it. **Anybody reporting these figures says which grants they include.**
+Declining costs nothing at sign-in or later. A grant from a box left ticked, or from never answering,
+is weaker evidence of a choice than one the person made; the basis keeps them apart. **Anybody
+reporting these figures says which grants they include.**
 
 `usage.NOTICE_VERSION` names the text that was on screen. When it moves, every account is asked
 again at its next sign-in, and the earlier answer stands until it does.
@@ -89,8 +92,9 @@ A figure with fewer than five named people behind it is withheld (`withheld: tru
 `null`), never shown as a zero. Each read of one person's trail writes a server log line naming the
 reader, the person and the period.
 
-The web pages are `/settings/usage` (anyone: their own use, their answers, withdraw) and
-`/admin/analytics` (admins: the totals). Android has the same two screens in Settings.
+On the web, `/settings/usage` shows each person their own use and answers and lets them withdraw;
+for admins it also shows the totals. Android has the same in Settings, with the totals under the
+admin hub's Usage entry.
 
 ## 5. How it is measured
 
@@ -112,7 +116,7 @@ The web pages are `/settings/usage` (anyone: their own use, their answers, withd
    several screens.
 3. **A count of people is a floor.** It leaves out unauthenticated requests, everyone who withdrew,
    and every row from before December 2026. Since 2026-12-22 it includes people who never answered;
-   a count of people who agreed must leave out `UNASKED_DEFAULT`.
+   a count of people who agreed must leave out `UNANSWERED_DEFAULT`.
 4. **There are no sessions.** Visits and drop-off cannot be reconstructed from timestamps.
 5. **Only requests that reached the server are here.** Offline work on Android appears when it
    syncs, or not at all.
@@ -138,12 +142,11 @@ owner withdraws (`usage.withdraw`, which also runs every hook registered with
 | The gate at sign-in | `serialize_user` in `backend/app/api/routes/auth.py` (`usageConsentGate`) |
 | What differs from designer-portal | `backend/app/services/usage_portal.py` |
 | The tables | `UsageEvent`, `UsageConsentDecision` and `User.usageConsent*` in `backend/prisma/schema.prisma` |
-| The shared model, both portals | `C:\dev\IIT\docs\convergence\usage-analytics.md` |
+| The shared model, both portals | the cross-portal note USAGE_ANALYTICS_2026-12-22, in the convergence folder beside both repositories |
 
 ## How this document is kept true
 
 The running rule is `usage.collection_plan`, and `GET /api/usage/collection` reports it from the
 same constants on the live deployment. The shared files cannot drift from designer-portal's, because
-`python scripts/sync_common.py --manifest shared/backend-common.sha256 --check` fails the
-`Shared-file manifests` job when they do. Re-read this page when `usage.DEFAULT_UNASKED_COLLECTION`,
+`python scripts/sync_usage.py --check` fails when they do. Re-read this page when `usage.DEFAULT_UNASKED_COLLECTION`,
 `usage.NOTICE_VERSION`, a read route, a `UsageEvent` column or `usage_portal.py` changes.

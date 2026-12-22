@@ -1,0 +1,6 @@
+{"screens": [
+  {"name": "terms", "web": ["/terms"], "android": []},
+  {"name": "settings.usage", "web": ["/settings/usage"], "android": ["UsageRecording"]},
+  {"name": "sign-in.usage-consent", "web": [], "android": ["Gate:UsageConsent"]},
+  {"name": "admin.usage", "web": [], "android": ["AdminHub:USAGE"]}
+]}
