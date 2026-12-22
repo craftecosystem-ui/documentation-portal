@@ -2565,6 +2565,7 @@ private fun HomeScreen(
                     )
                 }
                 if (scanOpen) {
+                    TrackScreen(ScreenId.SCAN)
                     val scanServices = remember(repository) { fieldScanServices(repository, scanContext) }
                     TopBarScanSheet(
                         dispatch = { raw -> dispatchScan(raw, scanServices) },
@@ -2586,6 +2587,7 @@ private fun HomeScreen(
                     )
                 }
                 if (searchOpen) {
+                    TrackScreen(ScreenId.SEARCH)
                     AppSearchPanel(
                         appName = APP_SEARCH_NAME,
                         logo = { m -> FieldRepoLogo(modifier = m, cornerRadius = 7.dp) },
