@@ -192,6 +192,7 @@ export function approvedReceipt(files: number | null | undefined): string {
 export type RecordMediaReview = {
   approvesWith: number;
   rejectable: string[];
+  fileStatuses: Record<string, string>;
 };
 
 export async function fetchRecordMediaReview(recordType: string, recordId: string): Promise<RecordMediaReview> {
