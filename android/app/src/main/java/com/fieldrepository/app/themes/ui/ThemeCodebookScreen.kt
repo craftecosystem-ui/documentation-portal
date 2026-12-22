@@ -47,6 +47,7 @@ import com.fieldrepository.app.themes.data.ThemesExport
 import com.fieldrepository.app.themes.data.ThemesText
 import com.fieldrepository.app.themes.data.themesMessage
 import com.fieldrepository.app.themes.data.themesRefusal
+import com.fieldrepository.app.themes.data.sentence
 import com.fieldrepository.app.ui.ActionRow
 import com.fieldrepository.app.ui.FieldCircularProgressIndicator
 import com.fieldrepository.app.ui.Text
@@ -96,8 +97,9 @@ fun ThemeCodebookScreen(
                 if (run == null) run = loaded.recentRuns.firstOrNull { it.status in RUNNING }
             }
             .onFailure { failure ->
-                gone = failure.themesRefusal(ThemesText.codebookFailed).status in setOf(403, 404)
-                failed = failure.themesMessage(ThemesText.codebookFailed)
+                val refusal = failure.themesRefusal(ThemesText.codebookFailed)
+                gone = refusal.status in setOf(403, 404)
+                failed = refusal.sentence()
             }
     }
 

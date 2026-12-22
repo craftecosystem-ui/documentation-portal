@@ -47,6 +47,7 @@ import com.fieldrepository.app.themes.data.ThemesApi
 import com.fieldrepository.app.themes.data.ThemesClient
 import com.fieldrepository.app.themes.data.ThemesText
 import com.fieldrepository.app.themes.data.themesMessage
+import com.fieldrepository.app.transcript.ui.TranscriptDialog
 import com.fieldrepository.app.ui.Text
 import com.fieldrepository.app.ui.field
 import kotlinx.coroutines.launch
@@ -70,6 +71,7 @@ fun ThemeMatrixScreen(codebookId: String, onOpenInterview: (String) -> Unit, onE
     var reload by remember { mutableIntStateOf(0) }
     var open by remember { mutableStateOf<OpenCell?>(null) }
     var openMedia by remember { mutableStateOf<RecordingAt?>(null) }
+    var openTranscript by remember { mutableStateOf<String?>(null) }
     val across = rememberScrollState()
 
     LaunchedEffect(codebookId) {
@@ -87,7 +89,7 @@ fun ThemeMatrixScreen(codebookId: String, onOpenInterview: (String) -> Unit, onE
         val media = row.mediaId
         when {
             interview != null -> onOpenInterview(interview)
-            media != null -> openMedia = RecordingAt(media, row.title, null, null)
+            media != null -> openTranscript = media
         }
     }
 
@@ -147,6 +149,7 @@ fun ThemeMatrixScreen(codebookId: String, onOpenInterview: (String) -> Unit, onE
         )
     }
     openMedia?.let { target -> RecordingPlayer(target, onDismiss = { openMedia = null }) }
+    openTranscript?.let { mediaId -> TranscriptDialog(mediaId = mediaId, audio = null, onDismiss = { openTranscript = null }) }
 }
 
 @Composable

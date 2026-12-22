@@ -37,16 +37,18 @@ export function RecordingAt({ recording, startMs, label }: { recording: Recordin
         <Play className="h-3 w-3" aria-hidden />
         {label}
       </button>
-      <PreviewDialog
-        entry={opened}
-        siblings={[entry]}
-        onNavigate={setOpened}
-        onClose={() => setOpened(null)}
-        recordHref={`/media/${encodeURIComponent(recording.mediaId)}`}
-        recordName={entry.name}
-        startMs={startMs ?? 0}
-        onDownload={(request) => setRequests((current) => [...current, request])}
-      />
+      {opened ? (
+        <PreviewDialog
+          entry={opened}
+          siblings={[entry]}
+          onNavigate={setOpened}
+          onClose={() => setOpened(null)}
+          recordHref={`/media/${encodeURIComponent(recording.mediaId)}`}
+          recordName={entry.name}
+          startMs={startMs ?? 0}
+          onDownload={(request) => setRequests((current) => [...current, request])}
+        />
+      ) : null}
       {requests.length ? <TakeDownloads requests={requests} /> : null}
     </>
   );
