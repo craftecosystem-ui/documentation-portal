@@ -8,6 +8,7 @@ from functools import lru_cache
 from typing import Any
 
 from app.core.config import Settings, get_settings
+from app.services import workshop_announcement
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,7 @@ WORKSHOP_ACCESS_REQUESTED = "WORKSHOP_ACCESS_REQUESTED"
 WORKSHOP_ACCESS_DECIDED = "WORKSHOP_ACCESS_DECIDED"
 WEEKLY_DIGEST = "WEEKLY_DIGEST"
 REPORT_SCHEDULE = "REPORT_SCHEDULE"
+WORKSHOP_ANNOUNCEMENT = workshop_announcement.KIND
 
 KINDS = frozenset(
     {
@@ -50,6 +52,7 @@ KINDS = frozenset(
         WORKSHOP_ACCESS_DECIDED,
         WEEKLY_DIGEST,
         REPORT_SCHEDULE,
+        WORKSHOP_ANNOUNCEMENT,
     }
 )
 TASK_ONLY_KINDS = frozenset({TASK_SUBMITTED, TASK_SENT_BACK, TASK_APPROVED})
@@ -486,6 +489,8 @@ def subject_for(kind: str, params: dict[str, Any]) -> str:
     if kind == WEEKLY_DIGEST:
         waiting, overdue, _new = digest_figures(params)
         return digest_title(waiting, overdue)
+    if kind == WORKSHOP_ANNOUNCEMENT:
+        return workshop_announcement.compose(params).subject
     raise ValueError(f"Unknown e-mail kind {kind!r}")
 
 
@@ -608,6 +613,9 @@ def render(
         )
         return Rendered(subject, text, body)
 
+    if kind == WORKSHOP_ANNOUNCEMENT:
+        return _workshop_announcement(subject, greeting, sign_off, params, settings)
+
     if kind in REVIEW_KINDS or kind in SHARING_KINDS:
         lead, extra, label, path = _notice_lines(kind, params)
         link = app_url(path, settings)
@@ -633,6 +641,27 @@ def render(
         return Rendered(subject, text, _html([_e(greeting), _e(lead), _e(why)], button=("Open Tasks", _e(link))))
 
     raise ValueError(f"Unknown e-mail kind {kind!r}")
+
+
+def _workshop_announcement(
+    subject: str, greeting: str, sign_off: str, params: dict[str, Any], settings: Settings
+) -> Rendered:
+    note = workshop_announcement.compose(params)
+    link = app_url(note.path, settings)
+    text_parts = [greeting, note.lead]
+    if note.facts:
+        text_parts.append("\n".join(note.facts))
+    if note.message:
+        text_parts.append("\n".join(f"> {line}" for line in note.message.splitlines()))
+    text_parts += [f"{note.button}: {link}", note.why, sign_off]
+    paragraphs = [_e(greeting), _e(note.lead)]
+    if note.facts:
+        paragraphs.append("<br>".join(_e(fact) for fact in note.facts))
+    if note.message:
+        paragraphs.append("<br>".join(_e(line) for line in note.message.splitlines()))
+    paragraphs.append(_e(note.why))
+    body = _html(paragraphs, button=(_e(note.button), _e(link)))
+    return Rendered(subject, "\n\n".join(text_parts) + "\n", body)
 
 
 def _quoted(note: Any, limit: int = 600) -> str | None:

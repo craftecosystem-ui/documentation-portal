@@ -58,6 +58,7 @@ from app.api.routes import (
     transcripts,
     two_factor,
     users,
+    workshop_setup,
     workshops,
 )
 
@@ -125,3 +126,4 @@ api_router.include_router(data_access.router)
 api_router.include_router(tasks.router)
 api_router.include_router(reference.router)
 api_router.include_router(public.router)
+api_router.include_router(workshop_setup.router)
