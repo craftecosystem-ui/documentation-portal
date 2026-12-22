@@ -6,7 +6,7 @@ import csv
 import io
 import sys
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +19,9 @@ from scripts import qv2_guard
 DESCRIPTION = "Copy every ArtisanSharingConsent answer into the Consent ledger as a CROSS_PORTAL_SHARING row."
 TABLE = "ArtisanSharingConsent"
 FALLBACK_NOTE = "Copied from ArtisanSharingConsent; the account that recorded it is no longer on record."
+ROW = "row"
+APPLY_WAIT = timedelta(seconds=15)
+APPLY_TIMEOUT = timedelta(minutes=15)
 ROWS_SQL = (
     'SELECT s."artisanId", s."granted", s."note", s."recordedById", s."recordedAt", s."updatedAt", '
     '(u."id" IS NOT NULL) AS "actorExists", '
@@ -78,7 +81,29 @@ def report(p: dict[str, Any]) -> str:
     writer.writerow(["already in the ledger", "", p["copied"]])
     writer.writerow(["ArtisanSharingConsent rows in all", "", p["total"]])
     writer.writerow(["ArtisanSharingConsent rows changed or deleted", "none", ""])
+    writer.writerow([ROW, "copiedFrom", "state", "actor"])
+    for target, needs_actor in p["to_copy"]:
+        writer.writerow([ROW, target["migrated_from"], target["state"], "fallback actor" if needs_actor else "as recorded"])
     return buffer.getvalue()
+
+
+def approved_rows(approved_path: str | None) -> tuple[str, str, set[str]]:
+    if not approved_path:
+        raise qv2_guard.Refused("--apply needs --approved-report <the dry-run report carrying the owner's Approved-by line>")
+    path = Path(approved_path)
+    if not path.exists():
+        raise qv2_guard.Refused(f"approved report {path} does not exist")
+    text = path.read_text(encoding="utf-8")
+    match = qv2_guard.APPROVAL.search(text)
+    if not match:
+        raise qv2_guard.Refused("the report carries no 'Approved-by: <owner email> <YYYY-MM-DD>' line")
+    rows = csv.reader(io.StringIO(qv2_guard.strip_approval(text)))
+    keys = {line[1] for line in rows if len(line) >= 2 and line[0] == ROW and line[1] != "copiedFrom"}
+    return match.group(1), match.group(2), keys
+
+
+def unapproved(p: dict[str, Any], keys: set[str]) -> int:
+    return sum(1 for target, _ in p["to_copy"] if target["migrated_from"] not in keys)
 
 
 async def apply(client: Any, p: dict[str, Any], fallback_actor_id: str | None) -> int:
@@ -109,14 +134,20 @@ async def run(args: argparse.Namespace) -> int:
             print(text)
             print("DRY RUN: nothing was written. The owner approves the report before --apply.")
             return 0
-        approver, day = qv2_guard.check_approval(args.approved_report, text)
+        approver, day, keys = approved_rows(args.approved_report)
         fallback_id = None
         email = (args.fallback_actor_email or approver).strip().lower()
         users = await client.query_raw('SELECT "id" FROM "User" WHERE lower("email") = $1', email)
         if users:
             fallback_id = str(users[0]["id"])
-        async with client.tx() as tx:
-            written = await apply(tx, plan([dict(r) for r in await tx.query_raw(ROWS_SQL)]), fallback_id)
+        async with client.tx(max_wait=APPLY_WAIT, timeout=APPLY_TIMEOUT) as tx:
+            fresh = plan([dict(r) for r in await tx.query_raw(ROWS_SQL)])
+            missing = unapproved(fresh, keys)
+            if missing:
+                raise qv2_guard.Refused(
+                    f"{missing} rows to copy are not in the approved report; run the dry run again and have it approved"
+                )
+            written = await apply(tx, fresh, fallback_id)
         print(f"APPLIED (approved by {approver} on {day}): {written} sharing answers copied into the ledger.")
         return 0
     finally:

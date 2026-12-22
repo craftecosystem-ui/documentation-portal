@@ -1,6 +1,7 @@
 package com.fieldrepository.app.ui
 
 import android.content.Context
+import android.widget.Toast
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,12 +29,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,8 +69,14 @@ import com.fieldrepository.app.data.UserDto
 import com.fieldrepository.app.data.apiErrorMessage
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.usageNowStamp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.fieldrepository.app.analytics.ScreenTracker
+
+private const val USAGE_QUEUE_RETRY_MS = 30_000L
+
+@Immutable
+data class QueuedUsageAnswer(val agreed: Boolean, val answeredAt: String?)
 
 @Stable
 class UsageDoorState internal constructor(private val store: UsageNoticeStore) {
@@ -82,6 +93,9 @@ class UsageDoorState internal constructor(private val store: UsageNoticeStore) {
     var answeredAt by mutableStateOf<String?>(null)
         private set
 
+    var queued by mutableStateOf<QueuedUsageAnswer?>(null)
+        private set
+
     val noticeReady: Boolean
         get() = notice?.isUsable == true
 
@@ -91,8 +105,23 @@ class UsageDoorState internal constructor(private val store: UsageNoticeStore) {
     }
 
     fun reset() {
+        clearChoice()
+        queued = null
+    }
+
+    private fun clearChoice() {
         agreed = true
         answeredAt = null
+    }
+
+    internal fun queue(agreed: Boolean, answeredAt: String?) {
+        queued = QueuedUsageAnswer(agreed, answeredAt)
+    }
+
+    private fun restore(saved: List<Any?>) {
+        agreed = saved.getOrNull(0) as? Boolean ?: true
+        answeredAt = saved.getOrNull(1) as? String
+        queued = (saved.getOrNull(2) as? Boolean)?.let { QueuedUsageAnswer(it, saved.getOrNull(3) as? String) }
     }
 
     internal fun seedFromDevice() {
@@ -103,19 +132,48 @@ class UsageDoorState internal constructor(private val store: UsageNoticeStore) {
         fetching = notice == null
         val fresh = attempt { UsageClient.of(context).consentNotice() }.getOrNull()
         if (fresh != null && fresh.isUsable) {
-            if (fresh.version != notice?.version && agreed) reset()
+            if (fresh.version != notice?.version && agreed) clearChoice()
             notice = fresh
             store.write(fresh)
         }
         fetching = false
+        sendQueued(context)
+    }
+
+    private suspend fun sendQueued(context: Context) {
+        val answer = queued ?: return
+        val version = notice?.version?.takeIf { it.isNotBlank() } ?: return
+        attempt {
+            UsageClient.of(context).recordConsent(usageSignInAnswer(answer.agreed, answer.answeredAt, version))
+        }.onSuccess { recorded ->
+            ScreenTracker.consentAnswered(recorded.consent.state)
+            if (queued == answer) queued = null
+        }
+    }
+
+    companion object {
+        fun saver(store: UsageNoticeStore): Saver<UsageDoorState, Any> = listSaver<UsageDoorState, Any?>(
+            save = { listOf(it.agreed, it.answeredAt, it.queued?.agreed, it.queued?.answeredAt) },
+            restore = { saved -> UsageDoorState(store).also { it.seedFromDevice(); it.restore(saved) } },
+        )
     }
 }
 
 @Composable
 fun rememberUsageDoorState(): UsageDoorState {
     val context = LocalContext.current
-    val state = remember(context) { UsageDoorState(UsageNoticeStore(context)).also { it.seedFromDevice() } }
+    val store = remember(context) { UsageNoticeStore(context) }
+    val state = rememberSaveable(store, saver = UsageDoorState.saver(store)) {
+        UsageDoorState(store).also { it.seedFromDevice() }
+    }
     LaunchedEffect(state) { state.refresh(context) }
+    val waiting = state.queued != null
+    LaunchedEffect(state, waiting) {
+        while (waiting && state.queued != null) {
+            delay(USAGE_QUEUE_RETRY_MS)
+            state.refresh(context)
+        }
+    }
     return state
 }
 
@@ -136,17 +194,33 @@ suspend fun usageAnswerAtTheDoor(
     door: UsageDoorState,
 ): UserDto {
     val gate = user.usageConsentGate ?: return user
-    val changesAnswer = door.answeredAt != null && door.agreed == (gate.state == USAGE_CONSENT_REFUSED)
+    val agreed = door.agreed
+    val answeredAt = door.answeredAt
+    val changesAnswer = answeredAt != null && agreed == (gate.state == USAGE_CONSENT_REFUSED)
     if (!gate.required && !changesAnswer) return user
-    val version = door.notice?.version?.takeIf { it.isNotBlank() } ?: return user
+    if (door.notice == null) door.refresh(context)
+    val version = door.notice?.version?.takeIf { it.isNotBlank() }
+    if (version == null) {
+        if (!gate.required) door.queue(agreed, answeredAt)
+        tellUsageUnsaved(context, gate.required)
+        return user
+    }
 
     val recorded = attempt {
-        UsageClient.of(context).recordConsent(usageSignInAnswer(door.agreed, door.answeredAt, version))
-    }.getOrNull() ?: return user
+        UsageClient.of(context).recordConsent(usageSignInAnswer(agreed, answeredAt, version))
+    }.getOrNull()
+    if (recorded == null) {
+        tellUsageUnsaved(context, gate.required)
+        return user
+    }
     ScreenTracker.consentAnswered(recorded.consent.state)
 
     return attempt { refreshUser() }
         .getOrElse { user.copy(usageConsentGate = recorded.gate, usageConsent = recorded.consent.state) }
+}
+
+private fun tellUsageUnsaved(context: Context, required: Boolean) {
+    Toast.makeText(context, usageUnsavedLine(required), Toast.LENGTH_LONG).show()
 }
 
 @Composable
@@ -392,8 +466,8 @@ fun UsageConsentGateScreen(
     val online = ConnectivityObserver.isOnline(context)
     var state by remember { mutableStateOf<UsageConsentStateDto?>(null) }
     var read by remember { mutableStateOf<UsageReadState>(UsageReadState.Loading) }
-    var agreed by remember { mutableStateOf(true) }
-    var answeredAt by remember { mutableStateOf<String?>(null) }
+    var agreed by rememberSaveable { mutableStateOf(true) }
+    var answeredAt by rememberSaveable { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var sendError by remember { mutableStateOf<String?>(null) }
     var showTerms by remember { mutableStateOf(false) }
