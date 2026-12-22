@@ -4,6 +4,13 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.insert
+import com.fieldrepository.app.analytics.Door
+import com.fieldrepository.app.analytics.ScreenAction
+import com.fieldrepository.app.analytics.ScreenId
+import com.fieldrepository.app.analytics.ScreenNames
+import com.fieldrepository.app.analytics.ScreenTracker
+import com.fieldrepository.app.analytics.TrackScreen
+import com.fieldrepository.app.analytics.trackAction
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.portal.sessionLocationCard
 import com.fieldrepository.app.questionnaire.ui.LocalSessionLocationCard
@@ -23,6 +30,8 @@ import com.fieldrepository.app.data.MemoryOnlySignIn
 import com.fieldrepository.app.ui.AnswerDraftsCard
 import com.fieldrepository.app.ui.ArtisanCardPickerScan
 import com.fieldrepository.app.ui.PasswordField
+import com.fieldrepository.app.ui.NewArtisanConsentRows
+import com.fieldrepository.app.ui.rememberNewArtisanConsents
 import com.fieldrepository.app.ui.RecordingConsentRow
 import com.fieldrepository.app.ui.SharingConsentRow
 import android.Manifest
@@ -312,6 +321,14 @@ import com.fieldrepository.app.ui.passwordLinkOffered
 import com.fieldrepository.app.data.IssuedPasswordLinkDto
 import com.fieldrepository.app.ui.AddPersonCard
 import com.fieldrepository.app.ui.PasswordGateScreen
+import com.fieldrepository.app.ui.UsageConsentDoor
+import com.fieldrepository.app.ui.UsageConsentGateScreen
+import com.fieldrepository.app.ui.UsageDoorState
+import com.fieldrepository.app.ui.UsageRecordingScreen
+import com.fieldrepository.app.ui.UsageScreen
+import com.fieldrepository.app.ui.rememberUsageDoorState
+import com.fieldrepository.app.ui.usageAnswerAtTheDoor
+import com.fieldrepository.app.ui.usageConsentBlocks
 import com.fieldrepository.app.ui.SESSION_ENDED_SENTENCE
 import com.fieldrepository.app.ui.SetPasswordLinkScreen
 import com.fieldrepository.app.ui.isSetPasswordLinkAddress
@@ -531,6 +548,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.HowToReg
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.ManageAccounts
@@ -662,6 +680,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        ScreenTracker.start(applicationContext)
+        lifecycle.addObserver(ScreenTracker.lifecycle)
         takePasswordLink(intent, restored = savedInstanceState != null)
         if (savedInstanceState == null) LocalAlerts.takeTap(intent)
         if (savedInstanceState == null) com.fieldrepository.app.explorer.data.ExplorerDownloadsTap.take(intent)
@@ -701,7 +721,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class EntryMode(
+internal enum class EntryMode(
     val label: String,
     val actionTitle: String,
     val editable: Boolean = false,
@@ -733,7 +753,8 @@ private val ScreenSaver = Saver<Screen, String>(
 
 private val restorableObjects: Map<String, Screen> = listOf(
     Screen.MyActivity, Screen.ToolAssign, Screen.Feedback, Screen.Notifications, Screen.Settings,
-    Screen.Appearance, Screen.MyAiKeys, Screen.TwoStepVerification, Screen.DataBrowser
+    Screen.Appearance, Screen.MyAiKeys, Screen.TwoStepVerification, Screen.DataBrowser,
+    Screen.UsageRecording
 ).associateBy { it.toString() }
 
 private fun encodeScreen(screen: Screen): String = when (screen) {
@@ -794,7 +815,7 @@ internal fun restorableScreenSamples(): List<String> = listOf(
     Screen.AskAnswer("x1", from = Screen.Ask),
 ).plus(restorableObjects.values).map(::encodeScreen)
 
-private sealed interface Screen {
+internal sealed interface Screen {
     data object Dashboard : Screen
     data class Create(
         val mode: EntryMode,
@@ -818,11 +839,12 @@ private sealed interface Screen {
     data object DataBrowser : Screen
     data class AdminHub(val section: AdminHubEntry? = null) : Screen
     data class RemoteRecord(val type: String, val id: String, val from: Screen? = null) : Screen
+    data object UsageRecording : Screen
     data object Ask : Screen
     data class AskAnswer(val answerId: String, val from: Screen? = null) : Screen
 }
 
-private data class Prefill(
+internal data class Prefill(
     val artisanId: String? = null,
     val artisanName: String? = null,
     val place: String? = null,
@@ -910,6 +932,7 @@ private fun RepositoryApp(
     val signOutContext = LocalContext.current.applicationContext
     var user by remember { mutableStateOf(repository.cachedUser()) }
     var loading by remember { mutableStateOf(user == null && repository.hasToken()) }
+    val consentDoor = rememberUsageDoorState()
     var error by remember { mutableStateOf<String?>(null) }
     var refusalCode by remember { mutableStateOf<String?>(null) }
     var challenge by rememberSaveable { mutableStateOf<String?>(null) }
@@ -917,9 +940,10 @@ private fun RepositoryApp(
     var redeemingLink by remember { mutableStateOf(false) }
     var pastedLink by remember { mutableStateOf("") }
     var forgotPassword by remember { mutableStateOf(false) }
-    fun take(outcome: SignInOutcome) {
+    suspend fun take(outcome: SignInOutcome) {
         when (outcome) {
-            is SignInOutcome.SignedIn -> user = outcome.user
+            is SignInOutcome.SignedIn ->
+                user = usageAnswerAtTheDoor(signOutContext, { repository.refreshUser() }, outcome.user, consentDoor)
             is SignInOutcome.TwoStepRequired -> challenge = outcome.challengeToken
         }
     }
@@ -1045,7 +1069,8 @@ private fun RepositoryApp(
     val islandClearance = remember { mutableStateOf(0.dp) }
     var bannerStackHeight by remember { mutableStateOf(0.dp) }
     val rootImeOpen by com.fieldrepository.app.ui.rememberIslandImeVisible()
-    val bannersShown = user != null && !rootImeOpen && (pendingUploads > 0 || !online || serverUnreachable || signInInMemory)
+    val bannersShown = user != null && !usageConsentBlocks(user) && !rootImeOpen &&
+        (pendingUploads > 0 || !online || serverUnreachable || signInInMemory)
     val bannerReserve = remember { mutableStateOf(0.dp) }
     bannerReserve.value = bannerClearance(bannerStackHeight, bannersShown)
     val rootDensity = LocalDensity.current
@@ -1099,15 +1124,29 @@ private fun RepositoryApp(
             .safeDrawingPadding()
             .padding(16.dp)
     ) {
+        TrackScreen(
+            when {
+                loading -> null
+                user == null && challenge != null -> Door.TWO_STEP
+                user == null && redeemingLink -> Door.SET_PASSWORD_LINK
+                user == null && forgotPassword -> Door.FORGOT_PASSWORD
+                user == null -> Door.SIGN_IN
+                usageConsentBlocks(user) -> Door.USAGE_CONSENT
+                mustChangePasswordBlocks(user) -> Door.PASSWORD_CHANGE
+                else -> null
+            }?.let { ScreenNames.of(it) }
+        )
         when {
             loading -> Text("Loading…", color = Muted, modifier = Modifier.align(Alignment.Center))
             user == null && challenge != null -> TwoStepChallengeForm(
                 repository = repository,
                 challengeToken = challenge!!,
-                onSignedIn = {
-                    challenge = null
-                    user = it
-                    if (!mustChangePasswordBlocks(it)) doorPassword = ""
+                onSignedIn = { signedIn ->
+                    scope.launch {
+                        user = usageAnswerAtTheDoor(signOutContext, { repository.refreshUser() }, signedIn, consentDoor)
+                        challenge = null
+                        if (!mustChangePasswordBlocks(signedIn)) doorPassword = ""
+                    }
                 },
                 onCancel = { challenge = null; doorPassword = "" }
             )
@@ -1143,6 +1182,7 @@ private fun RepositoryApp(
                 error = error,
                 refusalCode = refusalCode,
                 busy = loading,
+                consentDoor = consentDoor,
                 oidcProviders = oidcAuthClient.providers,
                 onOidcLogin = { provider ->
                     loading = true
@@ -1196,6 +1236,20 @@ private fun RepositoryApp(
                     }
                 }
             )
+            usageConsentBlocks(user) -> UsageConsentGateScreen(
+                refreshUser = { repository.refreshUser() },
+                user = user!!,
+                onSatisfied = { user = it },
+                onSignOut = {
+                    scope.launch {
+                        val _ = attempt { googleAuthClient.clear() }
+                        repository.logout(signOutContext)
+                        consentDoor.reset()
+                        doorPassword = ""
+                        user = null
+                    }
+                }
+            )
             mustChangePasswordBlocks(user) -> CompositionLocalProvider(
                 LocalBannerClearance provides bannerReserve
             ) { PasswordGateScreen(
@@ -1210,6 +1264,7 @@ private fun RepositoryApp(
                     scope.launch {
                         val _ = attempt { googleAuthClient.clear() }
                         repository.logout(signOutContext)
+                        consentDoor.reset()
                         doorPassword = ""
                         user = null
                     }
@@ -1218,6 +1273,7 @@ private fun RepositoryApp(
                     scope.launch {
                         val _ = attempt { googleAuthClient.clear() }
                         repository.logout(signOutContext)
+                        consentDoor.reset()
                         doorPassword = ""
                         refusalCode = null
                         error = message
@@ -1238,6 +1294,7 @@ private fun RepositoryApp(
                         val waiting = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
                         val _ = attempt { googleAuthClient.clear() }
                         repository.logout(signOutContext)
+                        consentDoor.reset()
                         user = null
                         if (waiting > 0) {
                             Toast.makeText(
@@ -1250,7 +1307,7 @@ private fun RepositoryApp(
                 }
             ) }
         }
-        if (user != null && !mustChangePasswordBlocks(user)) HeldForAnotherAccountPrompt(user?.id)
+        if (user != null && !mustChangePasswordBlocks(user) && !usageConsentBlocks(user)) HeldForAnotherAccountPrompt(user?.id)
         if (bannersShown) {
             Column(
                 modifier = Modifier
@@ -1319,6 +1376,7 @@ private fun LoginScreen(
     error: String?,
     refusalCode: String?,
     busy: Boolean,
+    consentDoor: UsageDoorState,
     onLogin: (String, String) -> Unit,
     onGoogleLogin: () -> Unit,
     oidcProviders: List<OidcProvider> = emptyList(),
@@ -1392,6 +1450,7 @@ private fun LoginScreen(
                         Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+                UsageConsentDoor(door = consentDoor)
                 Button(
                     enabled = !busy && email.isNotBlank() && password.isNotBlank(),
                     onClick = { onLogin(email, password) },
@@ -1762,12 +1821,15 @@ private fun HomeScreen(
             is Screen.AdminHub -> if (s.section != null) Screen.AdminHub() else Screen.Dashboard
             is Screen.RemoteRecord -> s.from ?: Screen.Dashboard
             is Screen.Dashboard -> Screen.Dashboard
+            is Screen.UsageRecording -> Screen.Appearance
             is Screen.Ask -> Screen.Dashboard
             is Screen.AskAnswer -> s.from ?: Screen.Ask
         }
         scrollRestoreFor = if (leaving is Screen.View || leaving is Screen.Edit || leaving is Screen.RemoteRecord) target else null
         screen = target
     }
+
+    TrackScreen(ScreenNames.of(screen))
 
     val headerTitle: String? = when (val s = screen) {
         is Screen.Dashboard -> null
@@ -1790,6 +1852,7 @@ private fun HomeScreen(
         } else {
             "Admin tools"
         }
+        is Screen.UsageRecording -> null
         is Screen.Ask -> com.fieldrepository.app.archive.ui.ArchiveCopy.TITLE
         is Screen.AskAnswer -> null
     }
@@ -1831,6 +1894,7 @@ private fun HomeScreen(
             EntryMode.DATA_BROWSER -> NavDestination.VIEW_DATA
             EntryMode.WORKSHOP_ACCESS -> null
         }
+        is Screen.UsageRecording -> NavDestination.SETTINGS
         is Screen.Ask, is Screen.AskAnswer -> NavDestination.ASK
     }
 
@@ -1938,7 +2002,8 @@ private fun HomeScreen(
                 com.fieldrepository.app.ui.richtext.LocalRichMediaUrl provides richMediaUrl
             ) {
             val ownsViewport = screen is Screen.DataBrowser || screen is Screen.Appearance ||
-                screen is Screen.TwoStepVerification || screen is Screen.MyAiKeys
+                screen is Screen.TwoStepVerification || screen is Screen.MyAiKeys ||
+                screen is Screen.UsageRecording
             Box(
                 modifier = Modifier
                     .padding(16.dp)
@@ -1974,7 +2039,8 @@ private fun HomeScreen(
                         onBack = { attemptExit { goBack() } },
                         onOpenMyAiKeys = { screen = Screen.MyAiKeys },
                         onOpenTwoStepVerification = { screen = Screen.TwoStepVerification },
-                        onSignOut = onLogout
+                        onSignOut = onLogout,
+                        onOpenUsageRecording = { screen = Screen.UsageRecording }
                     )
 
                     is Screen.TwoStepVerification -> TwoStepVerificationScreen(
@@ -1985,6 +2051,10 @@ private fun HomeScreen(
 
                     is Screen.MyAiKeys -> MyAiKeysScreen(
                         repository = repository,
+                        onBack = { attemptExit { goBack() } }
+                    )
+
+                    is Screen.UsageRecording -> UsageRecordingScreen(
                         onBack = { attemptExit { goBack() } }
                     )
 
@@ -2498,6 +2568,7 @@ private fun HomeScreen(
             }
 
             is Screen.Appearance, is Screen.MyAiKeys, is Screen.TwoStepVerification, is Screen.DataBrowser -> Unit
+            is Screen.UsageRecording -> Unit
 
             is Screen.Ask -> com.fieldrepository.app.archive.ui.AskScreen(
                 onOpen = { id -> message = null; screen = Screen.AskAnswer(id, from = s) },
@@ -2522,6 +2593,7 @@ private fun HomeScreen(
                     )
                 }
                 if (scanOpen) {
+                    TrackScreen(ScreenId.SCAN)
                     val scanServices = remember(repository) { fieldScanServices(repository, scanContext) }
                     TopBarScanSheet(
                         dispatch = { raw -> dispatchScan(raw, scanServices) },
@@ -2543,6 +2615,7 @@ private fun HomeScreen(
                     )
                 }
                 if (searchOpen) {
+                    TrackScreen(ScreenId.SEARCH)
                     AppSearchPanel(
                         appName = APP_SEARCH_NAME,
                         logo = { m -> FieldRepoLogo(modifier = m, cornerRadius = 7.dp) },
@@ -2586,6 +2659,7 @@ private fun HomeScreen(
                 }
 
                 if (showWalkthrough && pendingUpdate == null) {
+                    TrackScreen(ScreenId.WALKTHROUGH)
                     WalkthroughDialog(
                         user = user,
                         onFinish = { finishWalkthrough() },
@@ -4544,6 +4618,7 @@ internal fun AudioClipRecorder(
             val target = createAppFile(context, "question-audio-", ".m4a").also { file = it }
             val started = com.fieldrepository.app.legacyrecording.LegacyTake.start(takeOwner, target) { com.fieldrepository.app.legacyrecording.LegacyTake.Media(createAudioRecorder(context, target).also { it.start() }) }.recorder
             com.fieldrepository.app.legacyrecording.LegacyRecordingService.start(context)
+            trackAction(ScreenAction.RECORD)
             recorder = started
             recordingFile = target
             phase = RecPhase.RECORDING
@@ -4677,6 +4752,7 @@ private val heldTakeOwner = Any()
 private fun startHeldTake(context: Context, file: File): MediaRecorder {
     val started = com.fieldrepository.app.legacyrecording.LegacyTake.start(heldTakeOwner, file) { com.fieldrepository.app.legacyrecording.LegacyTake.Media(createAudioRecorder(context, file).also { it.start() }) }.recorder
     com.fieldrepository.app.legacyrecording.LegacyRecordingService.start(context)
+    trackAction(ScreenAction.RECORD)
     return started
 }
 
@@ -4770,7 +4846,10 @@ private fun MediaCaptureSection(
     )
     val takeVideo = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { success ->
         val uri = pendingCaptureUri
-        if (success && uri != null) media.uris = media.uris + uri
+        if (success && uri != null) {
+            media.uris = media.uris + uri
+            trackAction(ScreenAction.RECORD)
+        }
         pendingCaptureUri = null
     }
     val pickMeasurement = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -5784,6 +5863,7 @@ private fun ArtisanForm(
     val isEdit = editing != null
     val access = editing?.editAccess
     var refusal by remember(editing) { mutableStateOf<String?>(null) }
+    val newConsents = rememberNewArtisanConsents(draft)
     var name by remember(editing) { mutableStateOf(editing?.name ?: prefill?.artisanName ?: "") }.drafted(draft, "name")
     var localName by remember(editing) { mutableStateOf(editing?.localName ?: "") }.drafted(draft, "localName")
     var gender by remember(editing) { mutableStateOf(editing?.gender?.takeIf { it.isNotBlank() } ?: "") }.drafted(draft, "gender")
@@ -6005,7 +6085,8 @@ private fun ArtisanForm(
                 recordedAt = if (isEdit) null else Instant.now().toString(),
                 location = locationForBody(isEdit, media.location, editing?.location),
                 formContract = ARTISAN_FORM_CONTRACT,
-                duplicateAcknowledged = if (isEdit) null else PossibleDuplicates.acknowledged(duplicateAcked)
+                duplicateAcknowledged = if (isEdit) null else PossibleDuplicates.acknowledged(duplicateAcked),
+                consents = if (isEdit) null else newConsents.entries()
             )
             val changed = editChangedKeys(ArtisanCreateRequest.serializer(), body, recordBase(ArtisanDetailDto.serializer(), editing))
             val queuedOffline = attempt {
@@ -6288,6 +6369,7 @@ private fun ArtisanForm(
         )
         if (isEdit) RecordingConsentRow(artisanId = editing.id)
         if (isEdit) SharingConsentRow(artisanId = editing.id)
+        if (!isEdit) NewArtisanConsentRows(newConsents)
         CompletenessAnchor("dos", dosFocus) {
             NumberedListInput(
                 label = "Do's",
@@ -9511,7 +9593,7 @@ private fun OrphanRecordingsCard(repository: FieldRepository, onError: (String) 
 
 private const val COMPLETION_OPTION_ID = "__completion__"
 
-private enum class AdminHubEntry(
+internal enum class AdminHubEntry(
     val label: String,
     val description: String,
     val icon: ImageVector,
@@ -9540,7 +9622,12 @@ private enum class AdminHubEntry(
         Icons.Filled.VpnKey,
         masterOnly = true
     ),
-    SETTINGS("Settings", "Transcription output and off-peak processing.", Icons.Filled.Tune, masterOnly = true)
+    SETTINGS("Settings", "Transcription output and off-peak processing.", Icons.Filled.Tune, masterOnly = true),
+    USAGE(
+        "Usage",
+        "Which screens are reached, how often, how fast, and how often broken — aggregated across every account.",
+        Icons.Filled.Insights
+    )
 }
 
 @Composable
@@ -9630,6 +9717,7 @@ private fun AdminHubScreen(
                 onError = onError
             )
             AdminHubEntry.SETTINGS -> SettingsScreen(repository = repository, onMessage = onMessage, onError = onError)
+            AdminHubEntry.USAGE -> UsageScreen(onBack = null)
         }
     }
 }

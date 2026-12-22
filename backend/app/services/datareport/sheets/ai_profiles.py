@@ -31,7 +31,10 @@ BASES = {
     "VERBAL_WITNESSED": "Verbal, witnessed",
     "SIGNED_FORM": "Signed form",
     "OWNER_ATTESTATION": "Owner attestation",
+    "PRETICKED_UNCHANGED": "Pre-ticked, unchanged",
+    "UNASKED_DEFAULT": "Default (not asked)",
 }
+UNASKED = {"state": "GRANTED", "basis": "UNASKED_DEFAULT"}
 MEDIA_TYPES = {
     "IMAGE": "Photo",
     "VIDEO": "Video",
@@ -258,16 +261,9 @@ def profile_rows(
 
     for purpose, label in PURPOSES:
         found = consents.get(purpose)
-        state = (
-            STATES.get(str(found.get("state")), _label(found.get("state")))
-            if found
-            else "Not recorded"
-        )
-        bits = (
-            [BASES.get(str(found.get("basis")), _label(found.get("basis"))), found.get("note")]
-            if found
-            else []
-        )
+        answer = found or UNASKED
+        state = STATES.get(str(answer.get("state")), _label(answer.get("state")))
+        bits = [BASES.get(str(answer.get("basis")), _label(answer.get("basis"))), answer.get("note")]
         rows.append(
             _row(
                 "Consent",

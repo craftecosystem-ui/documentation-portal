@@ -27,7 +27,7 @@ Enums: `UserRole`, `AuthProvider`, `AccessStatus`, `RecordStatus`, `WorkshopType
 
 ## API surface
 
-**398 operations** in the working tree — 192 GET, 129 POST, 31 DELETE,
+**415 operations** in the working tree — 206 GET, 132 POST, 31 DELETE,
 23 PATCH, 23 PUT. 2 of them (`/health`, `/health/ready`) are declared
 on the app rather than on a router; the rest are spread across `backend/app/api/routes/`:
 
@@ -40,6 +40,7 @@ on the app rather than on a router; the rest are spread across `backend/app/api/
 | `workshops.py` | 21 |
 | `data_access.py` | 13 |
 | `tasks.py` | 13 |
+| `usage.py` | 13 |
 | `auth.py` | 11 |
 | `cross_portal.py` | 11 |
 | `review.py` | 10 |
@@ -70,6 +71,7 @@ on the app rather than on a router; the rest are spread across `backend/app/api/
 | `data_browser.py` | 4 |
 | `preferences.py` | 4 |
 | `recording_consent.py` | 4 |
+| `screen_events.py` | 4 |
 | `transcript_insights.py` | 4 |
 | `app_release.py` | 3 |
 | `cross_portal_field_voices.py` | 3 |
@@ -147,11 +149,11 @@ parametrised cases expand. Neither the backend suite nor the e2e suite is a CI g
 
 | Area | Tracked files | Tracked lines | Tree files | Tree lines |
 |---|---|---|---|---|
-| `backend/app` | 397 | 102,995 | 397 | 102,995 |
-| `frontend/app` | 97 | 17,429 | 97 | 17,429 |
-| `frontend/components` | 393 | 76,621 | 393 | 76,621 |
-| `frontend/lib` | 253 | 50,016 | 253 | 50,016 |
-| `android/app/src/main/java` | 384 | 114,157 | 384 | 114,157 |
+| `backend/app` | 407 | 106,436 | 407 | 106,436 |
+| `frontend/app` | 100 | 17,931 | 100 | 17,931 |
+| `frontend/components` | 401 | 78,907 | 401 | 78,907 |
+| `frontend/lib` | 258 | 51,450 | 258 | 51,450 |
+| `android/app/src/main/java` | 405 | 118,102 | 405 | 118,102 |
 
 Two columns because the two numbers get quoted interchangeably and disagree by however much work is
 uncommitted. **Tracked** is `git ls-files`, which is the figure to use in a write-up — it is

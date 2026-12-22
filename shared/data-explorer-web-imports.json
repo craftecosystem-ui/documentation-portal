@@ -26,6 +26,7 @@
     "@/components/ui/ProgressBar",
     "@/components/ui/SearchableSelect",
     "@/components/ui/Toggle",
+    "@/lib/screens/tracker",
     "@/lib/api",
     "@/lib/naming",
     "@/lib/permissions",

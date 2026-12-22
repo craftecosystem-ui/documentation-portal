@@ -38,6 +38,7 @@ import { UnsavedChangesDialog } from "@/components/UnsavedChangesDialog";
 import { statusLabel } from "@/components/StatusBadge";
 import { useLeaveGuard } from "@/components/UnsavedChangesGuard";
 import { ApiError, apiErrorMessage, apiFetch } from "@/lib/api";
+import { ARTISAN_CONSENT_FIELDS, withArtisanConsents } from "@/lib/artisanConsentChoices";
 import { CRAFT_NOT_IN_LIST, useCraftCatalogue } from "@/lib/craftCatalogue";
 import { ARTISAN_FORM_CONTRACT, missingArtisanDatesSentence } from "@/lib/artisanFormContract";
 import {
@@ -66,8 +67,8 @@ import { artisanBody, PEHCHAN_NO } from "@/lib/recordPayloads";
 import { canManageCrafts, hasRank } from "@/lib/permissions";
 import type { AadhaarLookupResult, Artisan, ArtisanIdentityConflict, ArtisanIdentityMatch, RecordStatus } from "@/lib/types";
 import { ButtonRow } from "@/components/ui/ButtonRow";
-import { RecordingConsentToggle } from "@/components/forms/RecordingConsentToggle";
-import { SharingConsentToggle } from "@/components/forms/SharingConsentToggle";
+import { RecordingConsentChoice, RecordingConsentToggle } from "@/components/forms/RecordingConsentToggle";
+import { SharingConsentChoice, SharingConsentToggle } from "@/components/forms/SharingConsentToggle";
 
 const genderOptions = GENDER_OPTIONS;
 
@@ -258,7 +259,7 @@ function StatusField({
   );
 }
 
-const ARTISAN_DRAFT_FORM_FIELDS = ["gender", "dateOfBirth", "craftStartDate", "experienceYears", "experienceMonths", "phone", "phoneCountryCode", "address", "notes", "dos", "donts"];
+const ARTISAN_DRAFT_FORM_FIELDS = ["gender", "dateOfBirth", "craftStartDate", "experienceYears", "experienceMonths", "phone", "phoneCountryCode", "address", "notes", "dos", "donts", ...ARTISAN_CONSENT_FIELDS];
 
 
 const FILLED_ARTISAN_FIELDS = ["name", "localName", "place", "gender", "dateOfBirth", "craftStartDate", "experienceYears", "experienceMonths", "phone", "email", "address", "aadhaarNumber", "pehchanCardNumber"] as const;
@@ -315,6 +316,10 @@ export function ArtisanForm({ initial, onCreated, onQueued }: { initial?: Artisa
   });
   const [restored, setRestored] = useState<Record<string, string>>({});
   const [draftTick, setDraftTick] = useState(0);
+  function noteInput() {
+    markDirty();
+    setDraftTick((tick) => tick + 1);
+  }
   const draft = useFormDraft({
     kind: "artisan",
     recordId: initial?.id ?? null,
@@ -521,7 +526,7 @@ export function ArtisanForm({ initial, onCreated, onQueued }: { initial?: Artisa
         label: `Artisan · ${payload.name || "Untitled"}`,
         endpoint: initial ? `/artisans/${initial.id}` : "/artisans",
         method: initial ? "PATCH" : "POST",
-        body: payload,
+        body: withArtisanConsents(payload, form),
         base: initial ?? null,
         media: [
           {
@@ -679,10 +684,7 @@ export function ArtisanForm({ initial, onCreated, onQueued }: { initial?: Artisa
         key={formKey}
         ref={formRef}
         onSubmit={submit}
-        onInput={() => {
-          markDirty();
-          setDraftTick((tick) => tick + 1);
-        }}
+        onInput={noteInput}
         onBlur={scheduleDuplicateCheck}
         onKeyDown={handleFormEnter}
         className="panel grid gap-4 p-4"
@@ -915,8 +917,8 @@ export function ArtisanForm({ initial, onCreated, onQueued }: { initial?: Artisa
                 }}
               />
             ) : null}
-            {initial?.id ? <RecordingConsentToggle artisanId={initial.id} /> : null}
-            {initial?.id ? <SharingConsentToggle artisanId={initial.id} /> : null}
+            {initial?.id ? <RecordingConsentToggle artisanId={initial.id} /> : <RecordingConsentChoice restored={restored} onDirty={noteInput} />}
+            {initial?.id ? <SharingConsentToggle artisanId={initial.id} /> : <SharingConsentChoice restored={restored} onDirty={noteInput} />}
           </div>
           <DosDontsField
             name="dos"

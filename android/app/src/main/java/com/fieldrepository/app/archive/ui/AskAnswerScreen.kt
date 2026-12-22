@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.fieldrepository.app.analytics.ScreenAction
+import com.fieldrepository.app.analytics.trackAction
 import com.fieldrepository.app.archive.data.ArchiveAnswer
 import com.fieldrepository.app.archive.data.ArchiveCitation
 import com.fieldrepository.app.archive.data.ArchiveLimits
@@ -108,7 +110,10 @@ fun AskAnswerScreen(
                     coroutines.launch {
                         sharing = true
                         attempt { repository.share(answerId, next) }
-                            .onSuccess { answer = it }
+                            .onSuccess {
+                                answer = it
+                                if (next) trackAction(ScreenAction.SHARE)
+                            }
                             .onFailure { onError(archiveFailure(it, ArchiveCopy.SHARE_FAILED, ArchiveCopy.OFFLINE)) }
                         sharing = false
                     }
@@ -136,6 +141,7 @@ fun AskAnswerScreen(
                             deleting = true
                             attempt { repository.delete(answerId) }
                                 .onSuccess {
+                                    trackAction(ScreenAction.DELETE)
                                     confirmDelete = false
                                     onDeleted()
                                 }

@@ -7,6 +7,7 @@ import { ActionGroup } from "@/components/ui/ActionGroup";
 import { apiErrorMessage } from "@/lib/api";
 import { ARCHIVE_QUESTION_MAX, ARCHIVE_QUESTION_MIN, askArchive, type ArchiveAnswer, type ArchiveScope } from "@/lib/archive/api";
 import { ASK_COPY } from "@/lib/archive/copy";
+import { trackAction } from "@/lib/screens/tracker";
 
 export function AskComposer({
   scope,
@@ -42,6 +43,7 @@ export function AskComposer({
     setProblem(null);
     try {
       const answer = await askArchive(scope, trimmed);
+      trackAction("submit");
       setQuestion("");
       onAsked(answer);
     } catch (error) {
