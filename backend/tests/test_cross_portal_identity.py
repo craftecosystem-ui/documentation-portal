@@ -94,6 +94,14 @@ def _req(method="POST", path="/api/cross-portal/peer/artisans/lookup", nonce=NON
     )
 
 
+async def _ledger_write(*_args: Any) -> int:
+    return 1
+
+
+async def _ledger_read(*_args: Any) -> list[dict[str, Any]]:
+    return []
+
+
 @pytest.fixture
 def world(monkeypatch):
     craft = SimpleNamespace(name="Bandhej", craftCode="bandhani")
@@ -112,7 +120,7 @@ def world(monkeypatch):
                 "experienceMonths": None,
                 "phone": "9999999999",
                 "place": "Bhuj",
-                "aadhaarNumber": AADHAAR,
+                "aadhaarFingerprint": cross_portal.aadhaar_code(AADHAAR, KEY),
                 "status": "APPROVED",
                 "craft": craft,
                 "location": SimpleNamespace(state="Gujarat", district="Kachchh", village="Nirona"),
@@ -120,9 +128,9 @@ def world(monkeypatch):
             },
             {
                 "id": "a2",
-                "name": "No Consent",
+                "name": "Refused",
                 "pehchanCardNumber": "PEH99999",
-                "aadhaarNumber": "987698769876",
+                "aadhaarFingerprint": cross_portal.aadhaar_code("987698769876", KEY),
                 "status": "APPROVED",
                 "createdById": "u1",
             },
@@ -141,11 +149,13 @@ def world(monkeypatch):
     fake = SimpleNamespace(
         artisan=artisans,
         artisansharingconsent=Table(
-            [{"artisanId": "a1", "granted": True}, {"artisanId": "a3", "granted": True}],
+            [{"artisanId": "a1", "granted": True}, {"artisanId": "a2", "granted": False}],
             key="artisanId",
         ),
         crossportalartisanlink=Table(),
         crossportalaccesslog=Table(),
+        execute_raw=_ledger_write,
+        query_raw=_ledger_read,
     )
     monkeypatch.setattr(routes, "db", fake)
     monkeypatch.setattr(routes, "get_settings", _settings)
@@ -243,7 +253,7 @@ async def test_the_peer_is_refused_without_the_token_or_a_nonce_and_404_while_of
     assert exc.value.status_code == 404
 
 
-async def test_lookup_by_pehchan_answers_only_with_consent(world):
+async def test_lookup_by_pehchan_answers_unless_the_artisan_refused(world):
     found = _body(
         await routes.peer_lookup(routes.PeerLookup(pehchanCardNumber="peh-12345"), _req(), _settings())
     )
@@ -269,7 +279,7 @@ async def test_every_peer_lookup_is_logged_without_the_number(world):
     assert "PEH12345" not in json.dumps(logs, default=str)
 
 
-async def test_lookup_by_aadhaar_code_compares_only_consenting_artisans(world):
+async def test_lookup_by_aadhaar_code_answers_unless_the_artisan_refused(world):
     code = cross_portal.aadhaar_code(AADHAAR, KEY)
     found = _body(await routes.peer_lookup(routes.PeerLookup(aadhaarCode=code), _req(), _settings()))
     assert found["match"]["matchedBy"] == "AADHAAR"
@@ -277,6 +287,9 @@ async def test_lookup_by_aadhaar_code_compares_only_consenting_artisans(world):
     assert _body(
         await routes.peer_lookup(routes.PeerLookup(aadhaarCode=other), _req(), _settings())
     ) == {"match": None}
+    unasked = cross_portal.aadhaar_code(FP_ONLY_AADHAAR, KEY)
+    found = _body(await routes.peer_lookup(routes.PeerLookup(aadhaarCode=unasked), _req(), _settings()))
+    assert found["match"]["artisanId"] == "a3"
     assert code not in json.dumps(world.crossportalaccesslog.rows, default=str)
 
 

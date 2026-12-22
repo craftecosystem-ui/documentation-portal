@@ -125,10 +125,12 @@
     "aadhaarNumber",
     "workshopType",
     "date",
-    "startDate"
+    "startDate",
+    "basis"
   ],
   "createOnly": [
     "clientKey",
-    "duplicateAcknowledged"
+    "duplicateAcknowledged",
+    "consents"
   ]
 }

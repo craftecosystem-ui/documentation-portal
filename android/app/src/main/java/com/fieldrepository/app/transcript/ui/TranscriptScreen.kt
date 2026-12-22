@@ -83,6 +83,10 @@ import retrofit2.HttpException
 import java.io.File
 import java.io.IOException
 import java.net.URL
+import com.fieldrepository.app.analytics.TrackScreen
+import com.fieldrepository.app.analytics.ScreenAction
+import com.fieldrepository.app.analytics.ScreenId
+import com.fieldrepository.app.analytics.trackAction
 
 private sealed interface ScreenState {
     data object Loading : ScreenState
@@ -99,6 +103,7 @@ fun TranscriptDialog(
     acceptDraft: ((AutoDraft, String) -> Unit)? = null,
     headerExtra: (@Composable () -> Unit)? = null,
 ) {
+    TrackScreen(ScreenId.TRANSCRIPT_VIEW)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -394,4 +399,5 @@ internal fun shareFiles(context: Context, files: List<File>, text: String?) {
     text?.let { intent.putExtra(Intent.EXTRA_TEXT, it) }
     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     context.startActivity(Intent.createChooser(intent, TranscriptUiText.share).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    trackAction(ScreenAction.SHARE)
 }

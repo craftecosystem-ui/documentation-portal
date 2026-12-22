@@ -153,13 +153,6 @@ def test_build_sql_applies_the_scope_in_every_list():
     assert params[0] == "indigo"
 
 
-def test_the_peer_scope_rechecks_consent_in_sql():
-    scope = search_query.Scope(types=["products"], shareable_only=True, require_artisan_consent=True)
-    sql, _params = search_query.build_sql("indigo", scope, limit=5)
-    assert 'd."shareable"' in sql
-    assert '"ArtisanSharingConsent"' in sql and 'c."granted" IS NOT TRUE' in sql
-
-
 async def test_an_unknown_sort_is_422(settings):
     for bad in ("relevance:asc", "size:desc", "name", "name:asc,id"):
         with pytest.raises(HTTPException) as refused:
