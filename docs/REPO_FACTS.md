@@ -139,7 +139,7 @@ no key is skipped wherever it sits.
 
 | Surface | Files | Cases | Runner |
 |---|---|---|---|
-| Backend unit (`backend/tests/`) | 280 | 1550 `def test_` | `python -m pytest -q` from `backend/` |
+| Backend unit (`backend/tests/`) | 281 | 1551 `def test_` | `python -m pytest -q` from `backend/` |
 | Web end-to-end (`frontend/e2e/`) | 162 | 596 `test(` | Playwright, `frontend/playwright.config.ts` |
 | Android unit (`android/app/src/test/`) | 186 | 553 `@Test` | `./gradlew :app:testDebugUnitTest` from `android/` |
 | Android instrumented | 43 | 97 `@Test` | not run in CI |
@@ -152,7 +152,7 @@ parametrised cases expand. Neither the backend suite nor the e2e suite is a CI g
 
 | Area | Tracked files | Tracked lines | Tree files | Tree lines |
 |---|---|---|---|---|
-| `backend/app` | 451 | 117,073 | 451 | 117,073 |
+| `backend/app` | 452 | 117,174 | 452 | 117,174 |
 | `frontend/app` | 105 | 18,527 | 105 | 18,527 |
 | `frontend/components` | 433 | 82,758 | 433 | 82,758 |
 | `frontend/lib` | 265 | 52,450 | 265 | 52,450 |
