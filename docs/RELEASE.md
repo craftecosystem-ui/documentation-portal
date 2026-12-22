@@ -95,6 +95,15 @@ A server-only fix that installed apps can use deploys without waiting for the fu
 
 Releases that change Android or the web keep the full Checks gate.
 
+## Feature programme data steps (0.0.9)
+
+Both portals, against production, before the backend deploy:
+
+1. **Transcript search index for Ask the archive.** From the backend directory: `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261222101000_archive_answers/apply_concurrently.sql`. It builds the `TranscriptTurn` full-text index without blocking transcript writes. The migration's own statement is `IF NOT EXISTS` and then does nothing. Never wrap the file in a transaction.
+2. **One primary questionnaire per workshop.** `20261223090000_workshop_setup_unique` keeps one primary `QuestionnaireBinding` per workshop and one unfinished placeholder artisan per workshop, then adds the two partial unique indexes. The primary it keeps is the one the resolver already picks: an active questionnaire first, then the oldest. Count the workshops it will touch first, read-only: `SELECT count(*) FROM (SELECT "workshopId" FROM "QuestionnaireBinding" WHERE "isPrimary" AND "workshopId" IS NOT NULL GROUP BY 1 HAVING count(*) > 1) d;`
+
+After the deploy, nothing more for analytics: the worker deletes usage and screen events older than one year once a day (`usage.purge_expired()`).
+
 ## Consent ticked by default (feature programme)
 
 Owner decision 2026-12-22 ([DECISION-artisan-consent-default.md](DECISION-artisan-consent-default.md)). No migration: the two `ConsentBasis` values ship with the programme's schema. Run these on the Field Repository after its deploy; the designer portal needs no data step.
