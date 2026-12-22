@@ -19,7 +19,7 @@ clients build against that file. This page explains what each part does and why.
 | A8 | The root report and the dataset export run their record lookups together, and the export sorts every list by creation time then id, so the 5,000-row cut is the same each time |
 | A10 | Audio converts to `.mp4` by streaming through ffmpeg. AAC is copied without re-encoding, one conversion runs at a time, and every outcome is counted. A failed conversion sends the original under its real name (`X-Conversion: original`) unless the request says `fallback=none`. `format=original` always sends the stored file |
 | A11 | nginx logs `$request_time` and `$upstream_response_time` for every request to `/var/log/nginx/response-times.log` (path only, never the query string) |
-| A11 | Every API request's route template, method, status, duration and client (`web`, `android` or `api`) is written to `UsageEvent` in batches every 15 seconds and kept 30 days (`backend/app/services/usage_log.py`). No user id, path or query string is stored |
+| A11 | Every API request's route template, method, status, duration and client (`web`, `android` or `api`) is written to `UsageEvent` in batches at least every 5 seconds (`backend/app/services/usage.py`), with the account only under the consent rules in [METHODOLOGY-usage-instrumentation.md](METHODOLOGY-usage-instrumentation.md). No path or query string is stored |
 | A13 | A signed download link is reused for half its life, so a browser can cache a repeat play or download (`backend/app/services/data_explorer/signing.py`) |
 | A14 | `backend/tests/test_data_explorer_db.py` fails if a folder listing, a zip walk or a stats call makes more statements as a folder grows, or if a 300-file manifest uses more than a fixed amount of memory |
 

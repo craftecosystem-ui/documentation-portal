@@ -22,6 +22,8 @@ from app.core.roles import (  # noqa: F401
     can_manage_crafts,
     can_manage_questionnaire,
     can_manage_workshops,
+    can_read_person_usage,
+    can_read_usage,
     can_review,
     can_review_record,
     enum_or_raw,
@@ -36,7 +38,7 @@ from app.core.roles import (  # noqa: F401
     values_match,
 )
 from app.core.security import CREDENTIAL_CLAIM, decode_access_token
-from app.services import credential_links
+from app.services import credential_links, usage
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -207,6 +209,8 @@ PASSWORD_CHANGE_ALLOWED_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/auth/me"),
         ("POST", "/api/auth/change-password"),
         ("POST", "/api/auth/logout"),
+        ("GET", "/api/usage/consent"),
+        ("POST", "/api/usage/consent"),
         ("GET", "/api/app/release/latest"),
     }
 )
@@ -253,6 +257,7 @@ async def get_current_user(
 ) -> Any:
     user = await _user_from_bearer(credentials, allowed_scopes=frozenset())
     refuse_while_password_change_pending(user, connection)
+    usage.stamp_request(connection.state, user)
     from app.services.app_versions import note_user
 
     note_user(connection, getattr(user, "id", None))
@@ -322,6 +327,27 @@ async def require_dataset_downloader(current_user: Any = Depends(get_current_use
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Dataset download access required. Ask an admin to grant it.",
+        )
+    return current_user
+
+
+async def require_usage_reader(current_user: Any = Depends(get_current_user)) -> Any:
+    if not can_read_usage(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only admins can see platform usage. Yours is in Settings.",
+        )
+    return current_user
+
+
+async def require_person_usage_reader(current_user: Any = Depends(get_current_user)) -> Any:
+    if not can_read_person_usage(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Only the master admin can see one person's activity. Admins can see platform "
+                "totals, and yours is in Settings."
+            ),
         )
     return current_user
 
