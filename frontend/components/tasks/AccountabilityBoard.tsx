@@ -121,7 +121,7 @@ function TaskOverrideControls({
             id={reasonId}
             className="field-input"
             rows={3}
-            maxLength={500}
+            maxLength={1000}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
           />
@@ -347,7 +347,7 @@ export function AccountabilityBoard({
     try {
       await apiFetch(`/tasks/${task.id}`, {
         method: "PATCH",
-        body: JSON.stringify(reason ? { status: next, reason } : { status: next })
+        body: JSON.stringify(reason ? { status: next, statusReason: reason } : { status: next })
       });
       setMarks((prev) => ({ ...prev, [task.id]: { next, from } }));
       onOverridden?.();
