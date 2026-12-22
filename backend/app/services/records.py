@@ -5,7 +5,7 @@ from typing import Any, NamedTuple
 
 from app.core.db import db
 from app.core.fastapi_lazy import HTTPException, jsonable_encoder, status
-from app.core.user_fields import SECRET_USER_FIELDS
+from app.core.user_fields import SECRET_USER_FIELDS, USAGE_CONSENT_FIELDS
 from app.services import aadhaar_fingerprint
 from app.services.artisan_identity import mask_aadhaar
 from app.services.concurrency import gather_reads
@@ -14,7 +14,7 @@ from app.services.media_derivation import derived_origin
 from app.services.text_format import title_case_fields
 from prisma import Json
 
-_SENSITIVE_KEYS = frozenset(SECRET_USER_FIELDS)
+_SENSITIVE_KEYS = frozenset(SECRET_USER_FIELDS + USAGE_CONSENT_FIELDS)
 
 _IDENTITY_KEYS = ("aadhaarNumber", "pehchanCardNumber")
 
