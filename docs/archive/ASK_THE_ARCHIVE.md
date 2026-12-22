@@ -94,9 +94,8 @@ transcript writes are never blocked; the migration's own `IF NOT EXISTS` build i
 
 ## Saved answers and sharing
 
-Every answer is saved for its asker. Lists page newest first by a `createdAt~id` cursor, so a
-page is never lost when the answer it ended on is deleted; a scope list reads at most 1,000 rows
-per request and returns a cursor to carry on. The asker can share a finished answer; it then opens for
+Every answer is saved for its asker. Lists page newest first by a `<createdAt ms>~<id>` cursor,
+so the next page is never lost when the answer a page ended on is deleted or becomes unreadable. The asker can share a finished answer; it then opens for
 anyone signed in who can read every recording it drew on, checked again on each read (404
 otherwise). Content admins can open any answer. A consent change does not hide an answer already
 given. The asker or a content admin can delete it: the text, scope and citations are cleared at
