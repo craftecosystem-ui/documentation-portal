@@ -207,8 +207,10 @@ export const PUBLIC_SCREENS: ReadonlySet<ScreenName> = new Set<ScreenName>([
 ]);
 
 export const IGNORED_REQUESTS: ReadonlyArray<readonly [string, string]> = [
+  ["GET", "/data/report"],
   ["DELETE", "/media/object"],
-  ["POST", "/themes/tags/{id}/decision"]
+  ["POST", "/themes/tags/{id}/decision"],
+  ["GET", "/report-share/{id}"]
 ];
 
 export const REQUEST_RULES: ReadonlyArray<readonly [string, string, ScreenAction]> = [
@@ -238,7 +240,6 @@ export const REQUEST_RULES: ReadonlyArray<readonly [string, string, ScreenAction
   ["POST", "/data-access/comments", "save"],
   ["POST", "/data-access/grants", "share"],
   ["POST", "/data-access/requests", "submit"],
-  ["GET", "/data/report", "export"],
   ["PUT", "/data/report-options", "save"],
   ["GET", "/data/report/pack", "export"],
   ["POST", "/data/report/schedules", "save"],
@@ -461,7 +462,6 @@ export const REQUEST_RULES: ReadonlyArray<readonly [string, string, ScreenAction
   ["POST", "/questionnaires/{id}/sections", "save"],
   ["POST", "/questionnaires/{id}/upload", "upload"],
   ["GET", "/questionnaires/{id}/xlsx", "export"],
-  ["GET", "/report-share/{id}", "download"],
   ["DELETE", "/sanction-orders/{id}", "delete"],
   ["PATCH", "/sanction-orders/{id}", "save"],
   ["POST", "/sanction-orders/{id}/credential-link", "share"],

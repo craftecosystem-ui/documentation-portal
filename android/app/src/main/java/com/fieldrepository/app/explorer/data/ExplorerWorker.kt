@@ -9,6 +9,11 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import com.fieldrepository.app.analytics.ScreenAction
+import com.fieldrepository.app.analytics.trackAction
+
+private fun ExplorerRequest.isReportFile(): Boolean =
+    kind == ExplorerJobKind.REPORT && items.any { it.url?.substringBefore('?') == "/api/data/report" }
 
 class ExplorerWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val app = context.applicationContext
@@ -65,6 +70,7 @@ class ExplorerWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     val _ = runCatching { ExplorerSpeedMemory.write(app, ExplorerNetwork.now(app).metered, result.bytes * 1000 / elapsed) }
                 }
                 ExplorerNotifications.finished(app, done)
+                if (done.request.isReportFile()) trackAction(ScreenAction.EXPORT)
             }
             Result.success()
         } catch (cancelled: CancellationException) {

@@ -80,6 +80,7 @@ let owner: string | null = null;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let sending = false;
 let listening = false;
+let refused = false;
 
 function now(): number {
   return Date.now() + (clockOffset()?.offsetMs ?? 0);
@@ -104,6 +105,7 @@ function schedule() {
 }
 
 function push(event: Omit<ScreenEvent, "id">) {
+  if (refused) return;
   queue.push({ id: newEventId(), ...event });
   if (queue.length > QUEUE_CEILING) queue = queue.slice(queue.length - QUEUE_CEILING);
   schedule();
@@ -148,6 +150,16 @@ export function setScreenOwner(next: string | null) {
   if (visit && visit.owner === null) visit = { ...visit, owner: next };
 }
 
+export function setScreenConsentRefused(next: boolean) {
+  refused = next;
+  if (!refused) return;
+  queue = [];
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+}
+
 export function screenHidden() {
   endVisit();
   for (let sent = 0; sent < 3; sent += 1) if (!beaconBatch()) break;
@@ -164,6 +176,7 @@ export function trackAction(action: ScreenAction) {
 }
 
 function nextBatch(limit: number): ScreenEvent[] {
+  if (refused) return [];
   queue = queue.filter((event) => event.owner === null || event.owner === owner);
   return queue.slice(0, Math.min(limit, owner ? SIGNED_IN_BATCH : SIGNED_OUT_BATCH));
 }
