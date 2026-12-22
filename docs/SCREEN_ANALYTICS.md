@@ -58,12 +58,20 @@ Most actions need no code. `shared/analytics-actions.json` maps API requests to 
 the server accepted becomes an action through the first rule whose method and route match
 (`requestRules`, literal routes first; `{id}` matches one segment or part of one), unless it is in
 `ignoredRequests`. The web client matches in `apiFetch` and in the download helpers, the Android
-client in an OkHttp interceptor, against the screen in front when the request started. A web save
-queued offline is counted once, when it is queued, and not again when the outbox replays it. An
-Android save queued offline is counted when the outbox sends it, against the screen in front at
-that moment, and not at all when the send happens with the app in the background.
+client in an OkHttp interceptor, against the screen in front when the request started.
 
-Call `trackAction(...)` only for an action no request carries: `record` when a recorder starts,
+A save that waits in an outbox is counted once, when it is queued, against the screen in front,
+and not again when it is sent. The web counts it with `noteRequestSucceeded` beside `queueOffline`,
+and the replay passes `{ replay: true }`; a queued file's upload is counted when the web sends it.
+On Android every outbox calls `trackAction(...)` where it queues: the record outbox, the
+questionnaire session and consent queues, transcript edits, form authoring and inspection notes.
+Android also counts each queued file as one upload when it is queued, because its outbox often
+sends from the background, where no screen is in front. Each outbox sends its queue inside
+`sendQueued { }`. `CountedCalls`, the API client's call factory, tags the requests made
+there, and the interceptor skips tagged requests. A new outbox does the same. Design-workshop
+stages are drafts, not an outbox: a stage push is counted when it is sent.
+
+Otherwise call `trackAction(...)` only for an action no request carries: `record` when a recorder starts,
 `share` when the share sheet completes on the web or opens on Android, and `export` or `download`
 for a file built or saved on the device. A request already matched by a rule is counted; calling
 `trackAction` for it as well counts it twice.

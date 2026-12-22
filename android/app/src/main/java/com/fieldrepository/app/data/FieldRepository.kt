@@ -63,6 +63,9 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import com.fieldrepository.app.analytics.ScreenAction
+import com.fieldrepository.app.analytics.sendQueued
+import com.fieldrepository.app.analytics.trackAction
 
 private const val MULTIPART_THRESHOLD = 64L * 1024 * 1024
 
@@ -2317,7 +2320,24 @@ class FieldRepository(
                 changedKeys = if (kind == OutboxKind.UPDATE) changedKeys else null
             )
         )
+        queuedActions(kind, type, steps.size, media.size).forEach { trackAction(it) }
         OutboxSyncWorker.schedule(context)
+    }
+
+    private fun queuedActions(kind: String, type: String, steps: Int, files: Int): List<ScreenAction> {
+        val change: List<ScreenAction> = when (kind) {
+            OutboxKind.ATTACH -> emptyList()
+            OutboxKind.SEQUENCE -> List(steps) { ScreenAction.SAVE }
+            OutboxKind.ACTION -> listOf(
+                when (type) {
+                    "review-approve" -> ScreenAction.APPROVE
+                    "review-reject" -> ScreenAction.REJECT
+                    else -> ScreenAction.SAVE
+                }
+            )
+            else -> listOf(ScreenAction.SAVE)
+        }
+        return change + List(files) { ScreenAction.UPLOAD }
     }
 
     suspend fun syncOutbox(context: Context): Int {
@@ -2350,7 +2370,7 @@ class FieldRepository(
                     }
                 }
                 val current = OfflineOutbox.all(context).firstOrNull { it.id == queued.id } ?: queued
-                when (val outcome = replayEntry(context, current)) {
+                when (val outcome = sendQueued { replayEntry(context, current) }) {
                     ReplayOutcome.Synced -> {
                         OfflineOutbox.remove(context, queued)
                         synced++

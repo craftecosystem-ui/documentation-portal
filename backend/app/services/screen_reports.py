@@ -10,12 +10,12 @@ from app.services.screen_registry import SCREEN_CLIENTS, VIEW_ACTION, screen_reg
 from app.services.usage_reports import (
     MAX_TIMELINE_BUCKETS,
     TIMELINE_BUCKETS,
-    _bucket_labels,
-    _ensure_window,
-    _expected_buckets,
-    _round_ms,
-    _sql_window,
-    _withhold,
+    bucket_labels,
+    ensure_window,
+    expected_buckets,
+    round_ms,
+    sql_window,
+    withhold,
 )
 
 CLIENT_FILTERS: tuple[str, ...] = ("all", *SCREEN_CLIENTS)
@@ -74,7 +74,7 @@ def window_block(since: datetime, until: datetime) -> dict[str, Any]:
 def _people_guard(entry: dict[str, Any], keys: Sequence[str], what: str) -> dict[str, Any]:
     people = int(entry.get("identifiedUsers") or 0)
     if 0 < people < usage.MIN_IDENTIFIED_USERS_FOR_ROUTE:
-        return _withhold(entry, keys, what=what)
+        return withhold(entry, keys, what=what)
     return {**entry, "withheld": False, "withheldBecause": None}
 
 
@@ -87,7 +87,7 @@ def _visit_numbers(row: Any | None) -> dict[str, Any]:
         "views": views,
         "identifiedUsers": int(row["identified_users"] or 0),
         "avgDurationMs": round(time_ms / views) if views else None,
-        "p50DurationMs": _round_ms(row["p50_ms"]),
+        "p50DurationMs": round_ms(row["p50_ms"]),
         "timeMs": time_ms,
     }
 
@@ -164,7 +164,7 @@ def _client_split(name: str, per_client: dict[tuple[str, str], Any]) -> dict[str
     }
     if any(entry["withheld"] for entry in split.values()):
         return {
-            app: entry if entry["withheld"] else _withhold(entry, CLIENT_METRICS, what="the other app's share of this screen")
+            app: entry if entry["withheld"] else withhold(entry, CLIENT_METRICS, what="the other app's share of this screen")
             for app, entry in split.items()
         }
     return split
@@ -193,8 +193,8 @@ def _notes(client: str) -> list[str]:
 async def screens_report(
     since: datetime, until: datetime, *, client: str = "all", cursor: int = 0
 ) -> dict[str, Any]:
-    since, until = _ensure_window(since, until)
-    start, end = _sql_window(since, until)
+    since, until = ensure_window(since, until)
+    start, end = sql_window(since, until)
     visits = await _visit_rows(start, end)
     actions = _action_counts(await _action_rows(start, end), client)
     whole, per_client = _split_visits(visits)
@@ -234,8 +234,8 @@ async def screens_report(
 async def actions_report(
     since: datetime, until: datetime, *, client: str = "all", screen: str | None = None
 ) -> dict[str, Any]:
-    since, until = _ensure_window(since, until)
-    start, end = _sql_window(since, until)
+    since, until = ensure_window(since, until)
+    start, end = sql_window(since, until)
     params: list[Any] = [VIEW_ACTION, start, end]
     scope = ""
     if screen is not None:
@@ -335,17 +335,17 @@ async def timeline_report(
     client: str = "all",
     screen: str | None = None,
 ) -> dict[str, Any]:
-    since, until = _ensure_window(since, until)
+    since, until = ensure_window(since, until)
     unit = str(bucket or "").strip().lower()
     if unit not in TIMELINE_BUCKETS:
         raise usage.UsageRuleViolation(f"bucket is one of {', '.join(TIMELINE_BUCKETS)}; {bucket!r} is neither.")
-    expected = _expected_buckets(since, until, unit)
+    expected = expected_buckets(since, until, unit)
     if expected > MAX_TIMELINE_BUCKETS:
         raise usage.UsageRuleViolation(
             f"That period needs {expected} points at one per {unit}; a chart shows at most "
             f"{MAX_TIMELINE_BUCKETS}. Choose a shorter period or one point per day."
         )
-    start, end = _sql_window(since, until)
+    start, end = sql_window(since, until)
     params: list[Any] = [unit, VIEW_ACTION, start, end]
     scope = ""
     if screen is not None:
@@ -372,7 +372,7 @@ async def timeline_report(
     )
     by_bucket = {str(row["bucket"]): row for row in rows}
     series = []
-    for label in _bucket_labels(since, until, unit):
+    for label in bucket_labels(since, until, unit):
         row = by_bucket.get(label)
         series.append(
             _people_guard(

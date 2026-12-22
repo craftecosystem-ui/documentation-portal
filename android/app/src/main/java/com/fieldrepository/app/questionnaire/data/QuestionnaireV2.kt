@@ -14,6 +14,9 @@ import kotlinx.serialization.builtins.serializer
 import java.io.File
 import java.time.Instant
 import com.fieldrepository.app.data.clientAppInterceptor
+import com.fieldrepository.app.analytics.ScreenAction
+import com.fieldrepository.app.analytics.sendQueued
+import com.fieldrepository.app.analytics.trackAction
 
 class QuestionnaireV2 private constructor(context: Context) {
     private val app = context.applicationContext
@@ -219,6 +222,7 @@ class QuestionnaireV2 private constructor(context: Context) {
             val queue = readConsents() + PendingConsent(artisanId, body, meId())
             writeFileAtomically(consentFile, outboxJson.encodeToString(consentList, queue).toByteArray())
         }
+        trackAction(ScreenAction.SAVE)
         val rejected = flushConsents()
         if (readConsents().any { it.body.clientKey == body.clientKey }) requestSync()
         return body.clientKey !in rejected
@@ -237,7 +241,9 @@ class QuestionnaireV2 private constructor(context: Context) {
         }
     }
 
-    suspend fun flushConsents(): Set<String> = consentLock.withLockCompat {
+    suspend fun flushConsents(): Set<String> = sendQueued { sendConsents() }
+
+    private suspend fun sendConsents(): Set<String> = consentLock.withLockCompat {
         val queue = readConsents()
         val me = meId()
         val rejected = mutableSetOf<String>()

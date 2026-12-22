@@ -150,11 +150,11 @@ parametrised cases expand. Neither the backend suite nor the e2e suite is a CI g
 
 | Area | Tracked files | Tracked lines | Tree files | Tree lines |
 |---|---|---|---|---|
-| `backend/app` | 415 | 108,497 | 415 | 108,497 |
+| `backend/app` | 415 | 108,500 | 415 | 108,500 |
 | `frontend/app` | 101 | 17,959 | 101 | 17,959 |
 | `frontend/components` | 410 | 80,257 | 410 | 80,257 |
 | `frontend/lib` | 261 | 51,767 | 261 | 51,767 |
-| `android/app/src/main/java` | 418 | 119,892 | 418 | 119,892 |
+| `android/app/src/main/java` | 419 | 119,971 | 419 | 119,971 |
 
 Two columns because the two numbers get quoted interchangeably and disagree by however much work is
 uncommitted. **Tracked** is `git ls-files`, which is the figure to use in a write-up — it is
