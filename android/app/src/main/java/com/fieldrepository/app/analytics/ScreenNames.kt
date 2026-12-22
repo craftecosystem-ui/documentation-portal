@@ -28,6 +28,8 @@ internal object ScreenNames {
         is Screen.RemoteRecord -> ScreenId.REMOTE_RECORD
         Screen.UsageRecording -> ScreenId.SETTINGS_USAGE_RECORDING
         Screen.ReviewQueue -> ScreenId.REVIEW_QUEUE
+        Screen.Ask -> ScreenId.ASK_LIST
+        is Screen.AskAnswer -> ScreenId.ASK_ANSWER
     }
 
     fun of(entry: AdminHubEntry): ScreenId = when (entry) {

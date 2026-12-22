@@ -107,6 +107,8 @@
     {"name": "settings.appearance", "label": "Appearance and accessibility", "web": [], "android": true},
     {"name": "settings.my_ai_keys", "label": "My AI keys", "web": [], "android": true},
     {"name": "settings.usage_recording", "label": "My usage recording", "web": [], "android": true},
-    {"name": "settings.two_step", "label": "Two-step verification", "web": [], "android": true}
+    {"name": "settings.two_step", "label": "Two-step verification", "web": [], "android": true},
+    {"name": "ask.list", "label": "Ask the archive", "web": ["/ask"], "android": true},
+    {"name": "ask.answer", "label": "Archive answer", "web": ["/ask/[id]"], "android": true}
   ]
 }

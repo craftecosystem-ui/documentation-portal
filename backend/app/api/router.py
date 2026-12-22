@@ -6,6 +6,7 @@ from app.api.routes import (
     answer_drafts,
     app_release,
     app_versions,
+    archive,
     artisan_cards,
     artisan_duplicates,
     artisan_merge,
@@ -91,6 +92,7 @@ api_router.include_router(processes.router)
 api_router.include_router(tools.router)
 api_router.include_router(transcript_insights.router)
 api_router.include_router(transcripts.router)
+api_router.include_router(archive.router)
 api_router.include_router(media.router)
 api_router.include_router(model_artifacts.router)
 api_router.include_router(answer_drafts.router)

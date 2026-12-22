@@ -84,7 +84,9 @@ enum class ScreenId(val wire: String) {
     SETTINGS_APPEARANCE("settings.appearance"),
     SETTINGS_MY_AI_KEYS("settings.my_ai_keys"),
     SETTINGS_USAGE_RECORDING("settings.usage_recording"),
-    SETTINGS_TWO_STEP("settings.two_step")
+    SETTINGS_TWO_STEP("settings.two_step"),
+    ASK_LIST("ask.list"),
+    ASK_ANSWER("ask.answer")
 }
 
 enum class ScreenAction(val wire: String) {

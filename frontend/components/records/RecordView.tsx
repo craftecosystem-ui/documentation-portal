@@ -15,6 +15,7 @@ import {
   Users
 } from "lucide-react";
 
+import { AskArchiveButton } from "@/components/archive/AskArchiveButton";
 import { ArtisanCardPanel } from "@/components/artisans/ArtisanCardPanel";
 import { ArtisanCardSheetActions } from "@/components/artisans/ArtisanCardSheetActions";
 import { ArtisanQuestionnairePanel } from "@/components/ArtisanQuestionnairePanel";
@@ -40,6 +41,7 @@ import {
 import { StatusBadge } from "@/components/StatusBadge";
 import { ApiErrorState } from "@/components/DeadEnd";
 import { apiFetch } from "@/lib/api";
+import { recordScope } from "@/lib/archive/api";
 import { craftIndex, loadCraftCatalogue } from "@/lib/craftCatalogue";
 import { fieldVoiceSubjectOf } from "@/lib/fieldVoices/withdrawals";
 import { formatDateTime } from "@/lib/format";
@@ -153,6 +155,7 @@ export function RecordView({ type, id }: { type: RecordViewType; id: string }) {
         icon={<Icon className="h-5 w-5" aria-hidden />}
         actions={
           <>
+            <AskArchiveButton scope={record ? recordScope(type, record.id, title) : null} />
             {canCreateRecords(user) ? (
               <Link
                 className={record ? "field-button-secondary" : "field-button-secondary invisible"}
