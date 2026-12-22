@@ -83,6 +83,22 @@ A report carries `id`, `workshopId`, `status` (`QUEUED`, `RUNNING`, `DONE`, `FAI
 (`refused`, `notAsked`, `withheldRecordings`), `photos`, `photoIds` and `summariesPending` (true when
 sections wait for a summary because a limit was reached).
 
+## Screens
+
+| Client | Where | Opened from |
+|---|---|---|
+| Web | `/workshops/[id]/report` (`?r=<reportId>` picks a report) | **Field-visit report** on the workshop page |
+| Android | `Screen.WorkshopReport(workshopId)` | **Field-visit report** on the workshop view |
+
+Both show the newest report, the list of earlier ones, progress while one is built, and the report
+itself: at a glance, who was interviewed, coverage, findings with their quotes, outstanding
+follow-ups and consent. A finished report downloads as PDF or Word and shares as a link to the
+screen. The screen polls every 3 seconds for 5 minutes while a report is queued or running.
+
+Screen analytics names the screen `workshop.report`. Making a report counts as `export` and a
+download as `download` through the request rules in `shared/analytics-actions.json`; the web
+download is a browser navigation, so it and a completed share call `trackAction`.
+
 ## File names
 
 `<Portal>_Workshop_<Date>_<Place>_<Craft>_<Subject>_Field-Visit-Report.pdf`, through

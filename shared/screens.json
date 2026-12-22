@@ -53,6 +53,7 @@
     {"name": "workshop.new", "label": "New workshop", "web": [], "android": true},
     {"name": "workshop.view", "label": "Workshop", "web": ["/workshops/[id]"], "android": true},
     {"name": "workshop.edit", "label": "Update workshop", "web": [], "android": true},
+    {"name": "workshop.report", "label": "Field-visit report", "web": ["/workshops/[id]/report"], "android": true},
     {"name": "media.list", "label": "Miscellaneous media", "web": ["/media"], "android": true},
     {"name": "media.upload", "label": "Upload media", "web": [], "android": true},
     {"name": "media.view", "label": "Media file", "web": ["/media/[id]"], "android": true},
