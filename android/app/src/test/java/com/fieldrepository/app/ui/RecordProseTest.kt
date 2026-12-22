@@ -123,4 +123,21 @@ class RecordProseTest {
         assertFalse(recordDictates(RecordFormKind.ARTISAN, "localname"))
         assertFalse(recordDictates(RecordFormKind.CRAFT, ""))
     }
+
+    @Test
+    fun `a stored value reads as the plain text the backend and the web give`() {
+        var dir: java.io.File? = java.io.File("").absoluteFile
+        while (dir != null && !java.io.File(dir, "shared/rich-text-vectors.json").isFile) dir = dir.parentFile
+        val vectors = kotlinx.serialization.json.Json.parseToJsonElement(
+            java.io.File(requireNotNull(dir) { "shared/rich-text-vectors.json was not found" }, "shared/rich-text-vectors.json").readText()
+        ) as kotlinx.serialization.json.JsonObject
+        val rows = vectors.getValue("plain") as kotlinx.serialization.json.JsonArray
+        for (row in rows) {
+            row as kotlinx.serialization.json.JsonObject
+            val case = (row.getValue("case") as kotlinx.serialization.json.JsonPrimitive).content
+            val stored = (row.getValue("stored") as kotlinx.serialization.json.JsonPrimitive).content
+            val plain = (row.getValue("plain") as kotlinx.serialization.json.JsonPrimitive).content
+            assertEquals(case, plain, recordPlainFromStored(stored))
+        }
+    }
 }

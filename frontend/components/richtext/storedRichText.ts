@@ -35,6 +35,14 @@ export function decodeStoredRichText(raw: string | null | undefined): unknown {
   return raw;
 }
 
+export function plainFromStoredRichText(raw: string | null | undefined): string {
+  if (raw === null || raw === undefined) return "";
+  const decoded = decodeStoredRichText(raw);
+  if (decoded === null) return "";
+  if (typeof decoded === "string") return decoded;
+  return toPlain(fromStored(decoded));
+}
+
 export function encodeStoredRichText(stored: StoredRichDoc | null, join: PlainBlockJoin = "line"): string {
   if (!stored) return "";
   const doc = fromStored(stored);

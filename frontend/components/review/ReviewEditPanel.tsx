@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 
 import { apiFetch } from "@/lib/api";
 import {
@@ -10,6 +10,8 @@ import {
   type ReviewField
 } from "@/components/review/reviewEditFields";
 import { readableError } from "@/components/review/reviewErrors";
+import { RichTextEditor } from "@/components/richtext/RichTextEditor";
+import { decodeStoredRichText, encodeStoredRichText } from "@/components/richtext/storedRichText";
 import { RequiredMark } from "@/components/ui/RequiredMark";
 import { ButtonRow } from "@/components/ui/ButtonRow";
 
@@ -35,6 +37,15 @@ export function ReviewEditPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const labelPrefix = useId();
+  const documents = useMemo(() => {
+    const found: Record<string, unknown> = {};
+    for (const field of fields) {
+      const decoded = field.multiline ? decodeStoredRichText(baseline?.[field.key]) : null;
+      if (decoded !== null && typeof decoded === "object") found[field.key] = decoded;
+    }
+    return found;
+  }, [baseline, fields]);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,13 +113,34 @@ export function ReviewEditPanel({
     const dirty = baseline ? value !== (baseline[field.key] ?? "") : false;
     const empty = field.required && dirty && !value.trim();
     const inputClass = `field-input ${dirty ? "border-purple-300" : ""}`;
+    const heading = (
+      <>
+        {field.label}
+        <RequiredMark when={field.required} />
+        {dirty ? <span className="ml-1.5 font-semibold normal-case text-purple-700 dark:text-purple-300">changed</span> : null}
+      </>
+    );
+    if (field.key in documents) {
+      const labelId = `${labelPrefix}-${field.key}`;
+      return (
+        <div key={field.key} className="grid min-w-0 gap-1">
+          <span id={labelId} className="field-label">
+            {heading}
+          </span>
+          <RichTextEditor
+            value={documents[field.key]}
+            onChange={(doc) => setValues((prev) => ({ ...prev, [field.key]: encodeStoredRichText(doc) }))}
+            disabled={busy}
+            ariaLabelledBy={labelId}
+            ariaLabel={field.label}
+          />
+          {empty ? <span className="text-xs text-error-600">{field.label} cannot be left empty.</span> : null}
+        </div>
+      );
+    }
     return (
       <label key={field.key} className="grid gap-1">
-        <span className="field-label">
-          {field.label}
-          <RequiredMark when={field.required} />
-          {dirty ? <span className="ml-1.5 font-semibold normal-case text-purple-700 dark:text-purple-300">changed</span> : null}
-        </span>
+        <span className="field-label">{heading}</span>
         {field.multiline ? (
           <textarea
             className={`${inputClass} min-h-20`}

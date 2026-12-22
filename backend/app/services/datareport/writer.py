@@ -27,6 +27,7 @@ from app.services.datareport.contract import (
     Rich,
     Sheet,
 )
+from app.services.rich_text import plain_from_stored
 
 BRAND = "762CB1"
 BRAND_DARK = "4C1D72"
@@ -230,6 +231,12 @@ def human_size(value: float | None) -> str:
             return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
         size /= 1024
     return f"{size:.1f} TB"
+
+
+def stored_text_as_plain(value: Any) -> Any:
+    if isinstance(value, str) or (isinstance(value, dict) and isinstance(value.get("blocks"), list)):
+        return plain_from_stored(value)
+    return value
 
 
 def clean(text: Any) -> str:
@@ -954,6 +961,7 @@ class _SheetState:
         if isinstance(value, Rich):
             self._rich(col, value, row_kind, fmt)
             return
+        value = stored_text_as_plain(value)
         kind = column.kind
         if kind in ("date", "datetime"):
             moment = value

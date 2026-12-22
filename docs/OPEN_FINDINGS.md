@@ -21,23 +21,6 @@ links, text colour or font choices, because the stored document format can't car
 **What users see.** The editor offers only what it supports. Its help panel
 (`components/richtext/RichTextEditor.tsx`) no longer lists what it doesn't.
 
-## Known defects
-
-### Rich-text formatting is lost in exports — M
-
-**What happens.** A field formatted in the rich-text editor is stored as a document. These places
-read the raw stored form, so users see the stored form instead of the sentence they typed:
-
-- the CSV and Excel exports
-- the review panel
-- the Android app
-
-**What users see.** The help panel used to advise leaving such fields unformatted. That advice has
-been removed along with the admission.
-
-**To close it.** One shared renderer from the stored document to plain text, used by the backend
-exports, the review panel and Android.
-
 ---
 
 ## How this document is kept true
