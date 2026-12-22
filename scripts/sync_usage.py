@@ -13,6 +13,14 @@ SHARED = (
     "backend/app/services/usage_reports.py",
     "backend/app/services/usage_middleware.py",
     "backend/app/api/routes/usage.py",
+    "frontend/lib/usage.ts",
+    "frontend/components/usage/TermsView.tsx",
+    "frontend/components/usage/UsageConsentCard.tsx",
+    "frontend/components/usage/UsageConsentGate.tsx",
+    "frontend/components/usage/UsageConsentNotice.tsx",
+    "frontend/components/usage/UsageDashboard.tsx",
+    "frontend/components/usage/usageCharts.tsx",
+    "frontend/components/usage/usageChartMath.ts",
     "scripts/sync_usage.py",
 )
 
