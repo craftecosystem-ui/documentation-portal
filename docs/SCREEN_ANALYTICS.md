@@ -65,11 +65,11 @@ and not again when it is sent. The web counts it in `queueOffline`, and the repl
 `{ replay: true }`. On Android every outbox calls `trackAction(...)` where it queues: the record
 outbox, the questionnaire session and consent queues, transcript edits, form authoring and
 inspection notes. Each file waiting with a save counts as one upload. Each outbox sends its queue
-inside `sendQueued { }`. `CountedCalls`, the API
-client's call factory, tags the requests made there, and the interceptor skips tagged requests.
-Design-workshop stages are drafts, not an outbox: a stage push is counted when it is sent.
+inside `sendQueued { }`. `CountedCalls`, the API client's call factory, tags the requests made
+there, and the interceptor skips tagged requests. A new outbox does the same. Design-workshop
+stages are drafts, not an outbox: a stage push is counted when it is sent.
 
-Call `trackAction(...)` only for an action no request carries: `record` when a recorder starts,
+Otherwise call `trackAction(...)` only for an action no request carries: `record` when a recorder starts,
 `share` when the share sheet completes on the web or opens on Android, and `export` or `download`
 for a file built or saved on the device. A request already matched by a rule is counted; calling
 `trackAction` for it as well counts it twice.
