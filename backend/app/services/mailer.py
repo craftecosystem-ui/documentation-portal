@@ -627,10 +627,14 @@ def render(
             lead = f"{actor} has sent “{title}” back to you. It is on your list again as work still to do."
         else:
             lead = f"{actor} has approved your work on “{title}”."
+        note = _quoted(params.get("reason")) if kind == TASK_SENT_BACK else None
+        lines = [greeting, lead, *([f"Their note: {note}"] if note else [])]
         link = app_url("/tasks", settings)
         why = "You can turn these e-mails off in Settings."
-        text = "\n\n".join([greeting, lead, f"Open Tasks: {link}", why, sign_off]) + "\n"
-        return Rendered(subject, text, _html([_e(greeting), _e(lead), _e(why)], button=("Open Tasks", _e(link))))
+        text = "\n\n".join([*lines, f"Open Tasks: {link}", why, sign_off]) + "\n"
+        return Rendered(
+            subject, text, _html([*(_e(line) for line in lines), _e(why)], button=("Open Tasks", _e(link)))
+        )
 
     raise ValueError(f"Unknown e-mail kind {kind!r}")
 

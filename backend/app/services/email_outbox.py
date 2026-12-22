@@ -265,7 +265,7 @@ def task_notice(before: str | None, after: str | None, *, by_manager: bool) -> s
 
 
 async def notify_task_change(
-    task: Any, *, before: str | None, after: str | None, actor: Any, by_manager: bool
+    task: Any, *, before: str | None, after: str | None, actor: Any, by_manager: bool, reason: str | None = None
 ) -> int:
     from app.services.notifications import notify
 
@@ -283,12 +283,13 @@ async def notify_task_change(
             "recipientName": person.name,
             "taskTitle": _value(task, "title"),
             "actorName": _value(actor, "name"),
+            "reason": reason,
         }
         delivery = await notify(
             person,
             kind,
             mailer.subject_for(kind, params),
-            None,
+            reason if kind == mailer.TASK_SENT_BACK else None,
             "/tasks",
             email_kind=kind,
             email_params=params,
