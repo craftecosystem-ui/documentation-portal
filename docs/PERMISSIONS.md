@@ -555,7 +555,10 @@ placeholder interviewee and the announcement. Whoever may open a workshop in thi
 (`workshop_setup.may_set_up`). Every write lands on the workshop that call created: the workshop is
 found by the caller's own `clientKey`, and a key held by another account is a 403. The
 questionnaire, team and placeholder are written in one transaction under a lock on that workshop,
-so a retried or repeated call adds nothing twice.
+so a retried or repeated call adds nothing twice. A key sent again with a different body is a 422
+`IDEMPOTENCY_KEY_REUSED`; the wizard then reads `GET /workshops/setup/by-key/{clientKey}`, which
+answers the caller's own workshop for that key (404 when there is none, 403 for another
+account's), and offers to open it.
 
 - **Team.** The caller grants `GRANTED` rows on that new workshop at the level they choose. This is
   the one door through which a non-admin writes assignment rows, and it opens only on a workshop
@@ -576,7 +579,8 @@ so a retried or repeated call adds nothing twice.
 - **Placeholder interviewee.** An `Artisan` with `isPlaceholder` set, created under the caller's
   ordinary status policy. It is left out of the dashboard counts, the coverage grid and duplicate
   scoring, and it holds no identity numbers, so the cross-portal lookup never finds it. Saving the
-  full artisan form clears the flag.
+  full artisan form clears the flag. A workshop holds at most one unfinished placeholder: an edit
+  that would move a placeholder into a workshop that already has one is a 409.
 
 ### 4.2 Cross-researcher data access — three tiers
 

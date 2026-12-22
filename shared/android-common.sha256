@@ -61,13 +61,13 @@ a4da616e939433182d4f020a6979f568f6103850fecb121f211050d6e22efd60  android/app/sr
 3e9edf073662d0eda65b0c3940a37dcee42aae7d172ffdf8bc747c3f2ed35052  android/app/src/main/java/<pkg>/ui/UsageScreen.kt
 7e08225256a5d5a736bd1b42fce112255263ac682bcb0887708bd5d3582e3402  android/app/src/main/java/<pkg>/ui/WalkthroughScreen.kt
 894089ad6f2ede27e4d59f8977062e358731a1baf7388f947e7b75b23faa5e05  android/app/src/main/java/<pkg>/workshopsetup/data/SetupDraftFile.kt
-5b2c415d800d4fce2d6c668f2b774cd9275cfc3969a2e04e535d79d21274d0e7  android/app/src/main/java/<pkg>/workshopsetup/data/WorkshopSetupApi.kt
+0ad1343827ce155fce3306b61209d1b0ba4de41cbe9d403a953797b26e0581f4  android/app/src/main/java/<pkg>/workshopsetup/data/WorkshopSetupApi.kt
 bb18208459b73cd26b1ed0ba34a76af916c5c6863cbd95ae9c55c634bba65515  android/app/src/main/java/<pkg>/workshopsetup/data/WorkshopSetupDraft.kt
 387fc08ace4e7ea17f760a10a718b54f65fc8c9fd604e3a849ba4606cf722fc7  android/app/src/main/java/<pkg>/workshopsetup/ui/PlaceholderBadge.kt
 9a61d74b7dee2e27e2347e493611cf19e63da042242bcc11cd7991f697d0f28d  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupAnnounceStep.kt
-b5e1651f63162debb266758d68ccc41214f9855d2561e1b3d081e5b3e04aee6a  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupDoneCard.kt
+2d13e8b9bd074f802f2a3556c5b02e0eb032f5305a1273a4f1bce2edb96ef8f0  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupDoneCard.kt
 f79a608c9e536590d8bbeab5aae1db1e14a81dab1be64fa070941e401c917680  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupEntryCard.kt
 c8bff0d995b25279aa524e1057dcbd8027bf0db4e72fe6e0949381e736586935  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupQuestionnaireStep.kt
 2abfda0e4a6accc21fcf0b9b8f11ae8c4db0873b54fbd840eb009eefdb22a21b  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupSteps.kt
 219afb8fd6f61f6ee77bfe2fdc9f6dd85cc92782cbcb43491efc8ae81972d82a  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupTeamStep.kt
-799c10eaeaec0d9cdaed34950ce9c07af452d0c5a7366586a247cb918e8b9cb8  android/app/src/main/java/<pkg>/workshopsetup/ui/WorkshopSetupScreen.kt
+5d31d93388a1a946b6b467250833ecf2a0be94e6f20ed7a38dd2aa39490994c3  android/app/src/main/java/<pkg>/workshopsetup/ui/WorkshopSetupScreen.kt

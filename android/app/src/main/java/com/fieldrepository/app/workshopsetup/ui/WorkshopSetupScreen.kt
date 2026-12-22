@@ -57,6 +57,7 @@ import com.fieldrepository.app.workshopsetup.data.SetupStep
 import com.fieldrepository.app.workshopsetup.data.WorkshopSetupApi
 import com.fieldrepository.app.workshopsetup.data.WorkshopSetupDraft
 import com.fieldrepository.app.workshopsetup.data.WorkshopSetupRules
+import com.fieldrepository.app.workshopsetup.data.reusedSetupKey
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
@@ -116,6 +117,8 @@ fun WorkshopSetupScreen(
     var storedChecked by rememberSaveable { mutableStateOf(false) }
     var restored by rememberSaveable { mutableStateOf(false) }
     var result by rememberSaveable(stateSaver = ResultSaver) { mutableStateOf<SetupResultDto?>(null) }
+    var alreadyId by rememberSaveable { mutableStateOf<String?>(null) }
+    var alreadyTitle by rememberSaveable { mutableStateOf("") }
     var directorySearch by rememberSaveable { mutableStateOf("") }
     var workshopSearch by rememberSaveable { mutableStateOf("") }
     var questionnaireSearch by rememberSaveable { mutableStateOf("") }
@@ -159,7 +162,7 @@ fun WorkshopSetupScreen(
                 }
             }
         }
-        snapshotFlow { if (dirty && result == null) draft to stepIndex else null }
+        snapshotFlow { if (dirty && result == null && alreadyId == null) draft to stepIndex else null }
             .debounce(SAVE_DELAY_MS)
             .collect { kept -> if (kept != null) file.save(kept.first, kept.second) else file.clear() }
     }
@@ -278,6 +281,17 @@ fun WorkshopSetupScreen(
             return
         }
         val body = WorkshopSetupRules.body(draft) ?: return
+        suspend fun openExisting() {
+            attempt { api.setUpByKey(body.clientKey) }
+                .onSuccess { found ->
+                    draftFile?.clear()
+                    alreadyId = found.workshop.id
+                    alreadyTitle = found.workshop.title.orEmpty()
+                    dirty = false
+                    restored = false
+                }
+                .onFailure { problem = WorkshopSetupCopy.SUBMIT_FAILED }
+        }
         submitting = true
         problem = null
         scope.launch {
@@ -289,7 +303,13 @@ fun WorkshopSetupScreen(
                     restored = false
                     if (answer.announced > 0) trackAction(ScreenAction.SHARE)
                 }
-                .onFailure { problem = it.userMessage(WorkshopSetupCopy.SUBMIT_FAILED) }
+                .onFailure { failure ->
+                    if (failure.reusedSetupKey()) {
+                        openExisting()
+                    } else {
+                        problem = failure.userMessage(WorkshopSetupCopy.SUBMIT_FAILED)
+                    }
+                }
             submitting = false
         }
     }
@@ -297,6 +317,8 @@ fun WorkshopSetupScreen(
     fun startAgain() {
         draft = WorkshopSetupRules.newDraft()
         result = null
+        alreadyId = null
+        alreadyTitle = ""
         stepIndex = 0
         dirty = false
         restored = false
@@ -307,7 +329,7 @@ fun WorkshopSetupScreen(
     }
 
     fun keepDraft() {
-        if (dirty && result == null) draftFile?.save(draft, stepIndex)
+        if (dirty && result == null && alreadyId == null) draftFile?.save(draft, stepIndex)
     }
 
     fun discardDraft() {
@@ -315,7 +337,17 @@ fun WorkshopSetupScreen(
         startAgain()
     }
 
-    unsavedGuard(dirty && result == null, { keepDraft() }, { discardDraft() })
+    unsavedGuard(dirty && result == null && alreadyId == null, { keepDraft() }, { discardDraft() })
+
+    val existingId = alreadyId
+    if (existingId != null) {
+        SetupAlreadyDoneCard(
+            title = alreadyTitle,
+            onOpenWorkshop = { onOpenWorkshop(existingId) },
+            onAnother = { startAgain() },
+        )
+        return
+    }
 
     val finished = result
     if (finished != null) {
