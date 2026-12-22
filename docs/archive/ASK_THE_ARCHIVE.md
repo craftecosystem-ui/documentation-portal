@@ -77,6 +77,12 @@ Every request is recorded in `TranscriptSpend` as `ARCHIVE_ASK` with its real to
 soon as it returns, even when a later request in the same answer fails, and its cost is added to
 the answer.
 
+Before an answer is stored, every recording it drew on goes through the same sending check
+again. If one may no longer be sent, for example because consent was refused while the answer
+was running, the answer is worked out once more without it. If that happens a second time, the
+answer fails with `CONSENT_CHANGED`. It then does not count toward the daily limit, and its
+allowance is given back.
+
 ## The queue
 
 The worker runs the archive queue in its own lane, beside the theme-suggestion and field-visit

@@ -91,13 +91,15 @@ async def finish(
     )
 
 
-async def fail(answer_id: str, message: str, *, cost_usd: float = 0.0) -> None:
+async def fail(
+    answer_id: str, message: str, *, cost_usd: float = 0.0, charged: bool = True
+) -> None:
     await db.archiveanswer.update_many(
         where={"id": answer_id, "status": {"in": [QUEUED, RUNNING]}},
         data={
             "status": FAILED,
             "error": message[:ERROR_MAX_CHARS],
-            "costUsd": {"increment": float(cost_usd)},
+            "costUsd": {"increment": float(cost_usd)} if charged else 0.0,
             "finishedAt": datetime.now(UTC),
         },
     )
