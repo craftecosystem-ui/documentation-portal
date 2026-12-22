@@ -6,8 +6,8 @@
 d2a531b3d17a9e329a4256b05fbecf73b810267d47028cd6d083c1837eb8b6ec  android/app/src/main/java/<pkg>/fieldvisitreport/ui/ReportCopy.kt
 3d8b3b0348f2f024f8c71513f7aa86c4b3ebb704270a704e912159147054534e  android/app/src/main/java/<pkg>/fieldvisitreport/ui/ReportFiles.kt
 73fea266d05a8c32a5641aaabf36e107b2188128f462ee7bd310f2a6a8a77db7  android/app/src/main/java/<pkg>/fieldvisitreport/ui/ReportScreenState.kt
-a5425aa2c310a2cf54b34d1c83bb29bac5869a01010e9c1f11738079f6f75578  android/app/src/main/java/<pkg>/fieldvisitreport/ui/ReportSections.kt
-bb9dd8350bb14a516fb577f77c7087b9300abf02f49d40792c92068ebbb20000  android/app/src/main/java/<pkg>/fieldvisitreport/ui/WorkshopReportScreen.kt
+5af8cf78d4e2c15beb498a25ea7702e81ae2b9c44932bd05b3977e923bd67f15  android/app/src/main/java/<pkg>/fieldvisitreport/ui/ReportSections.kt
+71cb87a4bc0139e13720414dae0672ddeace34893229457c142ef519d1468e0e  android/app/src/main/java/<pkg>/fieldvisitreport/ui/WorkshopReportScreen.kt
 026867c44f18ba78c2acc6c325c0be74ed3d57fc61b0ab75d11766065672aeab  backend/app/api/routes/field_visit_reports.py
 824749b8f286130bc5b563f9aee45faf190b69e102e8b4b207a78523b2b072b5  backend/app/data/boundaries/district-borders.txt
 2db237c630f25a7ca297b79d2109ff2ee64113ce7e1b382ec08949d4b630e684  backend/app/data/boundaries/state-borders.txt

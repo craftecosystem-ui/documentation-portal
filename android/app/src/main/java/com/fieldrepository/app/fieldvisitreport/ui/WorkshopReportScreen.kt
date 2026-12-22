@@ -43,8 +43,8 @@ import com.fieldrepository.app.analytics.ScreenAction
 import com.fieldrepository.app.analytics.trackAction
 import com.fieldrepository.app.archive.data.ArchiveCitation
 import com.fieldrepository.app.archive.ui.ArchiveWaitLine
+import com.fieldrepository.app.archive.ui.citationEntry
 import com.fieldrepository.app.data.attempt
-import com.fieldrepository.app.explorer.data.ExplorerEntry
 import com.fieldrepository.app.explorer.ui.ExplorerMediaDialog
 import com.fieldrepository.app.fieldvisitreport.data.FieldVisitReport
 import com.fieldrepository.app.fieldvisitreport.data.ReportFormat
@@ -353,11 +353,3 @@ private fun ReportBody(
         }
     }
 }
-
-private fun citationEntry(citation: ArchiveCitation): ExplorerEntry = ExplorerEntry(
-    name = citation.recording.title?.takeIf { it.isNotBlank() } ?: citation.mediaId,
-    path = citation.mediaId,
-    mediaId = citation.mediaId,
-    mediaType = citation.recording.mediaType?.takeIf { it.isNotBlank() } ?: "AUDIO",
-    transcriptAvailable = true,
-)
