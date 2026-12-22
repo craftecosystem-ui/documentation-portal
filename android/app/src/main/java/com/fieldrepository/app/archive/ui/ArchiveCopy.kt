@@ -22,9 +22,9 @@ object ArchiveCopy {
     const val SHARE_FAILED = "Couldn't change sharing."
     const val DELETE_FAILED = "Couldn't delete this answer."
 
-    fun withheld(count: Int): String = "$count recordings held back by consent"
+    fun withheld(count: Int): String = if (count == 1) "1 recording held back by consent" else "$count recordings held back by consent"
 
-    fun fromRecordings(count: Int): String = "From $count recordings"
+    fun fromRecordings(count: Int): String = if (count == 1) "From 1 recording" else "From $count recordings"
 
     fun askAbout(label: String): String = "Ask about $label"
 }

@@ -13,11 +13,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.fieldrepository.app.archive.data.ArchiveRepository
 import com.fieldrepository.app.archive.data.ArchiveScope
 import com.fieldrepository.app.ui.Text
 
@@ -31,6 +34,11 @@ fun AskArchiveButton(
     modifier: Modifier = Modifier,
 ) {
     val open = LocalAskArchiveOpen.current
+    val context = LocalContext.current
+    val available by produceState(initialValue = false, context) {
+        value = ArchiveRepository.get(context).available()
+    }
+    if (!available) return
     var showing by rememberSaveable(scopeKind, scopeId) { mutableStateOf(false) }
     OutlinedButton(
         onClick = { showing = true },
