@@ -180,7 +180,9 @@ export function useUsageSignInConsent(): UsageSignInConsent {
       if (!saved) {
         toast({
           title: "Your answer could not be saved",
-          description: "You are signed in. You'll be asked again, and Settings can answer it at any time.",
+          description: gate.required
+            ? "You are signed in. You'll be asked again, and Settings can answer it at any time."
+            : "You are signed in. Settings can answer it at any time.",
           tone: "error"
         });
         return null;
