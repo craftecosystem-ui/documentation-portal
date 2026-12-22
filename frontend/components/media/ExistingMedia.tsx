@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CleanedCopyChips } from "@/components/media/CleanedCopyChips";
 import { MediaLightbox, MediaPreviewTile, loadMediaPreview, mediaPreview, type PreviewMedia } from "@/components/media/MediaLightbox";
 import { TranscriptBlock } from "@/components/media/TranscriptBlock";
-import { MediaRejectAction } from "@/components/review/MediaReview";
+import { MediaDecisionBadge, MediaRejectAction } from "@/components/review/MediaReview";
 import { ApiError, apiFetch, listResource } from "@/lib/api";
 import { withCopiesBesideOriginals } from "@/lib/cleanPhoto";
 import { formatDateTime } from "@/lib/format";
@@ -113,6 +113,7 @@ export function ExistingMedia({
                 <div className="text-xs text-ink-muted">
                   Uploaded by {media.uploadedBy?.name ?? "Unknown"} · {formatDateTime(media.createdAt)}
                 </div>
+                {readOnly ? <MediaDecisionBadge mediaId={media.id} /> : null}
                 <CleanedCopyChips
                   media={media}
                   className="mt-1"

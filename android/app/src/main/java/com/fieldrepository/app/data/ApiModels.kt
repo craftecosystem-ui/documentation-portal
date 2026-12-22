@@ -513,7 +513,8 @@ data class BulkApproveResponse(
 @Serializable
 data class RecordMediaReviewDto(
     val approvesWith: Int = 0,
-    val rejectable: List<String> = emptyList()
+    val rejectable: List<String> = emptyList(),
+    val fileStatuses: Map<String, String> = emptyMap()
 )
 
 @Serializable

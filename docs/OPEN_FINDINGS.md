@@ -58,16 +58,6 @@ links, text colour or font choices, because the stored document format can't car
 **What users see.** The editor offers only what it supports. Its help panel
 (`components/richtext/RichTextEditor.tsx`) no longer lists what it doesn't.
 
-### A file's own decision on a record's page — S
-
-**What is missing.** A record's page offers Reject on each file a reviewer may still reject, but
-does not say which files are already rejected or approved with their record.
-
-**What users see.** A rejected file simply has no Reject button.
-
-**To close it.** Return each file's status from `GET /review/{type}/{id}/media` and show it as a
-small badge on the file card on both clients.
-
 ## Known defects
 
 ### Rich-text formatting is lost in exports — M
