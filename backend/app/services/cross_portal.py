@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 from typing import Any
 
 from app.services.standard_values import compose_phone
@@ -23,6 +24,8 @@ MATCHED_BY_AADHAAR = "AADHAAR"
 MATCHED_BY_CARD = "CARD"
 MATCHED_BY = (MATCHED_BY_PEHCHAN, MATCHED_BY_AADHAAR, MATCHED_BY_CARD)
 
+_TWELVE_DIGITS = re.compile(r"[0-9]{12}")
+_CODE = re.compile(r"[0-9a-f]{64}")
 
 IDENTITY_FIELDS: tuple[str, ...] = (
     "name",
@@ -95,6 +98,16 @@ def aadhaar_code(number: str, key: str) -> str:
     return hmac.new(key.strip().encode("utf-8"), digits.encode("ascii"), hashlib.sha256).hexdigest()
 
 
+def stored_aadhaar_code(artisan: Any, key: str | None) -> str | None:
+    stored = getattr(artisan, "aadhaarFingerprint", None)
+    if isinstance(stored, str) and _CODE.fullmatch(stored):
+        return stored
+    legacy = getattr(artisan, "aadhaarNumber", None)
+    if key and isinstance(legacy, str) and _TWELVE_DIGITS.fullmatch(legacy):
+        return aadhaar_code(legacy, key)
+    return None
+
+
 def peer_path(path: str) -> str:
     index = path.find(PEER_PREFIX)
     return path[index:] if index >= 0 else path
@@ -112,6 +125,10 @@ def signature_matches(
     return bool(signature) and hmac.compare_digest(
         sign(token, body, method=method, path=path, nonce=nonce), signature or ""
     )
+
+
+def codes_match(mine: str, theirs: str | None) -> bool:
+    return bool(theirs) and hmac.compare_digest(mine, (theirs or "").strip().lower())
 
 
 def bearer_matches(token: str, authorization: str | None) -> bool:
