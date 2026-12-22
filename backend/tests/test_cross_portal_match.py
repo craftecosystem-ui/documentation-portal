@@ -97,7 +97,7 @@ def world(monkeypatch):
         artisan=Table([
             {"id": "fr1", "name": "Meena Devi", "pehchanCardNumber": "PEH1", "aadhaarFingerprint": None, "status": "APPROVED"},
             {"id": "fr2", "name": "Kamla", "pehchanCardNumber": None, "aadhaarFingerprint": _fp("234123412346"), "status": "PENDING"},
-            {"id": "fr3", "name": "No consent", "pehchanCardNumber": "PEH3", "aadhaarFingerprint": None, "status": "APPROVED"},
+            {"id": "fr3", "name": "Not asked", "pehchanCardNumber": "PEH3", "aadhaarFingerprint": None, "status": "APPROVED"},
             {"id": "fr4", "name": "Rejected", "pehchanCardNumber": "PEH4", "aadhaarFingerprint": None, "status": "REJECTED"},
             {"id": "fr5", "name": "Withdrawn", "pehchanCardNumber": "PEH5", "aadhaarFingerprint": None, "status": "APPROVED"},
         ]),
@@ -127,7 +127,7 @@ async def _match(items):
     return await routes.peer_match(routes.PeerMatch(items=items), _req(), _settings())
 
 
-async def test_only_consenting_non_rejected_artisans_match_and_only_ids_come_back(world):
+async def test_only_unrefused_non_rejected_artisans_match_and_only_ids_come_back(world):
     response = await _match([
         {"ref": "dp1", "pehchanCardNumber": "peh1"},
         {"ref": "dp2", "aadhaarCode": _fp("234123412346")},
@@ -142,15 +142,16 @@ async def test_only_consenting_non_rejected_artisans_match_and_only_ids_come_bac
     assert matches == [
         {"ref": "dp1", "artisanId": "fr1", "matchedBy": "PEHCHAN"},
         {"ref": "dp2", "artisanId": "fr2", "matchedBy": "AADHAAR"},
+        {"ref": "dp3", "artisanId": "fr3", "matchedBy": "PEHCHAN"},
     ]
     text = response.body.decode()
     assert "Meena" not in text and "PEH1" not in text
 
 
-async def test_no_consent_is_the_same_answer_as_not_on_file(world):
-    no_consent = _body(await _match([{"ref": "dp3", "pehchanCardNumber": "PEH3"}]))
-    absent = _body(await _match([{"ref": "dp3", "pehchanCardNumber": "ZZZ999"}]))
-    assert no_consent == absent == {"matches": []}
+async def test_a_refusal_is_the_same_answer_as_not_on_file(world):
+    refused = _body(await _match([{"ref": "dp5", "pehchanCardNumber": "PEH5"}]))
+    absent = _body(await _match([{"ref": "dp5", "pehchanCardNumber": "ZZZ999"}]))
+    assert refused == absent == {"matches": []}
 
 
 async def test_every_match_is_logged_and_each_call_once(world):
