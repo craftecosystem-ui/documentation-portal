@@ -8,7 +8,7 @@ MAX_TITLE_LENGTH = 300
 
 MAX_ASSIGNEES = 100
 
-MAX_STATUS_REASON_LENGTH = 1000
+MAX_STATUS_REASON_LENGTH = 500
 
 
 class TaskScope(APIModel):
@@ -44,4 +44,4 @@ class TaskUpdate(TaskScope):
     recordType: str | None = None
     recordId: str | None = None
     progressCount: int | None = Field(default=None, ge=0, le=100_000)
-    statusReason: str | None = Field(default=None, max_length=MAX_STATUS_REASON_LENGTH)
+    reason: str | None = Field(default=None, max_length=MAX_STATUS_REASON_LENGTH)

@@ -222,10 +222,12 @@ Several asymmetries in that table are deliberate and easy to misread:
   separate override route: an admin PATCHing another person's task to DONE writes the same `status`
   and `completedAt` as that person's own "Mark done". Since 2026-12-22 every status change through
   `update_task` also writes a `TaskStatusChange` row (`services/task_status_trail.py`) with the
-  actor, the time and, on a send-back, the optional `statusReason`. The task API returns the latest
-  as `statusChange` and, while the task is open again, the latest send-back by someone other than
-  the assignee as `sentBack`, so both clients show "Marked done by …" or "Sent back by …" and the
-  reason after a reload. A reason on any other change is a 422. The one number it does move is
+  actor, the time and, on a send-back, the optional `reason` (up to 500 characters). The task API
+  returns the latest as `statusChange` and, while the task is open again, the latest send-back by
+  someone other than the assignee as `sentBack`, so both clients show "Marked done by …" or "Sent
+  back by …" and the reason after a reload; `GET /tasks/{id}/history` lists every change for the
+  assignee, the creator and content admins. A reason on any other change is a 422. The one number
+  it does move is
   `progressCount`: `update_task` fills a quota to its target when the task is finished, so an
   override on a "0 of 10" row silently makes it read "10 of 10", and the confirmation states both
   figures before the press. Since the review state that fill happens at the SUBMISSION rather than at

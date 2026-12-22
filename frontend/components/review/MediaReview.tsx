@@ -3,7 +3,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { useConfirm } from "@/components/dialogs/ConfirmDialog";
-import { StatusBadge } from "@/components/StatusBadge";
 import { ButtonRow } from "@/components/ui/ButtonRow";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import {
@@ -17,7 +16,6 @@ import {
 
 type MediaReviewState = {
   rejectable: ReadonlySet<string>;
-  fileStatuses: Readonly<Record<string, string>>;
   onRejected: (message: string) => void;
 };
 
@@ -25,17 +23,6 @@ const MediaReviewContext = createContext<MediaReviewState | null>(null);
 
 export function MediaReviewProvider({ value, children }: { value: MediaReviewState | null; children: ReactNode }) {
   return <MediaReviewContext.Provider value={value}>{children}</MediaReviewContext.Provider>;
-}
-
-export function MediaDecisionBadge({ mediaId }: { mediaId: string }) {
-  const review = useContext(MediaReviewContext);
-  const status = review?.fileStatuses[mediaId];
-  if (!status) return null;
-  return (
-    <span className="mt-1 inline-flex" data-row-ignore>
-      <StatusBadge status={status} />
-    </span>
-  );
 }
 
 export function MediaRejectAction({ mediaId, label }: { mediaId: string; label: string }) {

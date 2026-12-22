@@ -14,13 +14,16 @@ export type TaskUserBrief = {
   roleLabel?: string;
 };
 
+export type TaskActor = { id: string; name: string };
+
 export type TaskStatusChange = {
-  fromStatus: TaskStatus;
-  toStatus: TaskStatus;
+  fromStatus: string;
+  toStatus: string;
   at: string;
-  by: TaskUserBrief | null;
-  reason: string | null;
+  by: TaskActor | null;
 };
+
+export type TaskSentBack = { at: string; by: TaskActor | null; reason: string | null };
 
 export type TaskArtisanRef = { id: string; name: string; place?: string | null };
 export type TaskSectionRef = { id: string; code: string; title: string; sortOrder: number };
@@ -66,7 +69,7 @@ export type FieldTask = {
   progressSource: TaskProgressSource | null;
   progressLabel: string;
   statusChange?: TaskStatusChange | null;
-  sentBack?: TaskStatusChange | null;
+  sentBack?: TaskSentBack | null;
 };
 
 export type TaskOptions = {

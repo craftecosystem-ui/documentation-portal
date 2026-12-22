@@ -135,18 +135,11 @@ object ReviewFeedbackCopy {
 data class MediaReviewScope(
     val repository: FieldRepository,
     val rejectable: Set<String>,
-    val fileStatuses: Map<String, String>,
     val reasons: List<ReviewReasonDto>,
     val onRejected: (String) -> Unit
 )
 
 val LocalMediaReview = staticCompositionLocalOf<MediaReviewScope?> { null }
-
-@Composable
-fun MediaDecisionBadge(mediaId: String) {
-    val status = LocalMediaReview.current?.fileStatuses?.get(mediaId) ?: return
-    RecordStatusBadge(status)
-}
 
 @Composable
 fun MediaRejectAction(mediaId: String, label: String) {
