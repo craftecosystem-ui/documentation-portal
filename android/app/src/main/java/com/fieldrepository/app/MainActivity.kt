@@ -842,10 +842,10 @@ internal sealed interface Screen {
     data object DataBrowser : Screen
     data class AdminHub(val section: AdminHubEntry? = null) : Screen
     data class RemoteRecord(val type: String, val id: String, val from: Screen? = null) : Screen
+    data object UsageRecording : Screen
     data object Ask : Screen
     data class AskAnswer(val answerId: String, val from: Screen? = null) : Screen
     data class WorkshopReport(val workshopId: String, val from: Screen? = null) : Screen
-    data object UsageRecording : Screen
 }
 
 internal data class Prefill(
@@ -1825,10 +1825,10 @@ private fun HomeScreen(
             is Screen.AdminHub -> if (s.section != null) Screen.AdminHub() else Screen.Dashboard
             is Screen.RemoteRecord -> s.from ?: Screen.Dashboard
             is Screen.Dashboard -> Screen.Dashboard
+            is Screen.UsageRecording -> Screen.Appearance
             is Screen.Ask -> Screen.Dashboard
             is Screen.AskAnswer -> s.from ?: Screen.Ask
             is Screen.WorkshopReport -> s.from ?: Screen.Dashboard
-            is Screen.UsageRecording -> Screen.Appearance
         }
         scrollRestoreFor = if (leaving is Screen.View || leaving is Screen.Edit || leaving is Screen.RemoteRecord) target else null
         screen = target
@@ -1857,10 +1857,10 @@ private fun HomeScreen(
         } else {
             "Admin tools"
         }
+        is Screen.UsageRecording -> null
         is Screen.Ask -> com.fieldrepository.app.archive.ui.ArchiveCopy.TITLE
         is Screen.AskAnswer -> null
         is Screen.WorkshopReport -> null
-        is Screen.UsageRecording -> null
     }
 
     val currentDestination: NavDestination? = when (val s = screen) {
@@ -1900,9 +1900,9 @@ private fun HomeScreen(
             EntryMode.DATA_BROWSER -> NavDestination.VIEW_DATA
             EntryMode.WORKSHOP_ACCESS -> null
         }
+        is Screen.UsageRecording -> NavDestination.SETTINGS
         is Screen.Ask, is Screen.AskAnswer -> NavDestination.ASK
         is Screen.WorkshopReport -> null
-        is Screen.UsageRecording -> NavDestination.SETTINGS
     }
 
     fun searchLocalItems(): List<AppSearchItem> =
@@ -2576,6 +2576,7 @@ private fun HomeScreen(
             }
 
             is Screen.Appearance, is Screen.MyAiKeys, is Screen.TwoStepVerification, is Screen.DataBrowser -> Unit
+            is Screen.UsageRecording -> Unit
 
             is Screen.Ask -> com.fieldrepository.app.archive.ui.AskScreen(
                 onOpen = { id -> message = null; screen = Screen.AskAnswer(id, from = s) },
@@ -2592,7 +2593,6 @@ private fun HomeScreen(
                 workshopId = s.workshopId,
                 onError = { showMessage(it) }
             )
-            is Screen.UsageRecording -> Unit
         }
 
                 }
