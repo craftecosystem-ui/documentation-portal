@@ -146,6 +146,18 @@ consent filter, runs to completion in the caller (batches and merge included), s
 - An Ask button on the workshop, design workshop, craft and artisan pages opens the same panel
   for that record, with its earlier answers.
 
+## Android
+
+- Menu, Browse, "Ask the archive": the asker's answers and a new question about everything they
+  can read or about chosen interviews.
+- The answer screen polls like the web, shares, deletes, and opens a citation in the media viewer
+  at its moment.
+- An Ask button on the workshop, craft and artisan detail screens (and the design workshop's stage
+  index on the designer portal) opens a bottom sheet for that record with its earlier answers. It
+  is hidden while the archive routes answer 404.
+- Asking needs a connection. Answers and loaded lists are kept on the phone per account and read
+  offline, marked as a saved copy.
+
 ## Files
 
 | Where | What |
@@ -155,6 +167,7 @@ consent filter, runs to completion in the caller (batches and merge included), s
 | `backend/app/services/archive_portal.py` | each portal's read, consent and design-workshop rules (not shared) |
 | `backend/app/api/routes/archive.py` | the routes (shared) |
 | `frontend/lib/archive/`, `frontend/components/archive/`, `frontend/app/(protected)/ask/` | the web client (shared, except each portal's `InterviewPicker.tsx`) |
+| `android/app/src/main/java/.../archive/` | the Android client (the same code in both apps, apart from package names) |
 | `backend/tests/test_archive_ask_db.py` | a refused or unreadable recording never reaches the request (shared) |
 
 ## How this document is kept true
