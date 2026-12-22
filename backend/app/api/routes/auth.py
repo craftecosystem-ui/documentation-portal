@@ -53,6 +53,7 @@ from app.services import (
     password_reset,
     signin_role,
     two_factor,
+    usage,
 )
 from app.services.access_roster import (
     ADMITTING_STATUS,
@@ -79,8 +80,13 @@ ACCOUNT_THROTTLED_DETAIL = (
 )
 
 
+USAGE_CONSENT_GATE_KEY = "usageConsentGate"
+
+
 def serialize_user(user: Any) -> dict[str, Any]:
-    return public_user(jsonable_encoder(user), user)
+    payload = public_user(jsonable_encoder(user), user)
+    payload[USAGE_CONSENT_GATE_KEY] = usage.consent_gate(user)
+    return payload
 
 
 def enum_value(value: Any) -> str:
