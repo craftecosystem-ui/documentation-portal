@@ -43,8 +43,10 @@ and the visit continues as `resume` when it returns. Views count `view` rows; ti
 - `android` says whether the Android app has the screen. Android names a screen through
   `analytics/ScreenNames.kt`: exhaustive `when`s over `Screen`, `EntryMode` per place,
   `AdminHubEntry`, the questionnaire `QRoute` and the sign-in `Door`s, each returning a generated
-  `ScreenId`. A new destination does not compile until it has a branch. Overlays and dialogs drawn
-  without a `Screen` call `TrackScreen(ScreenId.X)` directly.
+  `ScreenId`. A new destination does not compile until it has a branch. An overlay that is a
+  place of its own (scan, search, terms, the walkthrough, a sub-screen such as form detail) calls
+  `TrackScreen(ScreenId.X)` directly. A picker, player, camera or editor dialog that serves one
+  field or one step stays part of the screen that opened it.
 - `"public": true` marks a screen reachable signed out.
 
 ## Actions
@@ -97,7 +99,8 @@ the `X-Client-App` header.
 
 - a `page.tsx` has no registry route, or a registry route has no page;
 - a name, label, flag or action is malformed or repeated, or two names give one `ScreenId`;
-- a screen marked `android` is named by no Android code;
+- a screen marked `android` is named by no Android code, or Android code names a `ScreenId`
+  whose screen is not marked `android`;
 - a request rule is malformed, repeated, out of order or names an unknown action;
 - a generated copy is stale: `backend/app/data/screens.json`,
   `frontend/lib/screens/registry.generated.ts`, and `analytics/ScreenId.kt` and
