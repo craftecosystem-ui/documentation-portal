@@ -16,6 +16,21 @@ class ArchiveRepository internal constructor(
     private val store: ArchiveStore,
     private val online: () -> Boolean,
 ) {
+    @Volatile
+    private var known: Boolean? = null
+
+    suspend fun available(): Boolean {
+        known?.let { return it }
+        return try {
+            api.answers(limit = 1)
+            true.also { known = it }
+        } catch (failure: HttpException) {
+            if (failure.code() == 404) false.also { known = it } else true
+        } catch (failure: IOException) {
+            true
+        }
+    }
+
     suspend fun ask(question: String, scope: ArchiveScope): ArchiveAnswer {
         if (!online()) throw ArchiveOffline()
         val ids = scope.ids?.distinct()?.take(ArchiveLimits.MAX_IDS)?.takeIf { it.isNotEmpty() }
