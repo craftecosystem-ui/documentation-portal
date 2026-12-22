@@ -143,10 +143,10 @@ internal val walkthroughJourney: List<WalkStep> = listOf(
     ),
     WalkStep(
         id = "review",
-        title = "Review · Track your submissions",
+        title = "Review · Decide and track",
         icon = Icons.Filled.Visibility,
         destination = NavDestination.REVIEW,
-        body = "Submissions come back Approved, Rejected or Sent for revision.",
+        body = "Work from roles below yours waits here. Yours comes back Approved, Rejected or Sent for revision.",
         why = "A reviewer above you checks every record before it counts.",
         watch = listOf(
             "Below Professor, everything is submitted as Pending.",
@@ -265,7 +265,7 @@ internal val walkthroughContributorJourney: List<WalkStep> = listOf(
         title = "Review · Check submissions",
         icon = Icons.Filled.Visibility,
         destination = NavDestination.REVIEW,
-        body = "Field Contributors approve or send back what volunteers submit.",
+        body = "Volunteers' submissions wait here for you to approve or send back.",
         why = "A second reader checks volunteers’ work before it counts.",
         watch = listOf(
             "A fixable reason sends the record back instead of rejecting it.",
@@ -375,7 +375,7 @@ internal val walkthroughAdminJourney: List<WalkStep> = listOf(
         title = "Review · Decide submissions",
         icon = Icons.Filled.Visibility,
         destination = NavDestination.REVIEW,
-        body = "Approve, reject, or send back with a comment saying what to fix.",
+        body = "Submissions wait here. Approve, reject, or send back with what to fix.",
         why = "Only approved records count in the dataset.",
         watch = listOf(
             "A fixable reason sends the record back instead of rejecting it.",

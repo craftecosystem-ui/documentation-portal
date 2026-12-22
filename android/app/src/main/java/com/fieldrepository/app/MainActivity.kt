@@ -738,7 +738,7 @@ private val ScreenSaver = Saver<Screen, String>(
 
 private val restorableObjects: Map<String, Screen> = listOf(
     Screen.MyActivity, Screen.ToolAssign, Screen.Feedback, Screen.Notifications, Screen.Settings,
-    Screen.Appearance, Screen.MyAiKeys, Screen.TwoStepVerification, Screen.DataBrowser
+    Screen.Appearance, Screen.MyAiKeys, Screen.TwoStepVerification, Screen.DataBrowser, Screen.ReviewQueue
 ).associateBy { it.toString() }
 
 private fun encodeScreen(screen: Screen): String = when (screen) {
@@ -817,6 +817,7 @@ private sealed interface Screen {
     data object DataBrowser : Screen
     data class AdminHub(val section: AdminHubEntry? = null) : Screen
     data class RemoteRecord(val type: String, val id: String, val from: Screen? = null) : Screen
+    data object ReviewQueue : Screen
 }
 
 private data class Prefill(
@@ -1719,7 +1720,7 @@ private fun HomeScreen(
             NavDestination.CONSOLIDATED_QUESTIONNAIRE -> screen = screenFor(EntryMode.CONSOLIDATED_QUESTIONNAIRE)
             NavDestination.SHARE_DATA_ACCESS -> screen = screenFor(EntryMode.SHARING)
             NavDestination.ASSIGN_TOOLS -> screen = Screen.ToolAssign
-            NavDestination.REVIEW -> screen = screenFor(EntryMode.VIEW_DATA)
+            NavDestination.REVIEW -> screen = Screen.ReviewQueue
             NavDestination.SETTINGS_HUB -> screen = Screen.AdminHub()
             NavDestination.ACCESS_ROSTER -> screen = Screen.AdminHub(AdminHubEntry.ACCESS_ROSTER)
             NavDestination.MANAGE_USERS -> screen = screenFor(EntryMode.USERS)
@@ -1758,6 +1759,7 @@ private fun HomeScreen(
             is Screen.AdminHub -> if (s.section != null) Screen.AdminHub() else Screen.Dashboard
             is Screen.RemoteRecord -> s.from ?: Screen.Dashboard
             is Screen.Dashboard -> Screen.Dashboard
+            is Screen.ReviewQueue -> Screen.Dashboard
         }
         scrollRestoreFor = if (leaving is Screen.View || leaving is Screen.Edit || leaving is Screen.RemoteRecord) target else null
         screen = target
@@ -1784,6 +1786,7 @@ private fun HomeScreen(
         } else {
             "Admin tools"
         }
+        is Screen.ReviewQueue -> "Review"
     }
 
     val currentDestination: NavDestination? = when (val s = screen) {
@@ -1803,6 +1806,7 @@ private fun HomeScreen(
         }
         is Screen.Settings -> null
         is Screen.RemoteRecord -> null
+        is Screen.ReviewQueue -> NavDestination.REVIEW
         is Screen.Browse, is Screen.Edit, is Screen.View -> null
         is Screen.Create -> when (s.mode) {
             EntryMode.ARTISAN -> NavDestination.RECORD_ARTISAN
@@ -1818,7 +1822,7 @@ private fun HomeScreen(
             EntryMode.MAP -> NavDestination.MAP
             EntryMode.CONSOLIDATED_QUESTIONNAIRE -> NavDestination.CONSOLIDATED_QUESTIONNAIRE
             EntryMode.SHARING -> NavDestination.SHARE_DATA_ACCESS
-            EntryMode.VIEW_DATA -> NavDestination.REVIEW
+            EntryMode.VIEW_DATA -> null
             EntryMode.USERS -> NavDestination.MANAGE_USERS
             EntryMode.DATA_BROWSER -> NavDestination.VIEW_DATA
             EntryMode.WORKSHOP_ACCESS -> null
@@ -2148,7 +2152,7 @@ private fun HomeScreen(
                         screen = Screen.Create(EntryMode.SEARCH, searchFocus = recordType)
                     },
                     onOpenReviews = if (canReview) {
-                        ({ message = null; screen = Screen.AdminHub(AdminHubEntry.REVIEWS) })
+                        ({ message = null; screen = Screen.ReviewQueue })
                     } else null,
                     onOpenMyActivity = { message = null; screen = Screen.MyActivity },
                     onOpenRecord = { mode, recordId -> openRecordView(mode, recordId) },
@@ -2439,7 +2443,7 @@ private fun HomeScreen(
                         link.startsWith("/digest/") -> Unit
                         else -> when (notificationTarget(link)) {
                             NotificationTarget.TASKS -> screen = screenFor(EntryMode.TASKS)
-                            NotificationTarget.REVIEW -> screen = screenFor(EntryMode.VIEW_DATA)
+                            NotificationTarget.REVIEW -> screen = Screen.ReviewQueue
                             NotificationTarget.SETTINGS -> screen = Screen.Appearance
                             null -> Unit
                         }
@@ -2488,6 +2492,15 @@ private fun HomeScreen(
             }
 
             is Screen.Appearance, is Screen.MyAiKeys, is Screen.TwoStepVerification, is Screen.DataBrowser -> Unit
+            is Screen.ReviewQueue -> if (canReview) {
+                ReviewApprovalCard(
+                    repository = repository,
+                    onOpenRecord = { mode, recordId -> openRecordView(mode, recordId) },
+                    onError = { showMessage(it) }
+                )
+            } else {
+                LaunchedEffect(Unit) { screen = Screen.Dashboard }
+            }
         }
 
                 }
