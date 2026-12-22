@@ -500,9 +500,12 @@ async def update_artisan(
     await _guard_identity_conflicts(data, exclude_id=artisan_id, aadhaar=aadhaar)
     if workshop_setup.completes_placeholder(artisan, contract):
         data["isPlaceholder"] = False
+    await workshop_setup.refuse_second_placeholder(artisan, data, client=db)
     try:
         updated = await db.artisan.update(where={"id": artisan_id}, data=data, include=INCLUDE)
     except Exception as exc:
+        if workshop_setup.placeholder_clash(exc):
+            raise workshop_setup.placeholder_taken() from exc
         field = _violated_identity_field(exc)
         if field is None:
             raise

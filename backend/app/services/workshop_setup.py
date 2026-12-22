@@ -37,6 +37,9 @@ SETUP_REFUSAL = portal.SETUP_REFUSAL
 ROSTER_COPY_REFUSAL = "You can copy the team of a workshop you created or hold Edit access to."
 ANNOUNCE_REFUSAL = "Only an admin or someone with Edit access to this workshop can announce it."
 OUTSIDE_TEAM_REFUSAL = "Announcements go only to this workshop's team. Not on it: {}."
+PLACEHOLDER_TAKEN = "That workshop already has a placeholder interviewee. Finish that record first, or choose another workshop."
+PLACEHOLDER_INDEX = "Artisan_workshopId_placeholder_key"
+SETUP_KEY_UNKNOWN = "No visit was set up with this key."
 
 
 def may_set_up(user: Any) -> bool:
@@ -276,6 +279,28 @@ def _read(record: Any, name: str) -> Any:
 
 def completes_placeholder(artisan: Any, contract: int | None) -> bool:
     return bool(_read(artisan, "isPlaceholder")) and contract is not None and contract >= DATES_REQUIRED_CONTRACT
+
+
+def placeholder_taken() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=PLACEHOLDER_TAKEN)
+
+
+def placeholder_clash(error: Exception) -> bool:
+    text = str(error)
+    return "unique" in text.lower() and (PLACEHOLDER_INDEX in text or "workshopId" in text)
+
+
+async def refuse_second_placeholder(artisan: Any, data: dict[str, Any], *, client: Any = None) -> None:
+    if not data.get("isPlaceholder", _read(artisan, "isPlaceholder")):
+        return
+    workshop_id = data["workshopId"] if "workshopId" in data else _read(artisan, "workshopId")
+    if not workshop_id or workshop_id == _read(artisan, "workshopId"):
+        return
+    other = await (client or db).artisan.find_first(
+        where={"workshopId": workshop_id, "isPlaceholder": True, "id": {"not": _read(artisan, "id")}}
+    )
+    if other is not None:
+        raise placeholder_taken()
 
 
 async def _placeholder_of(tx: Any, workshop_id: str) -> Any | None:
