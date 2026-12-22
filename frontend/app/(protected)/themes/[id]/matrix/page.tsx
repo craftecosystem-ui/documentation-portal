@@ -135,10 +135,7 @@ export default function ThemeMatrixPage() {
       ) : null}
 
       {matrix && (matrix.rows.length === 0 || matrix.themes.length === 0) ? (
-        <EmptyState
-          title="No accepted tags yet"
-          body={codebook ? undefined : "Accept suggestions or tag passages to fill the matrix."}
-        />
+        <EmptyState title="No accepted tags yet" body="Accept suggestions or tag passages to fill the matrix." />
       ) : null}
 
       {matrix && matrix.rows.length > 0 && matrix.themes.length > 0 ? (

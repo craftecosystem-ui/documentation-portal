@@ -17,7 +17,7 @@ import { useSuggestionRun } from "@/components/themes/useSuggestionRun";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
 import { apiErrorMessage } from "@/lib/api";
-import { fetchCodebook, type CodebookDetail, type SuggestionRun } from "@/lib/themes/api";
+import { fetchCodebook, runSettled, type CodebookDetail, type SuggestionRun } from "@/lib/themes/api";
 
 type CodebookTab = "themes" | "review" | "answers";
 
@@ -39,7 +39,7 @@ export default function CodebookPage() {
         if (cancelled) return;
         setCodebook(next);
         setError(null);
-        setLatestRun((current) => current ?? next.recentRuns[0] ?? null);
+        setLatestRun((current) => current ?? next.recentRuns.find((run) => !runSettled(run)) ?? null);
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(apiErrorMessage(err, "Couldn't load this codebook."));
