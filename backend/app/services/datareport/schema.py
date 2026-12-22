@@ -222,11 +222,19 @@ def humanize(name: str) -> str:
     return text
 
 
+ENUM_LABELS = {
+    "PRETICKED_UNCHANGED": "Pre-ticked, unchanged",
+    "UNASKED_DEFAULT": "Default (not asked)",
+}
+
+
 def enum_label(value: Any) -> str:
     raw = getattr(value, "value", value)
     if raw is None:
         return ""
     text = str(raw)
+    if text in ENUM_LABELS:
+        return ENUM_LABELS[text]
     if text.isupper() or "_" in text:
         return text.replace("_", " ").capitalize()
     return text

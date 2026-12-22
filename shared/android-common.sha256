@@ -3,6 +3,7 @@ e5d752da8fcf3693a2dd270e3b701c96f14f25efb8de7d892d2e81a9af18cf4f  android/app/sr
 aa41b7cac8432c5fcdcd4737c85d92dd9af60e5635e29c1f23b84a2bf99fd527  android/app/src/main/java/<pkg>/data/ArtisanFormContract.kt
 7d9a6981a5802400394f0a1f0791812ef9a3de909aeb9a6fe9367e84da707af8  android/app/src/main/java/<pkg>/data/Attempt.kt
 85dc56f14fda0500350583a237826740b6c7e790aa21486209a0a911b38ea5c3  android/app/src/main/java/<pkg>/data/CarryContextStore.kt
+564e56f6c57012e67e695f3ee926f395567ce03b460a970a8eb8e13d26201188  android/app/src/main/java/<pkg>/data/ClientApp.kt
 69b590adfc8cdaa9b1ebccc07eae973053e953bb15ec96f4f6b91d1c837aed9c  android/app/src/main/java/<pkg>/data/CoverageMath.kt
 a2b733682572c8d47d68727e0023b693283a88141e07b9082e4737a7cfcbceea  android/app/src/main/java/<pkg>/data/CoverageModels.kt
 2e4c56f324d717bab3fcbcddddeea7aac5de1ddd574414d02111d2abee8af891  android/app/src/main/java/<pkg>/data/CraftCatalogueCache.kt
@@ -57,5 +58,5 @@ f9fd4b468327999006a17d8efda17e972971ecd737b946035a16c016da9a1980  android/app/sr
 e1c9cee8e699653cc49103702e499585196519fe529efe238501e2fa70681847  android/app/src/main/java/<pkg>/ui/UsageConsentGate.kt
 aa90ed9a882973f15f512712595689eaaf443b19c67bd4a26a7e27869330a91a  android/app/src/main/java/<pkg>/ui/UsageCopy.kt
 bd45bbef6e2aaa656171f87822728fec139bd91011f2b8529d3824254b609ec0  android/app/src/main/java/<pkg>/ui/UsageRecordingScreen.kt
-a3a2d84eb9c1cbbd7bc9ed0013519156d1df3266f5b276c9848ff8fe995cfde8  android/app/src/main/java/<pkg>/ui/UsageScreen.kt
+3e9edf073662d0eda65b0c3940a37dcee42aae7d172ffdf8bc747c3f2ed35052  android/app/src/main/java/<pkg>/ui/UsageScreen.kt
 7e08225256a5d5a736bd1b42fce112255263ac682bcb0887708bd5d3582e3402  android/app/src/main/java/<pkg>/ui/WalkthroughScreen.kt

@@ -122,6 +122,7 @@ async def seed(stamp: str) -> SimpleNamespace:
             **common,
         }
     )
+    await consent(w.unconsented.id, False)
     w.consented = await db.artisan.create(
         data={"name": f"Sita Devi {stamp}", "craftId": w.craft.id, **common}
     )

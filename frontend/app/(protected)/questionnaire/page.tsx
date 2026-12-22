@@ -88,6 +88,7 @@ import { SessionsList } from "@/components/questionnaire/SessionsList";
 import { FormSessionsCard } from "@/components/questionnaires/FormSessionsCard";
 import { useOnline } from "@/components/questionnaires/useOnline";
 import { useQuestionnaireConfig } from "@/components/questionnaire/useQuestionnaireConfig";
+import { trackAction } from "@/lib/screens/tracker";
 
 const INTERVIEW_TITLE_MAX = 220;
 
@@ -715,6 +716,7 @@ function QuestionnairePageBody() {
         elapsedTimerRef.current = window.setInterval(() => setQuestionElapsedMs(Date.now() - startedAt), 250);
       };
       recorder.start();
+      trackAction("record");
       setQuestionStream(stream);
       setRecordingKey(key);
     } catch (err) {

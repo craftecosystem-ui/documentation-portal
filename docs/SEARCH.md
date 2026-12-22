@@ -52,8 +52,8 @@ Clusters, design workshops and reports exist only on the designer portal and are
 record (`records.viewable_where`).
 
 **Shareable** (may be shown to the designer portal): the record names no artisan, or every artisan
-it names has granted sharing consent (`ArtisanSharingConsent`, set by the consent switch on the
-artisan's page) and is not rejected. A record naming an artisan only as free text (an `artisanName`
+it names has not refused sharing (`ArtisanSharingConsent` with `granted` false, set by the consent
+switch on the artisan's page; no answer shares, owner decision 2026-12-22) and is not rejected. A record naming an artisan only as free text (an `artisanName`
 with no id) is never shareable. A process names its product's artisan. A file (media and
 transcripts) names its own artisan and the artisans of the product, tool or interview it hangs off,
 by the typed column or, where only the tag was filled, by `linkedRecordType`/`linkedRecordId`, and
@@ -156,7 +156,7 @@ between two pages. `typesRefused` is always empty here: nothing on this portal i
 | `filteredOut` | `workshopIds` was given (workshop ids are local), or the craft has no shared code. No call is made. |
 | `unavailable` | The peer timed out (2.5 s), refused the token, or sent an answer not signed for this request. Local results still return. |
 
-Designer items whose `linkedArtisanIds` name one of this portal's artisans without granted consent
+Designer items whose `linkedArtisanIds` name one of this portal's artisans who refused sharing
 are dropped before the merge, and the group total drops with them.
 
 **`GET /api/search/remote/{type}/{id}`** (signed in, a cross-portal role): one designer-portal
@@ -174,8 +174,8 @@ signed over the request. POST keeps the query out of URLs and proxy logs.
 1. The requester's e-mail is matched to an account here that the allow-list does not refuse. A match
    brings that account's read rules; no match gets the floor (`audience = 'ALL'`). Either way only
    `shareable` documents are considered.
-2. Consent is re-checked live in the same SQL: every artisan a record names must still have granted
-   consent, so a withdrawal takes effect before the indexer catches up.
+2. Consent is re-checked live in the same SQL: no artisan a record names may have refused sharing,
+   so a withdrawal takes effect before the indexer catches up.
 3. Each item carries only `PEER_ITEM_KEYS`. Never a media URL, storage key, phone, e-mail, Aadhaar,
    Pehchan, date of birth or address.
 4. Every search and record view is written to `CrossPortalAccessLog` (`SEARCH` / `RECORD_VIEW`, the
