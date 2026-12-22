@@ -18,6 +18,7 @@ import { SetupStepper } from "@/components/workshopSetup/SetupStepper";
 import { TeamStep, type CopyState } from "@/components/workshopSetup/TeamStep";
 import { ApiError, apiErrorMessage } from "@/lib/api";
 import { requiredText, textValue } from "@/lib/forms";
+import { trackAction } from "@/lib/screens/tracker";
 import { handleFormEnter } from "@/lib/formNav";
 import {
   SETUP_STEPS,
@@ -211,6 +212,7 @@ export function WorkshopSetupWizard() {
     try {
       const answer = await submitSetup(body);
       setResult(answer);
+      if (answer.announced > 0) trackAction("share");
       setDirty(false);
     } catch (error) {
       setProblem(failureSentence(error, "Couldn't set up the visit. Try again."));

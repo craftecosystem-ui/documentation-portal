@@ -32,6 +32,9 @@ object RecordingConsentCopy {
 
     fun status(consent: QConsentGet, date: String?): String {
         if (consent.state != "GRANTED" && consent.state != "REFUSED") return "On by default"
+        if (consent.state == "GRANTED" && consent.basis == ConsentBasis.PRETICKED_UNCHANGED.wire) {
+            return "Pre-ticked, unchanged" + (date?.let { " · $it" } ?: "")
+        }
         val head = if (consent.state == "GRANTED") "Agreed" else "Declined"
         val by = if (consent.source == OWNER_ATTESTATION) " · confirmed by the owner" else ""
         return head + (date?.let { " on $it" } ?: "") + by

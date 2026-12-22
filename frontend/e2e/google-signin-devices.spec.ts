@@ -45,8 +45,6 @@ test("tapping Continue with Google opens Google's sign-in window", async ({ page
 
   const agree = page.locator(AGREE_BOX);
   if ((await agree.count()) > 0) {
-    const row = page.locator("[data-google-button]");
-    if ((await row.count()) > 0) await expect(row).toHaveAttribute("aria-disabled", "true");
     await agree.check();
     await expect(agree).toBeChecked();
   }

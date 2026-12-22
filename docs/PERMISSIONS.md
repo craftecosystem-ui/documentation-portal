@@ -621,6 +621,16 @@ Report sheets mask Pehchan numbers by the live-read rule, and edit history masks
 Pehchan numbers below PROFESSOR. Transcript dedupe copies only machine transcripts from live
 recordings.
 
+### 4.4 Usage analytics (2026-12-22)
+
+| Who | May read |
+|---|---|
+| Everyone signed in | their own use (`/usage/me`, `/usage/me/trail`) and their own consent answers, and may withdraw |
+| ADMIN, MASTER_ADMIN (`roles.can_read_usage`) | platform totals: routes, timeline, latency, clients, busiest and slowest, the method. Never a name; thin figures withheld |
+| MASTER_ADMIN alone (`roles.can_read_person_usage`) | one person's request trail, only while that person counts as agreeing; each read is logged |
+
+Nobody records a consent answer for anybody else. [METHODOLOGY-usage-instrumentation.md](METHODOLOGY-usage-instrumentation.md) has the rules.
+
 ## 5. Route guards on the web client
 
 The client's half of gating is declared **once**, in `ROUTE_GUARDS` in `frontend/lib/permissions.ts`,
@@ -632,6 +642,7 @@ every one of these routes is reachable by typing the URL.
 | `/users` | `canManageUsers` | `require_professor` |
 | `/admin` | `isAdmin` | `require_admin` |
 | `/settings/api-keys` | `isAdmin` (key **values** are master-admin inside the page) | `require_admin` / `require_master_admin` |
+| `/settings/usage/screens` | `isAdmin` | `require_usage_reader` (`GET /usage/screen-events/screens`, `GET /usage/screen-events/actions`, `GET /usage/screen-events/timeline`). `POST /usage/screen-events` takes signed-out batches for public screens only |
 | `/settings/tasks` | `canAssignTasks` | `require_admin` |
 | `/admin/access-roster` | `canManageAccessRoster` | `require_admin` |
 | `/review` | `canReview` | `require_reviewer` |

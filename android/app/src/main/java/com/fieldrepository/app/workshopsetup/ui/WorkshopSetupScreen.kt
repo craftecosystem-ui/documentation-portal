@@ -26,6 +26,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.fieldrepository.app.analytics.ScreenAction
+import com.fieldrepository.app.analytics.trackAction
 import com.fieldrepository.app.data.LocationRequest
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.userMessage
@@ -187,6 +189,7 @@ fun WorkshopSetupScreen(
                 .onSuccess { answer ->
                     result = answer
                     dirty = false
+                    if (answer.announced > 0) trackAction(ScreenAction.SHARE)
                 }
                 .onFailure { problem = it.userMessage(WorkshopSetupCopy.SUBMIT_FAILED) }
             submitting = false

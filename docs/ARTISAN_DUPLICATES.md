@@ -64,8 +64,8 @@ interview set that would collide), its moves and its 30-day undo are described i
 (`onDelete: Cascade`); an undo brings the record back and the nightly scan finds the pair again.
 
 **Sharing consent (C27).** The kept record ends with the more recent of the two decisions. The
-designer portal's links move to the kept record only while that decision is "granted"; otherwise they
-are removed, as a withdrawal on the consent route removes them. The undo puts both back.
+designer portal's links move to the kept record unless that decision is a refusal (neither record
+answering counts as agreed, owner decision 2026-12-22); after a refusal they are removed, as a withdrawal on the consent route removes them. The undo puts both back.
 
 **Redirect.** A merged id keeps working: `GET /api/artisans/{id}` answers the record it now lives
 on, and products, tools, questionnaires, media and workshops rewrite a queued write's merged id to the

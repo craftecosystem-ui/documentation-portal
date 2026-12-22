@@ -106,8 +106,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
+import com.fieldrepository.app.analytics.ScreenNames
+import com.fieldrepository.app.analytics.TrackScreen
+import com.fieldrepository.app.analytics.ScreenId
 
-private sealed interface QRoute {
+internal sealed interface QRoute {
     data object List : QRoute
     data class Workspace(val clientKey: String) : QRoute
     data object Inbox : QRoute
@@ -474,6 +477,7 @@ fun QuestionnaireHome(
     else if (route != QRoute.List) BackHandler { route = QRoute.List; refresh++ }
     else if (onBack != null) BackHandler { onBack() }
 
+    TrackScreen(ScreenNames.of(route, tab))
     Box(modifier.fillMaxSize()) {
         when (val r = route) {
             QRoute.List -> Column(Modifier.fillMaxSize()) {
@@ -648,6 +652,7 @@ fun QuestionnaireHome(
         }
     }
 
+    TrackScreen(if (starting && listsLoaded) ScreenId.QUESTIONNAIRE_SESSION_NEW else null)
     if (starting && listsLoaded) SessionStartSheet(
         v2 = v2, workshops = workshops, forms = forms, artisans = artisans, meId = meId, meName = meName,
         prefillArtisanIds = prefill, prefillFormId = prefillForm, defaultWorkshopId = defaultWorkshop,

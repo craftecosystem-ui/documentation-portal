@@ -3,6 +3,7 @@ e5d752da8fcf3693a2dd270e3b701c96f14f25efb8de7d892d2e81a9af18cf4f  android/app/sr
 aa41b7cac8432c5fcdcd4737c85d92dd9af60e5635e29c1f23b84a2bf99fd527  android/app/src/main/java/<pkg>/data/ArtisanFormContract.kt
 7d9a6981a5802400394f0a1f0791812ef9a3de909aeb9a6fe9367e84da707af8  android/app/src/main/java/<pkg>/data/Attempt.kt
 85dc56f14fda0500350583a237826740b6c7e790aa21486209a0a911b38ea5c3  android/app/src/main/java/<pkg>/data/CarryContextStore.kt
+564e56f6c57012e67e695f3ee926f395567ce03b460a970a8eb8e13d26201188  android/app/src/main/java/<pkg>/data/ClientApp.kt
 69b590adfc8cdaa9b1ebccc07eae973053e953bb15ec96f4f6b91d1c837aed9c  android/app/src/main/java/<pkg>/data/CoverageMath.kt
 a2b733682572c8d47d68727e0023b693283a88141e07b9082e4737a7cfcbceea  android/app/src/main/java/<pkg>/data/CoverageModels.kt
 2e4c56f324d717bab3fcbcddddeea7aac5de1ddd574414d02111d2abee8af891  android/app/src/main/java/<pkg>/data/CraftCatalogueCache.kt
@@ -20,6 +21,8 @@ a48cd6d111d05be221bf851626fe2055f6b2fafb66dfe6490cb50b0c62acffb0  android/app/sr
 a755d039e567c2de497d7a150c213e9c9b2e2ff66065c0a91e9766bb64ccf90b  android/app/src/main/java/<pkg>/data/TextFormat.kt
 fdbc3e537a52aebb930aa2d2cc89d14e78da28ba44133e3e8cf6f55fb2b46b0c  android/app/src/main/java/<pkg>/data/ToolArtisans.kt
 e143bc474a91b6c343433903da8762deca25cce713b011d234b38baab5ba7f5a  android/app/src/main/java/<pkg>/data/TranscriptInsightEditing.kt
+761b2b3727cf08958ac1efa996dd4c2afbbf8543a8c11574801336813637bfa3  android/app/src/main/java/<pkg>/data/UsageApi.kt
+22466c87f48cbf5f27feb4360454772ba31c0bc1da95884a9c53882cb32ea9da  android/app/src/main/java/<pkg>/data/UsageWire.kt
 755f25efa6075abcd332f5d9cf8960e3e32c1d27c8501c51dd99f9033397212d  android/app/src/main/java/<pkg>/data/WorkshopTitle.kt
 efefd9ba4d967c8f1dce03c88ef00637df777484dc9c0419eaf55cd0b7694226  android/app/src/main/java/<pkg>/ui/AppMenuDrawer.kt
 0d163f13bd24def4d42cef6019fa4f7884c5ad0ddcefa9f8a836960446956e6d  android/app/src/main/java/<pkg>/ui/AppMessage.kt
@@ -38,6 +41,7 @@ eba8faf36fb1496b3eaecdd66de9ca99977af10b593e291450311288b8798d58  android/app/sr
 cf92e1ab18d3f9c578ce3c1abe8e94200692c1512ad756b162fb3793c4609091  android/app/src/main/java/<pkg>/ui/FieldSwitch.kt
 b40a6c6096374a828f80a4bad25ffe7b6587edd6daa57c5be6bb5d675acf9fee  android/app/src/main/java/<pkg>/ui/FieldText.kt
 ed561d051cc5ae3858d89f5fd0575701bb88fed44d75a58fe499db9b0926063e  android/app/src/main/java/<pkg>/ui/IndiaOutline.kt
+5d7e5d1e9c00b4733729f8329e9ddb3503075cca26400d2b2dd0d31a00ae7c8f  android/app/src/main/java/<pkg>/ui/ListReach.kt
 30165c9bba1160bab47e101c76db892b36b099e098b2ad0bf340c54f6c4a7fdc  android/app/src/main/java/<pkg>/ui/MapZoom.kt
 993ad1398c9ab8d81b6218a2a5117f07bc6c442d43f46b907041edea805db0e6  android/app/src/main/java/<pkg>/ui/NotificationsScreen.kt
 6f2be776abf90dd1626c0117fa711dc717e6b546993f0465949e4f68f4b68924  android/app/src/main/java/<pkg>/ui/OidcProviderMarks.kt
@@ -51,6 +55,10 @@ f9fd4b468327999006a17d8efda17e972971ecd737b946035a16c016da9a1980  android/app/sr
 449549d6f168074a793bf03ea9452f83e28520ef0f6fc141cdb62ba794dbbb3b  android/app/src/main/java/<pkg>/ui/TextFieldSync.kt
 48b99b64e96882c888aa3dbe56f4184a02895d59ccefb01c895b4047d031f65d  android/app/src/main/java/<pkg>/ui/TopBarScanSheet.kt
 5d3617970cf68516e99d871e9c2276ab305ca2d3bd36a955372c58437ce2a2fd  android/app/src/main/java/<pkg>/ui/TranscriptInsightEditor.kt
+e1c9cee8e699653cc49103702e499585196519fe529efe238501e2fa70681847  android/app/src/main/java/<pkg>/ui/UsageConsentGate.kt
+aa90ed9a882973f15f512712595689eaaf443b19c67bd4a26a7e27869330a91a  android/app/src/main/java/<pkg>/ui/UsageCopy.kt
+bd45bbef6e2aaa656171f87822728fec139bd91011f2b8529d3824254b609ec0  android/app/src/main/java/<pkg>/ui/UsageRecordingScreen.kt
+3e9edf073662d0eda65b0c3940a37dcee42aae7d172ffdf8bc747c3f2ed35052  android/app/src/main/java/<pkg>/ui/UsageScreen.kt
 7e08225256a5d5a736bd1b42fce112255263ac682bcb0887708bd5d3582e3402  android/app/src/main/java/<pkg>/ui/WalkthroughScreen.kt
 d523d5244540df4c85ea0ff076e984f2e3a250601e89cb327068a65eb4c498b1  android/app/src/main/java/<pkg>/workshopsetup/data/WorkshopSetupApi.kt
 ff980485b6d2ec4d8273bd8edb15d754c6d2c26d9da8db7eeee5ce9c07fea48e  android/app/src/main/java/<pkg>/workshopsetup/data/WorkshopSetupDraft.kt
@@ -60,4 +68,4 @@ f79a608c9e536590d8bbeab5aae1db1e14a81dab1be64fa070941e401c917680  android/app/sr
 d3f7345c12961292c73030fc7b51a7eace2b718636f2637b055a523b53eb19c4  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupQuestionnaireStep.kt
 2abfda0e4a6accc21fcf0b9b8f11ae8c4db0873b54fbd840eb009eefdb22a21b  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupSteps.kt
 a3eeaf2d5dbe283fc3a47f6bfbf618534f17ae66e63f717c08266d2fa241f2c0  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupTeamStep.kt
-8672598cd7974611ed4f708d7a5f6d2856d3ca901a41067866e9fffd3e16f049  android/app/src/main/java/<pkg>/workshopsetup/ui/WorkshopSetupScreen.kt
+c7aba27bfe8695298f0ece2e97fe89f180fdb9e8d0c17723ab07460335b7d29f  android/app/src/main/java/<pkg>/workshopsetup/ui/WorkshopSetupScreen.kt

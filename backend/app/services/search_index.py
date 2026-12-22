@@ -8,6 +8,7 @@ from typing import Any
 from urllib.parse import quote
 
 from app.core.db import db
+from app.services import sharing_consent
 from app.services.tool_scope import tool_artisan_names, tool_workshop_ids, with_tool_scope
 
 BODY_LIMIT = 100_000
@@ -75,11 +76,7 @@ def content_hash(doc: dict[str, Any]) -> str:
 async def _all_consenting(artisan_ids: list[str]) -> bool:
     if not artisan_ids:
         return True
-    granted = await db.artisansharingconsent.find_many(
-        where={"artisanId": {"in": artisan_ids}, "granted": True}
-    )
-    ok = {c.artisanId for c in granted}
-    if ok != set(artisan_ids):
+    if await sharing_consent.refused_ids(artisan_ids):
         return False
     rejected = await db.artisan.count(where={"id": {"in": artisan_ids}, "status": "REJECTED"})
     return rejected == 0
@@ -164,7 +161,7 @@ async def _artisan(entity_id: str) -> dict[str, Any] | None:
         craftCodes=_codes(craft),
         workshopIds=_ids(row.workshopId, *(link.workshopId for link in row.workshops or [])),
         artisanIds=[row.id],
-        shareable=bool(consent and consent.granted) and _status(row) != "REJECTED",
+        shareable=sharing_consent.shares(consent) and _status(row) != "REJECTED",
         recordDate=row.recordedAt or row.createdAt,
     )
 
