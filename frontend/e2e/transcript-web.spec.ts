@@ -98,7 +98,7 @@ test.describe("desktop actions", () => {
     const fake = declined(new TranscriptFake(), "DECLINED");
     const viewer = await open(page, fake);
     const notice = viewer.locator('[data-english-notice="DECLINED"]');
-    await expect(notice).toContainText("Gemini declined to translate this recording");
+    await expect(notice).toContainText("This recording couldn't be translated automatically");
     await notice.getByTestId("add-english-open").click();
     await notice.getByTestId("add-english-text").fill("How do you make these colours?\n\nWe mix clay and gum.");
     await expect(notice.locator("[data-english-plan]")).toHaveText("2 paragraphs, one for each turn.");
