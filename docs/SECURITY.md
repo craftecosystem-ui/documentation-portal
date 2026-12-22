@@ -701,7 +701,7 @@ again and re-queues the held recordings. A consent store that cannot be read sen
   (`aadhaar_backfill_pending`). Snapshots are cleared 30 days after the merge; database backups keep
   them for the backup window.
 - The peer match (`/api/cross-portal/peer/artisans/match`) compares exact keys only (fingerprint and
-  Pehchan number), answers ids only and only for artisans whose sharing consent is on, logs every
+  Pehchan number), answers ids only and only for artisans who have not refused sharing, logs every
   match, and caps a call at 100 keys and a peer at 50 calls a day. No name is ever sent across.
 
 ---

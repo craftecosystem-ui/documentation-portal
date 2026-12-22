@@ -398,6 +398,12 @@ on record; no answer sends, and a later grant after a refusal allows it again. `
 `REFUSED_CONSENT` marks a held recording; `AWAITING_CONSENT` survives only on recordings stored before
 the change, and `backend/scripts/release_awaiting_consent.py` (dry run first) moves them on.
 
+**Ticked by default** (owner decision, 2026-12-22, `DECISION-artisan-consent-default.md`): a box left
+ticked is stored with basis `PRETICKED_UNCHANGED` (only as a grant, never for a recording, only when
+nothing is on file), and a reader reports `UNASKED_DEFAULT` for a subject nobody asked; it is never
+written. `ArtisanSharingConsent` now refuses only when `granted` is false: an artisan with no row is
+shareable, and every sharing answer is also an `ARTISAN` / `CROSS_PORTAL_SHARING` ledger row.
+
 **`TranscriptInsight` is one row per generation run** (2026-10-18). A summary, key quotes and an
 English translation of the transcript, with provider, model and prompt version on the row. A
 regeneration never overwrites: it stamps the previous row's `supersededAt` and adds `version` + 1,
