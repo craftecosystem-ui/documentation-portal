@@ -25,6 +25,7 @@ from app.questionnaire import (
 from app.questionnaire.common import fail, iso
 from app.questionnaire.recordings import MULTIPART_THRESHOLD, PART_SIZE
 from app.services import consent_gate, transcription_enqueue as transcription
+from app.transcription import ledger
 
 CONTRACT_VERSION = 1
 
@@ -527,7 +528,7 @@ async def artisan_consent_get(
         by = {"id": str(row["actorId"]), "name": getattr(actor, "name", "") if actor else ""}
     return {
         "artisanId": artisan_id, "purpose": purpose, "state": (row or {}).get("state") or "NOT_RECORDED",
-        "basis": (row or {}).get("basis"), "source": (row or {}).get("source"),
+        "basis": ledger.basis_of(row), "source": (row or {}).get("source"),
         "recordedAt": iso((row or {}).get("recordedAt")), "recordedBy": by,
     }
 
@@ -543,11 +544,23 @@ async def artisan_consent_post(artisan_id: str, request: Request, user: Any = De
         fail("NOT_FOUND", "No such artisan.")
     if not await record_edit_privilege(artisan, user, "artisan"):
         fail("FORBIDDEN", "Only someone who may edit this artisan can record their consent.")
+    if payload.purpose == ledger.CROSS_PORTAL_SHARING:
+        from app.services import sharing_consent
+
+        await sharing_consent.record(
+            artisan_id, granted=payload.state == ledger.GRANTED, basis=payload.basis, actor_id=user.id,
+            note=payload.note, client=db,
+        )
+        return await artisan_consent_get(artisan_id, payload.purpose, user)
     await consent_gate.record_artisan_consent(
         artisan_id, state=payload.state, basis=payload.basis, actor_id=user.id, purpose=payload.purpose,
         note=payload.note, evidence_media_id=payload.evidenceMediaId, client=db,
     )
-    if payload.state == "GRANTED" and payload.purpose == "EXTERNAL_PROCESSING":
+    if (
+        payload.state == ledger.GRANTED
+        and payload.purpose == ledger.EXTERNAL_PROCESSING
+        and payload.basis != ledger.PRETICKED_UNCHANGED
+    ):
         await transcription.requeue_held(artisan_id=artisan_id, requested_by_id=user.id, client=db)
     return await artisan_consent_get(artisan_id, payload.purpose, user)
 

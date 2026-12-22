@@ -622,7 +622,8 @@ data class ArtisanCreateRequest(
     val recordedTimezone: String = "Asia/Kolkata",
     val location: LocationRequest? = null,
     val formContract: Int? = null,
-    val duplicateAcknowledged: List<String>? = null
+    val duplicateAcknowledged: List<String>? = null,
+    val consents: List<ArtisanConsentAnswer>? = null
 )
 
 @Serializable
