@@ -5,7 +5,12 @@ from typing import Any, NamedTuple
 
 from app.core.db import db
 from app.core.fastapi_lazy import HTTPException, jsonable_encoder, status
-from app.core.user_fields import SECRET_USER_FIELDS, USAGE_CONSENT_FIELDS
+from app.core.user_fields import (
+    EMBEDDED_USER_FIELDS,
+    EMBEDDED_USER_MARKER,
+    SECRET_USER_FIELDS,
+    USAGE_CONSENT_FIELDS,
+)
 from app.services import aadhaar_fingerprint
 from app.services.artisan_identity import mask_aadhaar
 from app.services.concurrency import gather_reads
@@ -137,6 +142,10 @@ def _redact_sensitive(
     if isinstance(value, dict):
         for key in _SENSITIVE_KEYS:
             value.pop(key, None)
+        if EMBEDDED_USER_MARKER in value and "email" in value:
+            for key in [key for key in value if key not in EMBEDDED_USER_FIELDS]:
+                del value[key]
+            return value
         if (
             aadhaar_fingerprint.FINGERPRINT_FIELD in value
             or aadhaar_fingerprint.LAST4_FIELD in value
