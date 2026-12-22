@@ -18,6 +18,7 @@ from app.services import (
     aadhaar_fingerprint,
     artisan_card,
     artisan_card_store,
+    artisan_consent,
     artisan_duplicates,
     completeness as completeness_module,
     craft_master,
@@ -377,7 +378,7 @@ async def create_artisan(
     payload: ArtisanCreate,
     current_user: Any = Depends(require_record_creator),
 ) -> dict[str, Any]:
-    data = clean_data(payload.model_dump())
+    data = clean_data(payload.model_dump(exclude={"consents"}))
     _standardise(apply_artisan_values, data)
     acknowledged = data.pop("duplicateAcknowledged", None)
     location_input = payload.location
@@ -409,7 +410,9 @@ async def create_artisan(
         if held:
             raise _possible_duplicate(held, typed_aadhaar=bool(aadhaar))
     try:
-        created = await db.artisan.create(data=data, include=INCLUDE)
+        created = await artisan_consent.create_with_answers(
+            db, data, payload.consents, actor_id=str(current_user.id), include=INCLUDE
+        )
     except Exception as exc:
         field = _violated_identity_field(exc)
         if field is None:

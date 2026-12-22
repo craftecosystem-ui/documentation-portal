@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.serializer
 import java.io.File
 import java.time.Instant
+import com.fieldrepository.app.data.clientAppInterceptor
 
 class QuestionnaireV2 private constructor(context: Context) {
     private val app = context.applicationContext
@@ -71,7 +72,7 @@ class QuestionnaireV2 private constructor(context: Context) {
 
     suspend fun playbackUrl(recordingId: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         attempt {
-            val client = okhttp3.OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
+            val client = okhttp3.OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).addInterceptor(clientAppInterceptor()).build()
             val request = okhttp3.Request.Builder()
                 .url(QuestionnairePortal.apiBaseUrl.trimEnd('/') + "/questionnaire/recordings/$recordingId/download")
                 .apply { QuestionnairePortal.token(app)?.let { header("Authorization", "Bearer $it") } }
@@ -211,8 +212,8 @@ class QuestionnaireV2 private constructor(context: Context) {
 
     val knownConsent = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    suspend fun recordConsent(artisanId: String, state: String): Boolean {
-        val body = QConsentPost(state = state, clientKey = SessionOutbox.newKey())
+    suspend fun recordConsent(artisanId: String, state: String, basis: String = ConsentBasis.VERBAL_RECORDED.wire): Boolean {
+        val body = QConsentPost(state = state, basis = basis, clientKey = SessionOutbox.newKey())
         knownConsent[artisanId] = state
         consentLock.withLockCompat {
             val queue = readConsents() + PendingConsent(artisanId, body, meId())

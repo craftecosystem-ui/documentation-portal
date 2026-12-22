@@ -49,6 +49,7 @@ from app.api.routes import (
     recording_consent,
     reference,
     review,
+    screen_events,
     search,
     secrets,
     settings,
@@ -59,6 +60,7 @@ from app.api.routes import (
     transcription_admin,
     transcripts,
     two_factor,
+    usage,
     users,
     workshops,
 )
@@ -129,3 +131,5 @@ api_router.include_router(tasks.router)
 api_router.include_router(reference.router)
 api_router.include_router(public.router)
 api_router.include_router(field_visit_reports.router)
+api_router.include_router(usage.router)
+api_router.include_router(screen_events.router)

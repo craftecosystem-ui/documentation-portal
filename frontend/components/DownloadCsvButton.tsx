@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Download } from "lucide-react";
 
-import { API_BASE } from "@/lib/api";
+import { API_BASE, noteRequestSucceeded } from "@/lib/api";
 import { saveBlobToDevice } from "@/lib/saveToDevice";
 
 export function DownloadCsvButton({
@@ -26,6 +26,7 @@ export function DownloadCsvButton({
     try {
       const response = await fetch(`${API_BASE}/api${path}`);
       if (!response.ok) throw new Error("The CSV didn’t download. Try again.");
+      noteRequestSucceeded("GET", path);
       const blob = await response.blob();
       saveBlobToDevice(blob, filename);
     } catch (err) {

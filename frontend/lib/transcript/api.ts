@@ -1,4 +1,4 @@
-import { API_BASE, ApiError, apiFetch, describeApiBody, statusFallback } from "@/lib/api";
+import { API_BASE, ApiError, apiFetch, describeApiBody, noteRequestSucceeded, statusFallback } from "@/lib/api";
 
 import type {
   AskAnswer,
@@ -99,6 +99,7 @@ export async function fetchTranscriptFile(path: string, fallbackName: string): P
     const payload: unknown = type.includes("application/json") ? await response.json().catch(() => null) : null;
     throw new ApiError(response.status, describeApiBody(payload, statusFallback(response.status, "The download didn't finish. Try again.")), payload, response.headers);
   }
+  if (!/^https?:/i.test(path)) noteRequestSucceeded("GET", path.startsWith("/api/") ? path.slice("/api".length) : path);
   const disposition = response.headers.get("content-disposition") ?? "";
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
   const plain = /filename="?([^";]+)"?/i.exec(disposition)?.[1];
