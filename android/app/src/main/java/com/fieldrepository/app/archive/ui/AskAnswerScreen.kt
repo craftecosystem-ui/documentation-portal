@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,6 +58,19 @@ fun AskAnswerScreen(
     answerId: String,
     onDeleted: () -> Unit,
     onError: (String) -> Unit,
+    onUnavailable: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ArchiveGate(onUnavailable = onUnavailable, modifier = modifier) {
+        AnswerPage(answerId = answerId, onDeleted = onDeleted, onError = onError, modifier = modifier)
+    }
+}
+
+@Composable
+private fun AnswerPage(
+    answerId: String,
+    onDeleted: () -> Unit,
+    onError: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -69,26 +83,27 @@ fun AskAnswerScreen(
     var confirmDelete by rememberSaveable(answerId) { mutableStateOf(false) }
     var playing by remember(answerId) { mutableStateOf<ArchiveCitation?>(null) }
     var polling by remember(answerId) { mutableStateOf(true) }
-    var gaveUp by remember(answerId) { mutableStateOf(false) }
+    var round by remember(answerId) { mutableIntStateOf(0) }
     val coroutines = rememberCoroutineScope()
 
-    LaunchedEffect(answerId) {
+    LaunchedEffect(answerId, round) {
+        polling = true
+        failure = null
         val started = TimeSource.Monotonic.markNow()
+        var misses = 0
         while (true) {
-            attempt { repository.answer(answerId) }
-                .onSuccess { read ->
-                    answer = read.value
-                    cached = read.cached
+            val read = attempt { repository.answer(answerId) }
+                .onSuccess { fresh ->
+                    answer = fresh.value
+                    cached = fresh.cached
                     failure = null
                 }
                 .onFailure { if (answer == null) failure = archiveFailure(it, ArchiveCopy.ANSWER_FAILED, ArchiveCopy.OFFLINE) }
             val current = answer ?: break
-            if (!current.pending || cached) break
-            if (started.elapsedNow().inWholeMilliseconds >= ArchiveLimits.POLL_FOR_MS) {
-                gaveUp = true
-                break
-            }
-            delay(ArchiveLimits.POLL_EVERY_MS)
+            if (!current.pending) break
+            if (started.elapsedNow().inWholeMilliseconds >= ArchiveLimits.POLL_FOR_MS) break
+            misses = if (read.isSuccess && !cached) 0 else misses + 1
+            delay(ArchiveLimits.pollDelay(misses))
         }
         polling = false
     }
@@ -103,7 +118,6 @@ fun AskAnswerScreen(
                 answer = shown,
                 cached = cached,
                 polling = polling,
-                gaveUp = gaveUp,
                 sharing = sharing,
                 deleting = deleting,
                 onShare = { next ->
@@ -120,12 +134,16 @@ fun AskAnswerScreen(
                 },
                 onDelete = { confirmDelete = true },
                 onPlay = { playing = it },
+                onCheckAgain = { round++ },
             )
-            failure != null -> Text(
-                failure.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
+            failure != null -> {
+                Text(
+                    failure.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                CheckAgain(onClick = { round++ })
+            }
             else -> ArchiveWaitLine(null)
         }
     }
@@ -185,12 +203,12 @@ private fun AnswerBody(
     answer: ArchiveAnswer,
     cached: Boolean,
     polling: Boolean,
-    gaveUp: Boolean,
     sharing: Boolean,
     deleting: Boolean,
     onShare: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onPlay: (ArchiveCitation) -> Unit,
+    onCheckAgain: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
@@ -209,11 +227,14 @@ private fun AnswerBody(
         }
         when {
             answer.pending && polling -> ArchiveWaitLine(ArchiveCopy.QUEUED)
-            answer.pending -> Text(
-                if (gaveUp) ArchiveCopy.STILL_WORKING else ArchiveCopy.QUEUED,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.field.muted,
-            )
+            answer.pending -> {
+                Text(
+                    ArchiveCopy.STILL_WORKING,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.field.muted,
+                )
+                CheckAgain(onClick = onCheckAgain)
+            }
             answer.failed -> Text(
                 ArchiveCopy.FAILED,
                 style = MaterialTheme.typography.bodyLarge,
@@ -263,6 +284,16 @@ private fun AnswerBody(
                 ) { Text(ArchiveCopy.DELETE) }
             }
         }
+    }
+}
+
+@Composable
+private fun CheckAgain(onClick: () -> Unit) {
+    ActionRow {
+        OutlinedButton(
+            onClick = onClick,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("ask.checkAgain"),
+        ) { Text(ArchiveCopy.CHECK_AGAIN) }
     }
 }
 
