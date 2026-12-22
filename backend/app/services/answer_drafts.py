@@ -142,7 +142,7 @@ async def draft_answers(
 ) -> tuple[dict[int, str], str, str]:
     credential = await user_ai_keys.resolve(user_id, AiTask.SUMMARISE)
     if credential is None:
-        raise DraftUnavailable("Drafting isn't set up. An administrator can add an AI key in Settings.")
+        raise DraftUnavailable("Drafting isn't available right now.")
     try:
         result = await asyncio.to_thread(
             _chat_sync, SYSTEM_PROMPT, build_prompt(questions, transcript), credential, settings

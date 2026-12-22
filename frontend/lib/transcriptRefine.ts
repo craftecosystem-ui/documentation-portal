@@ -33,7 +33,7 @@ export function refinedHeading(translated: boolean): string {
 export function refineOutcome(response: RefineResponse): RefineOutcome {
   const text = (response.refined ?? "").trim();
   if (text) return { kind: "refined", text };
-  if (response.available === false) return { kind: "message", text: response.message || "AI refinement is not configured." };
+  if (response.available === false) return { kind: "message", text: response.message || "Refinement isn't available right now." };
   return { kind: "message", text: response.message || "No transcript content to refine." };
 }
 

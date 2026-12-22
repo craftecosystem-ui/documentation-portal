@@ -350,7 +350,7 @@ async def _chat(
 ) -> dict[str, Any]:
     credential = await user_ai_keys.resolve(user_id, task)
     if credential is None:
-        raise InsightsUnavailable("Summaries aren't set up. An administrator can add an AI key in Settings.")
+        raise InsightsUnavailable("Summaries aren't available right now.")
     try:
         return await asyncio.to_thread(
             _chat_sync, system, user, credential, get_settings(), json_mode=json_mode
