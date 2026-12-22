@@ -444,7 +444,7 @@ async def prefilter(profile: Profile, *, exclude_id: str | None = None, client: 
         clauses.append(f'a."name" ILIKE {param("%" + token + "%")}')
     if not clauses:
         return []
-    where = "(" + " OR ".join(clauses) + ")"
+    where = "(" + " OR ".join(clauses) + ') AND NOT a."isPlaceholder"'
     if exclude_id:
         where += f' AND a."id" <> {param(exclude_id)}'
     sql = _PROFILE_SELECT + f" WHERE {where} ORDER BY a.\"createdAt\" DESC LIMIT {PREFILTER_LIMIT}"
@@ -593,7 +593,8 @@ async def _all_profiles(client: Any = None) -> list[Profile]:
     after = ""
     while True:
         rows = await _client(client).query_raw(
-            _PROFILE_SELECT + f' WHERE a."id" > $1 ORDER BY a."id" ASC LIMIT {SCAN_PAGE}', after
+            _PROFILE_SELECT + f' WHERE a."id" > $1 AND NOT a."isPlaceholder" ORDER BY a."id" ASC LIMIT {SCAN_PAGE}',
+            after,
         )
         if not rows:
             break

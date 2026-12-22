@@ -23,6 +23,7 @@ from app.services import (
     completeness as completeness_module,
     craft_master,
     identity_probe,
+    workshop_setup,
 )
 from app.services.access import guard_record_edit, with_edit_access
 from app.services.artisan_form_contract import assert_form_contract, take_form_contract
@@ -463,7 +464,8 @@ async def update_artisan(
     data = clean_data(payload.model_dump(exclude_unset=True), clearable=_CLEARABLE_COLUMNS)
     _standardise(apply_artisan_values, data, artisan)
     expected_updated_at = take_expected_updated_at(data)
-    assert_form_contract(take_form_contract(data), data, stored=artisan)
+    contract = take_form_contract(data)
+    assert_form_contract(contract, data, stored=artisan)
     assert_expected_updated_at(artisan, expected_updated_at)
     data = drop_masked_identity_numbers(data)
     reconcile_aadhaar_not_shared(data, stored=artisan)
@@ -496,6 +498,8 @@ async def update_artisan(
                 ),
             )
     await _guard_identity_conflicts(data, exclude_id=artisan_id, aadhaar=aadhaar)
+    if workshop_setup.completes_placeholder(artisan, contract):
+        data["isPlaceholder"] = False
     try:
         updated = await db.artisan.update(where={"id": artisan_id}, data=data, include=INCLUDE)
     except Exception as exc:

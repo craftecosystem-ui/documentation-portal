@@ -5,6 +5,8 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from prisma.errors import UniqueViolationError
+
 from app.core.config import Settings, get_settings
 from app.core.db import db
 from app.services import mailer, managed_secrets
@@ -48,6 +50,8 @@ async def enqueue(
     params: dict[str, Any],
     secret: str | None = None,
     settings: Settings | None = None,
+    topic: str | None = None,
+    dedupe_key: str | None = None,
 ) -> Any | None:
     settings = settings or get_settings()
     if not mailer.mail_configured(settings):
@@ -57,18 +61,26 @@ async def enqueue(
     address = (to_address or "").strip()
     if not address:
         return None
-    row = await db.emailmessage.create(
-        data={
-            "kind": kind,
-            "toAddress": address,
-            "recipientId": recipient_id,
-            "subject": mailer.subject_for(kind, params),
-            "params": Json(params),
-            "sealed": managed_secrets.encrypt(secret) if secret else None,
-            "status": QUEUED,
-            "maxAttempts": max(int(settings.mail_max_attempts or 1), 1),
-        }
-    )
+    try:
+        row = await db.emailmessage.create(
+            data={
+                "kind": kind,
+                "toAddress": address,
+                "recipientId": recipient_id,
+                "subject": mailer.subject_for(kind, params),
+                "params": Json(params),
+                "sealed": managed_secrets.encrypt(secret) if secret else None,
+                "status": QUEUED,
+                "maxAttempts": max(int(settings.mail_max_attempts or 1), 1),
+                "topic": topic,
+                "dedupeKey": dedupe_key,
+            }
+        )
+    except UniqueViolationError:
+        if dedupe_key is None:
+            raise
+        logger.info("mail: %s message %s was already queued", kind, dedupe_key)
+        return None
     logger.info("mail: queued %s message %s for account %s", kind, row.id, recipient_id or "-")
     return row
 
