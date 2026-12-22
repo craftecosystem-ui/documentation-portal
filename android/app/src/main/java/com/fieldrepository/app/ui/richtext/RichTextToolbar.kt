@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
@@ -33,9 +36,19 @@ import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.FormatStrikethrough
 import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
@@ -46,6 +59,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.ui.Text
 import com.fieldrepository.app.ui.field
@@ -63,6 +78,7 @@ internal fun RichTextToolbar(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     modifier: Modifier = Modifier,
+    onLink: (() -> Unit)? = null,
     onInsertImage: (() -> Unit)? = null,
 ) {
     Row(
@@ -87,6 +103,11 @@ internal fun RichTextToolbar(
             state.marks.contains("STRIKETHROUGH"),
         ) { onMark("STRIKETHROUGH") }
         RteToolButton("Inline code", Icons.Filled.Code, state.marks.contains("CODE")) { onMark("CODE") }
+        if (onLink != null) {
+            RteToolButton(if (state.link != null) "Edit link" else "Link", Icons.Filled.Link, state.link != null) {
+                onLink()
+            }
+        }
 
         RteSeparator()
 
@@ -151,6 +172,74 @@ internal fun RichTextToolbar(
         RteToolButton("Undo", Icons.AutoMirrored.Filled.Undo, active = null, enabled = canUndo) { onUndo() }
         RteToolButton("Redo", Icons.AutoMirrored.Filled.Redo, active = null, enabled = canRedo) { onRedo() }
     }
+}
+
+@Composable
+internal fun RichTextLinkDialog(
+    initialLink: String?,
+    needsText: Boolean,
+    onSave: (String, String) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var address by rememberSaveable { mutableStateOf(initialLink.orEmpty()) }
+    var words by rememberSaveable { mutableStateOf("") }
+    var refused by rememberSaveable { mutableStateOf(false) }
+    val editing = initialLink != null
+    fun save() {
+        val link = linkFromTyped(address)
+        if (link == null) refused = true else onSave(link, words)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (editing) "Edit link" else "Add a link") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = {
+                        address = it
+                        refused = false
+                    },
+                    label = { Text("Web address or email") },
+                    singleLine = true,
+                    isError = refused,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = if (needsText) ImeAction.Next else ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { save() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (needsText) {
+                    OutlinedTextField(
+                        value = words,
+                        onValueChange = { words = it },
+                        label = { Text("Text to show") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { save() }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (refused) {
+                    Text(
+                        "Enter a web address or an email address.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { save() }) { Text(if (editing) "Save link" else "Add link") } },
+        dismissButton = {
+            if (editing) {
+                OutlinedButton(onClick = onRemove) { Text("Remove link") }
+            } else {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
 }
 
 @Composable
