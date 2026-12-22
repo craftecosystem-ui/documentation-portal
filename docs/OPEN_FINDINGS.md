@@ -13,17 +13,6 @@ fix is: **S** means days or less, **M** days to weeks, **L** weeks and several s
 
 ## Missing features
 
-### F7. A review queue on Android — M
-
-**What is missing.** The web has a review queue. On Android, the "Review" row opens the record
-browser, which is where a reviewer reads a submission and acts on it.
-
-**What users see.** The walkthrough (`ui/WalkthroughSteps.kt`, the "review" step) says what the
-row does in one line. It does not claim the handset has a queue.
-
-**To close it.** A queue screen on Android backed by the same listing the web queue uses. When it
-exists, update the "review" steps in `ui/WalkthroughSteps.kt`.
-
 ### Links, text colour and fonts in rich text — L
 
 **What is missing.** The rich-text fields offer bold, italic, lists and the like. They don't offer
