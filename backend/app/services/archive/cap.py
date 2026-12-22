@@ -68,11 +68,12 @@ async def asks_today(user: Any, start: datetime, end: datetime) -> int:
     )
 
 
-async def ensure_ask_room(user: Any) -> int:
+async def ensure_room(user: Any, *, needed: int = 1) -> int:
     return await ensure_daily_room(
         lambda start, end: asks_today(user, start, end),
         limit=ASK_DAILY_LIMIT,
         spent=ASKS_SPENT.format(limit=ASK_DAILY_LIMIT),
+        needed=needed,
     )
 
 

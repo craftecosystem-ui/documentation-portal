@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import JSONResponse, Response
@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse, Response
 from app.core.deps import get_current_user
 from app.services import transcript_pipeline as pipeline
 from app.services.archive import answers, engine
-from app.services.archive.schemas import ArchiveAskBody, ArchiveShareBody
+from app.services.archive.schemas import ArchiveAskBody, ArchiveShareBody, ArchiveSynthesisBody
 from app.services.archive.scope import ONE_ID_KINDS, Scope, kinds
 
 router = APIRouter(prefix="/archive", tags=["archive"])
@@ -37,33 +37,57 @@ def require_enabled(_user: Any = Depends(get_current_user)) -> None:
 ENABLED = [Depends(require_enabled)]
 
 
-@router.post("/answers", dependencies=ENABLED, status_code=status.HTTP_202_ACCEPTED)
+def _answered(found: tuple[int, dict[str, Any]]) -> JSONResponse:
+    code, view = found
+    return JSONResponse(status_code=code, content=view, headers=NO_STORE)
+
+
+@router.post("/ask", dependencies=ENABLED)
 async def ask(body: ArchiveAskBody, user: Any = Depends(get_current_user)) -> JSONResponse:
-    scope = Scope(body.scopeKind, body.scopeId, tuple(body.scopeIds))
+    scope = Scope(body.scope.kind, body.scope.id, tuple(body.scope.ids))
     try:
-        view = await engine.ask(user, scope, body.question, section_id=body.sectionId)
+        return _answered(await engine.ask(user, scope, body.question))
     except engine.ArchiveRefused as exc:
         raise _error(exc.code, exc.message, exc.status) from None
-    return JSONResponse(status_code=status.HTTP_202_ACCEPTED, content=view, headers=NO_STORE)
+
+
+@router.post("/synthesis", dependencies=ENABLED)
+async def synthesis(
+    body: ArchiveSynthesisBody, user: Any = Depends(get_current_user)
+) -> JSONResponse:
+    try:
+        return _answered(
+            await engine.ask_section(
+                user,
+                workshop_id=body.workshopId,
+                section_id=body.sectionId,
+                prompt=body.prompt,
+                workshop_kind=body.workshopKind,
+            )
+        )
+    except engine.ArchiveRefused as exc:
+        raise _error(exc.code, exc.message, exc.status) from None
 
 
 @router.get("/answers", dependencies=ENABLED)
 async def list_answers(
-    view: Literal["mine", "shared"] = Query(answers.MINE),
     scopeKind: str | None = Query(None, max_length=32),
     scopeId: str | None = Query(None, max_length=64),
     cursor: str | None = Query(None, max_length=64),
     limit: int = Query(LIST_DEFAULT, ge=1, le=answers.LIST_MAX),
     user: Any = Depends(get_current_user),
 ) -> JSONResponse:
-    if scopeKind and (scopeKind not in ONE_ID_KINDS or not scopeId):
+    if not scopeKind:
+        found = await answers.list_mine(user, cursor=cursor, limit=limit)
+        return JSONResponse(content=found, headers=NO_STORE)
+    if scopeKind not in ONE_ID_KINDS or not scopeId:
         raise _error(
             "VALIDATION_FAILED", "Choose what to list.", status.HTTP_422_UNPROCESSABLE_CONTENT
         )
-    if scopeKind and scopeKind not in kinds():
+    if scopeKind not in kinds():
         raise _not_found()
-    found = await answers.page(
-        user, view=view, scope_kind=scopeKind, scope_id=scopeId, cursor=cursor, limit=limit
+    found = await answers.list_for_scope(
+        user, scope_kind=scopeKind, scope_id=scopeId, cursor=cursor, limit=limit
     )
     return JSONResponse(content=found, headers=NO_STORE)
 
@@ -77,7 +101,7 @@ async def get_answer(answer_id: str, user: Any = Depends(get_current_user)) -> J
     return JSONResponse(content=found, headers=NO_STORE)
 
 
-@router.put("/answers/{answer_id}/share", dependencies=ENABLED)
+@router.patch("/answers/{answer_id}", dependencies=ENABLED)
 async def share_answer(
     answer_id: str, body: ArchiveShareBody, user: Any = Depends(get_current_user)
 ) -> JSONResponse:
@@ -89,7 +113,9 @@ async def share_answer(
         raise _forbidden("Only the person who asked can share this answer.") from None
     except answers.AnswerNotFinished:
         raise _error(
-            "NOT_FINISHED", "Share it once the answer is ready.", status.HTTP_409_CONFLICT
+            "VALIDATION_FAILED",
+            "Share it once the answer is ready.",
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
         ) from None
     return JSONResponse(content=found, headers=NO_STORE)
 
