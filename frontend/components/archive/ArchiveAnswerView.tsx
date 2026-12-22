@@ -12,6 +12,7 @@ import { apiErrorMessage } from "@/lib/api";
 import { deleteArchiveAnswer, shareArchiveAnswer, type ArchiveAnswer } from "@/lib/archive/api";
 import { ASK_COPY, sourcesLine, withheldLine } from "@/lib/archive/copy";
 import { formatDate } from "@/lib/format";
+import { trackAction } from "@/lib/screens/tracker";
 
 function paragraphs(text: string): string[] {
   return text
@@ -46,6 +47,7 @@ export function ArchiveAnswerView({
     setSharing(true);
     try {
       onChange(await shareArchiveAnswer(answer.id, next));
+      if (next) trackAction("share");
     } catch (error) {
       toast({ title: apiErrorMessage(error, ASK_COPY.shareFailed), tone: "error" });
     } finally {
@@ -59,6 +61,7 @@ export function ArchiveAnswerView({
     setDeleting(true);
     try {
       await deleteArchiveAnswer(answer.id);
+      trackAction("delete");
       toast({ title: ASK_COPY.deleted, tone: "success" });
       onDeleted();
     } catch (error) {
