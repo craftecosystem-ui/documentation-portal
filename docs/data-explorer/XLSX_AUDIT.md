@@ -6,7 +6,7 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
 
 ## Design Prototype Workshop
 
-148 models, 1813 fields. Generated from `backend/prisma/schema.prisma` by `python scripts/sync_data_report.py --audit`; `backend/tests/test_report_coverage.py` fails when this file or the mapping falls behind.
+160 models, 1996 fields. Generated from `backend/prisma/schema.prisma` by `python scripts/sync_data_report.py --audit`; `backend/tests/test_report_coverage.py` fails when this file or the mapping falls behind.
 
 ### Models and fields
 
@@ -18,6 +18,7 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
 - **AppClientVersion**: excluded. Which app version each account last used: device telemetry.
 - **AppRelease**: excluded. Android release catalogue, not collected data.
 - **AppSetting**: excluded. Platform settings (transcription switches, budgets), not collected data.
+- **ArchiveAnswer**: excluded. Questions asked of the archive and their generated answers; the answers quote recordings already exported.
 - **Artisan**
   - `id`: Artisans › Artisan ID; Completeness › Artisan ID; Coverage › Artisan ID; Profile › Artisan ID
   - `name`: Artisans › Name; Both portals › Artisan here; Completeness › Artisan; Coverage › Artisan; Glossary › Artisan; Quotes › Artisan
@@ -67,6 +68,7 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `aadhaarVerifyById`: Artisans › Aadhaar verify by; Artisans › Aadhaar verify by ID
   - `aadhaarVerifyDecidedById`: Artisans › Aadhaar verify decided by; Artisans › Aadhaar verify decided by ID
   - `aadhaarVerifyDecidedAt`: Artisans › Aadhaar verify decided on
+  - `isPlaceholder`: Artisans › Is placeholder
 - **ArtisanCard**
   - `id`: Artisan cards › Artisan card ID
   - `artisanId`: Artisan cards › Artisan; Artisan cards › Artisan ID
@@ -402,6 +404,55 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `actorId`: Inspection feedback › Actor; Inspection feedback › Actor ID
   - `recordedAt`: Inspection feedback › Recorded on
   - `createdAt`: Inspection feedback › Created on
+- **DwOutcomeEvent**
+  - `id`: Exhibitions and fairs › Exhibitions and fair ID
+  - `followUpId`: Exhibitions and fairs › Follow up ID
+  - `kind`: Exhibitions and fairs › Kind
+  - `name`: Exhibitions and fairs › Name
+  - `place`: Exhibitions and fairs › Place
+  - `startsOn`: Exhibitions and fairs › Starts on
+  - `endsOn`: Exhibitions and fairs › Ends on
+  - `ordersCount`: Exhibitions and fairs › Orders count
+  - `salesValue`: Exhibitions and fairs › Sales value
+  - `createdAt`: Exhibitions and fairs › Created on
+  - `updatedAt`: Exhibitions and fairs › Updated on
+- **DwOutcomeFollowUp**
+  - `id`: Outcome follow-ups › Outcome follow-up ID
+  - `designWorkshopId`: Outcome follow-ups › Design workshop; Outcome follow-ups › Design workshop ID
+  - `checkpoint`: Outcome follow-ups › Checkpoint
+  - `dueOn`: Outcome follow-ups › Due on
+  - `status`: Outcome follow-ups › Status
+  - `prototypeAdopted`: Outcome follow-ups › Prototype adopted
+  - `unitsMade`: Outcome follow-ups › Units made
+  - `ordersCount`: Outcome follow-ups › Orders count
+  - `ordersValue`: Outcome follow-ups › Orders value
+  - `notes`: Outcome follow-ups › Notes
+  - `recordedById`: Outcome follow-ups › Recorded by; Outcome follow-ups › Recorded by ID
+  - `recordedAt`: Outcome follow-ups › Recorded on
+  - `remindedAt`: Outcome follow-ups › Reminded on
+  - `reminderCount`: Outcome follow-ups › Reminder count
+  - `version`: Outcome follow-ups › Version
+  - `createdAt`: Outcome follow-ups › Created on
+  - `updatedAt`: Outcome follow-ups › Updated on
+- **DwOutcomeIncome**
+  - `id`: Artisan income › Artisan income ID
+  - `followUpId`: Artisan income › Follow up ID
+  - `artisanId`: Artisan income › Artisan; Artisan income › Artisan ID
+  - `artisanName`: Artisan income › Artisan name
+  - `monthlyIncomeBefore`: Artisan income › Monthly income before
+  - `monthlyIncomeNow`: Artisan income › Monthly income now
+  - `note`: Artisan income › Note
+  - `createdAt`: Artisan income › Created on
+  - `updatedAt`: Artisan income › Updated on
+- **DwOutcomePrototype**
+  - `id`: Prototype adoption › Prototype adoption ID
+  - `followUpId`: Prototype adoption › Follow up ID
+  - `stageEntryId`: Prototype adoption › Stage entry; Prototype adoption › Stage entry ID
+  - `name`: Prototype adoption › Name
+  - `adopted`: Prototype adoption › Adopted
+  - `unitsMade`: Prototype adoption › Units made
+  - `createdAt`: Prototype adoption › Created on
+  - `updatedAt`: Prototype adoption › Updated on
 - **DwReportDelivery**
   - `id`: Report deliveries › Report deliverie ID
   - `designWorkshopId`: Report deliveries › Design workshop; Report deliveries › Design workshop ID
@@ -488,6 +539,7 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `updatedAt`: Comments › Updated on
 - **Feedback**: excluded. Feedback about the app itself, kept on the Feedback page.
 - **FeedbackReport**: excluded. Bug reports about the app itself, kept on the Feedback page.
+- **FieldVisitReport**: excluded. Generated field-visit report files and their queue state.
 - **FieldVoiceChange**: excluded. Bookkeeping that lets the field voices page skip unchanged work, not collected data; the records it is built from are exported.
 - **FieldVoiceCopyRelease**: excluded. The ledger of what this portal sends KalaVigyan (field voices), not collected data; the records it is built from are exported.
 - **FieldVoiceGoneMark**: excluded. Bookkeeping that lets the field voices page skip unchanged work, not collected data; the records it is built from are exported.
@@ -983,12 +1035,18 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `position`: Sanctioned designers › Position
   - `createdAt`: Sanctioned designers › Created on
 - **SanctionOrderImport**: excluded. Programme administration import log (Ministry pages).
+- **ScreenEvent**: excluded. Screen and action telemetry of the apps.
 - **SearchDocument**: excluded. Search index, rebuilt from the records exported here.
 - **SearchIndexQueue**: excluded. Search index queue.
 - **SecretTestResult**: excluded. Secret or credential material: never leaves the server.
 - **SttBudget**: excluded. Speech-to-text budget settings.
 - **SttProviderState**: excluded. Speech-to-text provider health.
 - **SttUsage**: excluded. Speech-to-text billing log, kept on the Transcription settings page.
+- **TaskStatusChange**: excluded. Task status history: workflow bookkeeping, not collected data.
+- **Theme**: excluded. Researchers' coding scheme; exported by the theme export, not the data report.
+- **ThemeCodebook**: excluded. Researchers' coding scheme; exported by the theme export, not the data report.
+- **ThemeSuggestionRun**: excluded. Queue state of theme suggestion runs.
+- **ThemeTag**: excluded. Researchers' coding of passages and answers; exported by the theme export, not the data report.
 - **ToolArtisan**
   - `id`: Tool artisans › Tool artisan ID
   - `toolId`: Tool artisans › Tool; Tool artisans › Tool ID
@@ -1374,7 +1432,7 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
 
 ## Field Repository
 
-105 models, 1258 fields. Generated from `backend/prisma/schema.prisma` by `python scripts/sync_data_report.py --audit`; `backend/tests/test_report_coverage.py` fails when this file or the mapping falls behind.
+114 models, 1409 fields. Generated from `backend/prisma/schema.prisma` by `python scripts/sync_data_report.py --audit`; `backend/tests/test_report_coverage.py` fails when this file or the mapping falls behind.
 
 ### Models and fields
 
@@ -1382,6 +1440,7 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
 - **AppClientVersion**: excluded. Which app version each account last used: device telemetry.
 - **AppRelease**: excluded. Android release catalogue, not collected data.
 - **AppSetting**: excluded. Platform settings (transcription switches, budgets), not collected data.
+- **ArchiveAnswer**: excluded. Questions asked of the archive and their generated answers; the answers quote recordings already exported.
 - **Artisan**
   - `id`: Artisans › Artisan ID; Completeness › Artisan ID; Coverage › Artisan ID; Profile › Artisan ID
   - `name`: Artisans › Name; Both portals › Artisan here; Completeness › Artisan; Coverage › Artisan; Glossary › Artisan; Quotes › Artisan
@@ -1418,6 +1477,7 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `locationId`: Artisans › Location; Artisans › Location ID
   - `createdById`: Artisans › Created by; Artisans › Created by ID; Audit and trust › Recorded by
   - `workshopId`: Artisans › Workshop; Artisans › Workshop ID
+  - `isPlaceholder`: Artisans › Is placeholder
 - **ArtisanCard**
   - `id`: Artisan cards › Artisan card ID
   - `artisanId`: Artisan cards › Artisan; Artisan cards › Artisan ID
@@ -1553,6 +1613,7 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `createdAt`: Comments › Created on
   - `updatedAt`: Comments › Updated on
 - **Feedback**: excluded. Feedback about the app itself, kept on the Feedback page.
+- **FieldVisitReport**: excluded. Generated field-visit report files and their queue state.
 - **FieldVoiceChange**: excluded. Bookkeeping that lets the field voices page skip unchanged work, not collected data; the records it is built from are exported.
 - **FieldVoiceCopyRelease**: excluded. The ledger of what this portal sends KalaVigyan (field voices), not collected data; the records it is built from are exported.
 - **FieldVoiceGoneMark**: excluded. Bookkeeping that lets the field voices page skip unchanged work, not collected data; the records it is built from are exported.
@@ -1984,12 +2045,18 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `notes`: Review log › Notes
   - `reviewerId`: Audit and trust › Approved by; Audit trail › By; Review log › Reviewer; Review log › Reviewer ID; What changed › By
   - `createdAt`: Audit and trust › Approved; Audit trail › When; Review log › Created on
+- **ScreenEvent**: excluded. Screen and action telemetry of the apps.
 - **SearchDocument**: excluded. Search index, rebuilt from the records exported here.
 - **SearchIndexQueue**: excluded. Search index queue.
 - **SecretTestResult**: excluded. Secret or credential material: never leaves the server.
 - **SttBudget**: excluded. Speech-to-text budget settings.
 - **SttProviderState**: excluded. Speech-to-text provider health.
 - **SttUsage**: excluded. Speech-to-text billing log, kept on the Transcription settings page.
+- **TaskStatusChange**: excluded. Task status history: workflow bookkeeping, not collected data.
+- **Theme**: excluded. Researchers' coding scheme; exported by the theme export, not the data report.
+- **ThemeCodebook**: excluded. Researchers' coding scheme; exported by the theme export, not the data report.
+- **ThemeSuggestionRun**: excluded. Queue state of theme suggestion runs.
+- **ThemeTag**: excluded. Researchers' coding of passages and answers; exported by the theme export, not the data report.
 - **ToolArtisan**
   - `id`: Tool artisans › Tool artisan ID
   - `toolId`: Tool artisans › Tool; Tool artisans › Tool ID
@@ -2171,6 +2238,7 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `updatedAt`: Transcript versions › Updated on
 - **TranscriptionChunk**: excluded. Intermediate pieces of a transcription job; the finished transcript is exported.
 - **TwoFactorChallenge**: excluded. Two-factor authentication material: never exported.
+- **UsageConsentDecision**: excluded. Usage-analytics consent bookkeeping, not collected data.
 - **UsageEvent**: excluded. Anonymous request telemetry.
 - **User**
   - `id`: People › People ID
@@ -2210,6 +2278,10 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `sessionsValidFrom`: excluded. Account security and permission settings, managed on the Users page, not collected data.
   - `createdAt`: People › Created on
   - `updatedAt`: People › Updated on
+  - `usageConsent`: excluded. Usage-analytics consent bookkeeping, not collected data.
+  - `usageConsentAt`: excluded. Usage-analytics consent bookkeeping, not collected data.
+  - `usageConsentBasis`: excluded. Usage-analytics consent bookkeeping, not collected data.
+  - `usageConsentVersion`: excluded. Usage-analytics consent bookkeeping, not collected data.
 - **UserAiCredential**: excluded. Secret or credential material: never leaves the server.
 - **UserPreference**: excluded. Per-account display and e-mail preferences.
 - **WeeklyDigest**: excluded. Weekly digest e-mails to accounts.
