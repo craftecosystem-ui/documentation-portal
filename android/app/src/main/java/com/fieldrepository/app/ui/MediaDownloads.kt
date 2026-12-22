@@ -77,6 +77,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDateTime
 import java.util.Locale
+import com.fieldrepository.app.analytics.ScreenAction
+import com.fieldrepository.app.analytics.trackAction
 
 private val EXTENSION_BY_MIME: Map<String, String> = mapOf(
     "audio/webm" to "webm",
@@ -300,7 +302,7 @@ fun MediaDownloadButton(
         if (target == null) return@rememberLauncherForActivityResult
         scope.launch {
             attempt { copyUri(context, source, target) }
-                .onSuccess { saved = SavedCopy(target, fileName, mime, System.nanoTime()) }
+                .onSuccess { saved = SavedCopy(target, fileName, mime, System.nanoTime()); trackAction(ScreenAction.DOWNLOAD) }
                 .onFailure(::failed)
         }
     }
@@ -316,7 +318,7 @@ fun MediaDownloadButton(
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     attempt { saveToDownloads(context, source, fileName, mime) }
-                        .onSuccess { saved = SavedCopy(it, fileName, mime, System.nanoTime()) }
+                        .onSuccess { saved = SavedCopy(it, fileName, mime, System.nanoTime()); trackAction(ScreenAction.DOWNLOAD) }
                         .onFailure(::failed)
                 } else {
                     pending = fileName to mime

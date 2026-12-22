@@ -249,6 +249,8 @@ fun UsageScreen(
                 Text("• $it", color = MaterialTheme.field.muted, style = MaterialTheme.typography.bodySmall, lineHeight = 16.sp)
             }
         }
+
+        ScreenUsageSection(windowDays = windowDays)
     }
 }
 
