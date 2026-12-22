@@ -16,9 +16,14 @@ One `ScreenEvent` row per event, written only through the collection plan of req
 | A primary action | one of the other actions in `shared/screens.json` | screen name, when |
 
 Each row also carries the app (`web` or `android`), the app version, and the consent state and
-basis of the plan; the person only when the plan attributes. A person who refused records nothing;
+basis of the plan; the person only when the plan attributes. A person who refused records nothing,
+and neither client queues or sends anything while the signed-in account's usage consent is
+`REFUSED`: the web empties its queue, Android deletes that account's stored events when it refuses or
+withdraws and skips recording until it agrees again;
 withdrawing deletes their rows (`register_withdrawal_hook`), and deleting an account deletes them
-with it. Signed-out events are accepted only for screens marked `"public": true`.
+with it. Signed-out events are accepted only for screens marked `"public": true`. Every row,
+signed in or not, is deleted a year after it happened by `usage.purge_expired()`, which the worker
+runs daily.
 
 **Never recorded:** a record id, a route parameter value, a query string, typed text, a file name.
 The screen name is a fixed word from the registry; the server refuses any other.
@@ -73,7 +78,10 @@ stages are drafts, not an outbox: a stage push is counted when it is sent.
 
 Otherwise call `trackAction(...)` only for an action no request carries: `record` when a recorder starts,
 `share` when the share sheet completes on the web or opens on Android, and `export` or `download`
-for a file built or saved on the device. A request already matched by a rule is counted; calling
+for a file built or saved on the device. `GET /data/report` and `GET /report-share/{id}` are in
+`ignoredRequests`, because the first also serves table previews and searches and the second opens a
+shared report to read. A data report's xlsx or csv counts as `export` when the file has finished
+downloading: `useDownloads` on the web, `ExplorerWorker` and `downloadReport` on Android. A request already matched by a rule is counted; calling
 `trackAction` for it as well counts it twice.
 
 ## Delivery

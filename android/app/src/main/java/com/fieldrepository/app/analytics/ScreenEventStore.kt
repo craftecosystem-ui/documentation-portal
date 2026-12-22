@@ -45,6 +45,11 @@ internal class ScreenEventStore(private val directory: File) {
     }
 
     @Synchronized
+    fun forget(owner: String) {
+        if (events.removeAll { it.owner == owner }) dirty = true
+    }
+
+    @Synchronized
     fun remove(sent: List<StoredScreenEvent>) {
         val ids = sent.mapTo(HashSet()) { it.id }
         if (events.removeAll { it.id in ids }) dirty = true

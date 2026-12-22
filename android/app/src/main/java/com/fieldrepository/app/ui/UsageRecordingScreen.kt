@@ -59,6 +59,7 @@ import com.fieldrepository.app.data.usageMoment
 import com.fieldrepository.app.data.usageNowStamp
 import com.fieldrepository.app.data.usageWindowStart
 import kotlinx.coroutines.launch
+import com.fieldrepository.app.analytics.ScreenTracker
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -253,6 +254,7 @@ fun UsageRecordingScreen(
                                         }.onSuccess {
                                             consent = it
                                             withdrawal = null
+                                            ScreenTracker.consentAnswered(it.consent.state)
                                             loadRecord()
                                         }.onFailure {
                                             actionError = it.usageWriteFailureLine(online)
@@ -414,6 +416,7 @@ fun UsageRecordingScreen(
                             }.onSuccess { answer ->
                                 consent = answer
                                 withdrawal = answer.withdrawal
+                                ScreenTracker.consentAnswered(answer.consent.state)
                                 loadRecord()
                             }.onFailure {
                                 actionError = it.usageWriteFailureLine(online)
