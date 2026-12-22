@@ -111,7 +111,7 @@ export function TeamStep({
         label="Copy the team of"
         hint={
           workshopSearchFailed ? (
-            <p className="text-xs text-error-600">Couldn't search the workshops. Type again to retry.</p>
+            <p className="text-xs text-error-600">Couldn&apos;t search the workshops. Type again to retry.</p>
           ) : workshopsTotal > workshopsShown ? (
             <p className="text-xs text-ink-500">
               Showing the latest {workshopsShown} of {workshopsTotal}. Type to search them all.
