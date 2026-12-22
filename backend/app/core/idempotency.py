@@ -21,6 +21,7 @@ CREATE_ROUTES = frozenset(
         "/api/artisans",
         "/api/crafts",
         "/api/workshops",
+        "/api/workshops/setup",
         "/api/products",
         "/api/tools",
         "/api/processes",
