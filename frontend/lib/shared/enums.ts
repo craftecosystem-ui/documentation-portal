@@ -21,7 +21,7 @@ export type ConsentSubjectType = (typeof ConsentSubjectTypeValues)[number];
 export const ConsentPurposeValues = ["EXTERNAL_PROCESSING", "CROSS_PORTAL_SHARING", "USAGE_ANALYTICS", "PUBLICATION"] as const;
 export type ConsentPurpose = (typeof ConsentPurposeValues)[number];
 
-export const ConsentBasisValues = ["VERBAL_RECORDED", "VERBAL_WITNESSED", "SIGNED_FORM", "OWNER_ATTESTATION"] as const;
+export const ConsentBasisValues = ["VERBAL_RECORDED", "VERBAL_WITNESSED", "SIGNED_FORM", "OWNER_ATTESTATION", "PRETICKED_UNCHANGED", "UNASKED_DEFAULT"] as const;
 export type ConsentBasis = (typeof ConsentBasisValues)[number];
 
 export const ConsentVerdictValues = ["ALLOW", "AWAITING", "REFUSED"] as const;
