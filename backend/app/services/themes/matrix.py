@@ -18,7 +18,7 @@ _ACCEPTED_SQL = (
     'LEFT JOIN "MediaFile" m ON m."id" = t."mediaFileId" '
     'LEFT JOIN "QuestionnaireAnswer" a ON a."id" = t."answerId" '
     'LEFT JOIN "QuestionnaireAnswerRevision" rv ON rv."id" = a."currentRevisionId" '
-    'WHERE th."codebookId" = $1 AND t."status" = \'ACCEPTED\' AND th."retiredAt" IS NULL '
+    'WHERE th."codebookId" = $1 AND t."status" = \'ACCEPTED\' '
     'ORDER BY t."createdAt", t."id" LIMIT $2'
 )
 
@@ -95,8 +95,9 @@ async def matrix(codebook_id: str, viewer: Any, *, cursor: str | None) -> dict[s
     codebook, _label = await codebooks.load_readable(codebook_id, viewer)
     themes = [t for t in codebooks.ordered(list(codebook.themes or [])) if t.retiredAt is None]
     found = await accepted(codebook.id, viewer)
+    active = {t.id for t in themes}
     grouped: dict[str, list[dict[str, Any]]] = {}
-    for tag in found.rows:
+    for tag in (r for r in found.rows if str(r["themeId"]) in active):
         grouped.setdefault(row_key(tag), []).append(tag)
     headers = await _headers(list(grouped))
     keys = sorted(

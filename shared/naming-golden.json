@@ -716,6 +716,19 @@
         "ext": "csv"
       },
       "name": "FieldRepository_Dataset_2026-12-22_Livelihood-Codebook_Themes.csv"
+    },
+    {
+      "input": {
+        "portal": "DesignWorkshop",
+        "entity": "Workshop",
+        "date": "2026-12-22",
+        "place": "Jaipur",
+        "craft": "Hand Block Printing",
+        "subject": "DW-RJ-0012",
+        "what": "Themes",
+        "ext": "csv"
+      },
+      "name": "DesignWorkshop_Workshop_2026-12-22_Jaipur_Hand-Block-Printing_DW-RJ-0012_Themes.csv"
     }
   ],
   "titles": [
