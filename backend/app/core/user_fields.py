@@ -25,6 +25,10 @@ USAGE_CONSENT_FIELDS: tuple[str, ...] = (
     "usageConsentDecisions",
 )
 
+EMBEDDED_USER_FIELDS: frozenset[str] = frozenset({"id", "name", "email", "role"})
+
+EMBEDDED_USER_MARKER = "authProvider"
+
 HAS_PASSWORD_KEY = "hasPassword"
 
 
