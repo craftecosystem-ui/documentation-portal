@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from typing import Any
 
 from app.core.roles import is_admin as _is_admin, is_content_admin
@@ -86,16 +85,6 @@ async def may_send_audio(media: Any) -> tuple[bool, str | None]:
 async def extra_context(media: Any, context: dict[str, Any]) -> None:
     return
 
-
-ARCHIVE_SCOPE_KINDS: tuple[str, ...] = ()
-
-
-def archive_scope_sql(kind: str, alias: str, bind: Callable[[Any], str], scope_id: str) -> str | None:
-    return None
-
-
-async def archive_scope_label(kind: str, scope_id: str) -> str | None:
-    return None
 
 def entity_for(media: Any, context: dict[str, Any]) -> str:
     if context.get("recordingId") or context.get("interviewId"):

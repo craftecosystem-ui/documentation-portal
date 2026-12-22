@@ -27,8 +27,8 @@ Enums: `UserRole`, `AuthProvider`, `AccessStatus`, `RecordStatus`, `WorkshopType
 
 ## API surface
 
-**392 operations** in the working tree — 190 GET, 127 POST, 30 DELETE,
-22 PATCH, 23 PUT. 2 of them (`/health`, `/health/ready`) are declared
+**397 operations** in the working tree — 192 GET, 128 POST, 31 DELETE,
+22 PATCH, 24 PUT. 2 of them (`/health`, `/health/ready`) are declared
 on the app rather than on a router; the rest are spread across `backend/app/api/routes/`:
 
 | Route module | Operations |
@@ -56,6 +56,7 @@ on the app rather than on a router; the rest are spread across `backend/app/api/
 | `access_roster.py` | 5 |
 | `ai_keys.py` | 5 |
 | `answer_drafts.py` | 5 |
+| `archive.py` | 5 |
 | `artisan_duplicates.py` | 5 |
 | `artisan_merge.py` | 5 |
 | `data_report_share.py` | 5 |
@@ -133,7 +134,7 @@ no key is skipped wherever it sits.
 
 | Surface | Files | Cases | Runner |
 |---|---|---|---|
-| Backend unit (`backend/tests/`) | 279 | 1549 `def test_` | `python -m pytest -q` from `backend/` |
+| Backend unit (`backend/tests/`) | 280 | 1550 `def test_` | `python -m pytest -q` from `backend/` |
 | Web end-to-end (`frontend/e2e/`) | 162 | 595 `test(` | Playwright, `frontend/playwright.config.ts` |
 | Android unit (`android/app/src/test/`) | 186 | 552 `@Test` | `./gradlew :app:testDebugUnitTest` from `android/` |
 | Android instrumented | 43 | 97 `@Test` | not run in CI |
@@ -146,7 +147,7 @@ parametrised cases expand. Neither the backend suite nor the e2e suite is a CI g
 
 | Area | Tracked files | Tracked lines | Tree files | Tree lines |
 |---|---|---|---|---|
-| `backend/app` | 387 | 101,216 | 387 | 101,216 |
+| `backend/app` | 397 | 102,819 | 397 | 102,819 |
 | `frontend/app` | 95 | 17,390 | 95 | 17,390 |
 | `frontend/components` | 383 | 75,810 | 383 | 75,810 |
 | `frontend/lib` | 251 | 49,817 | 251 | 49,817 |

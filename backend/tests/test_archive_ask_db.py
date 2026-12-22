@@ -101,7 +101,9 @@ def test_an_archive_question_never_sends_a_refused_or_unreadable_recording(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from app.core.db import db
-    from app.services import archive_ask, archive_retrieval as retrieval, transcript_portal
+    from app.services import archive_portal
+    from app.services.archive import engine
+    from app.services.archive.scope import RECORDINGS, Scope
     from app.transcription.contract import ApiKey
 
     gemini = _Gemini()
@@ -126,11 +128,9 @@ def test_an_archive_question_never_sends_a_refused_or_unreadable_recording(
                     return False, "Consent was refused, so this recording stays on this server."
                 return True, None
 
-            monkeypatch.setattr(transcript_portal, "may_send", may_send)
-            scope = retrieval.Scope(
-                retrieval.RECORDINGS, None, (kept.id, refused.id, unreadable.id)
-            )
-            composed = await archive_ask.compose(
+            monkeypatch.setattr(archive_portal, "may_send", may_send)
+            scope = Scope(RECORDINGS, None, (kept.id, refused.id, unreadable.id))
+            composed = await engine.compose(
                 researcher,
                 scope,
                 "How is indigo used?",

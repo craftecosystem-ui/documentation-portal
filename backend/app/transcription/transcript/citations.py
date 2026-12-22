@@ -145,9 +145,7 @@ def short_ids_for(turns: list[CiteTurn]) -> dict[str, str]:
     return {turn.id: f"t{index + 1}" for index, turn in enumerate(turns)}
 
 
-def verify_citations(
-    raw: Any, turns: list[CiteTurn], by_short: dict[str, str], *, limit: int = CITATIONS_MAX
-) -> list[Citation]:
+def verify_citations(raw: Any, turns: list[CiteTurn], by_short: dict[str, str]) -> list[Citation]:
     by_id = {turn.id: turn for turn in turns}
     out: list[Citation] = []
     seen: set[tuple[str, str | None]] = set()
@@ -170,7 +168,7 @@ def verify_citations(
             continue
         seen.add(key)
         out.append(Citation(turn.id, turn.start_ms, quote))
-        if len(out) >= limit:
+        if len(out) >= CITATIONS_MAX:
             break
     return out
 
