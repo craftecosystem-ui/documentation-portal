@@ -201,7 +201,14 @@ export const ROUTE_GUARDS: RouteGuard[] = [
   },
   { path: "/artisans/new", ...RECORD_CREATOR_GUARD },
   { path: "/products/new", ...RECORD_CREATOR_GUARD },
-  { path: "/tools/new", ...RECORD_CREATOR_GUARD }
+  { path: "/tools/new", ...RECORD_CREATOR_GUARD },
+  {
+    path: "/themes",
+    can: canCreateRecords,
+    gate: "require_coder",
+    title: "Researcher access required",
+    message: "Needs Researcher access or above."
+  }
 ];
 
 function routeMatches(rulePath: string, pathname: string): boolean {

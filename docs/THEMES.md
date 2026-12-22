@@ -20,6 +20,10 @@ The backend is the same in both portals: shared files are listed in `shared/them
 | Matrix and export | `backend/app/services/themes/matrix.py`, `export.py` |
 | What only this portal knows (design workshops, questionnaire visibility, section tables) | `backend/app/services/themes_portal.py` (not shared) |
 | Tables | `ThemeCodebook`, `Theme`, `ThemeTag`, `ThemeSuggestionRun` |
+| Web pages | `frontend/app/(protected)/themes/` (`/themes`, `/themes/[id]`, `/themes/[id]/matrix`), `frontend/components/themes/` |
+| Web client calls | `frontend/lib/themes/api.ts`; the calls the transcript viewer needs are in the shared `frontend/lib/transcript/themes.ts` |
+| Tag passage in the transcript viewer | `frontend/components/transcript/ThemeTagPanel.tsx` (shared web tree, `scripts/sync_transcript_web.py`) |
+| Select controls that differ between the portals' kits | `frontend/components/themes/ThemeSelects.tsx` (one per portal, same props) |
 
 ## Rules
 
@@ -66,8 +70,10 @@ A provider throttle requeues the run after two minutes, up to three attempts. Cl
 
 ## API additions beyond the programme contract
 
-- `GET /themes/codebooks?mediaId=&archived=`: the codebooks whose scope holds a recording, for the transcript viewer.
+- `GET /themes/codebooks?mediaId=&archived=&q=`: `mediaId` gives the codebooks whose scope holds a recording, for the
+  transcript viewer; `q` searches titles. The list carries `scopes`, the scope kinds this portal offers with their labels.
 - `GET /themes/tags?codebookId=`: the review list.
+- `GET /themes/codebooks/{id}/matrix/cell?themeId=&row=`: every quote in one cell; each matrix row carries its `key`.
 - `GET /themes/options?kind=WORKSHOP|DESIGN_WORKSHOP|CRAFT|QUESTIONNAIRE&q=`: scope and questionnaire pickers.
 - `GET /themes/codebooks/{id}/recordings?q=&cursor=` and `GET /themes/codebooks/{id}/answers?interviewId=&cursor=`:
   what can be tagged inside the scope.

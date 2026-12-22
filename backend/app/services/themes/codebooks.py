@@ -136,9 +136,13 @@ async def list_codebooks(
     scope_id: str | None,
     media_id: str | None,
     archived: bool,
+    q: str | None = None,
 ) -> dict[str, Any]:
     access.require_coder(viewer)
     where: dict[str, Any] = {} if archived else {"archivedAt": None}
+    term = " ".join((q or "").split())
+    if term:
+        where["title"] = {"contains": term, "mode": "insensitive"}
     if kind:
         wanted = scopes.checked(kind, scope_id)
         where["scope"] = wanted.kind
@@ -160,6 +164,7 @@ async def list_codebooks(
     return {
         "items": [codebook_view(r, viewer, label=labels[scopes.of(r)]) for r in rows if scopes.of(r) in labels],
         "capped": capped,
+        "scopes": scopes.kind_options(),
     }
 
 

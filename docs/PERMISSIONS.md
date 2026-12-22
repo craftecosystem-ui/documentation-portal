@@ -629,6 +629,7 @@ every one of these routes is reachable by typing the URL.
 | `/review` | `canReview` | `require_reviewer` |
 | `/data` | `canDownloadDataset` | `require_dataset_downloader` |
 | `/artisans/new`, `/products/new`, `/tools/new` | `canCreateRecords` | `require_record_creator` |
+| `/themes` | `canCreateRecords`: Researcher and above | `require_coder` (`services/themes/access.py`) on every route under `/themes` |
 
 Anything unlisted is open to any signed-in user, which is the correct default for read surfaces.
 Matching is by path segment and the **longest** rule wins, so `/artisans/new` can be stricter than
