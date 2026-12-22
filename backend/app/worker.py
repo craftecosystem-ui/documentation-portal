@@ -59,6 +59,12 @@ async def run_reports_lane(stop: asyncio.Event, settings: Any) -> None:
     await report_jobs.run_lane(stop, between=lambda: run_scheduled_reports(settings))
 
 
+async def run_archive_lane(stop: asyncio.Event) -> None:
+    from app.services import archive_ask
+
+    await archive_ask.run_lane(stop)
+
+
 async def run_field_voices_lane(stop: asyncio.Event, settings: Any) -> None:
     from app.services import cross_portal
     from app.services.field_voices import refresh as field_voices_refresh
@@ -88,6 +94,7 @@ async def _run() -> None:
     lane = asyncio.create_task(run_insights_lane(stop, settings))
     voices = asyncio.create_task(run_field_voices_lane(stop, settings))
     reports = asyncio.create_task(run_reports_lane(stop, settings))
+    asks = asyncio.create_task(run_archive_lane(stop))
     last_search_pass = 0.0
     try:
         while not stop.is_set():
@@ -141,11 +148,14 @@ async def _run() -> None:
         stop.set()
         lane.cancel()
         reports.cancel()
+        asks.cancel()
         voices.cancel()
         with suppress(asyncio.CancelledError, Exception):
             await lane
         with suppress(asyncio.CancelledError, Exception):
             await reports
+        with suppress(asyncio.CancelledError, Exception):
+            await asks
         with suppress(asyncio.CancelledError, Exception):
             await voices
         await disconnect_db()

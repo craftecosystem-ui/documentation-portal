@@ -1323,6 +1323,12 @@ async def _send_gate(media: Any) -> list[ApiKey]:
     may, refusal = await transcript_portal.may_send(media)
     if not may:
         raise PipelineRefused("CONSENT_REFUSED", refusal or stt_contract_refusal())
+    return await spend_gate()
+
+
+async def spend_gate() -> list[ApiKey]:
+    if not enabled():
+        raise PipelineRefused("NOT_FOUND", "Not found", 404)
     row = await _settings_row()
     if holds_translation(row) or (await meter(row)).state == insight.PAUSED:
         raise PipelineRefused("BUDGET_PAUSED", "This month's transcription budget is used up.")
