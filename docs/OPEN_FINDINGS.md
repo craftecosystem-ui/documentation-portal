@@ -24,32 +24,6 @@ row does in one line. It does not claim the handset has a queue.
 **To close it.** A queue screen on Android backed by the same listing the web queue uses. When it
 exists, update the "review" steps in `ui/WalkthroughSteps.kt`.
 
-### F25a. Who changed a task's status — S–M
-
-**What is missing.** When an admin approves a task, marks it done for someone, or overrides its
-status, nothing stores who did it. After a reload, the status reads exactly as if the assignee had
-done it.
-
-**What users see.** The confirmation on Android (`ui/TaskAdminScreen.kt`) says "This marks it done
-for them. If you only think it's done, ask them first." The web board
-(`components/tasks/AccountabilityBoard.tsx`) shows the status alone.
-
-**To close it.** An actor column, plus a timestamp, on the task's status change. Return it from the
-task API, and show "marked done by …" on both clients.
-
-### F25b. A message when a task is sent back — M
-
-**What is missing.** Sending a submitted task back can't carry a reason. The assignee sees only that
-the task is unfinished again.
-
-**What users see.** The assignee is e-mailed that the task came back (when mail is on), with no
-reason. The confirmation asks the admin to tell them directly: "Let them know why."
-(Android) and "{who} won't see a reason here, so let them know why." (web,
-`components/tasks/TaskPrimitives.tsx`).
-
-**To close it.** An optional reason field on send-back. Store it with the status change from F25a,
-and show it on the assignee's task on both clients.
-
 ### Links, text colour and fonts in rich text — L
 
 **What is missing.** The rich-text fields offer bold, italic, lists and the like. They don't offer

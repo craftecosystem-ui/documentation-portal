@@ -123,6 +123,7 @@ import com.fieldrepository.app.ui.ReviewNoteBanner
 import com.fieldrepository.app.ui.RecordReviewBar
 import com.fieldrepository.app.ui.LocalMediaReview
 import com.fieldrepository.app.ui.MediaDecisionBadge
+import com.fieldrepository.app.ui.TaskStatusTrail
 import com.fieldrepository.app.ui.MediaRejectAction
 import com.fieldrepository.app.ui.MediaReviewScope
 import com.fieldrepository.app.ui.ReviewReasonPicker
@@ -14291,6 +14292,7 @@ private fun TaskCard(
                 style = MaterialTheme.typography.bodySmall
             )
             if (scopeLine.isNotBlank()) Text(scopeLine, color = Body, style = MaterialTheme.typography.bodySmall)
+            TaskStatusTrail(task)
             task.description?.takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
 
             val target = task.targetCount

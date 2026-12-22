@@ -217,15 +217,15 @@ Several asymmetries in that table are deliberate and easy to misread:
     old client is never left believing its word landed.
   - **`completedAt` is stamped on submission and never re-stamped on approval.** It therefore still
     means "when the work was finished", and `completedAt > dueAt` stays a fact about the person who
-    did the work. No column was added; the cost, stated rather than discovered later, is that the
-    moment of *approval* is recorded nowhere (`updatedAt` is bumped by every write and cannot answer
-    it).
+    did the work. The moment of *approval* is the `TaskStatusChange` row the approval writes.
 - **Marking a task done and overriding one are the same endpoint and different acts.** There is no
-  separate override route and no `overriddenById` column: an admin PATCHing another person's task to
-  DONE writes exactly what that person's own "Mark done" writes — `status` and `completedAt`, nothing
-  more. Every claim about *who* performed a completion is therefore unsupported by the data, which
-  is why the accountability board's override control says so on screen rather than showing an
-  "overridden by" line it cannot honour after a reload. The one number it does move is
+  separate override route: an admin PATCHing another person's task to DONE writes the same `status`
+  and `completedAt` as that person's own "Mark done". Since 2026-12-22 every status change through
+  `update_task` also writes a `TaskStatusChange` row (`services/task_status_trail.py`) with the
+  actor, the time and, on a send-back, the optional `statusReason`. The task API returns the latest
+  as `statusChange` and, while the task is open again, the latest send-back by someone other than
+  the assignee as `sentBack`, so both clients show "Marked done by …" or "Sent back by …" and the
+  reason after a reload. A reason on any other change is a 422. The one number it does move is
   `progressCount`: `update_task` fills a quota to its target when the task is finished, so an
   override on a "0 of 10" row silently makes it read "10 of 10", and the confirmation states both
   figures before the press. Since the review state that fill happens at the SUBMISSION rather than at
