@@ -30,6 +30,7 @@ import {
   Settings as SettingsIcon,
   Share2,
   SlidersHorizontal,
+  Tags,
   UserCheck,
   UserCog,
   Users,
@@ -123,6 +124,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/tools?assign=1", label: "Assign tools to artisans", icon: Wrench, group: "Browse", can: canCreateRecords, gate: "get_current_user + owner/EDIT-grant/admin per artisan" },
 
   { href: "/review", label: "Review", icon: Eye, group: "Browse", can: canReview, gate: "require_reviewer" },
+  { href: "/themes", label: "Themes", icon: Tags, group: "Browse", can: canCreateRecords, gate: "require_coder" },
   { href: "/admin", label: "Settings hub", icon: SlidersHorizontal, group: "Admin", can: isAdmin, gate: "require_admin", adminSurface: true },
   {
     href: ACCESS_ROSTER_HREF,

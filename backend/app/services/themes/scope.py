@@ -44,6 +44,18 @@ def kinds() -> tuple[str, ...]:
     return SHARED_KINDS + tuple(themes_portal.SCOPE_KINDS)
 
 
+KIND_LABELS: dict[str, str] = {
+    REPOSITORY: REPOSITORY_LABEL,
+    WORKSHOP: "Workshop",
+    DESIGN_WORKSHOP: "Design workshop",
+    CRAFT: "Craft",
+}
+
+
+def kind_options() -> list[dict[str, str]]:
+    return [{"kind": k, "label": KIND_LABELS[k]} for k in kinds()]
+
+
 def checked(kind: str, scope_id: str | None) -> Scope:
     if kind not in kinds():
         raise invalid("Choose what this codebook covers.")

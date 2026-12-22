@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, ArrowDownToLine, BookOpen, CheckSquare, Copy, Download, Languages, ListOrdered, Loader2, MapPin, MessageCircleQuestion, Pause, Play, Quote, RotateCw, Users, Zap } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, BookOpen, CheckSquare, Copy, Download, Languages, ListOrdered, Loader2, MapPin, MessageCircleQuestion, Pause, Play, Quote, RotateCw, Tag, Users, Zap } from "lucide-react";
 
 import {
   addEnglish,
@@ -24,6 +24,7 @@ import { copyAll, copySelected, copySingle } from "@/lib/transcript/markdown";
 import { downloadWhat, nameForView } from "@/lib/transcript/names";
 import { inFlight, statusAction, statusLabel, statusNote, statusTone } from "@/lib/transcript/status";
 import { ts } from "@/lib/transcript/strings";
+import { codebooksForRecording, type CodebookOut } from "@/lib/transcript/themes";
 
 import { AskPanel } from "./AskPanel";
 import { EnglishNotice, ManualEnglish } from "./EnglishNotice";
@@ -33,6 +34,7 @@ import { QuoteCardBuilder } from "./QuoteCardBuilder";
 import { ReadingView } from "./ReadingView";
 import { RetranscribePanel } from "./RetranscribePanel";
 import { SpeakerNames } from "./SpeakerNames";
+import { ThemeTagPanel } from "./ThemeTagPanel";
 import { TimelineMarks } from "./TimelineMarks";
 import { TranscriptMarkdown } from "./TranscriptMarkdown";
 import { TurnRow } from "./TurnRow";
@@ -81,7 +83,8 @@ export function TranscriptViewer({ mediaId, audioUrl, fallback = null, questionn
   const playerRef = useRef<HTMLDivElement | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [panel, setPanel] = useState<"speakers" | "ask" | "quote" | "language" | null>(null);
+  const [panel, setPanel] = useState<"speakers" | "ask" | "quote" | "language" | "theme" | null>(null);
+  const [themeBooks, setThemeBooks] = useState<{ mediaId: string; items: CodebookOut[] } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [open, setOpen] = useState(initiallyOpen);
   const [original, setOriginal] = useState(false);
@@ -130,6 +133,22 @@ export function TranscriptViewer({ mediaId, audioUrl, fallback = null, questionn
   }, [moving, mediaId]);
 
   const chosen = useMemo(() => (transcript ? transcript.turns.filter((turn) => selected.has(turn.id)) : []), [transcript, selected]);
+  const taggable = themeBooks && themeBooks.mediaId === mediaId ? themeBooks.items : [];
+
+  useEffect(() => {
+    if (!selecting || themeBooks?.mediaId === mediaId) return;
+    let cancelled = false;
+    codebooksForRecording(mediaId)
+      .then((list) => {
+        if (!cancelled) setThemeBooks({ mediaId, items: list.items });
+      })
+      .catch(() => {
+        if (!cancelled) setThemeBooks({ mediaId, items: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selecting, mediaId, themeBooks]);
   const position = useMemo(
     () => (transcript && audio.playing ? locate(transcript.turns, audio.currentMs) : null),
     [transcript, audio.playing, audio.currentMs]
@@ -561,7 +580,7 @@ export function TranscriptViewer({ mediaId, audioUrl, fallback = null, questionn
               onClick={() => {
                 setSelecting((value) => !value);
                 setSelected(new Set());
-                if (panel === "quote") setPanel(null);
+                if (panel === "quote" || panel === "theme") setPanel(null);
               }}
             >
               <CheckSquare className="h-4 w-4" aria-hidden />
@@ -636,6 +655,19 @@ export function TranscriptViewer({ mediaId, audioUrl, fallback = null, questionn
                     {ts("quoteCard")}
                   </button>
                 ) : null}
+                {taggable.length ? (
+                  <button
+                    type="button"
+                    className={SECONDARY}
+                    disabled={chosen.length === 0}
+                    aria-expanded={panel === "theme"}
+                    onClick={() => setPanel("theme")}
+                    data-testid="tag-passage-open"
+                  >
+                    <Tag className="h-4 w-4" aria-hidden />
+                    {ts("tagPassage")}
+                  </button>
+                ) : null}
               </span>
             </div>
           ) : null}
@@ -657,6 +689,9 @@ export function TranscriptViewer({ mediaId, audioUrl, fallback = null, questionn
           ) : null}
           {panel === "ask" ? <AskPanel mediaId={mediaId} onSeek={seek} /> : null}
           {panel === "quote" && chosen.length ? <QuoteCardBuilder mediaId={mediaId} title={transcript.title} turns={chosen} onClose={() => setPanel(null)} /> : null}
+          {panel === "theme" && chosen.length && taggable.length ? (
+            <ThemeTagPanel key={mediaId} mediaId={mediaId} turns={chosen} codebooks={taggable} onClose={() => setPanel(null)} />
+          ) : null}
           {questionnaire && transcript.permissions.autodraft && transcript.status === "READY" ? (
             <FillFromRecording mediaId={mediaId} onSeek={seek} onReview={questionnaire.onReview} />
           ) : null}

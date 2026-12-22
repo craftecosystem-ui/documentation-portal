@@ -41,9 +41,12 @@ async def list_codebooks(
     scopeId: str | None = ID,
     mediaId: str | None = ID,
     archived: bool = False,
+    q: str | None = Query(None, max_length=120),
     user: Any = Depends(get_current_user),
 ) -> dict[str, Any]:
-    return await codebooks.list_codebooks(user, kind=scope, scope_id=scopeId, media_id=mediaId, archived=archived)
+    return await codebooks.list_codebooks(
+        user, kind=scope, scope_id=scopeId, media_id=mediaId, archived=archived, q=q
+    )
 
 
 @router.post("/codebooks", status_code=status.HTTP_201_CREATED)
@@ -144,6 +147,16 @@ async def get_matrix(
     codebook_id: str, cursor: str | None = ID, user: Any = Depends(get_current_user)
 ) -> dict[str, Any]:
     return await matrix.matrix(codebook_id, user, cursor=cursor)
+
+
+@router.get("/codebooks/{codebook_id}/matrix/cell")
+async def get_matrix_cell(
+    codebook_id: str,
+    themeId: str = Query(..., max_length=64),
+    row: str = Query(..., max_length=80),
+    user: Any = Depends(get_current_user),
+) -> dict[str, Any]:
+    return await matrix.cell(codebook_id, user, theme_id=themeId, row=row)
 
 
 @router.get("/codebooks/{codebook_id}/recordings")

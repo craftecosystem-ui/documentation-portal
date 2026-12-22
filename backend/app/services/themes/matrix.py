@@ -66,21 +66,23 @@ async def _headers(keys: list[str]) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _quote(tag: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "tagId": str(tag["id"]),
+        "quote": tag.get("quote") or "",
+        "startMs": tag.get("startMs"),
+        "mediaId": tag.get("mediaFileId"),
+        "answerId": tag.get("answerId"),
+    }
+
+
 def _cells(tags: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     cells: dict[str, dict[str, Any]] = {}
     for tag in tags:
         cell = cells.setdefault(str(tag["themeId"]), {"accepted": 0, "quotes": []})
         cell["accepted"] += 1
         if len(cell["quotes"]) < QUOTES_PER_CELL:
-            cell["quotes"].append(
-                {
-                    "tagId": str(tag["id"]),
-                    "quote": tag.get("quote") or "",
-                    "startMs": tag.get("startMs"),
-                    "mediaId": tag.get("mediaFileId"),
-                    "answerId": tag.get("answerId"),
-                }
-            )
+            cell["quotes"].append(_quote(tag))
     return cells
 
 
@@ -116,8 +118,17 @@ async def matrix(codebook_id: str, viewer: Any, *, cursor: str | None) -> dict[s
             {"id": t.id, "name": t.name, "colour": t.colour, "parentId": t.parentId, "total": totals.get(t.id, 0)}
             for t in themes
         ],
-        "rows": [{**headers[k], "cells": _cells(grouped[k])} for k in page],
+        "rows": [{**headers[k], "key": k, "cells": _cells(grouped[k])} for k in page],
         "rowCount": len(keys),
         "nextCursor": str(start + ROWS_PAGE) if start + ROWS_PAGE < len(keys) else None,
+        "capped": found.capped,
+    }
+
+
+async def cell(codebook_id: str, viewer: Any, *, theme_id: str, row: str) -> dict[str, Any]:
+    codebook, _label = await codebooks.load_readable(codebook_id, viewer)
+    found = await accepted(codebook.id, viewer)
+    return {
+        "quotes": [_quote(t) for t in found.rows if str(t["themeId"]) == theme_id and row_key(t) == row],
         "capped": found.capped,
     }
