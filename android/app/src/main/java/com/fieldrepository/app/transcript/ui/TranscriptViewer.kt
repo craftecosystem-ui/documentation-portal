@@ -384,12 +384,6 @@ fun TranscriptViewer(
                 TranscriptTagText.range(TranscriptFormat.timestamp(chosen.first().startMs), TranscriptFormat.timestamp(chosen.last().endMs))
             },
             onDismiss = { tagFor = null },
-            onTagged = {
-                tagFor = null
-                selecting = false
-                selected.clear()
-                scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(TranscriptTagText.tagged) }
-            },
         )
     }
     if (retranscribeOpen) RetranscribeDialog(view, host, onDismiss = { retranscribeOpen = false })
