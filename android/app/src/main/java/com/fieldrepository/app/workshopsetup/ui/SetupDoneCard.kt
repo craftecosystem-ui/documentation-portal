@@ -42,13 +42,40 @@ internal fun SetupDoneCard(
     onOpenWorkshop: () -> Unit,
     onAnother: () -> Unit,
 ) {
-    val rows = listOf(
+    SetupOutcomeCard(
+        heading = "The field visit is set up",
+        rows = doneRows(result, placeholderName),
+        onOpenWorkshop = onOpenWorkshop,
+        onAnother = onAnother,
+    )
+}
+
+@Composable
+internal fun SetupAlreadyDoneCard(title: String, onOpenWorkshop: () -> Unit, onAnother: () -> Unit) {
+    SetupOutcomeCard(
+        heading = "This visit is already set up.",
+        rows = listOfNotNull(title.trim().ifEmpty { null }?.let { "Workshop" to it }),
+        onOpenWorkshop = onOpenWorkshop,
+        onAnother = onAnother,
+    )
+}
+
+private fun doneRows(result: SetupResultDto, placeholderName: String?): List<Pair<String, String>> =
+    listOf(
         "Workshop" to result.workshop.title.orEmpty(),
         "Questionnaire" to if (result.questionnaireId != null) "Attached" else "None",
         "Team" to if (result.roster.isEmpty()) "Open to everyone" else people(result.roster.size),
         "Interviewee" to if (result.placeholderArtisanId != null) placeholderName?.ifEmpty { null } ?: "Placeholder added" else "None",
         "Announcement" to announcementLine(result),
     )
+
+@Composable
+private fun SetupOutcomeCard(
+    heading: String,
+    rows: List<Pair<String, String>>,
+    onOpenWorkshop: () -> Unit,
+    onAnother: () -> Unit,
+) {
     ElevatedCard(
         colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(16.dp),
@@ -58,7 +85,7 @@ internal fun SetupDoneCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Text(
-                    "The field visit is set up",
+                    heading,
                     display = true,
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,

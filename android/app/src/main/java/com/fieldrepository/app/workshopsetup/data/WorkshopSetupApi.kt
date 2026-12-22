@@ -1,7 +1,12 @@
 package com.fieldrepository.app.workshopsetup.data
 
 import com.fieldrepository.app.data.LocationRequest
+import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.data.errorBodyObject
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import retrofit2.HttpException
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
@@ -24,6 +29,22 @@ interface WorkshopSetupApi {
 
     @POST("workshops/setup")
     suspend fun setUp(@Body body: WorkshopSetupBody, @Header("Idempotency-Key") idempotencyKey: String): SetupResultDto
+
+    @GET("workshops/setup/by-key/{clientKey}")
+    suspend fun setUpByKey(@Path("clientKey") clientKey: String): SetupByKeyDto
+}
+
+const val REUSED_KEY_CODE = "IDEMPOTENCY_KEY_REUSED"
+
+fun Throwable.reusedSetupKey(): Boolean {
+    val http = this as? HttpException ?: return false
+    if (http.code() != 422) return false
+    val raw = attempt {
+        val source = http.response()?.errorBody()?.source() ?: return@attempt null
+        source.request(Long.MAX_VALUE)
+        source.buffer.clone().readUtf8()
+    }.getOrNull()
+    return (errorBodyObject(raw)?.get("code") as? JsonPrimitive)?.contentOrNull == REUSED_KEY_CODE
 }
 
 @Serializable
@@ -133,6 +154,9 @@ data class WorkshopSetupBody(
 
 @Serializable
 data class SetupWorkshopRefDto(val id: String, val title: String? = null)
+
+@Serializable
+data class SetupByKeyDto(val workshop: SetupWorkshopRefDto)
 
 @Serializable
 data class SetupGrantDto(val userId: String, val accessLevel: String? = null)

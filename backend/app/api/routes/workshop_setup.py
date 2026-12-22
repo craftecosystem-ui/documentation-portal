@@ -1,6 +1,6 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
 
 from app.api.routes.workshops import create_workshop
 from app.core.db import db
@@ -32,6 +32,17 @@ async def setup_source_roster(
     workshop_id: str, current_user: Any = Depends(require_setup_opener)
 ) -> dict[str, Any]:
     return await workshop_setup.source_roster(workshop_id, current_user)
+
+
+@router.get("/setup/by-key/{client_key}")
+async def setup_by_key(
+    client_key: str = Path(min_length=8, max_length=200),
+    current_user: Any = Depends(require_setup_opener),
+) -> dict[str, Any]:
+    workshop = await client_key_replay(db.workshop, client_key, user_id=current_user.id)
+    if workshop is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=workshop_setup.SETUP_KEY_UNKNOWN)
+    return {"workshop": {"id": workshop.id, "title": workshop.title}}
 
 
 @router.post("/setup/preview")
