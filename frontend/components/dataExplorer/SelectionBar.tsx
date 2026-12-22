@@ -8,6 +8,7 @@ import { formatBytes } from "@/lib/dataExplorer/plan";
 import { overSelectionLimit, type Selection } from "@/lib/dataExplorer/selection";
 
 import type { Sized } from "@/components/dataExplorer/FolderHeader";
+import { trackAction } from "@/lib/screens/tracker";
 
 export function selectionSummary(count: number, sized: Sized | null): string {
   const base = `${count.toLocaleString("en-IN")} selected`;
@@ -59,7 +60,7 @@ export function SelectionBar({
   const share = () => {
     if (!shareUrl) return;
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-      void navigator.share({ url: shareUrl }).catch(() => undefined);
+      void navigator.share({ url: shareUrl }).then(() => trackAction("share"), () => undefined);
       return;
     }
     void navigator.clipboard

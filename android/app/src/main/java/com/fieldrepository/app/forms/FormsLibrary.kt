@@ -63,6 +63,8 @@ import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.fieldrepository.app.analytics.ScreenId
+import com.fieldrepository.app.analytics.TrackScreen
 
 const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -194,6 +196,13 @@ fun FormsTab(
     }
 
     val id = openId
+    TrackScreen(
+        when {
+            id != null -> ScreenId.QUESTIONNAIRE_FORM
+            annexureOpen -> ScreenId.QUESTIONNAIRE_WORKSHOP_ANNEXURE
+            else -> null
+        }
+    )
     when {
         id != null -> FormDetailScreen(
             v2 = v2, user = user, formId = id, workshops = workshops,

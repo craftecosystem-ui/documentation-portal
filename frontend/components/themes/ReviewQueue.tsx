@@ -6,6 +6,7 @@ import { Check, X } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { apiErrorMessage } from "@/lib/api";
+import { trackAction } from "@/lib/screens/tracker";
 import { decideTag, listTags, type ThemeTag } from "@/lib/themes/api";
 
 import { TagCard } from "./TagCard";
@@ -54,6 +55,7 @@ export function ReviewQueue({ codebookId, reloadKey, onDecided }: { codebookId: 
     setError(null);
     try {
       await decideTag(tag.id, decision);
+      trackAction(decision === "ACCEPT" ? "approve" : "reject");
       setItems((current) => (current ? current.filter((item) => item.id !== tag.id) : current));
       onDecided();
     } catch (err) {

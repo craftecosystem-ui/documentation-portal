@@ -82,6 +82,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
+import com.fieldrepository.app.analytics.ScreenAction
+import com.fieldrepository.app.analytics.trackAction
 
 @Composable
 fun TwoStepChallengeForm(
@@ -454,6 +456,7 @@ fun TwoStepVerificationScreen(
                         OutlinedButton(modifier = Modifier.heightIn(min = 48.dp), onClick = {
                             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
                             context.startActivity(Intent.createChooser(send, "Save recovery codes"))
+                            trackAction(ScreenAction.SHARE)
                             saved = true
                         }) { Text("Share") }
                         Button(modifier = Modifier.heightIn(min = 48.dp), enabled = saved, onClick = { go(TwoStepStep.Idle) }) {

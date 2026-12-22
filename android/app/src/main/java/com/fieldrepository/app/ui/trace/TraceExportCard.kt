@@ -52,6 +52,8 @@ import com.fieldrepository.app.ui.Text
 import com.fieldrepository.app.ui.field
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.fieldrepository.app.analytics.ScreenAction
+import com.fieldrepository.app.analytics.trackAction
 
 private fun Modifier.heightIn48(): Modifier = this.heightIn(min = 48.dp)
 
@@ -327,6 +329,7 @@ fun TraceExportCard(
                                     context.startActivity(
                                         Intent.createChooser(send, "Send the drawing")
                                     )
+                                    trackAction(ScreenAction.SHARE)
                                 }.onFailure {
                                     onError(
                                         "No app can send this. It's saved — ${file.savedTo}"
