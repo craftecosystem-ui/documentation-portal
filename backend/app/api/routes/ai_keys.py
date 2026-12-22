@@ -5,8 +5,9 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from app.core.config import get_settings
 from app.core.deps import get_current_user
-from app.services import ai_providers, user_ai_keys
+from app.services import ai, ai_providers, user_ai_keys
 from app.services.ai_providers import AiProvider
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,11 @@ async def list_providers(_: Any = Depends(get_current_user)) -> dict[str, Any]:
             for spec in ai_providers.PROVIDERS.values()
         ],
     }
+
+
+@router.get("/me/ai-features")
+async def my_ai_features(user: Any = Depends(get_current_user)) -> dict[str, bool]:
+    return await ai.ai_features(user.id, get_settings())
 
 
 @router.get("/me/ai-keys")
