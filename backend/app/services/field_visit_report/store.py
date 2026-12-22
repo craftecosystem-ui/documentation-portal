@@ -17,6 +17,7 @@ ATTEMPTS_MAX = 3
 STALE_RUN_SECONDS = 20 * 60
 RETRY_SECONDS = 60
 ERROR_MAX_CHARS = 300
+SOURCES = "sources"
 REPORTS_DAILY_LIMIT = 5
 REPORTS_SPENT = (
     "You have made {limit} field-visit reports today. Make another after midnight India time."
@@ -119,13 +120,16 @@ async def yield_turn(report_id: str) -> None:
     )
 
 
-async def retry_later(report_id: str, message: str) -> None:
+async def retry_later(
+    report_id: str, message: str, *, final: str | None = None, wait_seconds: int | None = None
+) -> None:
     row = await db.fieldvisitreport.find_unique(where={"id": report_id})
     if row is None:
         return
     if row.attempts >= ATTEMPTS_MAX:
-        await fail(report_id, message)
+        await fail(report_id, final or message)
         return
+    delay = max(RETRY_SECONDS * row.attempts, wait_seconds or 0)
     await db.fieldvisitreport.update_many(
         where={"id": report_id, "status": RUNNING},
         data={
@@ -133,7 +137,7 @@ async def retry_later(report_id: str, message: str) -> None:
             "error": message[:ERROR_MAX_CHARS],
             "lockedAt": None,
             "lockedBy": None,
-            "runAfter": datetime.now(UTC) + timedelta(seconds=RETRY_SECONDS * row.attempts),
+            "runAfter": datetime.now(UTC) + timedelta(seconds=delay),
         },
     )
 

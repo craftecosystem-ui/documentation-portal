@@ -6,6 +6,7 @@ from typing import Any
 from app.core.db import db
 from app.questionnaire import coverage
 from app.questionnaire.common import aware, iso
+from app.services.archive import retrieval
 from app.services.concurrency import gather_reads
 from app.services.field_visit_report import people
 from app.services.field_visit_report.inputs import Inputs
@@ -186,17 +187,46 @@ async def _matrix(
     return progress, grid
 
 
-async def collect(inputs: Inputs) -> Contents:
-    workshop, found, photos = await gather_reads(
+async def _readable_pictures(
+    viewer: Any, photos: list[Photo], choices: dict[str, list[Photo]]
+) -> tuple[list[Photo], dict[str, Photo]]:
+    wanted = [p.media_id for p in photos] + [p.media_id for options in choices.values() for p in options]
+    readable = await retrieval.readable_ids_of(list(dict.fromkeys(wanted)), viewer)
+    shown = [p for p in photos if p.media_id in readable]
+    faces: dict[str, Photo] = {}
+    for artisan_id, options in choices.items():
+        face = next((p for p in options if p.media_id in readable), None)
+        if face is not None:
+            faces[artisan_id] = face
+    return shown, faces
+
+
+def sources(inputs: Inputs, entries: list[dict[str, Any]], gathered: Contents) -> list[str]:
+    summarised = {e.get("inputs") for e in entries if isinstance(e, dict) and e.get("archiveAnswerId")}
+    ids = {m for s in inputs.sections if s.key in summarised for m in s.allowed}
+    ids |= {
+        str(c["mediaId"])
+        for e in entries
+        if isinstance(e, dict)
+        for c in e.get("citations") or []
+        if isinstance(c, dict) and c.get("mediaId")
+    }
+    ids |= {p.media_id for p in gathered.photos} | {p.media_id for p in gathered.portraits.values()}
+    return sorted(ids)
+
+
+async def collect(inputs: Inputs, viewer: Any) -> Contents:
+    workshop, found, scanned = await gather_reads(
         workshop_facts(inputs.workshop_id),
         people.interviews(inputs.workshop_id),
         people.workshop_photos(inputs.workshop_id),
     )
     roster = await people.roster([str(r["id"]) for r in found])
     ids = list(dict.fromkeys(a for i in found for a in roster.get(str(i["id"]), [])))
-    rows, consent, portraits, questionnaire = await gather_reads(
+    rows, consent, choices, questionnaire = await gather_reads(
         people.artisans(ids), people.consents(ids), people.portraits(ids), _questionnaire(inputs.questionnaire_id)
     )
+    photos, portraits = await _readable_pictures(viewer, scanned, choices)
     progress, grid = await _matrix(inputs, found, [str(r["id"]) for r in rows])
     names = {str(r["id"]): text(r.get("name")) for r in rows}
     interviews = _interview_rows(found, progress, roster)
