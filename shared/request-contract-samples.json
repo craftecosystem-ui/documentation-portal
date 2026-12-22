@@ -129,6 +129,7 @@
   ],
   "createOnly": [
     "clientKey",
-    "duplicateAcknowledged"
+    "duplicateAcknowledged",
+    "consents"
   ]
 }
