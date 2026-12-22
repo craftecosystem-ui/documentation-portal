@@ -632,6 +632,11 @@ import com.fieldrepository.app.ui.runFieldScanAction
 import com.fieldrepository.app.data.ScanCopy
 import com.fieldrepository.app.data.ScanTarget
 import com.fieldrepository.app.data.dispatchScan
+import com.fieldrepository.app.workshopsetup.portal.WorkshopSetupPlaceStep
+import com.fieldrepository.app.workshopsetup.portal.WorkshopSetupPortal
+import com.fieldrepository.app.workshopsetup.ui.WorkshopSetupCopy
+import com.fieldrepository.app.workshopsetup.ui.WorkshopSetupEntryCard
+import com.fieldrepository.app.workshopsetup.ui.WorkshopSetupScreen
 
 internal object MainRepositorySeam {
     @Volatile var factory: ((Context) -> FieldRepository)? = null
@@ -733,7 +738,7 @@ private val ScreenSaver = Saver<Screen, String>(
 
 private val restorableObjects: Map<String, Screen> = listOf(
     Screen.MyActivity, Screen.ToolAssign, Screen.Feedback, Screen.Notifications, Screen.Settings,
-    Screen.Appearance, Screen.MyAiKeys, Screen.TwoStepVerification, Screen.DataBrowser
+    Screen.Appearance, Screen.MyAiKeys, Screen.TwoStepVerification, Screen.DataBrowser, Screen.WorkshopSetup
 ).associateBy { it.toString() }
 
 private fun encodeScreen(screen: Screen): String = when (screen) {
@@ -812,6 +817,7 @@ private sealed interface Screen {
     data object DataBrowser : Screen
     data class AdminHub(val section: AdminHubEntry? = null) : Screen
     data class RemoteRecord(val type: String, val id: String, val from: Screen? = null) : Screen
+    data object WorkshopSetup : Screen
 }
 
 private data class Prefill(
@@ -1753,6 +1759,7 @@ private fun HomeScreen(
             is Screen.AdminHub -> if (s.section != null) Screen.AdminHub() else Screen.Dashboard
             is Screen.RemoteRecord -> s.from ?: Screen.Dashboard
             is Screen.Dashboard -> Screen.Dashboard
+            is Screen.WorkshopSetup -> Screen.Create(EntryMode.WORKSHOP)
         }
         scrollRestoreFor = if (leaving is Screen.View || leaving is Screen.Edit || leaving is Screen.RemoteRecord) target else null
         screen = target
@@ -1779,6 +1786,7 @@ private fun HomeScreen(
         } else {
             "Admin tools"
         }
+        is Screen.WorkshopSetup -> WorkshopSetupCopy.TITLE
     }
 
     val currentDestination: NavDestination? = when (val s = screen) {
@@ -1818,6 +1826,7 @@ private fun HomeScreen(
             EntryMode.DATA_BROWSER -> NavDestination.VIEW_DATA
             EntryMode.WORKSHOP_ACCESS -> null
         }
+        is Screen.WorkshopSetup -> NavDestination.RECORD_WORKSHOP
     }
 
     fun searchLocalItems(): List<AppSearchItem> =
@@ -2212,15 +2221,20 @@ private fun HomeScreen(
                     onDone = { message = "Artisan saved"; refresh(); refreshLookups(); goDashboard() },
                     onError = { showMessage(it) }
                 )
-                EntryMode.WORKSHOP -> WorkshopForm(
-                    repository = repository,
-                    artisans = artisans,
-                    artisanSeed = artisanSeed,
-                    prefill = s.prefill,
-                    adminView = adminView,
-                    onDone = { message = "Workshop saved"; refresh(); goDashboard() },
-                    onError = { showMessage(it) }
-                )
+                EntryMode.WORKSHOP -> {
+                    if (WorkshopSetupPortal.mayOpen(user)) {
+                        WorkshopSetupEntryCard(onOpen = { attemptExit { message = null; screen = Screen.WorkshopSetup } })
+                    }
+                    WorkshopForm(
+                        repository = repository,
+                        artisans = artisans,
+                        artisanSeed = artisanSeed,
+                        prefill = s.prefill,
+                        adminView = adminView,
+                        onDone = { message = "Workshop saved"; refresh(); goDashboard() },
+                        onError = { showMessage(it) }
+                    )
+                }
                 EntryMode.PRODUCT -> ProductForm(
                     repository = repository,
                     crafts = crafts,
@@ -2483,6 +2497,20 @@ private fun HomeScreen(
             }
 
             is Screen.Appearance, is Screen.MyAiKeys, is Screen.TwoStepVerification, is Screen.DataBrowser -> Unit
+
+            is Screen.WorkshopSetup -> WorkshopSetupScreen(
+                api = WorkshopSetupPortal.api(LocalContext.current),
+                selfId = user.id,
+                placeStep = { location, onLocation, showError ->
+                    WorkshopSetupPlaceStep(repository, location, onLocation, showError, onMessage = { showMessage(it, AppMessageTone.SUCCESS) })
+                },
+                onOpenWorkshop = { id ->
+                    message = null
+                    refresh()
+                    screen = Screen.View(EntryMode.WORKSHOP, id, back = Screen.Browse(EntryMode.WORKSHOP))
+                },
+                unsavedGuard = { dirty, save -> RegisterUnsavedGuard(dirty, save) },
+            )
         }
 
                 }
