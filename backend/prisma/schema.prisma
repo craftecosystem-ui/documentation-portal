@@ -3849,6 +3849,7 @@ model ArchiveAnswer {
   costUsd        Float     @default(0)
   error          String?
   attempts       Int       @default(0)
+  runAfter       DateTime  @default(now())
   shared         Boolean   @default(false)
   startedAt      DateTime?
   finishedAt     DateTime?

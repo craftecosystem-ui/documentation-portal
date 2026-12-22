@@ -40,6 +40,7 @@ import {
   type LucideIcon
 } from "lucide-react";
 
+import { useArchiveAvailable } from "@/components/archive/useArchiveAvailable";
 import { useAdminView } from "@/components/AdminViewProvider";
 import { AppSearchHeader } from "@/components/nav/AppSearchHeader";
 import { AppSearchPanel } from "@/components/nav/AppSearchPanel";
@@ -86,6 +87,8 @@ const everyone = () => true;
 const ACCESS_ROSTER_HREF = "/admin/access-roster";
 const QUESTIONNAIRE_HREF = "/questionnaire";
 
+const ASK_HREF = "/ask";
+
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: Gauge, group: null, can: everyone, gate: "get_current_user" },
   { href: "/guide", label: "Walkthrough", icon: Compass, group: null, can: everyone, gate: "none (static page)" },
@@ -110,7 +113,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/activity", label: "My Activity", icon: Activity, group: "Browse", can: everyone, gate: "get_current_user" },
   { href: "/tasks", label: "Tasks", icon: ClipboardCheck, group: "Browse", can: everyone, gate: "get_current_user" },
   { href: "/search", label: "Search", icon: Search, group: "Browse", can: everyone, gate: "get_current_user" },
-  { href: "/ask", label: "Ask the archive", icon: MessageCircleQuestion, group: "Browse", can: everyone, gate: "get_current_user" },
+  { href: ASK_HREF, label: "Ask the archive", icon: MessageCircleQuestion, group: "Browse", can: everyone, gate: "get_current_user" },
   { href: "/scan", label: "Scan a code", icon: QrCode, group: "Browse", can: everyone, gate: "get_current_user" },
   { href: "/map", label: "Map", icon: MapPinned, group: "Browse", can: everyone, gate: "get_current_user" },
   { href: "/data", label: "Data", icon: FolderTree, group: "Browse", can: canDownloadDataset, gate: "require_dataset_downloader" },
@@ -261,9 +264,10 @@ export function DynamicIslandNav() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [closeSheet, sheetOpen]);
 
+  const archiveOn = useArchiveAvailable(Boolean(user)) === true;
   const visibleItems = useMemo(
-    () => NAV_ITEMS.filter((item) => isNavItemVisible(item, user, adminMode)),
-    [user, adminMode]
+    () => NAV_ITEMS.filter((item) => isNavItemVisible(item, user, adminMode) && (archiveOn || item.href !== ASK_HREF)),
+    [user, adminMode, archiveOn]
   );
   const rootItems = visibleItems.filter((item) => item.group === null);
   const visibleGroups = NAV_GROUPS.map((label) => ({

@@ -104,6 +104,14 @@ class ArchiveCitation:
         }
 
 
+@dataclass(frozen=True)
+class Call:
+    model: str | None
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+
+
 @dataclass
 class ArchiveResult:
     covered: bool
@@ -229,6 +237,7 @@ def _call(
     keys: list[ApiKey],
     post: Callable[..., Any] | None,
     models: tuple[str, ...],
+    spent: list[Call] | None,
 ) -> ArchiveResult:
     short = short_ids_for([p.turn for p in batch])
     by_short = {v: k for k, v in short.items()}
@@ -242,6 +251,8 @@ def _call(
         models=models,
         post=post,
     )
+    if spent is not None:
+        spent.append(Call(reply.model, reply.input_tokens, reply.output_tokens, reply.cost_usd))
     result = parse(reply.data, batch, by_short)
     result.model = reply.model
     result.cost_usd = reply.cost_usd
@@ -272,13 +283,14 @@ def answer(
     keys: list[ApiKey],
     post: Callable[..., Any] | None = None,
     models: tuple[str, ...] = gemini.MODELS,
+    spent: list[Call] | None = None,
 ) -> ArchiveResult:
     question = clean_question(question)
     if not plan.batches:
         return ArchiveResult(False, NOT_COVERED)
     ask = {"question": question}
     parts = [
-        _call(ARCHIVE_SYSTEM, ask, batch, keys=keys, post=post, models=models)
+        _call(ARCHIVE_SYSTEM, ask, batch, keys=keys, post=post, models=models, spent=spent)
         for batch in plan.batches
     ]
     if len(parts) == 1:
@@ -288,5 +300,5 @@ def answer(
         return _merge_costs(ArchiveResult(False, NOT_COVERED), parts)
     evidence = _cited_passages(covered, plan.passages)
     merge = {"question": question, "partialAnswers": [p.answer for p in covered]}
-    final = _call(MERGE_SYSTEM, merge, evidence, keys=keys, post=post, models=models)
+    final = _call(MERGE_SYSTEM, merge, evidence, keys=keys, post=post, models=models, spent=spent)
     return _merge_costs(final, parts)

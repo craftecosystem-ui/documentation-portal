@@ -9,6 +9,7 @@ import { formatDate } from "@/lib/format";
 import { questionnaireApi, type Session } from "@/lib/questionnaire/api";
 
 const OPTION_PAGE = 40;
+const TRUNCATED_NOTE = `Showing the latest ${OPTION_PAGE}. Type to find older ones.`;
 
 function optionOf(session: Session): SelectOption {
   const when = session.sessionDate ?? session.startedAt;
@@ -20,6 +21,8 @@ function optionOf(session: Session): SelectOption {
 export function InterviewPicker({ values, onChange }: { values: string[]; onChange: (ids: string[]) => void }) {
   const [term, setTerm] = useState("");
   const [found, setFound] = useState<SelectOption[]>([]);
+  const [pending, setPending] = useState(true);
+  const [truncated, setTruncated] = useState(false);
   const [known, setKnown] = useState<Record<string, SelectOption>>({});
 
   useEffect(() => {
@@ -32,9 +35,15 @@ export function InterviewPicker({ values, onChange }: { values: string[]; onChan
           const options = page.items.map(optionOf);
           setKnown((current) => ({ ...current, ...Object.fromEntries(options.map((option) => [option.value, option])) }));
           setFound(options);
+          setTruncated(Boolean(page.nextCursor) || page.capped);
         })
         .catch(() => {
-          if (!cancelled) setFound([]);
+          if (cancelled) return;
+          setFound([]);
+          setTruncated(false);
+        })
+        .finally(() => {
+          if (!cancelled) setPending(false);
         });
     }, 250);
     return () => {
@@ -49,16 +58,25 @@ export function InterviewPicker({ values, onChange }: { values: string[]; onChan
     return [...chosen, ...found];
   }, [found, values, known]);
 
+  function search(next: string) {
+    if (next.trim() !== term.trim()) setPending(true);
+    setTerm(next);
+  }
+
   return (
-    <SearchableMultiSelect
-      ariaLabel={ASK_COPY.pickInterviews}
-      placeholder={ASK_COPY.pickInterviews}
-      options={options}
-      values={values}
-      onChange={(next) => onChange(next.slice(0, ARCHIVE_IDS_MAX))}
-      searchable
-      onSearch={setTerm}
-      bulk={false}
-    />
+    <div className="grid gap-1">
+      <SearchableMultiSelect
+        ariaLabel={ASK_COPY.pickInterviews}
+        placeholder={ASK_COPY.pickInterviews}
+        emptyLabel={pending ? "Searching…" : "No interviews found."}
+        options={options}
+        values={values}
+        onChange={(next) => onChange(next.slice(0, ARCHIVE_IDS_MAX))}
+        searchable
+        onSearch={search}
+        bulk={false}
+      />
+      {truncated ? <span className="text-xs text-ink-500">{TRUNCATED_NOTE}</span> : null}
+    </div>
   );
 }

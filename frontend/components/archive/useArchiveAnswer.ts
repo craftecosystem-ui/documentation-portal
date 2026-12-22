@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { ApiError } from "@/lib/api";
 import {
   ARCHIVE_POLL_LIMIT_MS,
   ARCHIVE_POLL_MS,
@@ -9,6 +10,13 @@ import {
   isPending,
   type ArchiveAnswer
 } from "@/lib/archive/api";
+
+const RETRY_FIRST_MS = 3000;
+const RETRY_MAX_MS = 30000;
+
+function isFinal(error: unknown): boolean {
+  return error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
+}
 
 export type ArchiveAnswerState = {
   answer: ArchiveAnswer | null;
@@ -30,22 +38,33 @@ export function useArchiveAnswer(id: string | null, initial: ArchiveAnswer | nul
     if (!id) return;
     let cancelled = false;
     let timer: number | undefined;
+    let backoff = RETRY_FIRST_MS;
     startedAt.current = Date.now();
     setGaveUp(false);
+
+    const timeUp = () => Date.now() - startedAt.current >= ARCHIVE_POLL_LIMIT_MS;
 
     const load = (delay: number) => {
       timer = window.setTimeout(() => {
         fetchArchiveAnswer(id)
           .then((next) => {
             if (cancelled) return;
+            backoff = RETRY_FIRST_MS;
             setAnswer(next);
             setFailure(null);
             if (!isPending(next)) return;
-            if (Date.now() - startedAt.current >= ARCHIVE_POLL_LIMIT_MS) setGaveUp(true);
+            if (timeUp()) setGaveUp(true);
             else load(ARCHIVE_POLL_MS);
           })
           .catch((error: unknown) => {
-            if (!cancelled) setFailure(error ?? new Error("load failed"));
+            if (cancelled) return;
+            setFailure(error ?? new Error("load failed"));
+            if (isFinal(error) || timeUp()) {
+              setGaveUp(true);
+              return;
+            }
+            load(backoff);
+            backoff = Math.min(backoff * 2, RETRY_MAX_MS);
           });
       }, delay);
     };
