@@ -603,6 +603,16 @@ recordings.
 
 Nobody records a consent answer for anybody else. [METHODOLOGY-usage-instrumentation.md](METHODOLOGY-usage-instrumentation.md) has the rules.
 
+### 4.5 Thematic coding (2026-12-22)
+
+| Who | May |
+|---|---|
+| RESEARCHER and above | read codebooks, create one, tag recordings and answers they can read, accept or reject suggestions on them, ask for suggestions, read the matrix and export it |
+| The codebook's creator, a content admin | rename, describe, archive, and add, rename, nest, recolour and retire its themes |
+| The tag's creator, a content admin | delete a tag |
+
+The matrix, the export and every tag list show only recordings and answers the reader can read. [THEMES.md](THEMES.md) has the rules.
+
 ## 5. Route guards on the web client
 
 The client's half of gating is declared **once**, in `ROUTE_GUARDS` in `frontend/lib/permissions.ts`,
