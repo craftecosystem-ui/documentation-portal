@@ -38,6 +38,7 @@ import {
   recordTitle
 } from "@/components/records/recordFields";
 import { StatusBadge } from "@/components/StatusBadge";
+import { isPlaceholderRecord } from "@/lib/workshopSetup/placeholder";
 import { ApiErrorState } from "@/components/DeadEnd";
 import { apiFetch } from "@/lib/api";
 import { craftIndex, loadCraftCatalogue } from "@/lib/craftCatalogue";
@@ -200,6 +201,7 @@ export function RecordView({ type, id }: { type: RecordViewType; id: string }) {
           <section className="panel p-4" aria-label={`${title} details`}>
             <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
               {record.status ? <StatusBadge status={record.status} /> : null}
+              {isPlaceholderRecord(record) ? <Badge tone="attention">Placeholder</Badge> : null}
               <span>
                 Recorded by {record.createdBy?.name ?? "Unknown"}
                 {record.createdAt ? ` · ${formatDateTime(record.createdAt)}` : ""}

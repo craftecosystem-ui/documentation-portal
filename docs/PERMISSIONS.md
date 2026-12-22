@@ -637,6 +637,7 @@ every one of these routes is reachable by typing the URL.
 | `/review` | `canReview` | `require_reviewer` |
 | `/data` | `canDownloadDataset` | `require_dataset_downloader` |
 | `/artisans/new`, `/products/new`, `/tools/new` | `canCreateRecords` | `require_record_creator` |
+| `/workshops/setup` | `canManageWorkshops` — the field-visit setup wizard (§4.1.1) | `workshop_setup.may_set_up` (`require_workshop_manager`'s rank) on every `/workshops/setup` route |
 
 Anything unlisted is open to any signed-in user, which is the correct default for read surfaces.
 Matching is by path segment and the **longest** rule wins, so `/artisans/new` can be stricter than

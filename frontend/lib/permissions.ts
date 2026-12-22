@@ -201,7 +201,14 @@ export const ROUTE_GUARDS: RouteGuard[] = [
   },
   { path: "/artisans/new", ...RECORD_CREATOR_GUARD },
   { path: "/products/new", ...RECORD_CREATOR_GUARD },
-  { path: "/tools/new", ...RECORD_CREATOR_GUARD }
+  { path: "/tools/new", ...RECORD_CREATOR_GUARD },
+  {
+    path: "/workshops/setup",
+    can: canManageWorkshops,
+    gate: "require_workshop_manager (workshop_setup.may_set_up)",
+    title: "Professor access required",
+    message: "Ask a professor or an admin to set up the visit."
+  }
 ];
 
 function routeMatches(rulePath: string, pathname: string): boolean {
