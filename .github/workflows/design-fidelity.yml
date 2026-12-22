@@ -96,7 +96,7 @@ jobs:
           echo "tier=${tier}" >> "$GITHUB_OUTPUT"
           echo "The ${tier} tier runs for ${why}. See docs/CI.md." | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Give the owner's idle runners to the heaviest jobs of this run
+      - name: Give the owner's idle runners the heaviest job of this run
         id: pick
         env:
           CANDIDATES: ${{ steps.tier.outputs.tier != 'fast' && 'android interview-android:phone interview-android:tablet' || '' }}
@@ -125,10 +125,10 @@ jobs:
           if ! [[ "$idle" =~ ^[0-9]+$ ]] || [ "$idle" -eq 0 ]; then
             route '{}' "No runner labelled $LABEL is online and idle, so every job runs on GitHub's runners."
           fi
-          taken=("${jobs[@]:0:idle}")
+          taken=("${jobs[@]:0:1}")
           routes="$(jq -cn --arg l "$LABEL" '[$ARGS.positional[] | {key: ., value: $l}] | from_entries' --args "${taken[@]}")" \
             || route '{}' "The routes could not be written, so every job runs on GitHub's runners."
-          route "$routes" "$idle runner(s) labelled $LABEL online and idle. On $LABEL: ${taken[*]}. Every other job runs on GitHub's runners."
+          route "$routes" "$idle runner(s) labelled $LABEL online and idle. One emulator job per run goes to $LABEL, so emulators never share its memory: ${taken[*]}. Every other job runs on GitHub's runners."
 
   web:
     name: Boards and the web build at board size
@@ -241,7 +241,9 @@ jobs:
           "$sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
 
       - name: Build the app and test APKs before the emulator boots
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain --stacktrace
+        run: |
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain --stacktrace
+          ./gradlew --stop
 
       - name: Enable KVM for the emulator
         if: ${{ runner.environment != 'self-hosted' }}
@@ -594,6 +596,7 @@ jobs:
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app-debug.apk"
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/app-debug-androidTest.apk"
+          ./gradlew --stop
 
       - name: Enable KVM for the emulator
         if: ${{ runner.environment != 'self-hosted' }}

@@ -971,7 +971,11 @@ and KVM, serve both portals. A picker step on `ubuntu-24.04` (the last step of `
 and in Design fidelity, and the `Pick the runners for the emulator jobs` job in `android-emulator.yml`)
 counts the online, idle runners that carry the label in `vars.EMULATOR_RUNNER`, through the
 organisation's runners API with `GH_RUNNER_ADMIN_PAT`, and gives up to that many of the run's heaviest
-eligible jobs to them: emulator and Android screenshot jobs first, then backend database tests. In Design
+eligible jobs to them: emulator and Android screenshot jobs first, then backend database tests. Design
+fidelity and `android-emulator.yml` send at most one emulator job per run to the label, because the three
+runners share one 23 GB machine and three 6 GB emulators beside their Gradle builds and API stacks starved
+it until the emulators stopped booting (2026-12-22); the build steps also stop the Gradle daemons before
+the emulator boots. In Design
 fidelity: Android screens at board size, then the interview phone, then the interview tablet. In Checks:
 database shard 2, Backend tests, shard 1, Failing-first proofs, Questionnaire unify backfill. In
 `android-emulator.yml`: `targeted`; `stack` for parts=stack;
