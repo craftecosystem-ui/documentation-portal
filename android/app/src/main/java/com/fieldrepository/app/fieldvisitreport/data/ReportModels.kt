@@ -34,6 +34,11 @@ object ReportFormat {
 object ReportLimits {
     const val POLL_EVERY_MS = 3_000L
     const val POLL_FOR_MS = 300_000L
+    const val POLL_FAILURES_MAX = 5
+    const val POLL_BACKOFF_MAX_MS = 30_000L
+
+    fun pollBackoff(failures: Int): Long =
+        (POLL_EVERY_MS shl failures.coerceIn(0, 10)).coerceAtMost(POLL_BACKOFF_MAX_MS)
 }
 
 @Serializable

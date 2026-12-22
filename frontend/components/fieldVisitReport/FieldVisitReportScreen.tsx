@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FileText, LoaderCircle } from "lucide-react";
 
@@ -16,6 +16,7 @@ import { fetchReport, makeReport, type FieldVisitReport } from "@/lib/fieldVisit
 import { REPORT_COPY } from "@/lib/fieldVisitReport/copy";
 import { mintKey } from "@/lib/questionnaire/api";
 import type { Workshop } from "@/lib/types";
+import { errorKindOf } from "@/lib/errorKind";
 import { workshopDisplayTitle } from "@/lib/workshopTitle";
 
 function useWorkshopTitle(workshopId: string): string {
@@ -36,24 +37,57 @@ function useWorkshopTitle(workshopId: string): string {
   return title;
 }
 
-function useLinkedReport(workshopId: string, reportId: string | null, loaded: FieldVisitReport[] | null): FieldVisitReport | null {
-  const [linked, setLinked] = useState<FieldVisitReport | null>(null);
+type Linked = { id: string; report: FieldVisitReport | null; gone: boolean; failure: unknown };
+
+type LinkedReport = { report: FieldVisitReport | null; waiting: boolean; gone: boolean; failure: unknown; retry: () => void };
+
+function useLinkedReport(workshopId: string, reportId: string | null, loaded: FieldVisitReport[] | null): LinkedReport {
+  const [linked, setLinked] = useState<Linked | null>(null);
+  const [round, setRound] = useState(0);
   const missing = Boolean(reportId && loaded && !loaded.some((item) => item.id === reportId));
   useEffect(() => {
     if (!missing || !reportId) return;
     let cancelled = false;
     fetchReport(reportId)
       .then((report) => {
-        if (!cancelled && report.workshopId === workshopId) setLinked(report);
+        if (cancelled) return;
+        const mine = report.workshopId === workshopId;
+        setLinked({ id: reportId, report: mine ? report : null, gone: !mine, failure: null });
       })
-      .catch(() => {
-        if (!cancelled) setLinked(null);
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        const kind = errorKindOf(error);
+        const gone = kind === "not-found" || kind === "forbidden";
+        setLinked({ id: reportId, report: null, gone, failure: gone ? null : (error ?? new Error("load failed")) });
       });
     return () => {
       cancelled = true;
     };
-  }, [missing, reportId, workshopId]);
-  return linked && linked.id === reportId ? linked : null;
+  }, [missing, reportId, workshopId, round]);
+  const retry = useCallback(() => {
+    setLinked(null);
+    setRound((value) => value + 1);
+  }, []);
+  const current = missing && linked && linked.id === reportId ? linked : null;
+  return {
+    report: current?.report ?? null,
+    waiting: missing && !current,
+    gone: Boolean(current?.gone),
+    failure: current?.failure ?? null,
+    retry
+  };
+}
+
+function useMakeKey(workshopId: string): { key: () => string; settle: () => void } {
+  const pending = useRef<{ workshopId: string; key: string } | null>(null);
+  const key = useCallback(() => {
+    if (pending.current?.workshopId !== workshopId) pending.current = { workshopId, key: mintKey("fvr") };
+    return pending.current.key;
+  }, [workshopId]);
+  const settle = useCallback(() => {
+    pending.current = null;
+  }, []);
+  return { key, settle };
 }
 
 export function FieldVisitReportScreen({ workshopId }: { workshopId: string }) {
@@ -64,15 +98,17 @@ export function FieldVisitReportScreen({ workshopId }: { workshopId: string }) {
   const title = useWorkshopTitle(workshopId);
   const list = useFieldVisitReports(workshopId);
   const linked = useLinkedReport(workshopId, selectedParam, list.items);
+  const makeKey = useMakeKey(workshopId);
   const [making, setMaking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const items = list.items ?? [];
-  const selected = items.find((item) => item.id === selectedParam) ?? linked ?? items[0] ?? null;
+  const listed = items.find((item) => item.id === selectedParam) ?? linked.report;
+  const selected = listed ?? (selectedParam ? null : (items[0] ?? null));
   const shown = useReportDetail(selected);
 
-  function select(id: string) {
-    router.replace(`${pathname}${buildQuery({ r: id })}`, { scroll: false });
+  function select(id: string | null) {
+    router.replace(`${pathname}${buildQuery({ r: id ?? undefined })}`, { scroll: false });
   }
 
   async function make() {
@@ -83,7 +119,8 @@ export function FieldVisitReportScreen({ workshopId }: { workshopId: string }) {
     setMaking(true);
     setProblem(null);
     try {
-      const report = await makeReport(workshopId, mintKey("fvr"));
+      const report = await makeReport(workshopId, makeKey.key());
+      makeKey.settle();
       list.add(report);
       select(report.id);
     } catch (error) {
@@ -103,10 +140,23 @@ export function FieldVisitReportScreen({ workshopId }: { workshopId: string }) {
   let body;
   if (list.failure && list.items === null) {
     body = <ApiErrorState error={list.failure} noun="reports" onRetry={list.retry} />;
-  } else if (list.items === null) {
+  } else if (list.items === null || (!selected && linked.waiting)) {
     body = (
       <div role="status" className="panel p-4 text-sm text-ink-500">
         {REPORT_COPY.loading}
+      </div>
+    );
+  } else if (!selected && linked.failure) {
+    body = <ApiErrorState error={linked.failure} noun="report" onRetry={linked.retry} />;
+  } else if (!selected && selectedParam) {
+    body = (
+      <div className="grid gap-4">
+        <EmptyState title={REPORT_COPY.gone} body={REPORT_COPY.goneBody} />
+        <ActionGroup>
+          <button type="button" className="field-button" onClick={() => select(null)}>
+            {REPORT_COPY.allReports}
+          </button>
+        </ActionGroup>
       </div>
     );
   } else if (!selected) {

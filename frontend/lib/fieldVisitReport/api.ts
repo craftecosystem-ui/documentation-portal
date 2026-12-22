@@ -104,6 +104,12 @@ export type ReportPage = { items: FieldVisitReport[]; nextCursor: string | null;
 
 export const REPORT_POLL_MS = 3000;
 export const REPORT_POLL_LIMIT_MS = 5 * 60 * 1000;
+export const REPORT_POLL_FAILURES_MAX = 5;
+export const REPORT_POLL_BACKOFF_MAX_MS = 30_000;
+
+export function pollBackoff(failures: number): number {
+  return Math.min(REPORT_POLL_BACKOFF_MAX_MS, REPORT_POLL_MS * 2 ** failures);
+}
 
 export function isPending(report: Pick<FieldVisitReport, "status">): boolean {
   return report.status === "QUEUED" || report.status === "RUNNING";

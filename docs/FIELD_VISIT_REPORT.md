@@ -12,13 +12,20 @@ in the designer portal and copied to the Field Repository with
 | Action | Who |
 |---|---|
 | Make a report | admins, and anyone with contribute or edit access to the workshop (`resolve_workshop_access`) |
-| See the list, open one, download | anyone who can open the workshop |
+| See the list, open one, download | view access to the workshop, and then the archive's rule for a shared answer (`views.may_open`): the person who asked for the report and content admins always; anyone else only a finished report whose every source they can read |
+
+A report's sources are stored on it when it is published: the recordings behind each summary, the
+cited recordings, the photos and the portraits. The list leaves out reports a person cannot open,
+opening or downloading one answers 404, and the citations and photos in what is returned are cut to
+the ones the reader can open.
 
 ## Limits
 
 - Five reports a day per person (`REPORTS_DAILY_LIMIT` in `backend/app/services/field_visit_report/store.py`).
 - Each section summary is one archive answer and counts against the asker's daily archive questions.
-  Before queueing, the server asks `cap.ensure_room(user, needed=<sections without a stored summary>)`.
+  Before queueing, the server asks `cap.ensure_room(user)`: room for one more question is enough.
+  When the day's questions run out part way, the report finishes with the rest marked to follow,
+  and making it again the next day reuses what was written and asks only for the rest.
 - Either refusal is a 429 with `detail` and `retryAfterSeconds`.
 - A `clientKey` makes a retried request return the report it already made.
 
@@ -28,18 +35,20 @@ in the designer portal and copied to the Field Repository with
 |---|---|
 | Questionnaire | the workshop's primary binding, else the questionnaire most of its live interviews use |
 | Sections | the questionnaire's sections, in order |
-| Recordings | the archive's `WORKSHOP` scope, then the archive's consent gate; refused or unreadable recordings are never sent and never quoted |
+| Recordings | the archive's `WORKSHOP` scope, cut to the recordings the person asking can read, then the archive's consent gate; refused or unreadable recordings are never sent and never quoted |
 | Summaries | `engine.synthesise_section`, one call per section that has at least one recording left after the consent gate |
 | Interviews and the coverage matrix | `coverage.session_progress` per interview |
 | Follow-ups | `coverage.grid` for the workshop's interviewees: partly answered, not asked, waiting for a decision, marked to redo or review |
 | Consent | the newest artisan consent row per person: refused or withdrawn, not yet asked (no row, or a pre-ticked default never confirmed), or on file |
-| Photos | the workshop's images that are not removed or rejected, the cleaned copy when there is one, never both; at most 24 in the file |
-| Portraits | each interviewee's oldest photo |
+| Photos | the workshop's images that are not removed or rejected and that the person asking can read, the cleaned copy when there is one, never both; at most 24 in the file |
+| Portraits | each interviewee's oldest photo that the person asking can read |
 
 ## Reuse
 
-Every section summary is saved on the report as soon as it returns, keyed by the section and the
-exact recordings, transcript versions and consent verdicts it was written from. A later report of
+Every section summary is saved on the report as soon as it returns, keyed by the section, the
+recordings the person asking could read, the text of their current transcripts (so an edit in place
+changes the key) and the consent verdicts it was written from. Two people share a summary only when
+they read exactly the same recordings. A later report of
 the same workshop reuses a saved summary whose key still matches, so making the report again asks
 only for the sections that changed or never finished. A report that runs out of time hands its
 turn back to the queue without spending an attempt.
@@ -54,8 +63,10 @@ turn back to the queue without spending an attempt.
 4. When summaries cannot be written (the service is down after three tries, the month's
    transcription budget is used up, or the asker's daily questions run out), the report still
    finishes, with a warning saying which sections are waiting and when to make it again.
-5. A storage failure retries with backoff; after three attempts the report is `FAILED` with its
-   reason.
+5. A short limit, such as the hourly allowance for paid calls, puts the report back in the queue
+   until the limit says it may try again, for up to three attempts.
+6. Any other failure in a pass is logged and retried with backoff; after three attempts the report
+   is `FAILED` with its reason.
 
 The PDF draws with the Noto faces in `backend/app/services/datareport/fonts` and shapes Indic text
 with HarfBuzz, so Odia, Bengali, Devanagari and the rupee sign print on any host.
@@ -94,6 +105,11 @@ Both show the newest report, the list of earlier ones, progress while one is bui
 itself: at a glance, who was interviewed, coverage, findings with their quotes, outstanding
 follow-ups and consent. A finished report downloads as PDF or Word. Share sends a link to the
 screen on the web and the PDF on Android. The screen polls every 3 seconds for 5 minutes while a report is queued or running.
+A failed poll tries again with a growing wait, up to 30 seconds. After five failures in a row, or
+at 5 minutes, polling stops and **Check again** appears. A report that is linked or was selected but
+can no longer be opened shows "This report is no longer available." with a way back to all reports.
+**Make report** keeps one client key until a request succeeds, so a retry after a timeout returns
+the report already made instead of a second one.
 
 Screen analytics names the screen `workshop.report`. Making a report counts as `export` and a
 download as `download` through the request rules in `shared/analytics-actions.json`; the web
