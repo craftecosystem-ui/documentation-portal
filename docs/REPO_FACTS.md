@@ -154,8 +154,8 @@ parametrised cases expand. Neither the backend suite nor the e2e suite is a CI g
 |---|---|---|---|---|
 | `backend/app` | 451 | 117,147 | 451 | 117,147 |
 | `frontend/app` | 105 | 18,527 | 105 | 18,527 |
-| `frontend/components` | 433 | 82,750 | 433 | 82,750 |
-| `frontend/lib` | 265 | 52,450 | 265 | 52,450 |
+| `frontend/components` | 433 | 83,043 | 433 | 83,043 |
+| `frontend/lib` | 265 | 52,540 | 265 | 52,540 |
 | `android/app/src/main/java` | 445 | 124,261 | 445 | 124,261 |
 
 Two columns because the two numbers get quoted interchangeably and disagree by however much work is

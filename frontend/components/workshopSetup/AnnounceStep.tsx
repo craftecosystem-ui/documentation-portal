@@ -14,6 +14,7 @@ export type PreviewState = { loading: boolean; error: string | null; preview: An
 export function AnnounceStep({
   draft,
   selfId,
+  anyone,
   directory,
   preview,
   onPreview,
@@ -21,6 +22,7 @@ export function AnnounceStep({
 }: {
   draft: SetupDraft;
   selfId: string | null;
+  anyone: boolean;
   directory: DirectoryPerson[] | null;
   preview: PreviewState;
   onPreview: () => void;
@@ -29,13 +31,14 @@ export function AnnounceStep({
   const options = useMemo(() => {
     const seen = new Set<string>();
     const rows: { value: string; label: string }[] = [];
-    for (const person of [...draft.team.map((member) => ({ id: member.userId, name: member.name, email: member.email })), ...(directory ?? [])]) {
+    const team = draft.team.map((member) => ({ id: member.userId, name: member.name, email: member.email }));
+    for (const person of anyone ? [...team, ...(directory ?? [])] : team) {
       if (seen.has(person.id)) continue;
       seen.add(person.id);
       rows.push({ value: person.id, label: personLabel(person) });
     }
     return rows;
-  }, [draft.team, directory]);
+  }, [anyone, draft.team, directory]);
 
   const teamDefault = teamRecipients(draft.team, selfId);
 
@@ -71,7 +74,7 @@ export function AnnounceStep({
               onChange={(recipients) => onChange({ recipients, recipientsTouched: true })}
               options={options}
               placeholder="Choose people"
-              emptyLabel="Nobody to choose"
+              emptyLabel={anyone ? "Nobody to choose" : "Add people to the team first"}
               ariaLabel="Send to"
               searchable
             />
