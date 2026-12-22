@@ -135,6 +135,8 @@ identically (`shared/signin-role-contract.json`, `tests/test_signin_role_contrac
 | Approve a **late** (out-of-window) submission | `set_review_status` | ⬜ | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
 | Create or edit a **craft** | `require_craft_manager` | ⬜ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
 | Create or edit a **workshop** | `require_workshop_manager` | ⬜ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
+| **Set up a field visit** (§4.1.1) | `workshop_setup.may_set_up` (`require_workshop_manager`'s rank) | ⬜ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
+| **Announce** a workshop to chosen people (§4.1.1) | `workshop_setup.may_announce` | Edit | Edit | Edit | Edit | ✅ | ✅ |
 | Create a new, empty **questionnaire** | `require_questionnaire_manager` | grant | grant | grant | ✅ | ✅ | ✅ |
 | Edit a **questionnaire** (rename; add, edit, reorder sections and questions; its workbook) | `assert_may_edit_form`: its author or a content admin | author | author | author | author | ✅ | ✅ |
 | Retire / delete a **questionnaire**, its sections, its questions | `assert_may_delete_from_form`: its author or a content admin | author | author | author | author | ✅ | ✅ |
@@ -546,6 +548,32 @@ assignment curates it, and from then on the roster is the gate. That is what
 `workshop_is_curated` decides, and it is what stops adding the feature from locking everyone out of
 every existing workshop.
 
+### 4.1.1 Field-visit setup (`POST /workshops/setup`)
+
+The setup wizard creates a workshop and, in the same call, its questionnaire, its team, an optional
+placeholder interviewee and the announcement. Whoever may open a workshop in this portal may run it
+(`workshop_setup.may_set_up`). Every write lands on the workshop that call created: the workshop is
+found by the caller's own `clientKey`, and a key held by another account is a 403.
+
+- **Team.** The caller grants `GRANTED` rows on that new workshop at the level they choose. This is
+  the one door through which a non-admin writes assignment rows, and it opens only on a workshop
+  they have just set up.
+- **Copying a team.** Another workshop's team may be copied by an admin, by that workshop's creator,
+  or by someone holding a `GRANTED` `EDIT` row on it (`workshop_setup.may_copy_roster`); anyone else
+  is refused with a 403, and the same rule decides which workshops the wizard offers as sources.
+  Only `GRANTED` rows are copied, each keeping its `accessLevel`; a person added by hand overrides
+  the copied level. A non-admin caller who builds a team gets their own `EDIT` row, so curating
+  the workshop never locks its creator out.
+- **Questionnaire.** The copied or built questionnaire belongs to the caller and becomes the new
+  workshop's primary questionnaire. Sharing it with everyone stays a content-admin decision.
+- **Announcement.** `POST /workshops/{id}/announce` takes admins and the workshop's `EDIT` holders
+  (`resolve_workshop_access(...).at_least("EDIT")`). Each person gets one e-mail and one
+  notification per workshop, however often it is sent.
+- **Placeholder interviewee.** An `Artisan` with `isPlaceholder` set, created under the caller's
+  ordinary status policy. It is left out of the dashboard counts, the coverage grid and duplicate
+  scoring, and it holds no identity numbers, so the cross-portal lookup never finds it. Saving the
+  full artisan form clears the flag.
+
 ### 4.2 Cross-researcher data access — three tiers
 
 `DataAccessGrant` is owner-to-grantee, one row per pair (`@@unique([ownerId, granteeId])`), and it is
@@ -620,6 +648,7 @@ every one of these routes is reachable by typing the URL.
 | `/review` | `canReview` | `require_reviewer` |
 | `/data` | `canDownloadDataset` | `require_dataset_downloader` |
 | `/artisans/new`, `/products/new`, `/tools/new` | `canCreateRecords` | `require_record_creator` |
+| `/workshops/setup` | `canManageWorkshops` — the field-visit setup wizard (§4.1.1) | `workshop_setup.may_set_up` (`require_workshop_manager`'s rank) on every `/workshops/setup` route |
 
 Anything unlisted is open to any signed-in user, which is the correct default for read surfaces.
 Matching is by path segment and the **longest** rule wins, so `/artisans/new` can be stricter than

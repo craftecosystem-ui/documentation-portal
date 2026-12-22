@@ -208,6 +208,13 @@ export const ROUTE_GUARDS: RouteGuard[] = [
     gate: "require_usage_reader",
     title: "Admin access required",
     message: "Admins only."
+  },
+  {
+    path: "/workshops/setup",
+    can: canManageWorkshops,
+    gate: "require_workshop_manager (workshop_setup.may_set_up)",
+    title: "Professor access required",
+    message: "Ask a professor or an admin to set up the visit."
   }
 ];
 
