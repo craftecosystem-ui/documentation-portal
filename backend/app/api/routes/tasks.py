@@ -41,7 +41,6 @@ from app.services.task_status_trail import (
     known_trail,
     load_status_trail,
     record_status_change,
-    task_history,
 )
 
 logger = logging.getLogger(__name__)
@@ -704,7 +703,7 @@ def serialize_with_trail(
     trail: StatusTrail,
 ) -> dict[str, Any]:
     payload = serialize_task(task, artisan_map, section_map, derived)
-    apply_status_trail(payload, task, trail)
+    apply_status_trail(payload, task, trail, user_brief)
     return payload
 
 
@@ -1277,21 +1276,6 @@ async def get_task(task_id: str, current_user: Any = Depends(get_current_user)) 
     return (await serialize_tasks([task]))[0]
 
 
-@router.get("/{task_id}/history")
-async def get_task_history(task_id: str, current_user: Any = Depends(get_current_user)) -> dict[str, Any]:
-    task = await require_task(task_id)
-    if (
-        task.assigneeId != current_user.id
-        and task.createdById != current_user.id
-        and not is_content_admin(current_user)
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the assignee, the creator, or an admin can view this task",
-        )
-    return await task_history(task.id)
-
-
 PENDING_REVIEW_KINDS = ("artisan", "product", "tool", "process", "questionnaire")
 PENDING_LIST_LIMIT = 20
 
@@ -1371,8 +1355,8 @@ async def update_task(
     new_status = data.get("status")
     if new_status is not None:
         assert_status_value(new_status)
-    if data.get("reason") is None:
-        data.pop("reason", None)
+    if data.get("statusReason") is None:
+        data.pop("statusReason", None)
 
     is_creator = task.createdById == current_user.id
     is_manager = is_admin(current_user) or (is_creator and is_content_admin(current_user))
@@ -1425,7 +1409,7 @@ async def update_task(
         reported = max(0, int(data["progressCount"]))
         data["progressCount"] = min(reported, target) if target else reported
 
-    reason = clean_reason(data.pop("reason", None))
+    reason = clean_reason(data.pop("statusReason", None))
     if reason is not None and not (new_status is not None and is_sent_back(task.status, new_status)):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

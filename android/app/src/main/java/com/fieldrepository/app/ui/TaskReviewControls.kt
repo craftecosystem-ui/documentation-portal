@@ -30,7 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.TaskDto
 
-const val TASK_STATUS_REASON_MAX_LENGTH = 500
+const val TASK_STATUS_REASON_MAX_LENGTH = 1000
 
 typealias TaskReviewAction = (task: TaskDto, next: String, reason: String?, onDone: (String?) -> Unit) -> Unit
 

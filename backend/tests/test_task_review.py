@@ -247,14 +247,14 @@ def test_a_manager_may_send_submitted_work_back(board: _Board, back_to: str) -> 
     response = (
         board.holding(status=SUBMITTED, completedAt=datetime(2026, 9, 10, tzinfo=UTC))
         .as_("ADMIN")
-        .patch("/t1", {"status": back_to, "reason": "  Two sections are still empty.  "})
+        .patch("/t1", {"status": back_to, "statusReason": "  Two sections are still empty.  "})
     )
 
     assert response.status_code == 200, response.text
     written = board.assignedtask.updates[0]
     assert written["status"] == back_to
     assert written["completedAt"] is None
-    assert "reason" not in written
+    assert "statusReason" not in written
     assert board.taskstatuschange.created == [
         {
             "taskId": "t1",
