@@ -25,7 +25,6 @@ import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CheckCircle
@@ -158,13 +157,13 @@ fun taskOverrideConfirm(current: String, next: String, assigneeName: String?): T
         next == TASK_STATUS_DONE -> TaskOverrideCopy(
             title = "Mark this done for them?",
             body = "$whom hasn't handed this in. You'd be marking it finished for them.",
-            note = "If unsure, ask them first.",
+            note = "It shows as marked by you. If unsure, ask them first.",
             confirmLabel = "Mark done for them"
         )
         current == TASK_STATUS_SUBMITTED -> TaskOverrideCopy(
             title = "Send this back?",
             body = "$whom marked this finished. Sending it back reopens it.",
-            note = "Let them know why.",
+            note = "",
             confirmLabel = "Send back"
         )
         else -> TaskOverrideCopy(
@@ -282,7 +281,7 @@ fun taskDueSentence(summary: TaskSummaryDto): String? {
         parts += "${summary.overdueCount} $isAre past $its due date"
     }
     if (summary.dueSoonCount > 0) parts += "${summary.dueSoonCount} due within the next two days"
-    formatDate(summary.nextDueAt).takeIf { it != "-" }?.let { parts += "next due $it" }
+    formatTaskDate(summary.nextDueAt).takeIf { it != "-" }?.let { parts += "next due $it" }
     if (parts.isEmpty()) return null
     return parts.joinToString(" · ") + "."
 }
@@ -444,7 +443,7 @@ private fun parseIsoDate(value: String?): LocalDate? {
         ?: attempt { LocalDate.parse(value.take(10)) }.getOrNull()
 }
 
-private fun formatDate(value: String?): String =
+internal fun formatTaskDate(value: String?): String =
     parseIsoDate(value)?.let {
         attempt { it.format(DateTimeFormatter.ofPattern("dd MMM yyyy")) }.getOrNull()
     } ?: "-"
@@ -686,9 +685,9 @@ fun TaskAdminScreen(
                 report = report,
                 loading = reportLoading,
                 error = reportError,
-                onReview = { task, nextStatus, onDone ->
+                onReview = { task, nextStatus, reason, onDone ->
                     scope.launch {
-                        attempt { repository.reviewTask(task.id, nextStatus) }
+                        attempt { repository.reviewTask(task.id, nextStatus, reason) }
                             .onSuccess {
                                 onDone(null)
                                 refreshAll()
@@ -997,7 +996,7 @@ private fun AssignWorkTab(
                     "No fixed denominator"
                 }
             )
-            SummaryRow("Due", form.dueDate?.let { formatDate(it.toDueInstant()) } ?: "No deadline")
+            SummaryRow("Due", form.dueDate?.let { formatTaskDate(it.toDueInstant()) } ?: "No deadline")
 
             if (!hasWork && hasPeople) {
                 WarningLine(
@@ -1057,7 +1056,7 @@ private fun AccountabilityTab(
     report: TaskProgressReportDto?,
     loading: Boolean,
     error: String?,
-    onReview: (TaskDto, String, (String?) -> Unit) -> Unit
+    onReview: TaskReviewAction
 ) {
     when {
         error != null -> ErrorBanner(error)
@@ -1110,7 +1109,7 @@ private fun AccountabilityTab(
 @Composable
 private fun AssigneeCard(
     row: TaskProgressAssigneeDto,
-    onReview: (TaskDto, String, (String?) -> Unit) -> Unit
+    onReview: TaskReviewAction
 ) {
     var open by remember { mutableStateOf(false) }
     PanelCard {
@@ -1177,7 +1176,7 @@ private fun AssigneeCard(
 private fun AssigneeTaskCard(
     task: TaskDto,
     assigneeName: String?,
-    onReview: (TaskDto, String, (String?) -> Unit) -> Unit
+    onReview: TaskReviewAction
 ) {
     Column(
         modifier = Modifier
@@ -1201,6 +1200,7 @@ private fun AssigneeTaskCard(
             StatusPill(task)
         }
         DueLine(dueAt = task.dueAt, overdue = task.isOverdue)
+        TaskStatusTrail(task)
         ScopeChipsRow(
             recordTypeLabels = task.recordTypeLabels,
             sections = task.sections,
@@ -1247,91 +1247,6 @@ private fun TaskEffectiveProgress(task: TaskDto) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.field.onWarningContainer
             )
-        }
-    }
-}
-
-@Composable
-private fun TaskReviewControls(
-    task: TaskDto,
-    assigneeName: String?,
-    onReview: (TaskDto, String, (String?) -> Unit) -> Unit
-) {
-    val targets = taskOverrideTargets(task.status)
-    if (targets.isEmpty()) return
-
-    var busy by remember(task.id) { mutableStateOf(false) }
-    var error by remember(task.id) { mutableStateOf<String?>(null) }
-    var confirming by remember(task.id) { mutableStateOf<String?>(null) }
-
-    confirming?.let { next ->
-        val copy = taskOverrideConfirm(task.status, next, assigneeName)
-        AlertDialog(
-            onDismissRequest = { confirming = null },
-            title = { Text(copy.title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(copy.body)
-                    Text(
-                        copy.note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirming = null
-                    busy = true
-                    error = null
-                    onReview(task, next) { failure ->
-                        busy = false
-                        error = failure
-                    }
-                }) { Text(copy.confirmLabel) }
-            },
-            dismissButton = { TextButton(onClick = { confirming = null }) { Text("Cancel") } }
-        )
-    }
-
-    HorizontalDivider(color = MaterialTheme.field.hairline)
-    if (taskAwaitingReview(task)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(
-                Icons.Filled.HourglassTop,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                "Handed in" + (formatDate(task.completedAt).takeIf { it != "-" }?.let { " on $it" } ?: "") +
-                    " and waiting on a decision.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-    }
-    error?.let { ErrorBanner(it) }
-    ActionRow {
-        targets.forEach { next ->
-            val approving = next == TASK_STATUS_DONE && task.status == TASK_STATUS_SUBMITTED
-            if (approving) {
-                Button(enabled = !busy, onClick = { confirming = next }) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (busy) "Saving..." else taskOverrideActionLabel(task.status, next))
-                }
-            } else {
-                OutlinedButton(enabled = !busy, onClick = { confirming = next }) {
-                    Icon(
-                        Icons.Filled.AdminPanelSettings,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (busy) "Saving..." else taskOverrideActionLabel(task.status, next))
-                }
-            }
         }
     }
 }
@@ -1417,7 +1332,7 @@ private fun BatchCard(batch: TaskBatchDto, busy: Boolean, onRemove: () -> Unit) 
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            "Sent by ${batch.createdBy?.name ?: "an administrator"} on ${formatDate(batch.createdAt)}" +
+            "Sent by ${batch.createdBy?.name ?: "an administrator"} on ${formatTaskDate(batch.createdAt)}" +
                 if (batch.batchId == null) " · single task" else "",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1784,7 +1699,7 @@ private fun DueLine(dueAt: String?, overdue: Boolean) {
             modifier = Modifier.size(14.dp)
         )
         Text(
-            "Due ${formatDate(dueAt)}" + if (overdue) " — overdue" else "",
+            "Due ${formatTaskDate(dueAt)}" + if (overdue) " — overdue" else "",
             style = MaterialTheme.typography.bodySmall,
             fontWeight = if (overdue) FontWeight.SemiBold else FontWeight.Normal,
             color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
@@ -2079,7 +1994,7 @@ private fun PaginationRow(page: Int, pages: Int, total: Int, onPage: (Int) -> Un
 }
 
 @Composable
-private fun ErrorBanner(message: String) {
+internal fun ErrorBanner(message: String) {
     Text(
         message,
         style = MaterialTheme.typography.bodySmall,

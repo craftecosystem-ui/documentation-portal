@@ -62,10 +62,17 @@ def test_a_refusal_is_classified_for_the_retry_rule(ses: dict[str, Any], error: 
 
 
 def test_task_notices_name_the_task_escape_it_and_offer_the_opt_out() -> None:
-    params = {"recipientName": "Asha", "taskTitle": "Photograph <the> looms", "actorName": "Ravi"}
+    params = {
+        "recipientName": "Asha",
+        "taskTitle": "Photograph <the> looms",
+        "actorName": "Ravi",
+        "reason": "The <warp> shots are blurred",
+    }
     sent_back = mailer.render(mailer.TASK_SENT_BACK, params, settings=_settings())
     assert sent_back.subject == "“Photograph <the> looms” has been sent back to you"
     assert "&lt;the&gt;" in sent_back.html and "<the>" not in sent_back.html
+    assert "The <warp> shots are blurred" in sent_back.text
+    assert "The &lt;warp&gt; shots are blurred" in sent_back.html
     assert "https://repo.example.org/tasks" in sent_back.text
     assert "turn these e-mails off in Settings" in sent_back.text
     assert "waiting for your approval" in mailer.render(mailer.TASK_SUBMITTED, params, settings=_settings()).text

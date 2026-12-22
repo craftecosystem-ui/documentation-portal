@@ -27,6 +27,7 @@ internal object ScreenNames {
         is Screen.AdminHub -> screen.section?.let { of(it) } ?: ScreenId.ADMIN_HUB
         is Screen.RemoteRecord -> ScreenId.REMOTE_RECORD
         Screen.UsageRecording -> ScreenId.SETTINGS_USAGE_RECORDING
+        Screen.ReviewQueue -> ScreenId.REVIEW_QUEUE
     }
 
     fun of(entry: AdminHubEntry): ScreenId = when (entry) {

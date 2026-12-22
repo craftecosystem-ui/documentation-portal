@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ChevronDown, RotateCcw, ShieldCheck, TriangleAlert } from "lucide-react";
 
 import { EmptyState } from "@/components/EmptyState";
@@ -18,7 +18,8 @@ import {
   taskDecisionLabel,
   taskStatusText,
   TaskKindBadge,
-  TaskStatusPill
+  TaskStatusPill,
+  TaskStatusTrail
 } from "@/components/tasks/TaskPrimitives";
 import type {
   FieldTask,
@@ -34,6 +35,7 @@ import { TaskPendingRecords } from "@/components/tasks/TaskPendingRecords";
 
 type OverrideMark = { next: TaskOverrideTarget; from: TaskStatus };
 type OverrideMarks = Record<string, OverrideMark>;
+type OverrideFn = (task: FieldTask, next: TaskOverrideTarget, assigneeName?: string | null, reason?: string) => void;
 
 function TaskOverrideControls({
   task,
@@ -48,10 +50,40 @@ function TaskOverrideControls({
   busy: boolean;
   mark?: OverrideMark;
   error?: string | null;
-  onOverride: (task: FieldTask, next: TaskOverrideTarget, assigneeName?: string | null) => void;
+  onOverride: OverrideFn;
 }) {
   const targets = overrideTargets(task.status);
   const reviewing = task.status === "SUBMITTED";
+  const [returning, setReturning] = useState<TaskOverrideTarget | null>(null);
+  const [reason, setReason] = useState("");
+  const reasonId = useId();
+  const who = assigneeName || "the assignee";
+  const returnCopy = returning
+    ? overrideConfirmCopy({
+        next: returning,
+        from: task.status,
+        assigneeName,
+        taskTitle: task.title,
+        targetCount: task.targetCount,
+        progressCount: task.progressCount ?? 0,
+        derivedCount: task.derivedCount
+      })
+    : null;
+
+  function choose(next: TaskOverrideTarget) {
+    if (next === "DONE") {
+      onOverride(task, next, assigneeName);
+      return;
+    }
+    setReason("");
+    setReturning(next);
+  }
+
+  function sendBack() {
+    if (!returning) return;
+    onOverride(task, returning, assigneeName, reason.trim() || undefined);
+    setReturning(null);
+  }
 
   if (!targets.length && !mark && !error) return null;
 
@@ -74,13 +106,36 @@ function TaskOverrideControls({
             {assigneeName || "The assignee"} marked this finished. Check the figures above, then decide.
           </>
         ) : (
-          <>
-            This is saved in {assigneeName || "the assignee"}&apos;s name.
-          </>
+          <>Changes here show as made by you.</>
         )}
       </p>
 
-      {targets.length ? (
+      {returning && returnCopy ? (
+        <div className="grid gap-2 rounded-md border border-line-200 bg-card p-3">
+          <p className="text-sm text-ink-700">{returnCopy.body}</p>
+          {returnCopy.note ? <p className="text-xs leading-5 text-ink-500">{returnCopy.note}</p> : null}
+          <label className="field-label" htmlFor={reasonId}>
+            Note for {who} (optional)
+          </label>
+          <textarea
+            id={reasonId}
+            className="field-input"
+            rows={3}
+            maxLength={1000}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+          <ButtonRow size="sm" align="start">
+            <button type="button" className={rowAction("neutral")} disabled={busy} onClick={sendBack}>
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+              {busy ? "Saving..." : returnCopy.confirmLabel}
+            </button>
+            <button type="button" className={rowAction("neutral")} disabled={busy} onClick={() => setReturning(null)}>
+              Cancel
+            </button>
+          </ButtonRow>
+        </div>
+      ) : targets.length ? (
         <ButtonRow size="sm" align="start">
           {targets.map((next) => (
             <button
@@ -88,7 +143,7 @@ function TaskOverrideControls({
               type="button"
               className={rowAction(next === "DONE" ? "positive" : "neutral")}
               disabled={busy}
-              onClick={() => onOverride(task, next, assigneeName)}
+              onClick={() => choose(next)}
             >
               {next === "DONE" ? (
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
@@ -135,7 +190,7 @@ function AssigneeRow({
   busyTaskId: string | null;
   marks: OverrideMarks;
   errors: Record<string, string>;
-  onOverride: (task: FieldTask, next: TaskOverrideTarget, assigneeName?: string | null) => void;
+  onOverride: OverrideFn;
 }) {
   const [open, setOpen] = useState(false);
   const userId = row.user?.id ?? "unknown";
@@ -200,6 +255,9 @@ function AssigneeRow({
                 </div>
                 <TaskStatusPill status={task.status} label={task.statusLabel} />
               </div>
+              <div className="mt-2 grid">
+                <TaskStatusTrail task={task} />
+              </div>
               <div className="mt-2">
                 <ScopeChips
                   recordTypeLabels={task.recordTypeLabels}
@@ -259,25 +317,27 @@ export function AccountabilityBoard({
   const [marks, setMarks] = useState<OverrideMarks>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  async function override(task: FieldTask, next: TaskOverrideTarget, assigneeName?: string | null) {
+  async function override(task: FieldTask, next: TaskOverrideTarget, assigneeName?: string | null, reason?: string) {
     const from: TaskStatus = task.status;
-    const copy = overrideConfirmCopy({
-      next,
-      from,
-      assigneeName,
-      taskTitle: task.title,
-      targetCount: task.targetCount,
-      progressCount: task.progressCount ?? 0,
-      derivedCount: task.derivedCount
-    });
-    const ok = await confirm({
-      title: copy.title,
-      body: copy.body,
-      note: copy.note,
-      confirmLabel: copy.confirmLabel,
-      tone: "warning"
-    });
-    if (!ok) return;
+    if (next === "DONE") {
+      const copy = overrideConfirmCopy({
+        next,
+        from,
+        assigneeName,
+        taskTitle: task.title,
+        targetCount: task.targetCount,
+        progressCount: task.progressCount ?? 0,
+        derivedCount: task.derivedCount
+      });
+      const ok = await confirm({
+        title: copy.title,
+        body: copy.body,
+        note: copy.note,
+        confirmLabel: copy.confirmLabel,
+        tone: "warning"
+      });
+      if (!ok) return;
+    }
 
     setBusyTaskId(task.id);
     setErrors((prev) => {
@@ -285,7 +345,10 @@ export function AccountabilityBoard({
       return rest;
     });
     try {
-      await apiFetch(`/tasks/${task.id}`, { method: "PATCH", body: JSON.stringify({ status: next }) });
+      await apiFetch(`/tasks/${task.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(reason ? { status: next, statusReason: reason } : { status: next })
+      });
       setMarks((prev) => ({ ...prev, [task.id]: { next, from } }));
       onOverridden?.();
     } catch (err) {

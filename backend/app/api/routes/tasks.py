@@ -32,6 +32,16 @@ from app.services.questionnaire_instruments import (
 from app.services.record_filters import artisan_workshop_clause
 from app.services.records import clean_data, public_encode
 from app.services.task_status import LIVE_STATUSES, SUBMITTED
+from app.services.task_status_trail import (
+    NO_TRAIL,
+    StatusTrail,
+    apply_status_trail,
+    clean_reason,
+    is_sent_back,
+    known_trail,
+    load_status_trail,
+    record_status_change,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -670,10 +680,31 @@ def serialize_task(
     return payload
 
 
-async def serialize_tasks(tasks: list[Any], with_derived: bool = True) -> list[dict[str, Any]]:
-    artisan_map, section_map = await load_scope_lookups(tasks)
-    derived = await derive_progress(tasks) if with_derived else {}
-    return [serialize_task(task, artisan_map, section_map, derived) for task in tasks]
+async def _no_derived() -> dict[str, dict[str, Any]]:
+    return {}
+
+
+async def serialize_tasks(
+    tasks: list[Any], with_derived: bool = True, trail: StatusTrail | None = None
+) -> list[dict[str, Any]]:
+    (artisan_map, section_map), derived, status_trail = await gather_reads(
+        load_scope_lookups(tasks),
+        derive_progress(tasks) if with_derived else _no_derived(),
+        load_status_trail(tasks) if trail is None else known_trail(trail),
+    )
+    return [serialize_with_trail(task, artisan_map, section_map, derived, status_trail) for task in tasks]
+
+
+def serialize_with_trail(
+    task: Any,
+    artisan_map: dict[str, Any],
+    section_map: dict[str, Any],
+    derived: dict[str, dict[str, Any]],
+    trail: StatusTrail,
+) -> dict[str, Any]:
+    payload = serialize_task(task, artisan_map, section_map, derived)
+    apply_status_trail(payload, task, trail, user_brief)
+    return payload
 
 
 def batch_summary(tasks: list[Any], serialized: list[dict[str, Any]]) -> dict[str, Any]:
@@ -731,6 +762,7 @@ def batch_summary(tasks: list[Any], serialized: list[dict[str, Any]]) -> dict[st
                 "percentComplete": item.get("percentComplete"),
                 "effectivePercent": item.get("effectivePercent"),
                 "completedAt": public_encode(task.completedAt),
+                "statusChange": item.get("statusChange"),
             }
             for task, item in zip(tasks, serialized, strict=True)
         ],
@@ -755,7 +787,7 @@ async def create_task(payload: TaskCreate, current_user: Any = Depends(require_c
     data["sectionIds"] = scope.sectionIds
     data["createdById"] = current_user.id
     created = await db.assignedtask.create(data=data, include=INCLUDE)
-    return (await serialize_tasks([created]))[0]
+    return (await serialize_tasks([created], trail=NO_TRAIL))[0]
 
 
 @router.post("/batch", status_code=status.HTTP_201_CREATED)
@@ -802,7 +834,7 @@ async def create_task_batch(
         await db.assignedtask.find_many(where={"batchId": batch_id}, include=INCLUDE, order={"id": "asc"}),
         key=lambda task: position.get(task.assigneeId, len(position)),
     )
-    tasks = await serialize_tasks(created)
+    tasks = await serialize_tasks(created, trail=NO_TRAIL)
     return {
         "batchId": batch_id,
         "title": title,
@@ -1323,6 +1355,8 @@ async def update_task(
     new_status = data.get("status")
     if new_status is not None:
         assert_status_value(new_status)
+    if data.get("statusReason") is None:
+        data.pop("statusReason", None)
 
     is_creator = task.createdById == current_user.id
     is_manager = is_admin(current_user) or (is_creator and is_content_admin(current_user))
@@ -1375,6 +1409,13 @@ async def update_task(
         reported = max(0, int(data["progressCount"]))
         data["progressCount"] = min(reported, target) if target else reported
 
+    reason = clean_reason(data.pop("statusReason", None))
+    if reason is not None and not (new_status is not None and is_sent_back(task.status, new_status)):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A reason can only go with sending a task back.",
+        )
+
     if new_status is not None:
         if new_status in {SUBMITTED, "DONE"}:
             if task.status not in {SUBMITTED, "DONE"}:
@@ -1386,13 +1427,24 @@ async def update_task(
 
     if not data:
         return (await serialize_tasks([task]))[0]
-    updated = await db.assignedtask.update(where={"id": task_id}, data=data, include=INCLUDE)
+    async with db.tx() as tx:
+        updated = await tx.assignedtask.update(where={"id": task_id}, data=data, include=INCLUDE)
+        if new_status is not None and new_status != task.status:
+            await record_status_change(
+                tx,
+                task_id=task.id,
+                from_status=task.status,
+                to_status=new_status,
+                actor_id=current_user.id,
+                reason=reason,
+            )
     await notify_task_change(
         updated,
         before=str(getattr(task.status, "value", task.status) or ""),
         after=data.get("status"),
         actor=current_user,
         by_manager=is_manager,
+        reason=reason,
     )
     return (await serialize_tasks([updated]))[0]
 

@@ -27,6 +27,7 @@ from app.services.datareport.contract import (
     Rich,
     Sheet,
 )
+from app.services.rich_text import plain_if_document
 
 BRAND = "762CB1"
 BRAND_DARK = "4C1D72"
@@ -954,6 +955,7 @@ class _SheetState:
         if isinstance(value, Rich):
             self._rich(col, value, row_kind, fmt)
             return
+        value = plain_if_document(value)
         kind = column.kind
         if kind in ("date", "datetime"):
             moment = value

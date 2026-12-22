@@ -12,6 +12,9 @@ import com.fieldrepository.app.analytics.ScreenTracker
 import com.fieldrepository.app.analytics.TrackScreen
 import com.fieldrepository.app.analytics.trackAction
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.data.BulkReviewSend
+import com.fieldrepository.app.data.ReviewRefusal
+import com.fieldrepository.app.data.ReviewSend
 import com.fieldrepository.app.questionnaire.portal.sessionLocationCard
 import com.fieldrepository.app.questionnaire.ui.LocalSessionLocationCard
 import com.fieldrepository.app.transcript.data.SpokenLanguageChoices
@@ -128,6 +131,8 @@ import com.fieldrepository.app.ui.ReviewFeedbackCopy
 import com.fieldrepository.app.ui.ReviewNoteBanner
 import com.fieldrepository.app.ui.RecordReviewBar
 import com.fieldrepository.app.ui.LocalMediaReview
+import com.fieldrepository.app.ui.RecordStatusBadge
+import com.fieldrepository.app.ui.TaskStatusTrail
 import com.fieldrepository.app.ui.MediaRejectAction
 import com.fieldrepository.app.ui.MediaReviewScope
 import com.fieldrepository.app.ui.ReviewReasonPicker
@@ -494,6 +499,8 @@ import com.fieldrepository.app.ui.dataFolderArtisan
 import com.fieldrepository.app.ui.FieldRepositoryTheme
 import com.fieldrepository.app.ui.MapScreen
 import com.fieldrepository.app.ui.RecordProseField
+import com.fieldrepository.app.ui.recordPlainFromStored
+import com.fieldrepository.app.ui.looksLikeRichDocument
 import com.fieldrepository.app.ui.RecordFormKind
 import com.fieldrepository.app.ui.recordDictationFor
 import com.fieldrepository.app.ui.WorkshopScopeSelect
@@ -754,7 +761,7 @@ private val ScreenSaver = Saver<Screen, String>(
 private val restorableObjects: Map<String, Screen> = listOf(
     Screen.MyActivity, Screen.ToolAssign, Screen.Feedback, Screen.Notifications, Screen.Settings,
     Screen.Appearance, Screen.MyAiKeys, Screen.TwoStepVerification, Screen.DataBrowser,
-    Screen.UsageRecording
+    Screen.UsageRecording, Screen.ReviewQueue
 ).associateBy { it.toString() }
 
 private fun encodeScreen(screen: Screen): String = when (screen) {
@@ -834,6 +841,7 @@ internal sealed interface Screen {
     data class AdminHub(val section: AdminHubEntry? = null) : Screen
     data class RemoteRecord(val type: String, val id: String, val from: Screen? = null) : Screen
     data object UsageRecording : Screen
+    data object ReviewQueue : Screen
 }
 
 internal data class Prefill(
@@ -1773,7 +1781,7 @@ private fun HomeScreen(
             NavDestination.CONSOLIDATED_QUESTIONNAIRE -> screen = screenFor(EntryMode.CONSOLIDATED_QUESTIONNAIRE)
             NavDestination.SHARE_DATA_ACCESS -> screen = screenFor(EntryMode.SHARING)
             NavDestination.ASSIGN_TOOLS -> screen = Screen.ToolAssign
-            NavDestination.REVIEW -> screen = screenFor(EntryMode.VIEW_DATA)
+            NavDestination.REVIEW -> screen = if (canReview) Screen.ReviewQueue else screenFor(EntryMode.VIEW_DATA)
             NavDestination.SETTINGS_HUB -> screen = Screen.AdminHub()
             NavDestination.ACCESS_ROSTER -> screen = Screen.AdminHub(AdminHubEntry.ACCESS_ROSTER)
             NavDestination.MANAGE_USERS -> screen = screenFor(EntryMode.USERS)
@@ -1813,6 +1821,7 @@ private fun HomeScreen(
             is Screen.RemoteRecord -> s.from ?: Screen.Dashboard
             is Screen.Dashboard -> Screen.Dashboard
             is Screen.UsageRecording -> Screen.Appearance
+            is Screen.ReviewQueue -> Screen.Dashboard
         }
         scrollRestoreFor = if (leaving is Screen.View || leaving is Screen.Edit || leaving is Screen.RemoteRecord) target else null
         screen = target
@@ -1842,6 +1851,7 @@ private fun HomeScreen(
             "Admin tools"
         }
         is Screen.UsageRecording -> null
+        is Screen.ReviewQueue -> "Review"
     }
 
     val currentDestination: NavDestination? = when (val s = screen) {
@@ -1861,6 +1871,7 @@ private fun HomeScreen(
         }
         is Screen.Settings -> null
         is Screen.RemoteRecord -> null
+        is Screen.ReviewQueue -> NavDestination.REVIEW
         is Screen.Browse, is Screen.Edit, is Screen.View -> null
         is Screen.Create -> when (s.mode) {
             EntryMode.ARTISAN -> NavDestination.RECORD_ARTISAN
@@ -1876,7 +1887,7 @@ private fun HomeScreen(
             EntryMode.MAP -> NavDestination.MAP
             EntryMode.CONSOLIDATED_QUESTIONNAIRE -> NavDestination.CONSOLIDATED_QUESTIONNAIRE
             EntryMode.SHARING -> NavDestination.SHARE_DATA_ACCESS
-            EntryMode.VIEW_DATA -> NavDestination.REVIEW
+            EntryMode.VIEW_DATA -> null
             EntryMode.USERS -> NavDestination.MANAGE_USERS
             EntryMode.DATA_BROWSER -> NavDestination.VIEW_DATA
             EntryMode.WORKSHOP_ACCESS -> null
@@ -2213,7 +2224,7 @@ private fun HomeScreen(
                         screen = Screen.Create(EntryMode.SEARCH, searchFocus = recordType)
                     },
                     onOpenReviews = if (canReview) {
-                        ({ message = null; screen = Screen.AdminHub(AdminHubEntry.REVIEWS) })
+                        ({ message = null; screen = Screen.ReviewQueue })
                     } else null,
                     onOpenMyActivity = { message = null; screen = Screen.MyActivity },
                     onOpenRecord = { mode, recordId -> openRecordView(mode, recordId) },
@@ -2314,14 +2325,12 @@ private fun HomeScreen(
                 )
                 EntryMode.VIEW_DATA -> ViewDataScreen(
                     repository = repository,
-                    canReview = canReview,
                     masterAdmin = isMasterAdmin,
                     isAdmin = isAdmin,
                     adminChrome = adminChrome,
                     showProvenance = canViewProvenance,
                     canDownloadDataset = canDownloadDataset,
                     onOpenDataBrowser = { message = null; screen = Screen.DataBrowser },
-                    onOpenRecord = { mode, recordId -> openRecordView(mode, recordId) },
                     onError = { showMessage(it) }
                 )
                 EntryMode.SEARCH -> {
@@ -2504,7 +2513,7 @@ private fun HomeScreen(
                         link.startsWith("/digest/") -> Unit
                         else -> when (notificationTarget(link)) {
                             NotificationTarget.TASKS -> screen = screenFor(EntryMode.TASKS)
-                            NotificationTarget.REVIEW -> screen = screenFor(EntryMode.VIEW_DATA)
+                            NotificationTarget.REVIEW -> screen = Screen.ReviewQueue
                             NotificationTarget.SETTINGS -> screen = Screen.Appearance
                             null -> Unit
                         }
@@ -2554,6 +2563,15 @@ private fun HomeScreen(
 
             is Screen.Appearance, is Screen.MyAiKeys, is Screen.TwoStepVerification, is Screen.DataBrowser -> Unit
             is Screen.UsageRecording -> Unit
+            is Screen.ReviewQueue -> if (canReview) {
+                ReviewApprovalCard(
+                    repository = repository,
+                    onOpenRecord = { mode, recordId -> openRecordView(mode, recordId) },
+                    onError = { showMessage(it) }
+                )
+            } else {
+                LaunchedEffect(Unit) { screen = screenFor(EntryMode.VIEW_DATA) }
+            }
         }
 
                 }
@@ -8673,10 +8691,11 @@ private fun ToolAssignScreen(
 
 @Composable
 private fun DetailRow(label: String, value: String?) {
-    if (!value.isNullOrBlank()) {
+    val plain = remember(value) { value?.let(::recordPlainFromStored) }
+    if (!plain.isNullOrBlank()) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(label, color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(120.dp))
-            Text(value, color = Body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(plain, color = Body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -8694,6 +8713,7 @@ private fun MediaWithTranscript(context: Context, media: MediaFileDto, repositor
         )
     }
     com.fieldrepository.app.questionnaire.ui.RecordingChips(media.questionnaireChips, onChip = QuestionnaireV2Nav::openRecordings)
+    media.status?.takeIf { it.isNotBlank() }?.let { RecordStatusBadge(it) }
     MediaRejectAction(mediaId = media.id, label = media.caption?.takeIf { it.isNotBlank() } ?: media.originalFilename)
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -9699,14 +9719,12 @@ private fun AdminHubScreen(
 @Composable
 private fun ViewDataScreen(
     repository: FieldRepository,
-    canReview: Boolean = false,
     masterAdmin: Boolean = false,
     isAdmin: Boolean = false,
     adminChrome: Boolean = true,
     showProvenance: Boolean = false,
     canDownloadDataset: Boolean = false,
     onOpenDataBrowser: (() -> Unit)? = null,
-    onOpenRecord: ((EntryMode, String) -> Unit)? = null,
     onError: (String) -> Unit
 ) {
     var mode by remember { mutableStateOf(EntryMode.ARTISAN) }
@@ -9879,9 +9897,6 @@ private fun ViewDataScreen(
         onOpenDataBrowser?.let { DataBrowserEntryCard(onOpen = it) }
         DatasetDownloadCard(repository = repository, onError = onError)
     }
-    if (canReview && !(isAdmin && adminChrome)) {
-        ReviewApprovalCard(repository = repository, onOpenRecord = onOpenRecord, onError = onError)
-    }
 }
 
 private data class ReviewField(val key: String, val label: String, val multiline: Boolean = false)
@@ -10000,6 +10015,7 @@ private fun ReviewApprovalCard(
     onError: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var pending by remember { mutableStateOf<List<PendingReviewDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var info by remember { mutableStateOf<String?>(null) }
@@ -10048,14 +10064,17 @@ private fun ReviewApprovalCard(
         scope.launch {
             bulkBusy = true
             val rows = selected.values.toList()
-            attempt { repository.bulkApprove(rows) }
-                .onSuccess { answer ->
-                    val done = answer.results.filter { it.outcome == "APPROVED" }
-                        .map { "${it.recordType}:${it.id}" }.toSet()
+            attempt { repository.bulkApprove(context, rows, ReviewFeedbackCopy.approveLabel(rows.size)) }
+                .onSuccess { sent ->
+                    val done = when (sent) {
+                        is BulkReviewSend.Queued -> rows.map { "${it.recordType}:${it.id}" }.toSet()
+                        is BulkReviewSend.Sent -> sent.answer.results.filter { it.outcome == "APPROVED" }
+                            .map { "${it.recordType}:${it.id}" }.toSet()
+                    }
                     done.forEach { selected.remove(it) }
                     pending = pending.filterNot { "${it.recordType}:${it.id}" in done }
                     total = (total - done.size).coerceAtLeast(0)
-                    info = ReviewFeedbackCopy.bulkReceipt(answer.approved, answer.failed, answer.mediaApproved)
+                    info = ReviewFeedbackCopy.bulkReceipt(sent)
                 }
                 .onFailure {
                     if (it is kotlinx.coroutines.CancellationException) throw it
@@ -10212,17 +10231,24 @@ private fun PendingReviewRow(
 
     val context = LocalContext.current
     var confirmApprove by remember { mutableStateOf(false) }
-    fun approve() {
+    fun decide(receipt: (ReviewSend) -> String, send: suspend () -> ReviewSend) {
         scope.launch {
             busy = true
-            attempt { repository.approveRecord(context, item.recordType, item.id, item.label) }
-                .onSuccess { onResolved(ReviewFeedbackCopy.approvalOutcome(item.label, it)) }
+            attempt { send() }
+                .onSuccess { onResolved(receipt(it)) }
                 .onFailure {
                     if (it is kotlinx.coroutines.CancellationException) throw it
                     onError(it.apiErrorMessage("That review action didn't go through"))
                 }
             busy = false
         }
+    }
+    fun approve() = decide({ ReviewFeedbackCopy.approvalOutcome(item.label, it) }) {
+        repository.approveRecord(context, item.recordType, item.id, item.label)
+    }
+    fun refuse(refusal: ReviewRefusal, revise: Boolean) = decide({ ReviewFeedbackCopy.refusalReceipt(item.label, it) }) {
+        if (revise) repository.reviseRecord(context, item.recordType, item.id, item.label, refusal)
+        else repository.rejectRecord(context, item.recordType, item.id, item.label, refusal)
     }
 
     LaunchedEffect(panel) {
@@ -10348,11 +10374,7 @@ private fun PendingReviewRow(
                         enabled = !busy && reviseNote.isNotBlank(),
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
-                            act("Sent ${item.label} back for revision", resolves = true) {
-                                repository.reviseRecord(
-                                    item.recordType, item.id, reviseNote.trim(), reason?.takeIf { it.fixable }?.code
-                                )
-                            }
+                            refuse(ReviewRefusal(reason = reason?.takeIf { it.fixable }?.code, notes = reviseNote.trim()), revise = true)
                         }
                     ) { Text(if (busy) "Sending…" else "Send back with comments") }
                 }
@@ -10368,9 +10390,7 @@ private fun PendingReviewRow(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             if (ReviewFeedbackCopy.refusalOutcome(reason) == "REJECTED") confirmReject = true
-                            else act("Sent ${item.label} back for revision", resolves = true) {
-                                repository.rejectRecord(item.recordType, item.id, reason?.code, rejectNote)
-                            }
+                            else refuse(ReviewRefusal(reason = reason?.code, notes = rejectNote), revise = false)
                         }
                     ) { Text(if (busy) "Sending…" else ReviewFeedbackCopy.refusalButtonLabel(reason)) }
                 }
@@ -10391,6 +10411,7 @@ private fun PendingReviewRow(
                                 value,
                                 minLines = if (field.multiline) 2 else 1,
                                 dictate = field.multiline,
+                                rich = field.multiline && looksLikeRichDocument(baseline[field.key].orEmpty()),
                             ) {
                                 edited[field.key] = it
                             }
@@ -10455,9 +10476,7 @@ private fun PendingReviewRow(
             confirmButton = {
                 TextButton(onClick = {
                     confirmReject = false
-                    act("Rejected ${item.label}", resolves = true) {
-                        repository.rejectRecord(item.recordType, item.id, reason?.code, rejectNote)
-                    }
+                    refuse(ReviewRefusal(reason = reason?.code, notes = rejectNote), revise = false)
                 }) { Text("Reject record", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmReject = false }) { Text("Cancel") } }
@@ -14371,6 +14390,7 @@ private fun TaskCard(
                 style = MaterialTheme.typography.bodySmall
             )
             if (scopeLine.isNotBlank()) Text(scopeLine, color = Body, style = MaterialTheme.typography.bodySmall)
+            TaskStatusTrail(task)
             task.description?.takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
 
             val target = task.targetCount

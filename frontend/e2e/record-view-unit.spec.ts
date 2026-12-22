@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { expect, test } from "@playwright/test";
 
 import { recordFieldRows } from "@/components/records/recordFields";
@@ -52,3 +55,16 @@ test.describe("what a view prints", () => {
     expect(rows.find((r) => r.label === "Pehchan card")?.value).toBe("On file");
   });
 });
+
+const plainVectors = (
+  JSON.parse(readFileSync(join(__dirname, "..", "..", "shared", "rich-text-vectors.json"), "utf8")) as {
+    plain: { case: string; stored: string; plain: string }[];
+  }
+).plain;
+
+for (const row of plainVectors) {
+  test(`a stored note reads as plain text on the record page: ${row.case}`, () => {
+    const notes = recordFieldRows("artisan", { notes: row.stored }).find((field) => field.label === "Notes");
+    expect(notes?.value).toBe(row.plain || "Not recorded");
+  });
+}
