@@ -40,9 +40,9 @@ internal fun usageReadNotice(
     is UsageReadState.Answered -> if (state.count == 0) emptyLine else null
 }
 
-internal const val USAGE_AGREE_LABEL: String = "I agree to usage recording in the"
+internal const val USAGE_AGREE_LABEL: String = "I agree to usage recording"
 
-internal const val USAGE_TERMS_LINK: String = "terms and conditions"
+internal const val USAGE_TERMS_LINK: String = "Terms and conditions"
 
 internal const val USAGE_DOOR_LINE: String =
     "The box starts ticked. Untick it to decline; you can sign in either way. Withdraw any time in Settings."
