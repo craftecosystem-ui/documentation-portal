@@ -318,6 +318,9 @@ import com.fieldrepository.app.ui.UsageConsentDoor
 import com.fieldrepository.app.ui.UsageConsentGateScreen
 import com.fieldrepository.app.ui.UsageDoorState
 import com.fieldrepository.app.ui.UsageRecordingScreen
+import com.fieldrepository.app.themes.ui.ThemeCodebookScreen
+import com.fieldrepository.app.themes.ui.ThemeMatrixScreen
+import com.fieldrepository.app.themes.ui.ThemesScreen
 import com.fieldrepository.app.ui.UsageScreen
 import com.fieldrepository.app.ui.rememberUsageDoorState
 import com.fieldrepository.app.ui.usageAnswerAtTheDoor
@@ -745,7 +748,7 @@ private val ScreenSaver = Saver<Screen, String>(
 private val restorableObjects: Map<String, Screen> = listOf(
     Screen.MyActivity, Screen.ToolAssign, Screen.Feedback, Screen.Notifications, Screen.Settings,
     Screen.Appearance, Screen.MyAiKeys, Screen.TwoStepVerification, Screen.DataBrowser,
-    Screen.UsageRecording
+    Screen.UsageRecording, Screen.Themes
 ).associateBy { it.toString() }
 
 private fun encodeScreen(screen: Screen): String = when (screen) {
@@ -760,6 +763,8 @@ private fun encodeScreen(screen: Screen): String = when (screen) {
     is Screen.Browse -> screenTokens("browse", screen.mode.name)
     is Screen.AdminHub -> screenTokens("admin", screen.section?.name)
     is Screen.RemoteRecord -> screenTokens("remote", screen.type, screen.id, screen.from?.let(::encodeScreen))
+    is Screen.ThemeCodebook -> screenTokens("themeCodebook", screen.codebookId)
+    is Screen.ThemeMatrix -> screenTokens("themeMatrix", screen.codebookId)
     else -> restorableObjects.entries.firstOrNull { it.value == screen }?.let { screenTokens("object", it.key) } ?: "home"
 }
 
@@ -782,6 +787,8 @@ private fun decodeScreenTokens(t: List<String?>): Screen? {
         "browse" -> Screen.Browse(mode(1))
         "admin" -> Screen.AdminHub(arg(1)?.let { AdminHubEntry.valueOf(it) })
         "remote" -> Screen.RemoteRecord(id(1), id(2), from = from(3))
+        "themeCodebook" -> Screen.ThemeCodebook(id(1))
+        "themeMatrix" -> Screen.ThemeMatrix(id(1))
         "object" -> restorableObjects[id(1)]
         else -> null
     }
@@ -798,6 +805,8 @@ internal fun restorableScreenSamples(): List<String> = listOf(
     Screen.AdminHub(),
     Screen.AdminHub(AdminHubEntry.entries.first()),
     Screen.RemoteRecord("craft", "c1", from = Screen.Dashboard),
+    Screen.ThemeCodebook("c1"),
+    Screen.ThemeMatrix("c1"),
 ).plus(restorableObjects.values).map(::encodeScreen)
 
 private sealed interface Screen {
@@ -827,6 +836,9 @@ private sealed interface Screen {
     data object UsageRecording : Screen {
         override val analyticsName: String = "settings.usage"
     }
+    data object Themes : Screen
+    data class ThemeCodebook(val codebookId: String) : Screen
+    data class ThemeMatrix(val codebookId: String) : Screen
 }
 
 private data class Prefill(
@@ -1761,6 +1773,7 @@ private fun HomeScreen(
             NavDestination.SETTINGS -> screen = Screen.Appearance
             NavDestination.GIVE_FEEDBACK -> screen = Screen.Feedback
             NavDestination.NOTIFICATIONS -> screen = Screen.Notifications
+            NavDestination.THEMES -> screen = Screen.Themes
         }
     }
 
@@ -1794,8 +1807,11 @@ private fun HomeScreen(
             is Screen.RemoteRecord -> s.from ?: Screen.Dashboard
             is Screen.Dashboard -> Screen.Dashboard
             is Screen.UsageRecording -> Screen.Appearance
+            is Screen.Themes -> Screen.Dashboard
+            is Screen.ThemeCodebook -> Screen.Themes
+            is Screen.ThemeMatrix -> Screen.ThemeCodebook(s.codebookId)
         }
-        scrollRestoreFor = if (leaving is Screen.View || leaving is Screen.Edit || leaving is Screen.RemoteRecord) target else null
+        scrollRestoreFor = if (leaving is Screen.View || leaving is Screen.Edit || leaving is Screen.RemoteRecord || leaving is Screen.ThemeCodebook) target else null
         screen = target
     }
 
@@ -1821,6 +1837,7 @@ private fun HomeScreen(
             "Admin tools"
         }
         is Screen.UsageRecording -> null
+        is Screen.Themes, is Screen.ThemeCodebook, is Screen.ThemeMatrix -> null
     }
 
     val currentDestination: NavDestination? = when (val s = screen) {
@@ -1861,6 +1878,7 @@ private fun HomeScreen(
             EntryMode.WORKSHOP_ACCESS -> null
         }
         is Screen.UsageRecording -> NavDestination.SETTINGS
+        is Screen.Themes, is Screen.ThemeCodebook, is Screen.ThemeMatrix -> NavDestination.THEMES
     }
 
     fun searchLocalItems(): List<AppSearchItem> =
@@ -2491,6 +2509,20 @@ private fun HomeScreen(
                 }
             )
             is Screen.RemoteRecord -> RemoteRecordScreen(repository = repository, type = s.type, id = s.id)
+            is Screen.Themes -> ThemesScreen(
+                onOpen = { id -> message = null; screen = Screen.ThemeCodebook(id) }
+            )
+            is Screen.ThemeCodebook -> ThemeCodebookScreen(
+                codebookId = s.codebookId,
+                onOpenMatrix = { message = null; screen = Screen.ThemeMatrix(s.codebookId) },
+                onMessage = { showMessage(it, AppMessageTone.SUCCESS) },
+                onError = { showMessage(it) }
+            )
+            is Screen.ThemeMatrix -> ThemeMatrixScreen(
+                codebookId = s.codebookId,
+                onOpenInterview = { id -> message = null; QuestionnaireV2Nav.openServerSession.value = id },
+                onError = { showMessage(it) }
+            )
 
             is Screen.Settings -> SettingsScreen(
                 repository = repository,
