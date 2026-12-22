@@ -78,10 +78,10 @@ jobs:
           if ! [[ "$idle" =~ ^[0-9]+$ ]] || [ "$idle" -eq 0 ]; then
             route '{}' "No runner labelled $LABEL is online and idle, so every job runs on GitHub's runners."
           fi
-          taken=("${jobs[@]:0:idle}")
+          taken=("${jobs[@]:0:1}")
           routes="$(jq -cn --arg l "$LABEL" '[$ARGS.positional[] | {key: ., value: $l}] | from_entries' --args "${taken[@]}")" \
             || route '{}' "The routes could not be written, so every job runs on GitHub's runners."
-          route "$routes" "$idle runner(s) labelled $LABEL online and idle. On $LABEL: ${taken[*]}. Every other job runs on GitHub's runners."
+          route "$routes" "$idle runner(s) labelled $LABEL online and idle. One emulator job per run goes to $LABEL, so emulators never share its memory: ${taken[*]}. Every other job runs on GitHub's runners."
 
   targeted:
     name: Targeted tests on an API ${{ inputs.api-level || '37.2' }} emulator
