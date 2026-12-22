@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.core.db import db
+from app.services.records import contains
 
 SCOPE_KINDS: tuple[str, ...] = ()
 
@@ -39,7 +40,7 @@ async def scope_options(kind: str, text: str, limit: int, viewer: Any) -> list[d
 async def questionnaire_options(text: str, limit: int, viewer: Any) -> list[dict[str, Any]]:
     where: dict[str, Any] = {"deletedAt": None}
     if text:
-        where["title"] = {"contains": text, "mode": "insensitive"}
+        where["title"] = contains(text)
     rows = await db.questionnaire.find_many(where=where, order=[{"sortOrder": "asc"}, {"title": "asc"}], take=limit)
     return [{"id": r.id, "label": r.title, "sub": None} for r in rows]
 
