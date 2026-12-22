@@ -748,6 +748,8 @@ private fun encodeScreen(screen: Screen): String = when (screen) {
     is Screen.Browse -> screenTokens("browse", screen.mode.name)
     is Screen.AdminHub -> screenTokens("admin", screen.section?.name)
     is Screen.RemoteRecord -> screenTokens("remote", screen.type, screen.id, screen.from?.let(::encodeScreen))
+    Screen.Ask -> screenTokens("ask")
+    is Screen.AskAnswer -> screenTokens("askAnswer", screen.answerId, screen.from?.let(::encodeScreen))
     else -> restorableObjects.entries.firstOrNull { it.value == screen }?.let { screenTokens("object", it.key) } ?: "home"
 }
 
@@ -771,6 +773,8 @@ private fun decodeScreenTokens(t: List<String?>): Screen? {
         "admin" -> Screen.AdminHub(arg(1)?.let { AdminHubEntry.valueOf(it) })
         "remote" -> Screen.RemoteRecord(id(1), id(2), from = from(3))
         "object" -> restorableObjects[id(1)]
+        "ask" -> Screen.Ask
+        "askAnswer" -> Screen.AskAnswer(id(1), from = from(2))
         else -> null
     }
 }
@@ -786,6 +790,8 @@ internal fun restorableScreenSamples(): List<String> = listOf(
     Screen.AdminHub(),
     Screen.AdminHub(AdminHubEntry.entries.first()),
     Screen.RemoteRecord("craft", "c1", from = Screen.Dashboard),
+    Screen.Ask,
+    Screen.AskAnswer("x1", from = Screen.Ask),
 ).plus(restorableObjects.values).map(::encodeScreen)
 
 private sealed interface Screen {
@@ -812,6 +818,8 @@ private sealed interface Screen {
     data object DataBrowser : Screen
     data class AdminHub(val section: AdminHubEntry? = null) : Screen
     data class RemoteRecord(val type: String, val id: String, val from: Screen? = null) : Screen
+    data object Ask : Screen
+    data class AskAnswer(val answerId: String, val from: Screen? = null) : Screen
 }
 
 private data class Prefill(
@@ -1721,6 +1729,7 @@ private fun HomeScreen(
             NavDestination.SETTINGS -> screen = Screen.Appearance
             NavDestination.GIVE_FEEDBACK -> screen = Screen.Feedback
             NavDestination.NOTIFICATIONS -> screen = Screen.Notifications
+            NavDestination.ASK -> screen = Screen.Ask
         }
     }
 
@@ -1753,6 +1762,8 @@ private fun HomeScreen(
             is Screen.AdminHub -> if (s.section != null) Screen.AdminHub() else Screen.Dashboard
             is Screen.RemoteRecord -> s.from ?: Screen.Dashboard
             is Screen.Dashboard -> Screen.Dashboard
+            is Screen.Ask -> Screen.Dashboard
+            is Screen.AskAnswer -> s.from ?: Screen.Ask
         }
         scrollRestoreFor = if (leaving is Screen.View || leaving is Screen.Edit || leaving is Screen.RemoteRecord) target else null
         screen = target
@@ -1779,6 +1790,8 @@ private fun HomeScreen(
         } else {
             "Admin tools"
         }
+        is Screen.Ask -> com.fieldrepository.app.archive.ui.ArchiveCopy.TITLE
+        is Screen.AskAnswer -> null
     }
 
     val currentDestination: NavDestination? = when (val s = screen) {
@@ -1818,6 +1831,7 @@ private fun HomeScreen(
             EntryMode.DATA_BROWSER -> NavDestination.VIEW_DATA
             EntryMode.WORKSHOP_ACCESS -> null
         }
+        is Screen.Ask, is Screen.AskAnswer -> NavDestination.ASK
     }
 
     fun searchLocalItems(): List<AppSearchItem> =
@@ -1920,6 +1934,7 @@ private fun HomeScreen(
                 com.fieldrepository.app.ui.LocalContentAdminChrome provides com.fieldrepository.app.ui.contentAdminChrome(user, adminView),
                 com.fieldrepository.app.ui.LocalMayDelete provides canDelete,
                 com.fieldrepository.app.ui.LocalAudioExpand provides canDownloadDataset,
+                com.fieldrepository.app.archive.ui.LocalAskArchiveOpen provides { id -> message = null; screen = Screen.AskAnswer(id, from = screen) },
                 com.fieldrepository.app.ui.richtext.LocalRichMediaUrl provides richMediaUrl
             ) {
             val ownsViewport = screen is Screen.DataBrowser || screen is Screen.Appearance ||
@@ -2483,6 +2498,17 @@ private fun HomeScreen(
             }
 
             is Screen.Appearance, is Screen.MyAiKeys, is Screen.TwoStepVerification, is Screen.DataBrowser -> Unit
+
+            is Screen.Ask -> com.fieldrepository.app.archive.ui.AskScreen(
+                onOpen = { id -> message = null; screen = Screen.AskAnswer(id, from = s) },
+                onError = { showMessage(it) }
+            )
+
+            is Screen.AskAnswer -> com.fieldrepository.app.archive.ui.AskAnswerScreen(
+                answerId = s.answerId,
+                onDeleted = { message = null; screen = s.from ?: Screen.Ask },
+                onError = { showMessage(it) }
+            )
         }
 
                 }
@@ -10924,6 +10950,7 @@ private fun ViewDataDetail(
                 NumberedListDisplay("Don'ts", v.donts)
                 DetailRow("Status", v.status)
                 RecordMediaSection(repository, context, mode.linkedRecordType(), recordId, onError)
+                com.fieldrepository.app.archive.ui.AskArchiveButton(mode.name, recordId, v.name)
             }
             CompletionMatrixCard(repository = repository, artisanId = recordId, canEdit = canOverrideCompletion, onError = onError)
             ArtisanQuestionnaireData(repository = repository, artisanId = recordId, focusSection = focusSection)
@@ -10978,6 +11005,7 @@ private fun ViewDataDetail(
                 DetailRow("Status", v.status)
                 DetailRow("Artisans", v.artisans.mapNotNull { it.artisan?.name }.joinToString(", ").ifBlank { null })
                 RecordMediaSection(repository, context, mode.linkedRecordType(), recordId, onError)
+                com.fieldrepository.app.archive.ui.AskArchiveButton(mode.name, recordId, v.title)
                 HorizontalDivider()
                 com.fieldrepository.app.questionnaire.ui.RecordingsList(
                     remember { com.fieldrepository.app.questionnaire.data.QuestionnaireV2.get(context) },
@@ -11006,6 +11034,7 @@ private fun ViewDataDetail(
                 DetailRow("Place", v.place)
                 DetailRow("Description", v.description)
                 RecordMediaSection(repository, context, mode.linkedRecordType(), recordId, onError)
+                com.fieldrepository.app.archive.ui.AskArchiveButton(mode.name, recordId, v.name)
             }
         }
         EntryMode.QUESTIONNAIRE -> {
