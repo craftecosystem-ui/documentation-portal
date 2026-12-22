@@ -51,6 +51,7 @@ from app.api.routes import (
     secrets,
     settings,
     tasks,
+    themes,
     tools,
     transcript_data,
     transcript_insights,
@@ -125,3 +126,4 @@ api_router.include_router(data_access.router)
 api_router.include_router(tasks.router)
 api_router.include_router(reference.router)
 api_router.include_router(public.router)
+api_router.include_router(themes.router)
