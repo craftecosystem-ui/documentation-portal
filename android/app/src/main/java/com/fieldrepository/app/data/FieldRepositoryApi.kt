@@ -169,7 +169,10 @@ interface FieldRepositoryApi {
     suspend fun myReturnedRecords(): ReturnedListDto
 
     @POST("review/bulk-approve")
-    suspend fun bulkApprove(@Body body: BulkApproveRequest): BulkApproveResponse
+    suspend fun bulkApprove(
+        @Body body: BulkApproveRequest,
+        @Header("Idempotency-Key") idempotencyKey: String? = null
+    ): BulkApproveResponse
 
     @POST("review/{type}/{id}/approve")
     suspend fun approveRecord(
@@ -194,7 +197,8 @@ interface FieldRepositoryApi {
     suspend fun reviseRecord(
         @Path("type") type: String,
         @Path("id") id: String,
-        @Body body: ReviewActionRequest
+        @Body body: ReviewActionRequest,
+        @Header("Idempotency-Key") idempotencyKey: String? = null
     ): JsonElement
 
     @POST("review/{type}/{id}/edit")

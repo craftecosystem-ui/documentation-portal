@@ -5,6 +5,9 @@ import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.insert
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.data.BulkReviewSend
+import com.fieldrepository.app.data.ReviewRefusal
+import com.fieldrepository.app.data.ReviewSend
 import com.fieldrepository.app.questionnaire.portal.sessionLocationCard
 import com.fieldrepository.app.questionnaire.ui.LocalSessionLocationCard
 import com.fieldrepository.app.transcript.data.SpokenLanguageChoices
@@ -9912,6 +9915,7 @@ private fun ReviewApprovalCard(
     onError: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var pending by remember { mutableStateOf<List<PendingReviewDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var info by remember { mutableStateOf<String?>(null) }
@@ -9960,14 +9964,17 @@ private fun ReviewApprovalCard(
         scope.launch {
             bulkBusy = true
             val rows = selected.values.toList()
-            attempt { repository.bulkApprove(rows) }
-                .onSuccess { answer ->
-                    val done = answer.results.filter { it.outcome == "APPROVED" }
-                        .map { "${it.recordType}:${it.id}" }.toSet()
+            attempt { repository.bulkApprove(context, rows, ReviewFeedbackCopy.approveLabel(rows.size)) }
+                .onSuccess { sent ->
+                    val done = when (sent) {
+                        is BulkReviewSend.Queued -> rows.map { "${it.recordType}:${it.id}" }.toSet()
+                        is BulkReviewSend.Sent -> sent.answer.results.filter { it.outcome == "APPROVED" }
+                            .map { "${it.recordType}:${it.id}" }.toSet()
+                    }
                     done.forEach { selected.remove(it) }
                     pending = pending.filterNot { "${it.recordType}:${it.id}" in done }
                     total = (total - done.size).coerceAtLeast(0)
-                    info = ReviewFeedbackCopy.bulkReceipt(answer.approved, answer.failed, answer.mediaApproved)
+                    info = ReviewFeedbackCopy.bulkReceipt(sent)
                 }
                 .onFailure {
                     if (it is kotlinx.coroutines.CancellationException) throw it
@@ -10124,17 +10131,24 @@ private fun PendingReviewRow(
 
     val context = LocalContext.current
     var confirmApprove by remember { mutableStateOf(false) }
-    fun approve() {
+    fun decide(receipt: (ReviewSend) -> String, send: suspend () -> ReviewSend) {
         scope.launch {
             busy = true
-            attempt { repository.approveRecord(context, item.recordType, item.id, item.label) }
-                .onSuccess { onResolved(ReviewFeedbackCopy.approvalOutcome(item.label, it)) }
+            attempt { send() }
+                .onSuccess { onResolved(receipt(it)) }
                 .onFailure {
                     if (it is kotlinx.coroutines.CancellationException) throw it
                     onError(it.apiErrorMessage("That review action didn't go through"))
                 }
             busy = false
         }
+    }
+    fun approve() = decide({ ReviewFeedbackCopy.approvalOutcome(item.label, it) }) {
+        repository.approveRecord(context, item.recordType, item.id, item.label)
+    }
+    fun refuse(refusal: ReviewRefusal, revise: Boolean) = decide({ ReviewFeedbackCopy.refusalReceipt(item.label, it) }) {
+        if (revise) repository.reviseRecord(context, item.recordType, item.id, item.label, refusal)
+        else repository.rejectRecord(context, item.recordType, item.id, item.label, refusal)
     }
 
     LaunchedEffect(panel) {
@@ -10260,11 +10274,7 @@ private fun PendingReviewRow(
                         enabled = !busy && reviseNote.isNotBlank(),
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
-                            act("Sent ${item.label} back for revision", resolves = true) {
-                                repository.reviseRecord(
-                                    item.recordType, item.id, reviseNote.trim(), reason?.takeIf { it.fixable }?.code
-                                )
-                            }
+                            refuse(ReviewRefusal(reason = reason?.takeIf { it.fixable }?.code, notes = reviseNote.trim()), revise = true)
                         }
                     ) { Text(if (busy) "Sending…" else "Send back with comments") }
                 }
@@ -10280,9 +10290,7 @@ private fun PendingReviewRow(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             if (ReviewFeedbackCopy.refusalOutcome(reason) == "REJECTED") confirmReject = true
-                            else act("Sent ${item.label} back for revision", resolves = true) {
-                                repository.rejectRecord(item.recordType, item.id, reason?.code, rejectNote)
-                            }
+                            else refuse(ReviewRefusal(reason = reason?.code, notes = rejectNote), revise = false)
                         }
                     ) { Text(if (busy) "Sending…" else ReviewFeedbackCopy.refusalButtonLabel(reason)) }
                 }
@@ -10367,9 +10375,7 @@ private fun PendingReviewRow(
             confirmButton = {
                 TextButton(onClick = {
                     confirmReject = false
-                    act("Rejected ${item.label}", resolves = true) {
-                        repository.rejectRecord(item.recordType, item.id, reason?.code, rejectNote)
-                    }
+                    refuse(ReviewRefusal(reason = reason?.code, notes = rejectNote), revise = false)
                 }) { Text("Reject record", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmReject = false }) { Text("Cancel") } }

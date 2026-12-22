@@ -58,17 +58,6 @@ links, text colour or font choices, because the stored document format can't car
 **What users see.** The editor offers only what it supports. Its help panel
 (`components/richtext/RichTextEditor.tsx`) no longer lists what it doesn't.
 
-### Review decisions with no signal on Android, beyond approving — S
-
-**What is missing.** Approving a record and rejecting one file wait in the Android outbox when there
-is no signal, and replay under their Idempotency-Key (the server accepts one on every review
-decision). Rejecting a record, sending it back, and the bulk approval still need a connection.
-
-**What users see.** The error a failed request always shows; nothing is queued for those three.
-
-**To close it.** Route `rejectRecord`, `reviseRecord` and `bulkApprove` in
-`data/FieldRepository.kt` through `sendReviewDecision`, as `approveRecord` and `rejectMedia` are.
-
 ### A file's own decision on a record's page — S
 
 **What is missing.** A record's page offers Reject on each file a reviewer may still reject, but
