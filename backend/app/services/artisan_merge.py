@@ -10,7 +10,7 @@ from typing import Any
 from app.core.db import db
 from app.core.fastapi_lazy import HTTPException, jsonable_encoder, status
 from app.core.roles import get_value, values_match
-from app.services import aadhaar_fingerprint
+from app.services import aadhaar_fingerprint, sharing_consent
 from app.services.artisan_identity import mask_aadhaar
 from app.services.concurrency import gather_reads
 from app.services.standard_values import phone_of
@@ -361,7 +361,7 @@ def consent_plan(merged: Any | None, survivor: Any | None) -> dict[str, Any]:
     survivor_snap = snapshot(survivor) if survivor is not None else None
     if merged is None:
         action = "none"
-        granted = bool(getattr(survivor, "granted", False)) if survivor is not None else False
+        granted = sharing_consent.shares(survivor)
     elif survivor is None:
         action, granted = "moved", bool(getattr(merged, "granted", False))
     elif _stamp_of(merged) > _stamp_of(survivor):
