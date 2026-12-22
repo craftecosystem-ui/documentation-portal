@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Activity, ChevronRight, ClipboardCheck, KeyRound, Settings as SettingsIcon, UsersRound, type LucideIcon } from "lucide-react";
+import { Activity, ChevronRight, ClipboardCheck, KeyRound, MonitorSmartphone, Settings as SettingsIcon, UsersRound, type LucideIcon } from "lucide-react";
 
 import { PageHeader } from "@/components/PageHeader";
 import { adminChromeVisible, useAdminView } from "@/components/AdminViewProvider";
@@ -47,6 +47,13 @@ const ADMIN_LINKS: AdminLink[] = [
     description: "Transcription providers and keys.",
     href: "/settings/api-keys",
     icon: KeyRound,
+    visible: isAdmin
+  },
+  {
+    label: "Screens",
+    description: "Views, time on screen and actions.",
+    href: "/settings/usage/screens",
+    icon: MonitorSmartphone,
     visible: isAdmin
   }
 ];

@@ -57,6 +57,7 @@ import {
 } from "./decodeToPixels";
 import { FramePanel, type EditedFrame } from "./FramePanel";
 import { UNNAMED_SOURCE_STEM } from "./geometryToSvg";
+import { trackAction } from "@/lib/screens/tracker";
 import { saveBlobToDisk } from "./saveToDevice";
 import {
   ATTACHABLE_FORMATS,
@@ -749,6 +750,7 @@ export function TracePanel({ image, imageName, currentFileName, onAttach, disabl
         return;
       }
       saveBlobToDisk(outcome.file, outcome.file.name);
+      trackAction("export");
       setSaved(
         `${outcome.file.name} saved to this device.` +
           (outcome.note ? ` ${outcome.note}` : "")
