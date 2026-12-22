@@ -28,6 +28,9 @@ object ArchiveCopy {
     const val PICK_INTERVIEWS = "Choose interviews"
     const val NO_INTERVIEWS = "No interviews yet."
     const val INTERVIEW = "Interview"
+    const val INTERVIEWS_FAILED = "Couldn't load interviews."
+    const val TRY_AGAIN = "Try again"
+    const val CHECK_AGAIN = "Check again"
 
     fun withheld(count: Int): String = if (count == 1) "1 recording held back by consent" else "$count recordings held back by consent"
 

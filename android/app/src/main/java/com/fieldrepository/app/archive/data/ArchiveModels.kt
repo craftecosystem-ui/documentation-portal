@@ -28,9 +28,14 @@ object ArchiveLimits {
     const val PAGE = 20
     const val POLL_EVERY_MS = 3_000L
     const val POLL_FOR_MS = 300_000L
+    const val POLL_BACKOFF_MAX_MS = 30_000L
     const val ASK_READ_SECONDS = 200L
     const val INTERVIEW_PAGE = 40
     const val SEARCH_DELAY_MS = 250L
+
+    fun pollDelay(misses: Int): Long =
+        if (misses <= 0) POLL_EVERY_MS
+        else (POLL_EVERY_MS shl (misses - 1).coerceAtMost(4)).coerceAtMost(POLL_BACKOFF_MAX_MS)
 }
 
 @Serializable
