@@ -33,6 +33,7 @@ from app.api.routes import (
     datasets,
     export,
     feedback,
+    field_visit_reports,
     field_voices_admin,
     map_coverage,
     map_points,
@@ -127,3 +128,4 @@ api_router.include_router(data_access.router)
 api_router.include_router(tasks.router)
 api_router.include_router(reference.router)
 api_router.include_router(public.router)
+api_router.include_router(field_visit_reports.router)
