@@ -68,6 +68,22 @@ is shareable. The Aadhaar lookup now finds the artisan by its fingerprint column
 every consenting artisan. `GET /cross-portal/artisans/{id}/consent` answers `granted: true` and
 `basis: UNASKED_DEFAULT` for nobody answered.
 
+A refusal outranks a pre-ticked box. In the Design Prototype Workshop, linking an artisan whose
+recorded sharing answer is a refusal needs an explicit tick: a pre-ticked link answers 409 before
+anything reaches the Field Repository, and the link box starts unticked. Recording a sharing refusal
+removes the link on both sides, a refresh of a refused artisan removes it too, and the peer duplicate
+scan leaves refused artisans out. In the Field Repository the answer, its ledger row and the link
+removal are written in one transaction.
+
+## After a processing refusal
+
+When an artisan refuses (or withdraws) external processing, or a recording's own consent is refused,
+`services/consent_refusal_effects.py` takes back what machines made from the recordings that may no
+longer be sent: Ask-the-archive answers that drew on them are deleted, pending theme suggestions on
+them are deleted (tags a person accepted or wrote stay), and field-visit reports that cited them lose
+their sections and go back in the queue, so they are made again from what may still be sent before
+anyone can open them. It runs on every refusal, so repeating one repairs a partial run.
+
 ## Exports
 
 The data report's "Consent" rows say `Granted · Default (not asked)` for a purpose nobody answered,
@@ -87,4 +103,5 @@ way. A figure can tell default grants from active ones by basis.
 ## How this document is kept true
 
 The rule is enforced in `ledger.py` and `sharing_consent.py` and held by
-`backend/tests/test_consent_ledger.py`. Change this page in both portals together.
+`backend/tests/test_consent_ledger.py`; the refusal effects are held by
+`backend/tests/test_consent_refusal_effects_db.py`. Change this page in both portals together.
