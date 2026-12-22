@@ -125,7 +125,8 @@
     "aadhaarNumber",
     "workshopType",
     "date",
-    "startDate"
+    "startDate",
+    "basis"
   ],
   "createOnly": [
     "clientKey",
