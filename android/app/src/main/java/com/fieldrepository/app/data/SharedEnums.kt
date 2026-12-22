@@ -80,7 +80,9 @@ enum class ConsentBasis(val wire: String) {
     VERBAL_RECORDED("VERBAL_RECORDED"),
     VERBAL_WITNESSED("VERBAL_WITNESSED"),
     SIGNED_FORM("SIGNED_FORM"),
-    OWNER_ATTESTATION("OWNER_ATTESTATION");
+    OWNER_ATTESTATION("OWNER_ATTESTATION"),
+    PRETICKED_UNCHANGED("PRETICKED_UNCHANGED"),
+    UNASKED_DEFAULT("UNASKED_DEFAULT");
 
     companion object {
         fun fromWire(value: String?): ConsentBasis? = entries.firstOrNull { it.wire == value }
