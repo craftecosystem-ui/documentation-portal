@@ -25,9 +25,9 @@ class ReportRepository internal constructor(
 
     suspend fun report(reportId: String): FieldVisitReport = api.report(reportId)
 
-    suspend fun make(workshopId: String): FieldVisitReport {
+    suspend fun make(workshopId: String, clientKey: String): FieldVisitReport {
         if (!online()) throw ReportOffline()
-        return api.make(workshopId, MakeReportBody(clientKey = "android-${UUID.randomUUID()}"))
+        return api.make(workshopId, MakeReportBody(clientKey = clientKey))
     }
 
     suspend fun file(report: FieldVisitReport, format: String, reuse: Boolean = false): File = withContext(Dispatchers.IO) {
@@ -62,6 +62,8 @@ class ReportRepository internal constructor(
             folder = File(app.cacheDir, "field-visit-reports"),
             online = { ConnectivityObserver.isOnline(app) },
         )
+
+        fun clientKey(): String = "android-${UUID.randomUUID()}"
 
         fun fileName(report: FieldVisitReport, format: String): String {
             val stem = report.fileName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: report.id

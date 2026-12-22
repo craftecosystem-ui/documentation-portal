@@ -13,6 +13,7 @@ NOT_ASKED = "NOT_ASKED"
 UNASKED_BASIS = "UNASKED_DEFAULT"
 INTERVIEWS_MAX = 500
 PHOTOS_SCAN_MAX = 400
+PORTRAIT_CHOICES = 5
 
 _NOT_COPIED = (
     'NOT EXISTS (SELECT 1 FROM "MediaFile" d WHERE d."derivedFromId" = m."id" AND d."removedAt" IS NULL '
@@ -88,16 +89,20 @@ async def consents(artisan_ids: list[str]) -> dict[str, str]:
     return out
 
 
-async def portraits(artisan_ids: list[str]) -> dict[str, Photo]:
+async def portraits(artisan_ids: list[str]) -> dict[str, list[Photo]]:
     if not artisan_ids:
         return {}
     rows = await db.query_raw(
-        'SELECT DISTINCT ON (m."artisanId") m."artisanId", m."id", m."objectKey" FROM "MediaFile" m '
-        f'WHERE m."artisanId" = ANY($1::text[]) AND {_SHOWN_IMAGE} AND {_NOT_COPIED} '
-        'ORDER BY m."artisanId", m."createdAt", m."id"',
+        'SELECT "artisanId", "id", "objectKey" FROM (SELECT m."artisanId", m."id", m."objectKey", '
+        'row_number() OVER (PARTITION BY m."artisanId" ORDER BY m."createdAt", m."id") AS n FROM "MediaFile" m '
+        f'WHERE m."artisanId" = ANY($1::text[]) AND {_SHOWN_IMAGE} AND {_NOT_COPIED}) c '
+        f'WHERE n <= {PORTRAIT_CHOICES} ORDER BY "artisanId", n',
         artisan_ids,
     )
-    return {str(r["artisanId"]): Photo(str(r["id"]), str(r["objectKey"]), "") for r in rows}
+    out: dict[str, list[Photo]] = {}
+    for r in rows:
+        out.setdefault(str(r["artisanId"]), []).append(Photo(str(r["id"]), str(r["objectKey"]), ""))
+    return out
 
 
 async def workshop_photos(workshop_id: str) -> list[Photo]:

@@ -21,11 +21,10 @@ async def enqueue(user: Any, workshop_id: str, client_key: str | None) -> Any:
     if replay is not None:
         return replay
     await store.ensure_room(user)
-    facts = await inputs.gather(workshop_id)
+    facts = await inputs.gather(workshop_id, user)
     entries = await inputs.starting_sections(facts)
-    needed = len(inputs.missing(facts, entries))
-    if needed and pipeline.enabled():
-        await cap.ensure_room(user, needed=needed)
+    if inputs.missing(facts, entries) and pipeline.enabled():
+        await cap.ensure_room(user)
     return await store.create(
         workshop_id=workshop_id,
         requester=user,
