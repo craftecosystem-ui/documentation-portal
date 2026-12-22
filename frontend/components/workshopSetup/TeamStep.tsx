@@ -11,6 +11,7 @@ import {
 } from "@/components/settings/workshopAccess";
 import { FieldBlock } from "@/components/tasks/TaskPrimitives";
 import { Dropdown, MultiSelectDropdown } from "@/components/ui/Dropdown";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { countNoun, formatDate } from "@/lib/format";
 import { memberName, personLabel, type SetupDraft, type TeamMember } from "@/lib/workshopSetup/draft";
 import { DIRECTORY_CEILING, type DirectoryPerson, type SetupSourceWorkshop } from "@/lib/workshopSetup/setup";
@@ -21,23 +22,33 @@ export function TeamStep({
   draft,
   selfId,
   workshops,
+  workshopsShown,
   workshopsTotal,
+  workshopSearchFailed,
   directory,
+  directoryError,
   directorySearch,
   copy,
   onCopyFrom,
+  onWorkshopSearch,
   onDirectorySearch,
+  onDirectoryRetry,
   onChange
 }: {
   draft: SetupDraft;
   selfId: string | null;
   workshops: SetupSourceWorkshop[] | null;
+  workshopsShown: number;
   workshopsTotal: number;
+  workshopSearchFailed: boolean;
   directory: DirectoryPerson[] | null;
+  directoryError: string | null;
   directorySearch: string;
   copy: CopyState;
   onCopyFrom: (workshopId: string) => void;
+  onWorkshopSearch: (term: string) => void;
   onDirectorySearch: (term: string) => void;
+  onDirectoryRetry: () => void;
   onChange: (patch: Partial<SetupDraft>) => void;
 }) {
   const levels = useWorkshopAccessLevels();
@@ -99,16 +110,18 @@ export function TeamStep({
       <FieldBlock
         label="Copy the team of"
         hint={
-          workshops && workshopsTotal > workshops.length ? (
+          workshopSearchFailed ? (
+            <p className="text-xs text-error-600">Couldn't search the workshops. Type again to retry.</p>
+          ) : workshopsTotal > workshopsShown ? (
             <p className="text-xs text-ink-500">
-              Showing the latest {workshops.length} of {workshopsTotal}.
+              Showing the latest {workshopsShown} of {workshopsTotal}. Type to search them all.
             </p>
           ) : null
         }
       >
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1">
-            <Dropdown
+            <SearchableSelect
               value={draft.copyFromWorkshopId}
               onChange={onCopyFrom}
               options={workshopOptions}
@@ -116,6 +129,7 @@ export function TeamStep({
               ariaLabel="Copy the team of"
               searchable
               disabled={workshops === null || copy.loading}
+              onSearch={onWorkshopSearch}
             />
           </div>
           {draft.copyFromWorkshopId ? (
@@ -134,7 +148,7 @@ export function TeamStep({
             values={picked}
             onChange={setPicked}
             options={peopleOptions}
-            placeholder={directory === null ? "Loading…" : "Choose people"}
+            placeholder={directory === null ? (directoryError ? "Couldn't load people" : "Loading…") : "Choose people"}
             emptyLabel="Nobody else to add"
             ariaLabel="Add people"
             searchable
@@ -154,6 +168,14 @@ export function TeamStep({
           Add
         </button>
       </div>
+      {directoryError ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-error-600">
+          <span>{directoryError}</span>
+          <button type="button" className="field-button-secondary" onClick={onDirectoryRetry}>
+            Try again
+          </button>
+        </div>
+      ) : null}
       {directoryCut || directorySearch ? (
         <label className="grid gap-1">
           <span className="field-label">Find people</span>

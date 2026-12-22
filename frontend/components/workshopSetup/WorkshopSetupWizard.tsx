@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "@/components/AuthProvider";
+import { ApiErrorState } from "@/components/DeadEnd";
 import { CraftSelect } from "@/components/forms/CraftSelect";
 import { DateRangeField } from "@/components/forms/DateRangeField";
-import { LocationFields } from "@/components/forms/LocationFields";
+import { LocationFields, type LocationInitialValues } from "@/components/forms/LocationFields";
 import { FieldBlock } from "@/components/tasks/TaskPrimitives";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { UnsavedChangesDialog } from "@/components/UnsavedChangesDialog";
@@ -17,18 +18,26 @@ import { SetupDone } from "@/components/workshopSetup/SetupDone";
 import { SetupStepper } from "@/components/workshopSetup/SetupStepper";
 import { TeamStep, type CopyState } from "@/components/workshopSetup/TeamStep";
 import { ApiError, apiErrorMessage } from "@/lib/api";
-import { requiredText, textValue } from "@/lib/forms";
-import { trackAction } from "@/lib/screens/tracker";
+import { requiredText, textValue, useUnsavedChanges } from "@/lib/forms";
 import { handleFormEnter } from "@/lib/formNav";
+import { isAdmin } from "@/lib/permissions";
+import { trackAction } from "@/lib/screens/tracker";
 import {
   SETUP_STEPS,
+  clearStoredSetup,
   emptyDraft,
+  fieldsOf,
+  mergeById,
+  readStoredSetup,
   setupRequest,
   stepProblem,
   teamRecipients,
   withCopiedTeam,
   withoutCopiedTeam,
-  type SetupDraft
+  writeStoredSetup,
+  type SetupDraft,
+  type SetupFields,
+  type TeamMember
 } from "@/lib/workshopSetup/draft";
 import {
   fetchDirectory,
@@ -45,6 +54,7 @@ import {
 const LABELS = SETUP_STEPS.map((step) => step.label);
 const LAST = SETUP_STEPS.length - 1;
 const SEARCH_DELAY_MS = 300;
+const SAVE_DELAY_MS = 250;
 
 function firstInvalid(section: HTMLElement | null): HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null {
   if (!section) return null;
@@ -60,45 +70,182 @@ function failureSentence(error: unknown, fallback: string): string {
   return apiErrorMessage(error, fallback);
 }
 
+function clampStep(value: number): number {
+  return Math.min(Math.max(Math.trunc(value), 0), LAST);
+}
+
+function onTeamOnly(recipients: string[], team: TeamMember[]): string[] {
+  const members = new Set(team.map((member) => member.userId));
+  return recipients.filter((userId) => members.has(userId));
+}
+
+const pickWorkshops = (answer: SetupSources) => answer.workshops;
+const pickQuestionnaires = (answer: SetupSources) => answer.questionnaires;
+
+function useSourceSearch<T extends { id: string }>(capped: boolean, pick: (answer: SetupSources) => T[]) {
+  const [term, setTerm] = useState("");
+  const [found, setFound] = useState<T[]>([]);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const wanted = term.trim();
+    if (!wanted || !capped) {
+      setFailed(false);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      fetchSetupSources(wanted)
+        .then((answer) => {
+          if (cancelled) return;
+          setFailed(false);
+          setFound((current) => mergeById(current, pick(answer)));
+        })
+        .catch(() => {
+          if (!cancelled) setFailed(true);
+        });
+    }, SEARCH_DELAY_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [term, capped, pick]);
+
+  return { found, failed, search: setTerm };
+}
+
 export function WorkshopSetupWizard() {
   const { user } = useAuth();
   const selfId = user?.id ?? null;
+  const anyone = isAdmin(user);
   const formRef = useRef<HTMLFormElement | null>(null);
+  const lastForm = useRef<HTMLFormElement | null>(null);
   const sectionRefs = useRef<(HTMLElement | null)[]>([]);
   const [formKey, setFormKey] = useState(0);
   const [clientKey, setClientKey] = useState(newSetupKey);
   const [step, setStep] = useState(0);
   const [reached, setReached] = useState(0);
   const [draft, setDraft] = useState<SetupDraft>(emptyDraft);
-  const [dirty, setDirty] = useState(false);
+  const [restored, setRestored] = useState<SetupFields | null>(null);
+  const { dirty, markDirty, resetDirty } = useUnsavedChanges();
   const [problem, setProblem] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<SetupResult | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [sources, setSources] = useState<SetupSources | null>(null);
-  const [sourcesError, setSourcesError] = useState<string | null>(null);
+  const [sourcesFailure, setSourcesFailure] = useState<unknown>(null);
+  const [sourcesAttempt, setSourcesAttempt] = useState(0);
   const [directory, setDirectory] = useState<DirectoryPerson[] | null>(null);
+  const [directoryError, setDirectoryError] = useState<string | null>(null);
+  const [directoryAttempt, setDirectoryAttempt] = useState(0);
   const [directorySearch, setDirectorySearch] = useState("");
   const [copy, setCopy] = useState<CopyState>({ loading: false, error: null });
   const [preview, setPreview] = useState<PreviewState>({ loading: false, error: null, preview: null });
   const copyGeneration = useRef(0);
   const directoryGeneration = useRef(0);
+  const restoredFor = useRef<string | null>(null);
+  const saveTimer = useRef<number | null>(null);
+  const latest = useRef({ clientKey, step, reached, draft, keep: false });
 
-  useLeaveGuard(dirty && !result, () => setLeaveOpen(true));
+  const { completeLeave, abandonLeave } = useLeaveGuard(dirty && !result, () => setLeaveOpen(true));
+
+  const workshopSearch = useSourceSearch(
+    Boolean(sources && sources.workshopsTotal > sources.workshops.length),
+    pickWorkshops
+  );
+  const questionnaireSearch = useSourceSearch(
+    Boolean(sources && (sources.questionnairesTotal ?? 0) > sources.questionnaires.length),
+    pickQuestionnaires
+  );
+  const workshopList = useMemo(
+    () => (sources ? mergeById(sources.workshops, workshopSearch.found) : null),
+    [sources, workshopSearch.found]
+  );
+  const questionnaireList = useMemo(
+    () => (sources ? mergeById(sources.questionnaires, questionnaireSearch.found) : null),
+    [sources, questionnaireSearch.found]
+  );
+
+  useEffect(() => {
+    latest.current = { clientKey, step, reached, draft, keep: dirty && !result };
+  });
+
+  const persist = useCallback(() => {
+    const state = latest.current;
+    const form = formRef.current ?? lastForm.current;
+    if (!selfId || !form || !state.keep) return;
+    writeStoredSetup(selfId, {
+      clientKey: state.clientKey,
+      step: state.step,
+      reached: state.reached,
+      draft: state.draft,
+      fields: fieldsOf(new FormData(form))
+    });
+  }, [selfId]);
+
+  const schedulePersist = useCallback(() => {
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => {
+      saveTimer.current = null;
+      persist();
+    }, SAVE_DELAY_MS);
+  }, [persist]);
+
+  const forget = useCallback(() => {
+    latest.current = { ...latest.current, keep: false };
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    if (selfId) clearStoredSetup(selfId);
+  }, [selfId]);
+
+  const attachForm = useCallback((node: HTMLFormElement | null) => {
+    formRef.current = node;
+    if (node) lastForm.current = node;
+  }, []);
+
+  useEffect(() => {
+    if (!selfId || restoredFor.current === selfId) return;
+    restoredFor.current = selfId;
+    const stored = readStoredSetup(selfId);
+    if (!stored) return;
+    setDraft(stored.draft);
+    setClientKey(stored.clientKey);
+    setStep(clampStep(stored.step));
+    setReached(clampStep(stored.reached));
+    setRestored(stored.fields);
+    setFormKey((current) => current + 1);
+    markDirty();
+  }, [selfId, markDirty]);
+
+  useEffect(() => {
+    schedulePersist();
+  }, [draft, step, reached, dirty, schedulePersist]);
+
+  useEffect(() => {
+    window.addEventListener("pagehide", persist);
+    return () => {
+      window.removeEventListener("pagehide", persist);
+      if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+      persist();
+    };
+  }, [persist]);
 
   useEffect(() => {
     let cancelled = false;
     fetchSetupSources()
       .then((answer) => {
-        if (!cancelled) setSources(answer);
+        if (cancelled) return;
+        setSources(answer);
+        setSourcesFailure(null);
       })
       .catch((error: unknown) => {
-        if (!cancelled) setSourcesError(failureSentence(error, "Couldn't load workshops and questionnaires."));
+        if (!cancelled) setSourcesFailure(error);
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [sourcesAttempt]);
 
   useEffect(() => {
     const generation = ++directoryGeneration.current;
@@ -106,24 +253,39 @@ export function WorkshopSetupWizard() {
       () => {
         fetchDirectory(directorySearch)
           .then((people) => {
-            if (generation === directoryGeneration.current) setDirectory(people);
+            if (generation !== directoryGeneration.current) return;
+            setDirectory(people);
+            setDirectoryError(null);
           })
-          .catch(() => {
-            if (generation === directoryGeneration.current) setDirectory([]);
+          .catch((error: unknown) => {
+            if (generation === directoryGeneration.current) {
+              setDirectoryError(failureSentence(error, "Couldn't load people."));
+            }
           });
       },
       directorySearch ? SEARCH_DELAY_MS : 0
     );
     return () => window.clearTimeout(timer);
-  }, [directorySearch]);
+  }, [directorySearch, directoryAttempt]);
+
+  useEffect(() => {
+    if (!directoryError) return;
+    const retry = () => setDirectoryAttempt((current) => current + 1);
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [directoryError]);
+
+  function withRecipients(next: SetupDraft): SetupDraft {
+    if (!next.recipientsTouched) return { ...next, recipients: teamRecipients(next.team, selfId) };
+    return anyone ? next : { ...next, recipients: onTeamOnly(next.recipients, next.team) };
+  }
 
   function update(patch: Partial<SetupDraft>) {
-    setDirty(true);
+    markDirty();
     setProblem(null);
     setDraft((current) => {
       const next = { ...current, ...patch };
-      if (patch.team && !next.recipientsTouched) next.recipients = teamRecipients(next.team, selfId);
-      return next;
+      return patch.team ? withRecipients(next) : next;
     });
   }
 
@@ -139,17 +301,15 @@ export function WorkshopSetupWizard() {
       .then((roster) => {
         if (generation !== copyGeneration.current) return;
         setCopy({ loading: false, error: null });
-        setDraft((current) => {
-          const team = withCopiedTeam(current.team, roster);
-          return {
+        setDraft((current) =>
+          withRecipients({
             ...current,
             copyFromWorkshopId: workshopId,
             copiedRemoved: false,
-            team,
-            recipients: current.recipientsTouched ? current.recipients : teamRecipients(team, selfId)
-          };
-        });
-        setDirty(true);
+            team: withCopiedTeam(current.team, roster)
+          })
+        );
+        markDirty();
       })
       .catch((error: unknown) => {
         if (generation !== copyGeneration.current) return;
@@ -211,9 +371,10 @@ export function WorkshopSetupWizard() {
     setProblem(null);
     try {
       const answer = await submitSetup(body);
+      forget();
       setResult(answer);
       if (answer.announced > 0) trackAction("share");
-      setDirty(false);
+      resetDirty();
     } catch (error) {
       setProblem(failureSentence(error, "Couldn't set up the visit. Try again."));
     } finally {
@@ -224,10 +385,11 @@ export function WorkshopSetupWizard() {
   function startAgain() {
     setDraft(emptyDraft());
     setClientKey(newSetupKey());
+    setRestored(null);
     setResult(null);
     setStep(0);
     setReached(0);
-    setDirty(false);
+    resetDirty();
     setProblem(null);
     setCopy({ loading: false, error: null });
     setPreview({ loading: false, error: null, preview: null });
@@ -244,21 +406,34 @@ export function WorkshopSetupWizard() {
     );
   }
 
+  if (!sources && sourcesFailure) {
+    return (
+      <ApiErrorState
+        error={sourcesFailure}
+        noun="setup choices"
+        onRetry={() => {
+          setSourcesFailure(null);
+          setSourcesAttempt((current) => current + 1);
+        }}
+      />
+    );
+  }
+
   return (
     <>
       <SetupStepper labels={LABELS} current={step} reached={reached} onPick={goTo} />
-      {sourcesError ? (
-        <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{sourcesError}</div>
-      ) : null}
       <form
         key={formKey}
-        ref={formRef}
+        ref={attachForm}
         noValidate
         className="panel grid scroll-mt-28 gap-5 p-4 sm:p-5"
         onInput={() => {
-          setDirty(true);
+          markDirty();
           setProblem(null);
+          schedulePersist();
         }}
+        onClick={schedulePersist}
+        onPointerUp={schedulePersist}
         onKeyDown={handleFormEnter}
         onSubmit={(event) => {
           event.preventDefault();
@@ -276,14 +451,28 @@ export function WorkshopSetupWizard() {
         >
           <label className="grid content-start gap-1">
             <span className="field-label">Title</span>
-            <input name="title" className="field-input" required maxLength={220} placeholder="Pingla field visit" />
+            <input
+              name="title"
+              className="field-input"
+              required
+              maxLength={220}
+              placeholder="Pingla field visit"
+              defaultValue={restored?.title}
+            />
           </label>
           <label className="grid content-start gap-1">
             <span className="field-label">Venue</span>
-            <input name="place" className="field-input" required maxLength={180} placeholder="Village, hall or centre" />
+            <input
+              name="place"
+              className="field-input"
+              required
+              maxLength={180}
+              placeholder="Village, hall or centre"
+              defaultValue={restored?.place}
+            />
           </label>
           <div className="md:col-span-2">
-            <DateRangeField />
+            <DateRangeField start={restored?.startDate || null} end={restored?.endDate || null} />
           </div>
         </section>
 
@@ -294,7 +483,14 @@ export function WorkshopSetupWizard() {
           hidden={step !== 1}
           aria-label="Place"
         >
-          <LocationFields initial={null} required onDirty={() => setDirty(true)} />
+          <LocationFields
+            initial={(restored?.location ?? null) as LocationInitialValues | null}
+            required
+            onDirty={() => {
+              markDirty();
+              schedulePersist();
+            }}
+          />
         </section>
 
         <section
@@ -322,7 +518,15 @@ export function WorkshopSetupWizard() {
           hidden={step !== 3}
           aria-label="Questionnaire"
         >
-          <QuestionnaireStep draft={draft} questionnaires={sources?.questionnaires ?? null} onChange={update} />
+          <QuestionnaireStep
+            draft={draft}
+            questionnaires={questionnaireList}
+            shown={sources?.questionnaires.length ?? 0}
+            total={sources?.questionnairesTotal ?? 0}
+            searchFailed={questionnaireSearch.failed}
+            onSearch={questionnaireSearch.search}
+            onChange={update}
+          />
         </section>
 
         <section
@@ -335,13 +539,21 @@ export function WorkshopSetupWizard() {
           <TeamStep
             draft={draft}
             selfId={selfId}
-            workshops={sources?.workshops ?? null}
+            workshops={workshopList}
+            workshopsShown={sources?.workshops.length ?? 0}
             workshopsTotal={sources?.workshopsTotal ?? 0}
+            workshopSearchFailed={workshopSearch.failed}
             directory={directory}
+            directoryError={directoryError}
             directorySearch={directorySearch}
             copy={copy}
             onCopyFrom={copyFrom}
+            onWorkshopSearch={workshopSearch.search}
             onDirectorySearch={setDirectorySearch}
+            onDirectoryRetry={() => {
+              setDirectoryError(null);
+              setDirectoryAttempt((current) => current + 1);
+            }}
             onChange={update}
           />
         </section>
@@ -366,6 +578,7 @@ export function WorkshopSetupWizard() {
           <AnnounceStep
             draft={draft}
             selfId={selfId}
+            anyone={anyone}
             directory={directory}
             preview={preview}
             onPreview={showPreview}
@@ -392,15 +605,22 @@ export function WorkshopSetupWizard() {
       </form>
       <UnsavedChangesDialog
         open={leaveOpen}
-        saving={submitting}
-        onKeepEditing={() => setLeaveOpen(false)}
+        saveLabel="Keep draft"
+        description="Keep this draft to finish later, or discard it?"
+        onKeepEditing={() => {
+          setLeaveOpen(false);
+          abandonLeave();
+        }}
         onDiscard={() => {
           setLeaveOpen(false);
-          setDirty(false);
+          forget();
+          startAgain();
+          completeLeave();
         }}
         onSave={() => {
           setLeaveOpen(false);
-          void submitAll();
+          persist();
+          completeLeave();
         }}
       />
     </>

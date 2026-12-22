@@ -10,6 +10,7 @@ export type SetupSources = {
   workshops: SetupSourceWorkshop[];
   workshopsTotal: number;
   questionnaires: SetupSourceQuestionnaire[];
+  questionnairesTotal?: number;
   crafts: { id: string; name: string }[];
 };
 
@@ -92,7 +93,11 @@ export function previewAnnouncement(body: AnnouncementPreviewRequest): Promise<A
 }
 
 export function submitSetup(body: SetupRequest): Promise<SetupResult> {
-  return apiFetch<SetupResult>("/workshops/setup", { method: "POST", body: JSON.stringify(body) });
+  return apiFetch<SetupResult>("/workshops/setup", {
+    method: "POST",
+    body: JSON.stringify(body),
+    headers: { "Idempotency-Key": body.clientKey }
+  });
 }
 
 export function newSetupKey(): string {

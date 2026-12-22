@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 
 import { FieldBlock } from "@/components/tasks/TaskPrimitives";
-import { Dropdown } from "@/components/ui/Dropdown";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
 import { SectionsBuilder } from "@/components/workshopSetup/SectionsBuilder";
 import { countNoun } from "@/lib/format";
@@ -19,10 +19,18 @@ const MODES: { value: QuestionnaireMode; label: string }[] = [
 export function QuestionnaireStep({
   draft,
   questionnaires,
+  shown,
+  total,
+  searchFailed,
+  onSearch,
   onChange
 }: {
   draft: SetupDraft;
   questionnaires: SetupSourceQuestionnaire[] | null;
+  shown: number;
+  total: number;
+  searchFailed: boolean;
+  onSearch: (term: string) => void;
   onChange: (patch: Partial<SetupDraft>) => void;
 }) {
   const options = useMemo(
@@ -45,8 +53,20 @@ export function QuestionnaireStep({
       />
       {draft.questionnaireMode === "copy" ? (
         <div className="grid gap-4 md:grid-cols-2">
-          <FieldBlock label="Questionnaire to copy" required>
-            <Dropdown
+          <FieldBlock
+            label="Questionnaire to copy"
+            required
+            hint={
+              searchFailed ? (
+                <p className="text-xs text-error-600">Couldn't search the questionnaires. Type again to retry.</p>
+              ) : total > shown ? (
+                <p className="text-xs text-ink-500">
+                  Showing {shown} of {total}. Type to search them all.
+                </p>
+              ) : null
+            }
+          >
+            <SearchableSelect
               value={draft.cloneFromId}
               onChange={(cloneFromId) => onChange({ cloneFromId })}
               options={options}
@@ -54,6 +74,7 @@ export function QuestionnaireStep({
               ariaLabel="Questionnaire to copy"
               searchable
               disabled={questionnaires === null}
+              onSearch={onSearch}
             />
           </FieldBlock>
           <label className="grid content-start gap-1">
