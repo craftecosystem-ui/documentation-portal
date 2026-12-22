@@ -1720,7 +1720,7 @@ private fun HomeScreen(
             NavDestination.CONSOLIDATED_QUESTIONNAIRE -> screen = screenFor(EntryMode.CONSOLIDATED_QUESTIONNAIRE)
             NavDestination.SHARE_DATA_ACCESS -> screen = screenFor(EntryMode.SHARING)
             NavDestination.ASSIGN_TOOLS -> screen = Screen.ToolAssign
-            NavDestination.REVIEW -> screen = Screen.ReviewQueue
+            NavDestination.REVIEW -> screen = if (canReview) Screen.ReviewQueue else screenFor(EntryMode.VIEW_DATA)
             NavDestination.SETTINGS_HUB -> screen = Screen.AdminHub()
             NavDestination.ACCESS_ROSTER -> screen = Screen.AdminHub(AdminHubEntry.ACCESS_ROSTER)
             NavDestination.MANAGE_USERS -> screen = screenFor(EntryMode.USERS)
@@ -2253,14 +2253,12 @@ private fun HomeScreen(
                 )
                 EntryMode.VIEW_DATA -> ViewDataScreen(
                     repository = repository,
-                    canReview = canReview,
                     masterAdmin = isMasterAdmin,
                     isAdmin = isAdmin,
                     adminChrome = adminChrome,
                     showProvenance = canViewProvenance,
                     canDownloadDataset = canDownloadDataset,
                     onOpenDataBrowser = { message = null; screen = Screen.DataBrowser },
-                    onOpenRecord = { mode, recordId -> openRecordView(mode, recordId) },
                     onError = { showMessage(it) }
                 )
                 EntryMode.SEARCH -> {
@@ -2499,7 +2497,7 @@ private fun HomeScreen(
                     onError = { showMessage(it) }
                 )
             } else {
-                LaunchedEffect(Unit) { screen = Screen.Dashboard }
+                LaunchedEffect(Unit) { screen = screenFor(EntryMode.VIEW_DATA) }
             }
         }
 
@@ -9630,14 +9628,12 @@ private fun AdminHubScreen(
 @Composable
 private fun ViewDataScreen(
     repository: FieldRepository,
-    canReview: Boolean = false,
     masterAdmin: Boolean = false,
     isAdmin: Boolean = false,
     adminChrome: Boolean = true,
     showProvenance: Boolean = false,
     canDownloadDataset: Boolean = false,
     onOpenDataBrowser: (() -> Unit)? = null,
-    onOpenRecord: ((EntryMode, String) -> Unit)? = null,
     onError: (String) -> Unit
 ) {
     var mode by remember { mutableStateOf(EntryMode.ARTISAN) }
@@ -9809,9 +9805,6 @@ private fun ViewDataScreen(
     if (canDownloadDataset) {
         onOpenDataBrowser?.let { DataBrowserEntryCard(onOpen = it) }
         DatasetDownloadCard(repository = repository, onError = onError)
-    }
-    if (canReview && !(isAdmin && adminChrome)) {
-        ReviewApprovalCard(repository = repository, onOpenRecord = onOpenRecord, onError = onError)
     }
 }
 

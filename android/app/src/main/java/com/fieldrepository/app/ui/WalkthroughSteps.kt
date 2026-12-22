@@ -146,7 +146,7 @@ internal val walkthroughJourney: List<WalkStep> = listOf(
         title = "Review · Decide and track",
         icon = Icons.Filled.Visibility,
         destination = NavDestination.REVIEW,
-        body = "Work from roles below yours waits here. Yours comes back Approved, Rejected or Sent for revision.",
+        body = "Reviewers decide work from roles below theirs here. Your own comes back Approved, Rejected or Sent for revision.",
         why = "A reviewer above you checks every record before it counts.",
         watch = listOf(
             "Below Professor, everything is submitted as Pending.",
