@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.ui.ActionRow
+import com.fieldrepository.app.ui.LoadFailedCard
 import com.fieldrepository.app.ui.SearchableMultiSelectField
 import com.fieldrepository.app.ui.SearchableSelectField
 import com.fieldrepository.app.ui.SelectOption
@@ -55,16 +56,42 @@ private val levelOptions: List<SelectOption> =
     WorkshopSetupRules.ACCESS_LEVELS.map { SelectOption(it, WorkshopSetupRules.levelLabel(it)) }
 
 @Composable
+internal fun SourceSearchField(label: String, value: String, capLine: String, failed: Boolean, onValueChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        placeholder = { Text("Title") },
+        supportingText = {
+            if (failed) {
+                Text("Couldn't search. Type again to retry.", color = MaterialTheme.colorScheme.error)
+            } else {
+                Text(capLine)
+            }
+        },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
 internal fun SetupTeamStep(
     draft: WorkshopSetupDraft,
     selfId: String?,
+    anyone: Boolean,
     workshops: List<SetupSourceWorkshopDto>?,
+    workshopsShown: Int,
     workshopsTotal: Int,
+    workshopSearch: String,
+    workshopSearchFailed: Boolean,
     directory: List<SetupPersonDto>?,
+    directoryError: String?,
     directorySearch: String,
     copy: CopyState,
     onCopyFrom: (String) -> Unit,
+    onWorkshopSearch: (String) -> Unit,
     onDirectorySearch: (String) -> Unit,
+    onDirectoryRetry: () -> Unit,
     onChange: (WorkshopSetupDraft) -> Unit,
 ) {
     var pickedRaw by rememberSaveable { mutableStateOf("") }
@@ -80,7 +107,7 @@ internal fun SetupTeamStep(
     val directoryCut = (directory?.size ?: 0) >= WorkshopSetupRules.DIRECTORY_CEILING
 
     fun setTeam(next: List<SetupTeamMember>, removedCopied: Boolean = false) {
-        onChange(WorkshopSetupRules.withTeam(draft.copy(copiedRemoved = draft.copiedRemoved || removedCopied), next, selfId))
+        onChange(WorkshopSetupRules.withTeam(draft.copy(copiedRemoved = draft.copiedRemoved || removedCopied), next, selfId, anyone))
     }
 
     SearchableSelectField(
@@ -93,8 +120,14 @@ internal fun SetupTeamStep(
         searchable = true,
         onSelect = onCopyFrom,
     )
-    if (workshops != null && workshopsTotal > workshops.size) {
-        Text("Showing the latest ${workshops.size} of $workshopsTotal.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    if (workshops != null && workshopsTotal > workshopsShown) {
+        SourceSearchField(
+            label = "Find workshops",
+            value = workshopSearch,
+            capLine = "Showing the latest $workshopsShown of $workshopsTotal. Search to find others.",
+            failed = workshopSearchFailed,
+            onValueChange = onWorkshopSearch,
+        )
     }
     if (copy.loading) Text("Copying the team…", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     copy.error?.let { SetupError(it) }
@@ -103,11 +136,16 @@ internal fun SetupTeamStep(
         label = "Add people",
         options = peopleOptions,
         selected = picked,
-        placeholder = if (directory == null) "Loading…" else "Choose people",
+        placeholder = when {
+            directory != null -> "Choose people"
+            directoryError != null -> "Couldn't load people"
+            else -> "Loading…"
+        },
         emptyMessage = "Nobody else to add",
         enabled = directory != null,
         onSelectedChange = { pickedRaw = it.joinToString(PICK_SEPARATOR) },
     )
+    directoryError?.let { LoadFailedCard(it, onRetry = onDirectoryRetry) }
     if (directoryCut || directorySearch.isNotEmpty()) {
         OutlinedTextField(
             value = directorySearch,

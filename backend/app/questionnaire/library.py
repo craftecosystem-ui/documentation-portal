@@ -50,9 +50,9 @@ async def require_form(questionnaire_id: str, *, allow_deleted: bool = False) ->
     return row
 
 
-async def free_title(wanted: str) -> str:
+async def free_title(wanted: str, *, client: Any = None) -> str:
     base = (wanted or "Untitled questionnaire").strip()[:200] or "Untitled questionnaire"
-    rows = await ports.db().query_raw('SELECT "title" FROM "Questionnaire" WHERE "title" = $1 OR "title" LIKE $2', base, f"{base} (%)")
+    rows = await (client if client is not None else ports.db()).query_raw('SELECT "title" FROM "Questionnaire" WHERE "title" = $1 OR "title" LIKE $2', base, f"{base} (%)")
     taken = {str(r["title"]) for r in rows}
     if base not in taken:
         return base
@@ -62,20 +62,24 @@ async def free_title(wanted: str) -> str:
     return f"{base} ({n})"
 
 
-async def _next_sort_order() -> int:
-    rows = await ports.db().query_raw('SELECT COALESCE(MAX("sortOrder"), 0) AS m FROM "Questionnaire"')
+async def _next_sort_order(client: Any = None) -> int:
+    rows = await (client if client is not None else ports.db()).query_raw('SELECT COALESCE(MAX("sortOrder"), 0) AS m FROM "Questionnaire"')
     return int(rows[0]["m"] or 0) + 1
 
 
-async def create_form(user: Any, *, title: str, description: str | None, kind: str | None, extra: dict[str, Any] | None = None) -> Any:
+async def create_form(
+    user: Any, *, title: str, description: str | None, kind: str | None, extra: dict[str, Any] | None = None,
+    client: Any = None,
+) -> Any:
     from prisma.errors import UniqueViolationError
 
+    db_ = client if client is not None else ports.db()
     me = _uid(user)
     for _attempt in range(3):
         data: dict[str, Any] = {
-            "title": await free_title(title),
+            "title": await free_title(title, client=db_),
             "description": description or None,
-            "sortOrder": await _next_sort_order(),
+            "sortOrder": await _next_sort_order(db_),
             "ownerId": me,
             "kind": kind,
             **(extra or {}),
@@ -83,9 +87,10 @@ async def create_form(user: Any, *, title: str, description: str | None, kind: s
         if _fr():
             data["createdById"] = me
         try:
-            return await ports.db().questionnaire.create(data=data)
+            return await db_.questionnaire.create(data=data)
         except UniqueViolationError:
-            continue
+            if client is not None:
+                break
     fail("VALIDATION_FAILED", "Another form took that title just now. Try again.")
     return None
 
@@ -102,10 +107,12 @@ async def live_structure(questionnaire_id: str, *, client: Any = None) -> tuple[
     return sections, questions
 
 
-async def write_structure(form_id: str, sections: list[dict[str, Any]], *, tables: Any = None) -> tuple[int, int]:
+async def write_structure(
+    form_id: str, sections: list[dict[str, Any]], *, tables: Any = None, client: Any = None
+) -> tuple[int, int]:
     from app.questionnaire import forms
 
-    db = ports.db()
+    db = client if client is not None else ports.db()
     T = tables if tables is not None else forms.tables(db, True)
     taken: set[str] = set()
     n_sections = n_questions = 0
@@ -173,18 +180,19 @@ def _plan(sections: list[Any], questions: list[Any]) -> list[dict[str, Any]]:
 
 async def reuse(questionnaire_id: str, user: Any, *, title: str | None = None, description: str | None = None,
                 kind: str | None = None, keep_kind: bool = True, extra: dict[str, Any] | None = None,
-                tables: Any = None) -> tuple[Any, dict[str, int]]:
+                tables: Any = None, client: Any = None) -> tuple[Any, dict[str, int]]:
     source = await require_form(questionnaire_id)
     try:
         wanted_kind = kinds.coerce_kind(kind) if kind is not None else (_get(source, "kind") if keep_kind else None)
     except ValueError as exc:
         fail("VALIDATION_FAILED", str(exc))
-    sections, questions = await live_structure(questionnaire_id)
+    sections, questions = await live_structure(questionnaire_id, client=client)
     created = await create_form(
         user, title=(title or "").strip() or f"{_get(source, 'title')} (copy)",
         description=description if description is not None else _get(source, "description"), kind=wanted_kind, extra=extra,
+        client=client,
     )
-    n_sections, n_questions = await write_structure(created.id, _plan(sections, questions), tables=tables)
+    n_sections, n_questions = await write_structure(created.id, _plan(sections, questions), tables=tables, client=client)
     return created, {"sections": n_sections, "questions": n_questions}
 
 

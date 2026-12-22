@@ -49,6 +49,11 @@ private fun questionnaireLabel(form: SetupSourceQuestionnaireDto): String = list
 internal fun SetupQuestionnaireStep(
     draft: WorkshopSetupDraft,
     questionnaires: List<SetupSourceQuestionnaireDto>?,
+    shown: Int,
+    total: Int,
+    search: String,
+    searchFailed: Boolean,
+    onSearch: (String) -> Unit,
     onChange: (WorkshopSetupDraft) -> Unit,
 ) {
     val modes = QuestionnaireMode.entries
@@ -76,6 +81,15 @@ internal fun SetupQuestionnaireStep(
                 searchable = true,
                 onSelect = { onChange(draft.copy(cloneFromId = it)) },
             )
+            if (questionnaires != null && total > shown) {
+                SourceSearchField(
+                    label = "Find questionnaires",
+                    value = search,
+                    capLine = "Showing $shown of $total. Search to find others.",
+                    failed = searchFailed,
+                    onValueChange = onSearch,
+                )
+            }
             OutlinedTextField(
                 value = draft.cloneTitle,
                 onValueChange = { onChange(draft.copy(cloneTitle = it.take(WorkshopSetupRules.QUESTIONNAIRE_TITLE_MAX))) },

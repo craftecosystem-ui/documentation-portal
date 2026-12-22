@@ -3,6 +3,7 @@ import {
   ANNOUNCE_MESSAGE_MAX,
   type SetupAccessLevel,
   type SetupGrant,
+  type SetupLocation,
   type SetupQuestionnaire,
   type SetupRequest,
   type SetupRosterPerson,
@@ -50,8 +51,92 @@ export type SetupDraft = {
   message: string;
 };
 
+export type SetupFields = {
+  title: string;
+  place: string;
+  startDate: string;
+  endDate: string;
+  location: SetupLocation | null;
+};
+
+export type StoredSetup = {
+  clientKey: string;
+  step: number;
+  reached: number;
+  draft: SetupDraft;
+  fields: SetupFields;
+};
+
 export const SECTIONS_MAX = 60;
 export const QUESTIONS_MAX = 120;
+
+const STORED_SETUP_VERSION = 1;
+
+function storedSetupKey(userId: string): string {
+  return `workshop-setup-draft:${userId}`;
+}
+
+function sessionStore(): Storage | null {
+  try {
+    return typeof window === "undefined" ? null : window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function fieldsOf(form: FormData): SetupFields {
+  return {
+    title: textValue(form, "title") ?? "",
+    place: textValue(form, "place") ?? "",
+    startDate: textValue(form, "startDate") ?? "",
+    endDate: textValue(form, "endDate") ?? "",
+    location: locationFromForm(form) ?? null
+  };
+}
+
+export function readStoredSetup(userId: string): StoredSetup | null {
+  try {
+    const raw = sessionStore()?.getItem(storedSetupKey(userId));
+    if (!raw) return null;
+    const stored = JSON.parse(raw) as StoredSetup & { v?: number };
+    if (stored?.v !== STORED_SETUP_VERSION || typeof stored.clientKey !== "string" || !stored.draft || !stored.fields) {
+      return null;
+    }
+    return {
+      clientKey: stored.clientKey,
+      step: Number(stored.step) || 0,
+      reached: Number(stored.reached) || 0,
+      draft: { ...emptyDraft(), ...stored.draft },
+      fields: stored.fields
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeStoredSetup(userId: string, stored: StoredSetup): boolean {
+  try {
+    sessionStore()?.setItem(storedSetupKey(userId), JSON.stringify({ v: STORED_SETUP_VERSION, ...stored }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearStoredSetup(userId: string): boolean {
+  try {
+    sessionStore()?.removeItem(storedSetupKey(userId));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function mergeById<T extends { id: string }>(base: T[], extra: T[]): T[] {
+  if (!extra.length) return base;
+  const seen = new Set(base.map((item) => item.id));
+  return [...base, ...extra.filter((item) => !seen.has(item.id))];
+}
 
 export function blankSection(): SetupSection {
   return { title: "", questions: [{ prompt: "", isRequired: false }] };

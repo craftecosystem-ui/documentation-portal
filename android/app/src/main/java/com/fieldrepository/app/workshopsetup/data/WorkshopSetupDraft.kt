@@ -119,8 +119,21 @@ object WorkshopSetupRules {
     fun teamRecipients(team: List<SetupTeamMember>, selfId: String?): List<String> =
         team.map { it.userId }.filter { it != selfId }
 
-    fun withTeam(draft: WorkshopSetupDraft, next: List<SetupTeamMember>, selfId: String?): WorkshopSetupDraft =
-        draft.copy(team = next, recipients = if (draft.recipientsTouched) draft.recipients else teamRecipients(next, selfId))
+    fun withTeam(draft: WorkshopSetupDraft, next: List<SetupTeamMember>, selfId: String?, anyone: Boolean): WorkshopSetupDraft {
+        val members = next.map { it.userId }.toSet()
+        val recipients = when {
+            !draft.recipientsTouched -> teamRecipients(next, selfId)
+            anyone -> draft.recipients
+            else -> draft.recipients.filter { it in members }
+        }
+        return draft.copy(team = next, recipients = recipients)
+    }
+
+    fun <T> mergedById(base: List<T>, extra: List<T>, id: (T) -> String): List<T> {
+        if (extra.isEmpty()) return base
+        val seen = base.map(id).toSet()
+        return base + extra.filter { id(it) !in seen }
+    }
 
     fun questionnaireOf(draft: WorkshopSetupDraft): SetupQuestionnaireBody? = when {
         draft.questionnaireMode == QuestionnaireMode.COPY && draft.cloneFromId.isNotEmpty() ->

@@ -36,17 +36,22 @@ import com.fieldrepository.app.workshopsetup.data.WorkshopSetupRules
 internal fun SetupAnnounceStep(
     draft: WorkshopSetupDraft,
     selfId: String?,
+    anyone: Boolean,
     directory: List<SetupPersonDto>?,
     preview: PreviewState,
     onPreview: () -> Unit,
     onChange: (WorkshopSetupDraft) -> Unit,
 ) {
-    val options = remember(draft.team, directory) {
+    val options = remember(draft.team, directory, anyone) {
         val team = draft.team.map { SelectOption(it.userId, WorkshopSetupRules.personLabel(it.name, it.email)) }
         val known = team.map { it.value }.toSet()
-        team + directory.orEmpty()
-            .filter { it.id !in known }
-            .map { SelectOption(it.id, WorkshopSetupRules.personLabel(it.name, it.email)) }
+        if (!anyone) {
+            team
+        } else {
+            team + directory.orEmpty()
+                .filter { it.id !in known }
+                .map { SelectOption(it.id, WorkshopSetupRules.personLabel(it.name, it.email)) }
+        }
     }
     val teamDefault = WorkshopSetupRules.teamRecipients(draft.team, selfId)
 
@@ -62,7 +67,7 @@ internal fun SetupAnnounceStep(
         options = options,
         selected = draft.recipients.toSet(),
         placeholder = "Choose people",
-        emptyMessage = "Nobody to choose",
+        emptyMessage = if (anyone) "Nobody to choose" else "Add people to the team first",
         chipOrder = draft.recipients,
         onSelectedChange = { chosen ->
             val kept = draft.recipients.filter { it in chosen }
