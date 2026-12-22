@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-ENUMS_VERSION = 4
+ENUMS_VERSION = 3
 LANGUAGES_VERSION = 1
 
 AnswerOrigin: tuple[str, ...] = ("TYPED", "TRANSCRIPT", "MACHINE_SUGGESTED", "MACHINE_SUGGESTED_EDITED", "PREFILL", "WORKBOOK")
