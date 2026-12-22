@@ -17,6 +17,14 @@ SECRET_USER_FIELDS: tuple[str, ...] = (
     "firstPasswordCodeWindowStartedAt",
 )
 
+USAGE_CONSENT_FIELDS: tuple[str, ...] = (
+    "usageConsent",
+    "usageConsentAt",
+    "usageConsentBasis",
+    "usageConsentVersion",
+    "usageConsentDecisions",
+)
+
 HAS_PASSWORD_KEY = "hasPassword"
 
 
