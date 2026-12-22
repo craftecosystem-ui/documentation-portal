@@ -1,4 +1,4 @@
-import { apiFetch, buildQuery } from "@/lib/api";
+import { ApiError, apiFetch, buildQuery } from "@/lib/api";
 
 export type SetupAccessLevel = "VIEW" | "CONTRIBUTE" | "EDIT";
 
@@ -57,6 +57,8 @@ export type SetupResult = {
   alreadyAnnounced: number;
 };
 
+export type SetupByKey = { workshop: { id: string; title: string } };
+
 export type AnnouncementPreview = { subject: string; text: string };
 
 export type AnnouncementPreviewRequest = {
@@ -98,6 +100,18 @@ export function submitSetup(body: SetupRequest): Promise<SetupResult> {
     body: JSON.stringify(body),
     headers: { "Idempotency-Key": body.clientKey }
   });
+}
+
+const REUSED_KEY_CODE = "IDEMPOTENCY_KEY_REUSED";
+
+export function isReusedSetupKey(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.status !== 422) return false;
+  const payload = error.payload;
+  return typeof payload === "object" && payload !== null && (payload as { code?: unknown }).code === REUSED_KEY_CODE;
+}
+
+export function fetchSetupByKey(clientKey: string): Promise<SetupByKey> {
+  return apiFetch<SetupByKey>(`/workshops/setup/by-key/${encodeURIComponent(clientKey)}`);
 }
 
 export function newSetupKey(): string {

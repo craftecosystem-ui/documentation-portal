@@ -14,7 +14,7 @@ import { useLeaveGuard } from "@/components/UnsavedChangesGuard";
 import { AnnounceStep, type PreviewState } from "@/components/workshopSetup/AnnounceStep";
 import { PlaceholderStep } from "@/components/workshopSetup/PlaceholderStep";
 import { QuestionnaireStep } from "@/components/workshopSetup/QuestionnaireStep";
-import { SetupDone } from "@/components/workshopSetup/SetupDone";
+import { SetupAlreadyDone, SetupDone } from "@/components/workshopSetup/SetupDone";
 import { SetupStepper } from "@/components/workshopSetup/SetupStepper";
 import { TeamStep, type CopyState } from "@/components/workshopSetup/TeamStep";
 import { ApiError, apiErrorMessage } from "@/lib/api";
@@ -41,12 +41,15 @@ import {
 } from "@/lib/workshopSetup/draft";
 import {
   fetchDirectory,
+  fetchSetupByKey,
   fetchSetupSources,
   fetchSourceRoster,
+  isReusedSetupKey,
   newSetupKey,
   previewAnnouncement,
   submitSetup,
   type DirectoryPerson,
+  type SetupByKey,
   type SetupResult,
   type SetupSources
 } from "@/lib/workshopSetup/setup";
@@ -55,6 +58,7 @@ const LABELS = SETUP_STEPS.map((step) => step.label);
 const LAST = SETUP_STEPS.length - 1;
 const SEARCH_DELAY_MS = 300;
 const SAVE_DELAY_MS = 250;
+const SUBMIT_FAILED = "Couldn't set up the visit. Try again.";
 
 function firstInvalid(section: HTMLElement | null): HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null {
   if (!section) return null;
@@ -131,6 +135,7 @@ export function WorkshopSetupWizard() {
   const [problem, setProblem] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<SetupResult | null>(null);
+  const [already, setAlready] = useState<SetupByKey["workshop"] | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [sources, setSources] = useState<SetupSources | null>(null);
   const [sourcesFailure, setSourcesFailure] = useState<unknown>(null);
@@ -147,7 +152,8 @@ export function WorkshopSetupWizard() {
   const saveTimer = useRef<number | null>(null);
   const latest = useRef({ clientKey, step, reached, draft, keep: false });
 
-  const { completeLeave, abandonLeave } = useLeaveGuard(dirty && !result, () => setLeaveOpen(true));
+  const finished = Boolean(result || already);
+  const { completeLeave, abandonLeave } = useLeaveGuard(dirty && !finished, () => setLeaveOpen(true));
 
   const workshopSearch = useSourceSearch(
     Boolean(sources && sources.workshopsTotal > sources.workshops.length),
@@ -167,7 +173,7 @@ export function WorkshopSetupWizard() {
   );
 
   useEffect(() => {
-    latest.current = { clientKey, step, reached, draft, keep: dirty && !result };
+    latest.current = { clientKey, step, reached, draft, keep: dirty && !finished };
   });
 
   const persist = useCallback(() => {
@@ -360,6 +366,17 @@ export function WorkshopSetupWizard() {
     goTo(target);
   }
 
+  async function openExisting(key: string) {
+    try {
+      const found = await fetchSetupByKey(key);
+      forget();
+      setAlready(found.workshop);
+      resetDirty();
+    } catch {
+      setProblem(SUBMIT_FAILED);
+    }
+  }
+
   async function submitAll() {
     const form = formRef.current;
     if (!form || submitting) return;
@@ -376,7 +393,8 @@ export function WorkshopSetupWizard() {
       if (answer.announced > 0) trackAction("share");
       resetDirty();
     } catch (error) {
-      setProblem(failureSentence(error, "Couldn't set up the visit. Try again."));
+      if (isReusedSetupKey(error)) await openExisting(body.clientKey);
+      else setProblem(failureSentence(error, SUBMIT_FAILED));
     } finally {
       setSubmitting(false);
     }
@@ -387,6 +405,7 @@ export function WorkshopSetupWizard() {
     setClientKey(newSetupKey());
     setRestored(null);
     setResult(null);
+    setAlready(null);
     setStep(0);
     setReached(0);
     resetDirty();
@@ -394,6 +413,10 @@ export function WorkshopSetupWizard() {
     setCopy({ loading: false, error: null });
     setPreview({ loading: false, error: null, preview: null });
     setFormKey((current) => current + 1);
+  }
+
+  if (already) {
+    return <SetupAlreadyDone workshop={already} onAnother={startAgain} />;
   }
 
   if (result) {
