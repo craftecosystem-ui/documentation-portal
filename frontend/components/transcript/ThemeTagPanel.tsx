@@ -6,6 +6,7 @@ import { Loader2, Tag, X } from "lucide-react";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { apiErrorMessage } from "@/lib/api";
 import type { TranscriptTurn } from "@/lib/transcript/contract";
+import { clock } from "@/lib/transcript/format";
 import { ts } from "@/lib/transcript/strings";
 import {
   activeThemes,
@@ -113,7 +114,14 @@ export function ThemeTagPanel({
       data-testid="theme-tag-panel"
     >
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-display text-base font-semibold text-ink-900">{ts("tagPassageTitle")}</h3>
+        <div className="grid gap-0.5">
+          <h3 className="font-display text-base font-semibold text-ink-900">{ts("tagPassageTitle")}</h3>
+          {first && last ? (
+            <p className="text-sm text-ink-500" data-testid="theme-tag-range">
+              {ts("themeRange", { start: clock(first.startMs), end: clock(last.endMs) })}
+            </p>
+          ) : null}
+        </div>
         <button type="button" className={ICON_BUTTON} onClick={onClose} aria-label={ts("close")}>
           <X className="h-4 w-4" aria-hidden />
         </button>

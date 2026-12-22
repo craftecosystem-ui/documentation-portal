@@ -43,7 +43,7 @@ export function TagCard({ tag, actions, showTheme = true }: { tag: ThemeTag; act
           </span>
         ) : null}
         {tag.status === "SUGGESTED" ? <Badge>Suggested</Badge> : null}
-        {changed ? <Badge tone="attention">{tag.transcriptChanged ? "Transcript changed" : "Answer changed"}</Badge> : null}
+        {changed ? <Badge tone="attention">{tag.transcriptChanged ? "Transcript changed since this tag" : "Answer changed since this tag"}</Badge> : null}
         {tag.confidence !== null && tag.status === "SUGGESTED" ? (
           <span className="text-xs text-ink-500">{Math.round(tag.confidence * 100)}% sure</span>
         ) : null}

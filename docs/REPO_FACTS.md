@@ -148,10 +148,10 @@ parametrised cases expand. Neither the backend suite nor the e2e suite is a CI g
 
 | Area | Tracked files | Tracked lines | Tree files | Tree lines |
 |---|---|---|---|---|
-| `backend/app` | 411 | 106,295 | 411 | 106,295 |
+| `backend/app` | 411 | 106,298 | 411 | 106,298 |
 | `frontend/app` | 100 | 18,079 | 100 | 18,079 |
-| `frontend/components` | 405 | 79,677 | 405 | 79,677 |
-| `frontend/lib` | 255 | 50,711 | 255 | 50,711 |
+| `frontend/components` | 405 | 79,687 | 405 | 79,687 |
+| `frontend/lib` | 255 | 50,712 | 255 | 50,712 |
 | `android/app/src/main/java` | 380 | 115,161 | 380 | 115,161 |
 
 Two columns because the two numbers get quoted interchangeably and disagree by however much work is
