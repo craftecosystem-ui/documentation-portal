@@ -58,8 +58,8 @@ export function useArchiveAnswer(id: string | null, initial: ArchiveAnswer | nul
           })
           .catch((error: unknown) => {
             if (cancelled) return;
+            setFailure(error ?? new Error("load failed"));
             if (isFinal(error) || timeUp()) {
-              setFailure(error ?? new Error("load failed"));
               setGaveUp(true);
               return;
             }

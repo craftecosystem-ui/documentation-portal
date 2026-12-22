@@ -272,8 +272,9 @@ async def get(viewer: Any, answer_id: str) -> dict[str, Any]:
 
 ORDER = [{"createdAt": "desc"}, {"id": "desc"}]
 SCAN_CHUNK = 200
-SCAN_ROWS_MAX = 1000
 CURSOR_SEPARATOR = "~"
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+MILLISECOND = timedelta(milliseconds=1)
 
 
 class BadCursor(ValueError):
@@ -281,20 +282,17 @@ class BadCursor(ValueError):
 
 
 def encode_cursor(row: Any) -> str:
-    return f"{_iso(row.createdAt)}{CURSOR_SEPARATOR}{row.id}"
+    created = row.createdAt if row.createdAt.tzinfo else row.createdAt.replace(tzinfo=UTC)
+    return f"{(created - EPOCH) // MILLISECOND}{CURSOR_SEPARATOR}{row.id}"
 
 
 def _after(cursor: str | None) -> dict[str, Any] | None:
     if not cursor:
         return None
-    stamp, _, row_id = cursor.rpartition(CURSOR_SEPARATOR)
-    try:
-        at = datetime.fromisoformat(stamp)
-    except ValueError:
-        raise BadCursor(cursor) from None
-    if not row_id:
+    stamp, _, row_id = cursor.partition(CURSOR_SEPARATOR)
+    if not (stamp.isascii() and stamp.isdigit()) or not row_id:
         raise BadCursor(cursor)
-    at = at if at.tzinfo else at.replace(tzinfo=UTC)
+    at = EPOCH + int(stamp) * MILLISECOND
     return {"OR": [{"createdAt": {"lt": at}}, {"createdAt": at, "id": {"lt": row_id}}]}
 
 
@@ -324,14 +322,12 @@ async def _scan(
 ) -> tuple[list[Any], set[str], str | None]:
     shown: list[Any] = []
     readable: set[str] = set()
-    scanned = 0
     while True:
         chunk = await db.archiveanswer.find_many(
             where=_paged(where, after), order=ORDER, take=SCAN_CHUNK
         )
         if not chunk:
             return shown, readable, None
-        scanned += len(chunk)
         seen = await _readable(chunk, viewer)
         for row in chunk:
             if not _may_open(row, viewer, seen):
@@ -340,12 +336,9 @@ async def _scan(
                 return shown, readable, encode_cursor(shown[-1])
             shown.append(row)
             readable |= seen
-        last = chunk[-1]
         if len(chunk) < SCAN_CHUNK:
             return shown, readable, None
-        if scanned >= SCAN_ROWS_MAX:
-            return shown, readable, encode_cursor(shown[-1] if len(shown) == size else last)
-        after = _after(encode_cursor(last))
+        after = _after(encode_cursor(chunk[-1]))
 
 
 async def _openable_count(viewer: Any, where: dict[str, Any]) -> int:
