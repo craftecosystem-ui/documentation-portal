@@ -58,7 +58,7 @@ export function QuestionnaireStep({
             required
             hint={
               searchFailed ? (
-                <p className="text-xs text-error-600">Couldn't search the questionnaires. Type again to retry.</p>
+                <p className="text-xs text-error-600">Couldn&apos;t search the questionnaires. Type again to retry.</p>
               ) : total > shown ? (
                 <p className="text-xs text-ink-500">
                   Showing {shown} of {total}. Type to search them all.
