@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from typing import Any
 
@@ -8,13 +9,15 @@ from prisma.errors import UniqueViolationError
 
 from app.core.db import db
 from app.services import transcript_pipeline as pipeline, transcript_portal, transcript_store
-from app.services.themes import access, cap, codebooks, runs, scope as scopes
+from app.services.themes import access, cap, codebooks, runs, scope as scopes, tags
 from app.services.themes.errors import conflict, invalid, not_found, refusal
 from app.services.themes.prompt import ThemeRef, suggest as ask_model
 from app.services.themes.schemas import SuggestionCreate
 from app.transcription.contract import ApiKey
 from app.transcription.transcript import gemini, insight
 from app.transcription.transcript.errors import PipelineRefused
+
+logger = logging.getLogger(__name__)
 
 KIND_THEME_SUGGEST = "THEME_SUGGEST"
 ATTEMPTS_MAX = 3
@@ -173,12 +176,14 @@ async def _progress(run_id: str, media_id: str, *, suggested: int, cost: float, 
     )
 
 
-async def _skip(run_id: str, media_id: str) -> None:
+async def _skip(run_id: str, media_id: str, *, cost: float = 0.0) -> None:
     await db.execute_raw(
         'UPDATE "ThemeSuggestionRun" SET "skippedMediaIds" = array_append(coalesce("skippedMediaIds", ARRAY[]::text[]), $2), '
-        '"lockedAt" = now(), "updatedAt" = now() WHERE "id" = $1 AND NOT ($2 = ANY(coalesce("skippedMediaIds", ARRAY[]::text[])))',
+        '"costUsd" = "costUsd" + $3, "lockedAt" = now(), "updatedAt" = now() '
+        'WHERE "id" = $1 AND NOT ($2 = ANY(coalesce("skippedMediaIds", ARRAY[]::text[])))',
         run_id,
         media_id,
+        cost,
     )
 
 
@@ -232,6 +237,17 @@ SKIPPED = "skipped"
 REFUSED_KINDS = frozenset({gemini.DECLINED, gemini.REJECTED})
 
 
+async def _still_allowed(media_id: str) -> bool:
+    media = await db.mediafile.find_unique(where={"id": media_id})
+    if media is None or media.removedAt is not None:
+        return False
+    try:
+        await pipeline._send_gate(media)
+    except PipelineRefused as exc:
+        return exc.code not in (CONSENT_REFUSED, "NOT_FOUND")
+    return True
+
+
 async def _one(run: Any, media_id: str, themes: list[ThemeRef], requester: Any) -> str:
     media = await db.mediafile.find_unique(where={"id": media_id})
     if media is None or media.removedAt is not None:
@@ -268,8 +284,12 @@ async def _one(run: Any, media_id: str, themes: list[ThemeRef], requester: Any) 
         output_tokens=result.output_tokens,
         cost_usd=result.cost_usd,
     )
+    cost = float(result.cost_usd or 0.0)
+    if not await _still_allowed(media_id):
+        await _skip(run.id, media_id, cost=cost)
+        return SKIPPED
     stored = await _store(run, media_id, version.id, result.suggestions, {t.id: t for t in turns})
-    await _progress(run.id, media_id, suggested=stored, cost=float(result.cost_usd or 0.0), model=result.model)
+    await _progress(run.id, media_id, suggested=stored, cost=cost, model=result.model)
     await pipeline.check_budget()
     return SENT
 
@@ -337,6 +357,10 @@ async def run_next() -> bool:
 
 
 async def drain(*, recover_stale: bool) -> None:
+    try:
+        await tags.maybe_purge_orphans()
+    except Exception:
+        logger.exception("Theme tag orphan sweep failed; it runs again tomorrow")
     if recover_stale:
         recovered = await db.query_raw(_RECOVER_SQL, ATTEMPTS_MAX, INTERRUPTED, STALE_RUN_SECONDS)
         for row in recovered:

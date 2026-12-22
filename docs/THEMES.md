@@ -44,7 +44,9 @@ The backend is the same in both portals: shared files are listed in `shared/them
   same theme accepts that suggestion. A theme holds one tag per turn range and one per answer, enforced by unique
   indexes; a request that loses the race accepts the tag that won.
 - **Answer links.** `answerId` and `answerRevisionId` carry no foreign keys: the questionnaire models are pinned
-  word for word across portals. Readers join the live answer, so a tag whose answer is gone is not shown.
+  word for word across portals. Readers join the live answer, so a tag whose answer is gone is not shown, and
+  `tags.purge_orphans()`, run from the suggestion drain at most once a day, deletes tags whose answer or answer
+  revision no longer exists, 500 at a time.
 - **Counts** on themes cover only recordings and answers the viewer can read.
 - **Opening a source.** A passage tag opens the recording's player at the tag's start, the same player the archive
   citations use.
@@ -71,8 +73,9 @@ for each recording:
 3. sends the codebook's themes and the current transcript turns with the theme prompt;
 4. keeps only suggestions whose quote is verified word for word against the cited turns, at most 8 turns long;
 5. records the spend as `THEME_SUGGEST`;
-6. stores each new suggestion as a `SUGGESTION` tag in `SUGGESTED`, never over an existing tag on the same theme
-   and range, so a rejected suggestion is not offered again;
+6. checks the send gate again and skips the recording, counted in `skipped`, if consent was withdrawn or the
+   recording removed meanwhile; otherwise stores each new suggestion as a `SUGGESTION` tag in `SUGGESTED`, never
+   over an existing tag on the same theme and range, so a rejected suggestion is not offered again;
 7. adds the recording to the run's `doneMediaIds` with its count and cost, then checks the budget.
 
 A retried run skips the recordings in its own `doneMediaIds` and `skippedMediaIds`, never another run's. A provider
