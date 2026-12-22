@@ -68,5 +68,13 @@
  "FieldVoiceItem": "The ledger of what this portal sends KalaVigyan (field voices), not collected data; the records it is built from are exported.",
  "FieldVoiceRefresh": "The ledger of what this portal sends KalaVigyan (field voices), not collected data; the records it is built from are exported.",
  "FieldVoiceChange": "Bookkeeping that lets the field voices page skip unchanged work, not collected data; the records it is built from are exported.",
- "FieldVoiceGoneMark": "Bookkeeping that lets the field voices page skip unchanged work, not collected data; the records it is built from are exported."
+ "FieldVoiceGoneMark": "Bookkeeping that lets the field voices page skip unchanged work, not collected data; the records it is built from are exported.",
+ "ArchiveAnswer": "Questions asked of the archive and their generated answers; the answers quote recordings already exported.",
+ "FieldVisitReport": "Generated field-visit report files and their queue state.",
+ "ScreenEvent": "Screen and action telemetry of the apps.",
+ "TaskStatusChange": "Task status history: workflow bookkeeping, not collected data.",
+ "Theme": "Researchers' coding scheme; exported by the theme export, not the data report.",
+ "ThemeCodebook": "Researchers' coding scheme; exported by the theme export, not the data report.",
+ "ThemeSuggestionRun": "Queue state of theme suggestion runs.",
+ "ThemeTag": "Researchers' coding of passages and answers; exported by the theme export, not the data report."
 }
