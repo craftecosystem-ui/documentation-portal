@@ -296,7 +296,7 @@ One index per portal (`SearchDocument`), kept current by database triggers and d
 worker every 15 seconds; ranked by Postgres full-text and trigram, and by meaning when embeddings
 are on. The designer portal's results arrive over the C27 signed channel for the roles allowed to
 see them, and this portal answers the designer portal's searches only with records it may share
-(every artisan named has granted sharing consent). [SEARCH.md](SEARCH.md) has the whole contract.
+(no artisan named has refused sharing). [SEARCH.md](SEARCH.md) has the whole contract.
 Roll out in this order: both backends with every flag off; `UNIFIED_SEARCH_ENABLED` (let the queue
 drain); the cross-portal values on both servers, then `CROSS_PORTAL_SEARCH_ENABLED`; embeddings last.
 Every value goes to the GitHub Actions secrets **and** the box `.env`.
@@ -371,8 +371,8 @@ A printable card per artisan (ID-1, A6, or A4 sheets of ten for a workshop) with
 code under it. Both carry an opaque card code and, in the QR, a tag signed with `ARTISAN_CARD_KEY` —
 never the record id or anything personal. Typing the short code works without the QR. A card from the
 Design Prototype Workshop opens an artisan here only when that portal has linked the two records
-(cross-portal link, above); this portal answers that portal's card lookups only for an artisan whose
-sharing consent is recorded.
+(cross-portal link, above); this portal answers that portal's card lookups only for an artisan who has
+not refused sharing.
 
 Without a key of 32 characters or more every card route answers 404, `/api/artisan-cards/status`
 says `enabled: false`, and no client draws the card. Store the key in the GitHub Actions secrets,

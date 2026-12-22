@@ -23,6 +23,8 @@ import com.fieldrepository.app.data.MemoryOnlySignIn
 import com.fieldrepository.app.ui.AnswerDraftsCard
 import com.fieldrepository.app.ui.ArtisanCardPickerScan
 import com.fieldrepository.app.ui.PasswordField
+import com.fieldrepository.app.ui.NewArtisanConsentRows
+import com.fieldrepository.app.ui.rememberNewArtisanConsents
 import com.fieldrepository.app.ui.RecordingConsentRow
 import com.fieldrepository.app.ui.SharingConsentRow
 import android.Manifest
@@ -5806,6 +5808,7 @@ private fun ArtisanForm(
     val isEdit = editing != null
     val access = editing?.editAccess
     var refusal by remember(editing) { mutableStateOf<String?>(null) }
+    val newConsents = rememberNewArtisanConsents(draft)
     var name by remember(editing) { mutableStateOf(editing?.name ?: prefill?.artisanName ?: "") }.drafted(draft, "name")
     var localName by remember(editing) { mutableStateOf(editing?.localName ?: "") }.drafted(draft, "localName")
     var gender by remember(editing) { mutableStateOf(editing?.gender?.takeIf { it.isNotBlank() } ?: "") }.drafted(draft, "gender")
@@ -6027,7 +6030,8 @@ private fun ArtisanForm(
                 recordedAt = if (isEdit) null else Instant.now().toString(),
                 location = locationForBody(isEdit, media.location, editing?.location),
                 formContract = ARTISAN_FORM_CONTRACT,
-                duplicateAcknowledged = if (isEdit) null else PossibleDuplicates.acknowledged(duplicateAcked)
+                duplicateAcknowledged = if (isEdit) null else PossibleDuplicates.acknowledged(duplicateAcked),
+                consents = if (isEdit) null else newConsents.entries()
             )
             val changed = editChangedKeys(ArtisanCreateRequest.serializer(), body, recordBase(ArtisanDetailDto.serializer(), editing))
             val queuedOffline = attempt {
@@ -6310,6 +6314,7 @@ private fun ArtisanForm(
         )
         if (isEdit) RecordingConsentRow(artisanId = editing.id)
         if (isEdit) SharingConsentRow(artisanId = editing.id)
+        if (!isEdit) NewArtisanConsentRows(newConsents)
         CompletenessAnchor("dos", dosFocus) {
             NumberedListInput(
                 label = "Do's",

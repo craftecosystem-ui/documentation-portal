@@ -791,7 +791,13 @@ class ConsentPost(Strict):
 
     _purpose = field_validator("purpose")(_one_of(V.ConsentPurpose))
     _state = field_validator("state")(_one_of(("GRANTED", "REFUSED")))
-    _basis = field_validator("basis")(_one_of(("VERBAL_RECORDED", "VERBAL_WITNESSED", "SIGNED_FORM")))
+    _basis = field_validator("basis")(_one_of(("VERBAL_RECORDED", "VERBAL_WITNESSED", "SIGNED_FORM", "PRETICKED_UNCHANGED")))
+
+    @model_validator(mode="after")
+    def _preticked_is_a_grant(self) -> ConsentPost:
+        if self.basis == "PRETICKED_UNCHANGED" and self.state != "GRANTED":
+            raise ValueError("a box left ticked is a grant")
+        return self
 
 
 class InboxCounts(Strict):

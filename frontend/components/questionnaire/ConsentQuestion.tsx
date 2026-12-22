@@ -45,6 +45,20 @@ export function ConsentQuestion({
     }
   }
 
+  function acknowledge() {
+    void questionnaireApi
+      .postConsent(artisanId, {
+        purpose: "EXTERNAL_PROCESSING",
+        state: "GRANTED",
+        basis: "PRETICKED_UNCHANGED",
+        note: null,
+        evidenceMediaId: null,
+        clientKey: mintKey("cons")
+      })
+      .catch(() => undefined);
+    onDismiss?.();
+  }
+
   if (done) {
     return (
       <p role="status" className="text-sm text-ink-500" data-consent-question={artisanId}>
@@ -72,7 +86,7 @@ export function ConsentQuestion({
             <button type="button" className="field-button-secondary" disabled={busy} onClick={() => void record("REFUSED")}>
               {qs("consentSwitchOff")}
             </button>
-            <button type="button" className="field-button" disabled={busy} onClick={() => onDismiss?.()}>
+            <button type="button" className="field-button" disabled={busy} onClick={acknowledge}>
               {qs("ok")}
             </button>
           </>

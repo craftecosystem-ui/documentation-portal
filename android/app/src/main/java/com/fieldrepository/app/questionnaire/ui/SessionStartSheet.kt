@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.testTag as semanticsTag
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.Naming
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.questionnaire.data.ConsentBasis
 import com.fieldrepository.app.questionnaire.data.QArtisanOption
 import com.fieldrepository.app.questionnaire.data.QArtisanRef
 import com.fieldrepository.app.questionnaire.data.QFormOption
@@ -452,7 +453,11 @@ fun SessionStartSheet(
                             }
                         } else ConsentQuestion(byId[id]?.name.orEmpty(), refused = consent[id] == "REFUSED", onAnswer = { state ->
                             if (inert) return@ConsentQuestion
-                            if (state == null) consent[id] = "SKIPPED" else {
+                            if (state == null) {
+                                val preticked = consent[id] != "REFUSED"
+                                consent[id] = "SKIPPED"
+                                if (preticked) scope.launch { v2.recordConsent(id, "GRANTED", ConsentBasis.PRETICKED_UNCHANGED.wire) }
+                            } else {
                                 consent[id] = "SKIPPED"
                                 scope.launch { v2.recordConsent(id, state) }
                             }
