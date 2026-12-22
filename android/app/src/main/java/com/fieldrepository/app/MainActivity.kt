@@ -2669,7 +2669,8 @@ private fun HomeScreen(
                     refresh()
                     screen = Screen.View(EntryMode.WORKSHOP, id, back = Screen.Browse(EntryMode.WORKSHOP))
                 },
-                unsavedGuard = { dirty, save -> RegisterUnsavedGuard(dirty, save) },
+                unsavedGuard = { dirty, keep, discard -> RegisterDraftGuard(dirty, keep, discard) },
+                anyone = com.fieldrepository.app.ui.FieldPermissions.isAdmin(user),
             )
 
             is Screen.WorkshopReport -> com.fieldrepository.app.fieldvisitreport.ui.WorkshopReportScreen(
@@ -2810,7 +2811,11 @@ private fun HomeScreen(
                         title = { Text("Unsaved changes") },
                         text = {
                             Text(
-                                "You have unsaved changes, including new recordings or media. Save or discard?"
+                                if (unsavedGuard.keepsDraft) {
+                                    "Keep this draft to finish later, or discard it?"
+                                } else {
+                                    "You have unsaved changes, including new recordings or media. Save or discard?"
+                                }
                             )
                         },
                         confirmButton = {
@@ -2819,15 +2824,17 @@ private fun HomeScreen(
                                 destructive = {
                                     TextButton(onClick = {
                                         pendingExit = null
-                                        unsavedGuard.clear()
+                                        unsavedGuard.discard()
                                         exit()
                                     }) { Text("Discard", color = MaterialTheme.colorScheme.error) }
                                 }
                             ) {
                                 TextButton(onClick = {
                                     pendingExit = null
+                                    val leaving = unsavedGuard.keepsDraft
                                     unsavedGuard.onSave?.invoke()
-                                }) { Text("Save") }
+                                    if (leaving) exit()
+                                }) { Text(if (unsavedGuard.keepsDraft) "Keep draft" else "Save") }
                                 TextButton(onClick = { pendingExit = null }) { Text("Keep editing") }
                             }
                         }
@@ -3708,14 +3715,37 @@ private val genderOptions = StandardValues.GENDER_LABELS
 private class UnsavedGuard {
     var dirty by mutableStateOf(false)
     var onSave: (() -> Unit)? = null
+    var onDiscard: (() -> Unit)? = null
+    var keepsDraft by mutableStateOf(false)
 
     fun clear() {
         dirty = false
         onSave = null
+        onDiscard = null
+        keepsDraft = false
+    }
+
+    fun discard() {
+        val _ = attempt { onDiscard?.invoke() }
+        clear()
     }
 }
 
 private val LocalUnsavedGuard = staticCompositionLocalOf<UnsavedGuard?> { null }
+
+@Composable
+private fun RegisterDraftGuard(dirty: Boolean, onKeep: () -> Unit, onDiscard: () -> Unit) {
+    val guard = LocalUnsavedGuard.current ?: return
+    val currentKeep by rememberUpdatedState(onKeep)
+    val currentDiscard by rememberUpdatedState(onDiscard)
+    LaunchedEffect(dirty) { guard.dirty = dirty }
+    DisposableEffect(Unit) {
+        guard.onSave = { currentKeep() }
+        guard.onDiscard = { currentDiscard() }
+        guard.keepsDraft = true
+        onDispose { guard.clear() }
+    }
+}
 
 @Composable
 private fun RegisterUnsavedGuard(dirty: Boolean, onSave: () -> Unit) {
