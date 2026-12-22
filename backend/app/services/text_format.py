@@ -104,3 +104,24 @@ def title_case_fields(data: dict[str, Any], fields: frozenset[str] | set[str]) -
         if isinstance(value, str) and value.strip():
             data[key] = title_case(value)
     return data
+
+
+def by_count(count: int, one: str, many: str) -> str:
+    return one if count == 1 else many
+
+
+def count_noun(count: int, one: str, many: str | None = None) -> str:
+    return f"{count} {by_count(count, one, many if many is not None else one + 's')}"
+
+
+def group_indian_digits(digits: str) -> str:
+    if len(digits) <= 3:
+        return digits
+    head, tail = digits[:-3], digits[-3:]
+    parts: list[str] = []
+    while len(head) > 2:
+        parts.insert(0, head[-2:])
+        head = head[:-2]
+    if head:
+        parts.insert(0, head)
+    return ",".join([*parts, tail])

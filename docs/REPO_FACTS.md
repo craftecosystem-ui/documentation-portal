@@ -27,7 +27,7 @@ Enums: `UserRole`, `AuthProvider`, `AccessStatus`, `RecordStatus`, `WorkshopType
 
 ## API surface
 
-**398 operations** in the working tree — 192 GET, 129 POST, 31 DELETE,
+**402 operations** in the working tree — 195 GET, 130 POST, 31 DELETE,
 23 PATCH, 23 PUT. 2 of them (`/health`, `/health/ready`) are declared
 on the app rather than on a router; the rest are spread across `backend/app/api/routes/`:
 
@@ -68,6 +68,7 @@ on the app rather than on a router; the rest are spread across `backend/app/api/
 | `transcription_admin.py` | 5 |
 | `craft_codes.py` | 4 |
 | `data_browser.py` | 4 |
+| `field_visit_reports.py` | 4 |
 | `preferences.py` | 4 |
 | `recording_consent.py` | 4 |
 | `transcript_insights.py` | 4 |
@@ -147,7 +148,7 @@ parametrised cases expand. Neither the backend suite nor the e2e suite is a CI g
 
 | Area | Tracked files | Tracked lines | Tree files | Tree lines |
 |---|---|---|---|---|
-| `backend/app` | 397 | 102,995 | 397 | 102,995 |
+| `backend/app` | 416 | 109,708 | 416 | 109,708 |
 | `frontend/app` | 97 | 17,429 | 97 | 17,429 |
 | `frontend/components` | 393 | 76,621 | 393 | 76,621 |
 | `frontend/lib` | 253 | 50,016 | 253 | 50,016 |

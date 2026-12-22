@@ -13,6 +13,7 @@ from app.questionnaire.sessions import maybe_close_stale_sessions
 from app.services import artisan_duplicates, transcript_backfill
 from app.services.archive import engine as archive_engine
 from app.services.email_outbox import process_next_email_jobs
+from app.services.field_visit_report import job as field_visit_report_job
 from app.services.media_queue import process_next_media_jobs, queue_work_due, run_insights_lane
 from app.services.report_schedules import run_report_schedules
 from app.services.search_indexer import (
@@ -140,6 +141,10 @@ async def _run() -> None:
                 await archive_engine.drain(recover_stale=True)
             except Exception:
                 logger.exception("Archive answer pass failed; backing off")
+            try:
+                await field_visit_report_job.drain(recover_stale=True)
+            except Exception:
+                logger.exception("Field-visit report pass failed; backing off")
             with suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(stop.wait(), timeout=interval)
     finally:
