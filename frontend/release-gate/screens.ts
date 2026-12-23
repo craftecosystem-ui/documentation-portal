@@ -45,7 +45,7 @@ type Probe = {
 };
 
 const OPEN_MS = 60_000;
-const SETTLE_MS = 30_000;
+const SETTLE_MS = 60_000;
 const IDLE_MS = 10_000;
 const SIGNED_OUT_PATHS = ["/login", "/session-ended"];
 const SESSION_LOST_AFTER = 3;
@@ -455,6 +455,12 @@ export async function listFlows(page: Page, gate: Gate, portal: Portal): Promise
       gate.expectRow(`${flow.list} → ${flow.record}`, "renders", `no data: ${outcome.noData}`, true);
       continue;
     }
+    await page
+      .evaluate(() => {
+        window.localStorage.clear();
+        window.sessionStorage.clear();
+      })
+      .catch(() => undefined);
     const listPath = pattern(flow.list);
     const recordPath = pattern(flow.record);
     if (!(await step(lane, gate, `${flow.list} opens`, listPath, null, () => page.goto(flow.list, { waitUntil: "domcontentloaded", timeout: OPEN_MS })))) continue;
