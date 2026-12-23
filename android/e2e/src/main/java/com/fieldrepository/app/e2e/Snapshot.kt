@@ -26,6 +26,9 @@ internal class Node(
     val label: String
         get() = tree().map { it.text.trim() }.firstOrNull { it.isNotEmpty() } ?: desc.trim()
 
+    val title: String
+        get() = tree().map { it.text.trim() }.firstOrNull { text -> text.length >= 2 && text.any { it.isLetter() } } ?: label
+
     val key: String
         get() = label.substringBefore(", ").trim()
 

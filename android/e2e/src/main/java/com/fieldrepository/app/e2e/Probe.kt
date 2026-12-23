@@ -53,6 +53,7 @@ internal class Probe(private val portal: Portal) {
         if (failures.isNotEmpty()) return
         phase("drawer") { drawer() }
         phase("records") { records() }
+        phase("process death") { if (!deathChecked) settingsDeath() }
         phase("at a glance") { glance() }
         portal.features.forEach { feature -> phase(feature.name) { feature.walk(this) } }
         phase("back out") { backOut() }
@@ -90,7 +91,7 @@ internal class Probe(private val portal: Portal) {
             problems += "the app is not in front ($front)"
         } else {
             if (seen.texts.distinct().size < 2) problems += "blank screen"
-            seen.texts.firstOrNull { ERROR.containsMatchIn(it) }?.let { problems += "error state: ${it.take(160)}" }
+            seen.texts.firstOrNull { ERROR.containsMatchIn(it) && !NOTICE.containsMatchIn(it) }?.let { problems += "error state: ${it.take(160)}" }
             if (!signInScreen && onSignIn(seen)) problems += "the app is on the sign-in screen"
             if (same != null && seen.overlap(same) < 0.5) problems += "the screen changed (text overlap ${"%.2f".format(seen.overlap(same))})"
             if (marker != null && seen.words.none { it.contains(marker, ignoreCase = true) }) problems += "\"$marker\" is not on the screen"
@@ -212,7 +213,7 @@ internal class Probe(private val portal: Portal) {
     private fun drawerLabels(): List<String> {
         if (!home()) return emptyList()
         val sheet = sheet(openDrawer() ?: return emptyList())
-        repeat(3) { swipe(sheet, up = false) }
+        toTop(sheet)
         val labels = linkedSetOf<String>()
         var quiet = 0
         var toggled = false
@@ -224,7 +225,7 @@ internal class Probe(private val portal: Portal) {
                 toggled = true
                 tap(toggle)
                 note("Admin view switched on", "PASS", "a local display setting")
-                repeat(4) { swipe(sheet, up = false) }
+                toTop(sheet)
                 quiet = 0
                 continue
             }
@@ -243,16 +244,26 @@ internal class Probe(private val portal: Portal) {
     fun goDrawer(label: String): Boolean {
         val opened = openDrawer() ?: return false
         val sheet = sheet(opened)
-        repeat(3) { swipe(sheet, up = false) }
+        toTop(sheet)
         repeat(14) {
             snap().nodes.firstOrNull { it.clickable && !it.checkable && it.key == label && sheet.contains(it.bounds.centerX(), it.bounds.centerY()) }?.let {
                 tap(it)
-                return true
+                return waitFor(15_000) { seen -> !drawerOpen(seen) } != null
             }
             swipe(sheet, up = true)
         }
         device.pressBack()
         return false
+    }
+
+    private fun toTop(area: Rect) {
+        var before = snap().words
+        repeat(10) {
+            swipe(area, up = false)
+            val now = snap().words
+            if (now == before) return
+            before = now
+        }
     }
 
     private fun openDrawer(): Snapshot? {
@@ -289,6 +300,10 @@ internal class Probe(private val portal: Portal) {
             }
             tap(update)
             val list = look("$tile list")
+            if (atHome(list)) {
+                note("$tile record", "FAIL", "Update on the $tile tile did not open its list")
+                continue
+            }
             if (list.says(portal.emptyList) != null) {
                 note("$tile record", "SKIPPED", "the list is empty")
                 backHome("$tile list")
@@ -301,7 +316,7 @@ internal class Probe(private val portal: Portal) {
                 backHome("$tile list")
                 continue
             }
-            val title = row.label.substringBefore(" · ").substringBefore(", ").trim().take(24)
+            val title = row.title.substringBefore(" · ").substringBefore(", ").trim().take(24)
             tap(row, 0.3f)
             val view = look("$tile record", marker = title)
             if (!deathChecked && device.currentPackageName == app) {
@@ -328,6 +343,13 @@ internal class Probe(private val portal: Portal) {
         look(REPORT, "report")
         device.pressBack()
         settle(10_000)
+    }
+
+    private fun settingsDeath() {
+        val seen = openFromDrawer(SETTINGS, null) ?: return
+        deathChecked = true
+        processDeath(SETTINGS, look(SETTINGS), seen.texts.firstOrNull { it.length > 3 } ?: SETTINGS)
+        backHome(SETTINGS)
     }
 
     private fun processDeath(name: String, before: Snapshot, marker: String) {
@@ -373,7 +395,11 @@ internal class Probe(private val portal: Portal) {
             val tile = scrollToNode { STAT.find(it.desc)?.groupValues?.get(1) == label } ?: continue
             tap(tile)
             val results = waitFor(30_000) { seen -> seen.nodes.any { it.text.trim().endsWith(OPEN_ROW) } }
-            look("At a glance: $label results")
+            val shown = look("At a glance: $label results")
+            if (atHome(shown)) {
+                note("At a glance: $label record", "FAIL", "the $label tile did not open a search")
+                continue
+            }
             val row = results?.nodes?.firstOrNull { it.text.trim().endsWith(OPEN_ROW) }
             if (row == null) {
                 note("At a glance: $label record", "FAIL", "dead end: the tile counts $count but the search opens no record")
@@ -436,7 +462,14 @@ internal class Probe(private val portal: Portal) {
                 return look(name, feature)
             }
             if (level == levels) break
-            val row = firstCard(settle(), (device.displayHeight * 0.12).toInt()) ?: break
+            val row = firstCard(settle(), (device.displayHeight * 0.07).toInt())
+            if (row == null) {
+                if (level == 0) {
+                    note(name, "SKIPPED", "the list has nothing to open", feature)
+                    return null
+                }
+                break
+            }
             tap(row, 0.3f)
             settle()
         }
@@ -451,7 +484,7 @@ internal class Probe(private val portal: Portal) {
         for (press in 1..6) {
             val seen = settle(12_000)
             if (passDoor(seen)) continue
-            if (atHome(seen)) return
+            if (atHome(seen) || scrolledHome(seen)) return
             if (device.currentPackageName != app) {
                 note("$name, back", "FAIL", "system back left the app before reaching the dashboard")
                 recover()
@@ -468,16 +501,18 @@ internal class Probe(private val portal: Portal) {
             if (device.currentPackageName != app) launch()
             val seen = settle(15_000)
             if (passDoor(seen)) continue
-            if (atHome(seen)) return true
-            if (seen.named(MENU).isNotEmpty() && !drawerOpen(seen) && !seen.dialog) {
-                repeat(3) { swipe(content(), up = false) }
-                if (atHome(snap())) return true
-            }
+            if (atHome(seen) || scrolledHome(seen)) return true
             device.pressBack()
         }
         val reached = atHome(settle(15_000))
         if (!reached) note("Dashboard", "FAIL", "the dashboard could not be reached")
         return reached
+    }
+
+    private fun scrolledHome(seen: Snapshot): Boolean {
+        if (seen.named(MENU).isEmpty() || drawerOpen(seen) || seen.dialog || seen.named(BACK).isNotEmpty()) return false
+        toTop(content())
+        return atHome(snap())
     }
 
     private fun atHome(seen: Snapshot) = !seen.dialog && !drawerOpen(seen) && seen.named(portal.home).isNotEmpty()
@@ -514,9 +549,15 @@ internal class Probe(private val portal: Portal) {
 
     private fun scrollToNode(match: (Node) -> Boolean): Node? {
         val area = content()
-        repeat(10) {
-            snap().nodes.firstOrNull { match(it) && area.contains(it.bounds.centerX(), it.bounds.centerY()) }?.let { return it }
-            swipe(area, up = true)
+        val comfortable = area.top + (area.height() * 0.6).toInt()
+        var seen = snap()
+        repeat(12) {
+            val found = seen.nodes.firstOrNull { match(it) && area.contains(it.bounds.centerX(), it.bounds.centerY()) }
+            if (found != null && found.bounds.centerY() <= comfortable) return found
+            swipe(area, up = true, reach = if (found != null) 0.3 else 0.55)
+            val now = snap()
+            if (now.words == seen.words) return now.nodes.firstOrNull { match(it) && area.contains(it.bounds.centerX(), it.bounds.centerY()) }
+            seen = now
         }
         return null
     }
@@ -535,10 +576,11 @@ internal class Probe(private val portal: Portal) {
     private fun firstCard(seen: Snapshot, below: Int): Node? {
         val floor = content().bottom
         return seen.nodes
-            .filter { it.clickable && !it.checkable && !it.cls.endsWith("EditText") }
+            .filter { it.clickable && !it.checkable && it.tree().none { node -> node.cls.endsWith("EditText") } }
             .filter { it.bounds.top >= below && it.bounds.bottom <= floor + (8 * dp).toInt() }
             .filter { it.bounds.width() >= device.displayWidth * 0.4 && it.bounds.height() >= 40 * dp }
-            .filter { val label = it.label; label.isNotEmpty() && !DENY.containsMatchIn(label) && it.key !in portal.neverTap }
+            .filter { it.tree().count { node -> node.text.isNotBlank() } >= 2 }
+            .filter { val title = it.title; title.isNotEmpty() && !DENY.containsMatchIn(title) && it.key !in portal.neverTap }
             .minByOrNull { it.bounds.top }
     }
 
@@ -555,10 +597,10 @@ internal class Probe(private val portal: Portal) {
         SystemClock.sleep(400)
     }
 
-    private fun swipe(area: Rect, up: Boolean) {
+    private fun swipe(area: Rect, up: Boolean, reach: Double = 0.55) {
         val x = area.centerX()
         val low = area.top + (area.height() * 0.8).toInt()
-        val high = area.top + (area.height() * 0.25).toInt()
+        val high = area.top + (area.height() * (0.8 - reach)).toInt()
         if (up) device.swipe(x, low, x, high, 25) else device.swipe(x, high, x, low, 25)
         device.waitForIdle(500)
     }
@@ -566,15 +608,17 @@ internal class Probe(private val portal: Portal) {
     fun settle(limitMs: Long = 30_000): Snapshot {
         val end = SystemClock.uptimeMillis() + limitMs
         var previous: List<String>? = null
+        var steady = 0
         while (true) {
             device.waitForIdle(500)
             val now = snap()
             val busy = now.texts.any { LOADING.containsMatchIn(it) } ||
                 now.nodes.any { it.cls.endsWith("ProgressBar") && it.bounds.width() <= it.bounds.height() * 1.3 }
-            if (!busy && now.words == previous) return now
+            steady = if (!busy && now.words == previous) steady + 1 else 0
+            if (steady >= 2) return now
             if (SystemClock.uptimeMillis() > end) return now
             previous = if (busy) null else now.words
-            SystemClock.sleep(if (busy) 1_000 else 700)
+            SystemClock.sleep(if (busy) 1_000 else 600)
         }
     }
 
@@ -624,6 +668,8 @@ internal class Probe(private val portal: Portal) {
         const val DECLINE = "Decline and continue"
         const val MENU = "Open menu"
         const val LOGOUT = "Logout"
+        const val BACK = "Back"
+        const val SETTINGS = "Settings"
         const val ADMIN_VIEW = "Admin view"
         const val UPDATE = "Update"
         const val OPEN_ROW = "Open ›"
@@ -632,6 +678,7 @@ internal class Probe(private val portal: Portal) {
         val DOORS = SAFE_DOORS + listOf("Close", "Cancel")
         val STAT = Regex("""^(.+): ([\d,]+)\. Opens a search of the .+$""")
         val LOADING = Regex("""(?i)^(loading|fetching|searching|signing in|opening|preparing|checking|recording your answer)\b""")
+        val NOTICE = Regex("""^Filled with your latest""")
         val SIGN_IN_REFUSED = Regex("""(?i)(incorrect|invalid|wrong|not recognised|locked|too many)""")
         val ERROR = Regex(
             """(?i)(couldn'?t (load|open|respond|be found)|could not (load|open|be loaded|be found)|unable to load|""" +
