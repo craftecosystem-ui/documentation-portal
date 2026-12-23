@@ -196,8 +196,6 @@ def build_sql(
     p = _Params()
     query = p.add(q)
     where = _where(scope, p)
-    cap = max(CANDIDATES, offset + limit)
-    cap_ref = p.add(cap)
     lo = p.add(offset)
     hi = p.add(offset + limit)
     vec_cte = ""
@@ -211,13 +209,12 @@ vec AS (
             FROM base b WHERE b."embedding" IS NOT NULL) v
    WHERE dist <= {MAX_VECTOR_DISTANCE}
 )"""
-        vec_union = "UNION ALL SELECT id, r FROM vec WHERE r <= cap.n"
+        vec_union = f"UNION ALL SELECT id, r FROM vec WHERE r <= {CANDIDATES}"
     sql = f"""
 WITH q AS (
   SELECT websearch_to_tsquery('english', {query}) || websearch_to_tsquery('simple', {query}) AS tsq,
          lower({query}) AS lq
 ),
-cap AS (SELECT {cap_ref}::int AS n),
 base AS NOT MATERIALIZED (SELECT d.* FROM "SearchDocument" d WHERE {where}),
 fts AS (
   SELECT id, row_number() OVER (PARTITION BY "entityType" ORDER BY rank DESC, id) AS r
@@ -232,9 +229,9 @@ trgm AS (
 ){vec_cte},
 fused AS (
   SELECT id, sum(1.0 / ({RRF_K} + r)) AS score FROM (
-    SELECT id, r FROM fts, cap WHERE r <= cap.n
-    UNION ALL SELECT id, r FROM trgm, cap WHERE r <= cap.n
-    {vec_union.replace("FROM vec", "FROM vec, cap")}
+    SELECT id, r FROM fts
+    UNION ALL SELECT id, r FROM trgm
+    {vec_union}
   ) hits GROUP BY id
 ),
 counted AS (
@@ -244,12 +241,12 @@ counted AS (
    GROUP BY b."entityType"
 ),
 ranked AS (
-  SELECT b.*, f.score,
+  SELECT f.id, b."entityType", f.score,
          row_number() OVER (PARTITION BY b."entityType" ORDER BY f.score DESC, b.id) AS pos,
          count(*) OVER (PARTITION BY b."entityType") AS fused_n
     FROM fused f JOIN base b ON b.id = f.id
 ),
-page AS (SELECT * FROM ranked WHERE pos > {lo} AND pos <= {hi})
+page AS (SELECT b.*, r.score, r.pos FROM ranked r JOIN base b ON b.id = r.id WHERE r.pos > {lo} AND r.pos <= {hi})
 SELECT
   coalesce((SELECT json_agg(json_build_object(
       'id', pg."entityId", 'type', pg."entityType", 'title', pg."title", 'subtitle', pg."subtitle",
