@@ -91,8 +91,8 @@ worker, and a network that returns schedules the worker instead of syncing in th
 pass that moved anything, finished or stopped, enqueues a fresh request rather than waiting out the
 backoff, and while anything waits a 15-minute periodic backstop (`outbox-sync-backstop`) keeps a job
 in place to wake the app. WorkManager can start the worker in the app's own process with no job behind
-it, so the worker waits up to 4 s for its job to attach and stops its pass once the app has been left
-alone for 4 s, handing back with a retry that schedules a real job (`AttendedWork.kt`). A pass started
+it, so a worker started without its job's network waits up to 4 s for the job to attach and stops
+its pass once the app has been left alone for 4 s, handing back with a retry that schedules a real job (`AttendedWork.kt`). A pass started
 from the outbox tray hands over to the worker the same way.
 
 **Conflicts.** A queued edit replays with last write wins, the same as an online edit. The form

@@ -205,11 +205,12 @@ cancelled, the part in flight with it, and the worker is scheduled (`syncOutboxF
 transfer carries on there. A file uploaded early while its form is open (`preuploadObject`) stops
 the same way and goes up with the record when it is saved. WorkManager can also start a worker in
 the app's own process with no job behind it (its in-process scheduler, which is how a request
-enqueued in the background, or re-enqueued after a force-stop, ran unattended and froze). The worker
-therefore waits up to 4 s at its start for its job to attach (`awaitAttended`) and runs its pass in
-`whileAttended`; a worker left alone hands back with `Result.retry()`, which schedules a real job,
-so the work is never left marked running with nothing to run it, and the next pass sends only the
-missing parts.
+enqueued in the background, or re-enqueued after a force-stop, ran unattended and froze). A worker
+its job started is handed the job's network, and WorkManager stops it when the job ends. One started
+without that network (Android 9 and later) therefore waits up to 4 s for its job to attach
+(`awaitAttended`) and runs its pass in `whileAttended`; a worker left alone hands back with
+`Result.retry()`, which schedules a real job, so the work is never left marked running with nothing
+to run it, and the next pass sends only the missing parts.
 
 ### 2.6 Idempotent completion
 
