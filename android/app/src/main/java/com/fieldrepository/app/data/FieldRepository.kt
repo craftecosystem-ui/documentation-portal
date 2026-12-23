@@ -1099,7 +1099,7 @@ class FieldRepository(
         dir.listFiles()?.forEach { val _ = attempt { it.delete() } }
         val out = File(dir, "field-repository-v$versionCode.apk")
         val request = Request.Builder().url(url).get().build()
-        storageClient.newCall(request).execute().use { response ->
+        storageClient.newCall(request).await().use { response ->
             if (!response.isSuccessful) throw IllegalStateException("The update didn't download. Try again.")
             response.body.byteStream().use { input -> FileOutputStream(out).use { output -> input.copyTo(output, 64 * 1024) } }
         }
@@ -1561,7 +1561,7 @@ class FieldRepository(
             body.byteStream().use { it.copyTo(sink) }
             return
         }
-        storageClient.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+        storageClient.newCall(Request.Builder().url(url).build()).await().use { resp ->
             if (!resp.isSuccessful) throw IllegalStateException("The download didn't finish. Try again.")
             resp.body.byteStream().copyTo(sink)
         }
@@ -2332,6 +2332,9 @@ class FieldRepository(
         }
         return change + List(files) { ScreenAction.UPLOAD }
     }
+
+    suspend fun syncOutboxFromScreen(context: Context): Int =
+        whileAttended(handOff = { OutboxSyncWorker.schedule(context) }) { syncOutbox(context) } ?: 0
 
     suspend fun syncOutbox(context: Context): Int {
         if (sweptStagedObjects.compareAndSet(false, true)) {

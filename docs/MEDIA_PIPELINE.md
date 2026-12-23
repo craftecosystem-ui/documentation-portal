@@ -196,6 +196,21 @@ WorkManager's growing backoff; one that moved nothing backs off as before. While
 the app, even when the one-time request was lost to a force-stop reschedule; the first pass that leaves
 nothing waiting cancels it.
 
+**Outbox passes and early uploads stop when nothing keeps the app awake.** Android freezes an app
+about 10 s after nothing keeps it running (no screen, no job, no service), and a transfer in flight
+then stalls until something wakes it. `data/AttendedWork.kt` asks the system whether the app's
+process is in that state (`processAttended`). A pass started from the outbox tray, while the person
+is looking at it, runs in `whileAttended`: once the app has been left alone for 4 s the pass is
+cancelled, the part in flight with it, and the worker is scheduled (`syncOutboxFromScreen`), so the
+transfer carries on there. A file uploaded early while its form is open (`preuploadObject`) stops
+the same way and goes up with the record when it is saved. WorkManager can also start a worker in
+the app's own process with no job behind it (its in-process scheduler, which is how a request
+enqueued in the background, or re-enqueued after a force-stop, ran unattended and froze). The worker
+therefore waits up to 4 s at its start for its job to attach (`awaitAttended`) and runs its pass in
+`whileAttended`; a worker left alone hands back with `Result.retry()`, which schedules a real job,
+so the work is never left marked running with nothing to run it, and the next pass sends only the
+missing parts.
+
 ### 2.6 Idempotent completion
 
 Android never auto-retries `/complete` at the transport layer, but the server-side idempotency
@@ -496,16 +511,20 @@ A record file trusts the parts it saved, as the clip outbox does once it holds a
 that is gone shows as a 404 on the next part, and a `complete` that keeps failing starts again after
 three tries. A route listing the parts S3 holds would let a resume confirm each one first. Not built.
 
-**A foreground service or a user-initiated data transfer job for long uploads.** With parts
-resumable, a stopped job costs one part at most, and the next pass sends only what is missing: a
-75 MB recording on a 1 MB/s line needs about 75 s of job time in all, across as many jobs as it takes.
-The failing case was a job the platform started in the background (after a reboot, a kill or the
-network returning), and Android 12 and later refuse a foreground service started from the background,
-while the `dataSync` type is declared to Google Play for downloads a person taps
-([ANDROID_BACKGROUND_DOWNLOADS.md](ANDROID_BACKGROUND_DOWNLOADS.md)). A user-initiated data transfer
-job needs Android 14 and the app on screen when it is scheduled, and WorkManager cannot schedule one,
-so it would be a second background mechanism. Neither changes a background-started pass, so neither
-was added. If the per-app job runtime quota, rather than a stop, proves to be what ends long passes, a
+**A foreground service or a user-initiated data transfer job for long uploads.** Neither is used,
+and uploads stay in ordinary jobs. An ordinary job is promised at least 10 minutes a run, and the
+standby buckets allow 20 minutes an hour (active), then 10 minutes per 4, 12 or 24 hours (working
+set, frequent, rare). A 75 MB recording on a 1 MB/s line needs about 80 s, so even a phone in the
+rare bucket sends about 600 MB in one day's allowance. With parts resumable, a stop costs one part
+at most and the next job sends only what is missing. What a lower bucket costs is when the job may
+start, not how long it may run: the upload waits for the bucket's next window, then finishes inside
+it. A phone records with the app on screen, in the active bucket, so the pass started at Save runs
+at once. A foreground service cannot be started from the background on Android 12 and later, which
+is where a job the platform starts runs, and the `dataSync` type is declared to Google Play for
+downloads a person taps ([ANDROID_BACKGROUND_DOWNLOADS.md](ANDROID_BACKGROUND_DOWNLOADS.md)). A
+user-initiated data transfer job needs Android 14, the app on screen when it is scheduled, and a
+notification for every file, and this app schedules its work with WorkManager, so it would be a
+second background mechanism. If uploads are seen waiting long for a lower bucket's window, a
 foreground worker started at Save, while the app is on screen, is the next step.
 
 **Client-side dedupe on checksum.** Now cheap to add (the hash already exists) but it needs a server

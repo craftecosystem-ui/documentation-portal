@@ -74,7 +74,7 @@ Single files outside those trees that are the same in both portals are listed in
 
 | Work | Mechanism | Code |
 |---|---|---|
-| Outbox sync | WorkManager: unique one-time work, network-constrained, exponential backoff | `data/OutboxSyncWorker.kt` |
+| Outbox sync | WorkManager: unique one-time work, network-constrained, exponential backoff, a periodic backstop while anything waits; a pass runs only while a job, a service or the screen keeps the app awake | `data/OutboxSyncWorker.kt`, `data/AttendedWork.kt` |
 | Notification sync | WorkManager | `data/NotificationSyncWorker.kt` |
 | Data screen downloads | WorkManager `CoroutineWorker` in the foreground, type `dataSync` | `explorer/data/ExplorerWorker.kt` |
 | Recording | foreground services, type `microphone` | `recording/RecordingService.kt`, `legacyrecording/LegacyRecordingService.kt` |

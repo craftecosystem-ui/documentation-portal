@@ -29,19 +29,22 @@ class OutboxSyncWorker(appContext: Context, params: WorkerParameters) : Coroutin
         val context = applicationContext
         val tokenStore = TokenStore(context)
         if (tokenStore.getToken().isNullOrBlank()) return Result.success()
+        if (!awaitAttended()) return Result.retry()
         val repository = FieldRepository(ApiClient.create(tokenStore), tokenStore)
         val userId = tokenStore.getUser()?.id
-        val _ = attempt { com.fieldrepository.app.transcript.portal.TranscriptPortal.repository(context)?.drain() }
         val landedBefore = LandedUploads.count()
         val outcome = try {
-            QuestionnaireSync.run(
-                context,
-                legacyDrain = {
-                    val _ = attempt { repository.syncOutbox(context) }
-                    val _ = attempt { com.fieldrepository.app.forms.FormsV2.get(context).sync() }
-                },
-                serverAnswering = { !ServerReachability.unreachable.value }
-            )
+            whileAttended {
+                val _ = attempt { com.fieldrepository.app.transcript.portal.TranscriptPortal.repository(context)?.drain() }
+                QuestionnaireSync.run(
+                    context,
+                    legacyDrain = {
+                        val _ = attempt { repository.syncOutbox(context) }
+                        val _ = attempt { com.fieldrepository.app.forms.FormsV2.get(context).sync() }
+                    },
+                    serverAnswering = { !ServerReachability.unreachable.value }
+                )
+            } ?: return Result.retry()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             if (LandedUploads.count() != landedBefore) {
                 withContext(NonCancellable + Dispatchers.IO) { val _ = attempt { enqueue(context, ExistingWorkPolicy.REPLACE) } }

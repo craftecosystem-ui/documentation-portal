@@ -27,6 +27,7 @@ Line citations below use the short file name. The full paths are:
 - `android/app/src/main/java/com/fieldrepository/app/data/PartUploads.kt` (new, shared with the designer portal)
 - `android/app/src/main/java/com/fieldrepository/app/data/StorageHttp.kt` (new, shared with the designer portal)
 - `android/app/src/main/java/com/fieldrepository/app/data/OutboxPartResume.kt` (new, shared with the designer portal)
+- `android/app/src/main/java/com/fieldrepository/app/data/AttendedWork.kt` (new, shared with the designer portal)
 - `android/app/src/main/java/com/fieldrepository/app/ui/MediaDownloads.kt`
 - `android/app/src/main/java/com/fieldrepository/app/ui/AppearanceScreen.kt`
 - `android/app/src/main/java/com/fieldrepository/app/data/PreviewCache.kt` (new, 2026-10-17)
@@ -89,7 +90,10 @@ once (§2.4 there).
 worker, and a network that returns schedules the worker instead of syncing in the screen's scope. A
 pass that moved anything, finished or stopped, enqueues a fresh request rather than waiting out the
 backoff, and while anything waits a 15-minute periodic backstop (`outbox-sync-backstop`) keeps a job
-in place to wake the app.
+in place to wake the app. WorkManager can start the worker in the app's own process with no job behind
+it, so the worker waits up to 4 s for its job to attach and stops its pass once the app has been left
+alone for 4 s, handing back with a retry that schedules a real job (`AttendedWork.kt`). A pass started
+from the outbox tray hands over to the worker the same way.
 
 **Conflicts.** A queued edit replays with last write wins, the same as an online edit. The form
 sends the record as it stood when it was opened, plus the researcher's changes. A record deleted
@@ -232,7 +236,7 @@ AI keys and two-step state.
 | Auto-backup copied the bearer token to the cloud and onto a restored phone; nothing excluded it | `android:allowBackup="true"` with no rules | RISK | **Fixed**: `allowBackup="false"`, and backup and data-extraction rules exclude the session, the outbox, drafts and captures |
 | Staged-object journal written with a plain `writeText` (a kill mid-write lost every multipart upload id) | `StagedJournal.kt:40` | RISK | **Fixed**: `writeFileAtomically` |
 | A large file started again from its first byte after every interruption, and a stopped worker aborted it | `uploadMultipart` made a new upload per attempt and aborted on any failure | GAP | **Fixed**: parts saved on the queued item and resumed (`sendResumableParts`) |
-| An upload kept running with no job behind it: the screen loop in the background, a stopped worker's part not cancelled, no job left after a force-stop reschedule | screen-scoped `syncOutbox`; blocking `execute()` in the clip transport; one-time work only | RISK | **Fixed**: the loop follows the screen, every storage call is cancellable, fresh request after progress, periodic backstop while work waits |
+| An upload kept running with no job behind it: the screen loop in the background, a stopped worker's part not cancelled, a worker WorkManager started in-process after a force-stop | screen-scoped `syncOutbox`; blocking `execute()` in the clip transport; WorkManager's in-process scheduler | RISK | **Fixed**: the loop follows the screen, every storage call is cancellable, the worker and tray passes run only while something keeps the app awake, periodic backstop while work waits |
 | Files of a batch that had landed were sent and completed again after a kill | `uploadedMedia` written after each batch of three | RISK | **Fixed**: marked per file, and a landed file's key is reused so a repeat `/media/complete` returns the same row |
 
 ## How this document is kept true
