@@ -47,6 +47,7 @@ type Probe = {
 const OPEN_MS = 60_000;
 const SETTLE_MS = 60_000;
 const IDLE_MS = 10_000;
+const SHOT_HEIGHT = 30_000;
 const SIGNED_OUT_PATHS = ["/login", "/session-ended"];
 const SESSION_LOST_AFTER = 3;
 const LIST_KEYS = ["items", "data", "rows", "results", "records"];
@@ -319,22 +320,33 @@ async function open(lane: Lane, url: string): Promise<string | null> {
   }
 }
 
-async function shoot(lane: Lane, dir: string, name: string): Promise<void> {
-  await lane.page
-    .screenshot({ path: join(dir, `${slug(name)}.jpg`), fullPage: true, type: "jpeg", quality: 60, animations: "disabled", timeout: OPEN_MS })
-    .catch(() => undefined);
+async function shoot(lane: Lane, dir: string, name: string): Promise<string> {
+  const options = { path: join(dir, `${slug(name)}.jpg`), fullPage: true, type: "jpeg" as const, quality: 60, animations: "disabled" as const, timeout: OPEN_MS };
+  const whole = await lane.page.screenshot(options).then(
+    () => null,
+    (error: unknown) => firstLine(error)
+  );
+  if (!whole) return "";
+  const height = await lane.page.evaluate(() => document.documentElement.scrollHeight).catch(() => 0);
+  const clip = { x: 0, y: 0, width: lane.size.width, height: Math.min(height || SHOT_HEIGHT, SHOT_HEIGHT) };
+  const top = await lane.page.screenshot({ ...options, clip }).then(
+    () => null,
+    (error: unknown) => firstLine(error)
+  );
+  if (top) return `, no screenshot: ${whole}`;
+  return height > SHOT_HEIGHT ? `, screenshot is the top ${SHOT_HEIGHT} of ${height} px` : `, screenshot retried after: ${whole}`;
 }
 
-async function visit(lane: Lane, gate: Gate, target: Target): Promise<{ problems: string[]; landed: string; state: Probe }> {
+async function visit(lane: Lane, gate: Gate, target: Target): Promise<{ problems: string[]; landed: string; state: Probe; shot: string }> {
   lane.reset();
   const failedOpen = await open(lane, target.url);
   const state = await settle(lane.page);
   const dir = join(gate.dir, lane.label);
   mkdirSync(dir, { recursive: true });
-  await shoot(lane, dir, target.route);
+  const shot = await shoot(lane, dir, target.route);
   const expectedPanel = DESIGNED_DEAD_ENDS[target.name.split(".")[0]] ?? null;
   const problems = failedOpen ? [failedOpen, ...judge(lane, state, expectedPanel)] : judge(lane, state, expectedPanel);
-  return { problems, landed: state.path, state };
+  return { problems, landed: state.path, state, shot };
 }
 
 function signedOutAt(path: string): boolean {
@@ -344,7 +356,7 @@ function signedOutAt(path: string): boolean {
 async function walk(lane: Lane, gate: Gate, targets: Target[]): Promise<void> {
   let lost = 0;
   for (const [index, target] of targets.entries()) {
-    const { problems, landed, state: visited } = await visit(lane, gate, target);
+    const { problems, landed, state: visited, shot } = await visit(lane, gate, target);
     const moved = landed.split("?")[0] !== new URL(target.url, "https://gate.invalid").pathname ? ` → ${landed}` : "";
     const saved = lane.downloads.length ? `, downloads ${lane.downloads.join(", ")}` : "";
     const landmark = visited.hasMain ? "" : ", no main landmark";
@@ -352,7 +364,7 @@ async function walk(lane: Lane, gate: Gate, targets: Target[]): Promise<void> {
       lost += 1;
       problems.unshift(`landed on ${landed}: signed out`);
     } else lost = 0;
-    gate.expectRow(`${lane.label} ${target.route}`, "renders", problems.length ? problems.join("; ") : `renders${moved}${saved}${landmark}`, problems.length === 0);
+    gate.expectRow(`${lane.label} ${target.route}`, "renders", `${problems.length ? problems.join("; ") : `renders${moved}${saved}${landmark}`}${shot}`, problems.length === 0);
     if (lost >= SESSION_LOST_AFTER) {
       const skipped = targets.slice(index + 1).filter((t) => !t.open);
       gate.expectRow(`${lane.label} session`, "stays signed in", `lost after ${target.route}; ${skipped.length} signed-in routes not visited`, false);
@@ -432,8 +444,8 @@ async function step(lane: Lane, gate: Gate, item: string, expectedPath: RegExp, 
   const problems = judge(lane, state, expectedPanel);
   if (failed) problems.unshift(failed);
   if (!expectedPath.test(state.path.split("?")[0])) problems.unshift(`at ${state.path}`);
-  await shoot(lane, join(gate.dir, lane.label), item);
-  return gate.expectRow(item, "renders", problems.length ? problems.join("; ") : `renders at ${state.path}`, problems.length === 0);
+  const shot = await shoot(lane, join(gate.dir, lane.label), item);
+  return gate.expectRow(item, "renders", `${problems.length ? problems.join("; ") : `renders at ${state.path}`}${shot}`, problems.length === 0);
 }
 
 function recordLinks(page: Page): Promise<string[]> {
