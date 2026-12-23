@@ -207,6 +207,9 @@ class FakeDB:
     def tx(self) -> _Tx:
         return _Tx(self)
 
+    async def query_raw(self, *_args: Any) -> list[dict[str, Any]]:
+        return []
+
     def relation(self, table: str, rel: str, row: dict[str, Any]) -> Any:
         if table == "artisan" and rel == "craft":
             hit = next((c for c in self.craft.rows if c["id"] == row.get("craftId")), None)
