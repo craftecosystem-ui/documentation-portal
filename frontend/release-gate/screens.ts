@@ -51,6 +51,7 @@ const SIGNED_OUT_PATHS = ["/login", "/session-ended"];
 const SESSION_LOST_AFTER = 3;
 const LIST_KEYS = ["items", "data", "rows", "results", "records"];
 const DESIGNED_DEAD_ENDS: Record<string, string> = { diagnostics: "error-not-found", session_ended: "error-session" };
+const WIDEN = { filter: "Filter by workshop", choice: "All workshops" };
 type Logged = { text: string; path: string; signedOut: boolean };
 const CONSOLE_FILTERS: { name: string; why: string; test: (logged: Logged) => boolean }[] = [
   {
@@ -255,14 +256,12 @@ async function probe(page: Page): Promise<Probe> {
       return false;
     };
     const overflow = root.scrollWidth - width;
-    const offenders =
-      overflow > 1
-        ? [...document.body.querySelectorAll("*")]
-            .filter((el) => el.getBoundingClientRect().right > width + 1 && el.getBoundingClientRect().width > 0 && !clipped(el))
-            .sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)
-            .slice(0, 3)
-            .map((el) => `${describe(el)} right ${Math.round(el.getBoundingClientRect().right)}`)
-        : [];
+    const wide = overflow > 1 ? [...document.body.querySelectorAll("*")].filter((el) => el.getBoundingClientRect().right > width + 1 && el.getBoundingClientRect().width > 0 && !clipped(el)) : [];
+    const innermost = wide.filter((el) => !wide.some((other) => other !== el && el.contains(other)));
+    const offenders = [wide[0], ...innermost.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)]
+      .filter((el, index, all): el is Element => Boolean(el) && all.indexOf(el) === index)
+      .slice(0, 4)
+      .map((el) => `${describe(el)} right ${Math.round(el.getBoundingClientRect().right)}`);
     return {
       path: `${location.pathname}${location.search}`,
       nextError:
@@ -437,6 +436,17 @@ async function step(lane: Lane, gate: Gate, item: string, expectedPath: RegExp, 
   return gate.expectRow(item, "renders", problems.length ? problems.join("; ") : `renders at ${state.path}`, problems.length === 0);
 }
 
+function recordLinks(page: Page): Promise<string[]> {
+  return page
+    .locator("main a[href]")
+    .evaluateAll((links) =>
+      links
+        .filter((link) => link.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && link.getBoundingClientRect().width > 0)
+        .map((link) => new URL((link as HTMLAnchorElement).href).pathname)
+    )
+    .catch(() => []);
+}
+
 export async function listFlows(page: Page, gate: Gate, portal: Portal): Promise<void> {
   const { flows, resolvers } = portal;
   const size = WIDTHS[2];
@@ -464,15 +474,22 @@ export async function listFlows(page: Page, gate: Gate, portal: Portal): Promise
     const listPath = pattern(flow.list);
     const recordPath = pattern(flow.record);
     if (!(await step(lane, gate, `${flow.list} opens`, listPath, null, () => page.goto(flow.list, { waitUntil: "domcontentloaded", timeout: OPEN_MS })))) continue;
-    const hrefs = await page
-      .locator("main a[href]")
-      .evaluateAll((links) =>
-        links
-          .filter((link) => link.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && link.getBoundingClientRect().width > 0)
-          .map((link) => new URL((link as HTMLAnchorElement).href).pathname)
-      );
     const named = "params" in outcome ? fill(flow.record, outcome.params) : null;
-    const href = hrefs.find((path) => path === named) ?? hrefs.find((path) => recordPath.test(path) && !statics.has(path));
+    const pick = (hrefs: string[]) => hrefs.find((path) => path === named) ?? hrefs.find((path) => recordPath.test(path) && !statics.has(path));
+    let href = pick(await recordLinks(page));
+    const filter = page.locator(`main button[aria-label="${WIDEN.filter}"]`).filter({ visible: true }).first();
+    if (!href && (await filter.count())) {
+      const widened = await filter
+        .click({ timeout: OPEN_MS })
+        .then(() => page.getByRole("option", { name: WIDEN.choice, exact: true }).first().click({ timeout: OPEN_MS }))
+        .then(() => settle(page))
+        .then(
+          () => true,
+          () => false
+        );
+      gate.expectRow(`${flow.list} widens ${WIDEN.filter} to ${WIDEN.choice}`, "widened", widened ? "widened" : "the filter did not open", widened);
+      href = pick(await recordLinks(page));
+    }
     if (!href) {
       gate.expectRow(`${flow.list} → ${flow.record}`, "a record link on the list", "error" in outcome ? outcome.error : "the list shows no visible link to a record", false);
       continue;

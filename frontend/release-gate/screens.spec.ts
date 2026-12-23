@@ -103,7 +103,6 @@ const FLOWS: Flow[] = [
   { list: "/processes", record: "/processes/[id]" },
   { list: "/crafts", record: "/crafts/[id]" },
   { list: "/workshops", record: "/workshops/[id]" },
-  { list: "/media", record: "/media/[id]" },
   { list: "/questionnaires", record: "/questionnaires/[id]" }
 ];
 
