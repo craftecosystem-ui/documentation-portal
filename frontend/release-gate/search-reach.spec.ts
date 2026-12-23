@@ -72,19 +72,6 @@ test("data search reaches the last result under All and under its busiest type",
   gate.count({ scanned: scans.map((s) => `${s.word}=${s.groups.map((g) => `${g.type}:${g.total}`).join(",")}`).join(" "), apiPerPage });
   expect(candidate, `some type of ${WORDS.join(", ")} needs more than one page of the All view`).toBeTruthy();
 
-  await page.route(
-    (url) => url.pathname.endsWith("/data/visits"),
-    async (route) => {
-      if (route.request().method() !== "POST") return route.fallback();
-      const sent = (route.request().postDataJSON() ?? {}) as { path?: string };
-      return route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ path: sent.path ?? "", visitedAt: new Date().toISOString(), previousVisitAt: null, newFiles: 0, newTranscripts: 0 }),
-      });
-    },
-  );
-
   const target = candidate!.group;
   await search(page, candidate!.word);
   const allRows = groupRows(page, target.type);
