@@ -4,7 +4,11 @@ import com.fieldrepository.app.analytics.ScreenAction
 import com.fieldrepository.app.analytics.sendQueued
 import com.fieldrepository.app.analytics.trackAction
 import com.fieldrepository.app.data.AadhaarAtRest
+import com.fieldrepository.app.data.LandedUploads
+import com.fieldrepository.app.data.PART_COMPLETE_RESTART_AFTER
+import com.fieldrepository.app.data.PartLayout
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.data.sendMissingParts
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -238,7 +242,7 @@ class SessionOutbox(
         const val MAX_PARALLEL = 3
         const val SLOW_LINK_BYTES_PER_SECOND = 6_250.0
         val STALE_AFTER: java.time.Duration = java.time.Duration.ofDays(14)
-        const val COMPLETE_RESTART_AFTER = 3
+        const val COMPLETE_RESTART_AFTER = PART_COMPLETE_RESTART_AFTER
         const val RECORD_BY_CONFLICT = "RECORD_BY_CONFLICT"
 
         fun missingFileMessage(label: String): String {
@@ -766,6 +770,7 @@ class SessionOutbox(
             )
             updateStep(clientKey, stepId) { it.copy(state = StepState.DONE, resultId = done.id) }
             File(clip.localPath).delete()
+            LandedUploads.mark()
             onClipLanded(clip.clientClipKey)
             true
         } catch (refused: PermanentStepFailure) {
@@ -824,19 +829,15 @@ class SessionOutbox(
                     save(clip.copy(objectKey = created.objectKey, uploadId = created.uploadId, partSize = created.partSize, partsDone = created.partsDone))
                 }
             }
-            val partSize = clip.partSize ?: defaultPartSize
-            val partCount = ((clip.sizeBytes + partSize - 1) / partSize).toInt()
-            val missing = (1..partCount).filter { n -> clip.partsDone.none { it.partNumber == n } }
-            for (n in missing) {
-                val offset = (n - 1) * partSize
-                val length = minOf(partSize, clip.sizeBytes - offset)
+            val layout = PartLayout(clip.sizeBytes, clip.partSize ?: defaultPartSize)
+            sendMissingParts(layout, clip.partsDone.map { it.partNumber }) { n ->
                 val objectKey = clip.objectKey!!
                 val uploadId = clip.uploadId!!
                 val putPart: suspend () -> String = {
-                    transport.put(transport.presignParts(objectKey, uploadId, listOf(n)).getValue(n), emptyMap(), file, offset, length, clip.contentType)
+                    transport.put(transport.presignParts(objectKey, uploadId, listOf(n)).getValue(n), emptyMap(), file, layout.offset(n), layout.length(n), clip.contentType)
                 }
                 val etag = signAgainOnce(putPart, putPart)
-                bytesSent += length
+                bytesSent += layout.length(n)
                 clip = save(clip.copy(partsDone = clip.partsDone + QPartDone(n, etag)))
             }
             try {

@@ -312,6 +312,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.content.FileProvider
 import com.fieldrepository.app.data.ApiClient
 import com.fieldrepository.app.data.SignInOutcome
@@ -1116,16 +1117,23 @@ private fun RepositoryApp(
     val bannerReserve = remember { mutableStateOf(0.dp) }
     bannerReserve.value = bannerClearance(bannerStackHeight, bannersShown)
     val rootDensity = LocalDensity.current
+    val rootLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(user) {
         if (user == null || mustChangePasswordBlocks(user)) return@LaunchedEffect
         OutboxSyncWorker.schedule(appContext)
         val _ = attempt { DraftStore.sweep(appContext) }
         NotificationSyncWorker.schedule(appContext)
-        while (true) {
-            val _ = attempt { repository.syncOutbox(appContext) }
-            pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
-            val _ = attempt { repository.syncNotifications(appContext) }
-            delay(if (pendingUploads > 0) 12_000L else 45_000L)
+        rootLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            try {
+                while (true) {
+                    val _ = attempt { repository.syncOutbox(appContext) }
+                    pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
+                    val _ = attempt { repository.syncNotifications(appContext) }
+                    delay(if (pendingUploads > 0) 12_000L else 45_000L)
+                }
+            } finally {
+                OutboxSyncWorker.schedule(appContext)
+            }
         }
     }
     DisposableEffect(user) {
@@ -1140,7 +1148,7 @@ private fun RepositoryApp(
                     if (preferencesStore.pendingSince() != null) {
                         val _ = attempt { onPreferencesChanged(syncAppPreferences(repository, latestPreferences, preferencesStore)) }
                     }
-                    val _ = attempt { repository.syncOutbox(appContext) }
+                    OutboxSyncWorker.schedule(appContext)
                     pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
                 }
             }

@@ -24,6 +24,9 @@ Line citations below use the short file name. The full paths are:
 - `android/app/src/main/java/com/fieldrepository/app/data/OutboxSyncWorker.kt` (new)
 - `android/app/src/main/java/com/fieldrepository/app/data/AtomicFiles.kt` (new)
 - `android/app/src/main/java/com/fieldrepository/app/data/StagedJournal.kt`
+- `android/app/src/main/java/com/fieldrepository/app/data/PartUploads.kt` (new, shared with the designer portal)
+- `android/app/src/main/java/com/fieldrepository/app/data/StorageHttp.kt` (new, shared with the designer portal)
+- `android/app/src/main/java/com/fieldrepository/app/data/OutboxPartResume.kt` (new, shared with the designer portal)
 - `android/app/src/main/java/com/fieldrepository/app/ui/MediaDownloads.kt`
 - `android/app/src/main/java/com/fieldrepository/app/ui/AppearanceScreen.kt`
 - `android/app/src/main/java/com/fieldrepository/app/data/PreviewCache.kt` (new, 2026-10-17)
@@ -70,7 +73,23 @@ one each time, so new work never waits for an old backoff; a pass that is runnin
 in-app timer and network callback still run while the app is open. Every pass, in the foreground
 or in the background, takes one process-wide lock (`outboxSyncMutex`, `FieldRepository.kt:192`), so
 two passes never replay the same entry. Replay progress (the created id, each uploaded file) is
-written back as it lands, as before, so an interrupted pass resumes rather than repeats.
+written back as it lands, so an interrupted pass resumes rather than repeats. Each file is marked
+uploaded the moment `/media/complete` answers (`markMediaUploaded`), not after its batch, so a kill
+mid-batch does not send the files that already landed again.
+
+**Large files resume.** A file over 16 MiB goes up in 16 MiB parts, and the queued item keeps the
+upload id and every part that landed (`PendingMedia.upload`, `OutboxPartResume.kt`). The next pass
+sends only the missing parts. It starts again from the first byte only when storage no longer holds
+the upload, when the file changed, or after `complete` failed three times
+([MEDIA_PIPELINE.md](MEDIA_PIPELINE.md) §2.3). A stopped worker cancels the part in flight; no
+storage call waits more than 60 s without a byte moving, and a change of network retries the part at
+once (§2.4 there).
+
+**No pass runs unattended.** The screen loop stops when the app leaves the screen and schedules the
+worker, and a network that returns schedules the worker instead of syncing in the screen's scope. A
+pass that moved anything, finished or stopped, enqueues a fresh request rather than waiting out the
+backoff, and while anything waits a 15-minute periodic backstop (`outbox-sync-backstop`) keeps a job
+in place to wake the app.
 
 **Conflicts.** A queued edit replays with last write wins, the same as an online edit. The form
 sends the record as it stood when it was opened, plus the researcher's changes. A record deleted
@@ -212,6 +231,9 @@ AI keys and two-step state.
 | Queue file atomic and damage-tolerant | `OfflineQueueFile` (`Offline.kt:203`) | OK | OK (moved into a testable object) |
 | Auto-backup copied the bearer token to the cloud and onto a restored phone; nothing excluded it | `android:allowBackup="true"` with no rules | RISK | **Fixed**: `allowBackup="false"`, and backup and data-extraction rules exclude the session, the outbox, drafts and captures |
 | Staged-object journal written with a plain `writeText` (a kill mid-write lost every multipart upload id) | `StagedJournal.kt:40` | RISK | **Fixed**: `writeFileAtomically` |
+| A large file started again from its first byte after every interruption, and a stopped worker aborted it | `uploadMultipart` made a new upload per attempt and aborted on any failure | GAP | **Fixed**: parts saved on the queued item and resumed (`sendResumableParts`) |
+| An upload kept running with no job behind it: the screen loop in the background, a stopped worker's part not cancelled, no job left after a force-stop reschedule | screen-scoped `syncOutbox`; blocking `execute()` in the clip transport; one-time work only | RISK | **Fixed**: the loop follows the screen, every storage call is cancellable, fresh request after progress, periodic backstop while work waits |
+| Files of a batch that had landed were sent and completed again after a kill | `uploadedMedia` written after each batch of three | RISK | **Fixed**: marked per file, and a landed file's key is reused so a repeat `/media/complete` returns the same row |
 
 ## How this document is kept true
 

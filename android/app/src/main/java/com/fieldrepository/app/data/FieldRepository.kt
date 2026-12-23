@@ -24,7 +24,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -37,15 +36,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.MediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.Response
 import okio.BufferedSink
 import retrofit2.HttpException
 import java.io.BufferedOutputStream
@@ -58,16 +53,13 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import com.fieldrepository.app.analytics.ScreenAction
 import com.fieldrepository.app.analytics.sendQueued
 import com.fieldrepository.app.analytics.trackAction
 
-private const val MULTIPART_THRESHOLD = 64L * 1024 * 1024
+private const val MULTIPART_THRESHOLD = 16L * 1024 * 1024
 
 private const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -297,13 +289,7 @@ class FieldRepository(
     private val api: FieldRepositoryApi,
     private val tokenStore: TokenStore
 ) {
-    private val storageClient = OkHttpClient.Builder()
-        .retryOnConnectionFailure(true)
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(10, TimeUnit.MINUTES)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .callTimeout(12, TimeUnit.MINUTES)
-        .build()
+    private val storageClient = StorageHttp.client
 
     private val offlineJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val completeJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
@@ -1969,8 +1955,11 @@ class FieldRepository(
         source: UploadSource,
         linkedRecordType: String?,
         linkedRecordId: String?,
-        onProgress: ((sent: Long, total: Long) -> Unit)?
+        onProgress: ((sent: Long, total: Long) -> Unit)?,
+        resume: PartResume? = null
     ): UploadTarget {
+        StorageHttp.followDefaultNetwork(context)
+        resume?.landed(source.size)?.let { return UploadTarget(it.objectKey, it.bucket, it.publicUrl, it.contentSha256) }
         if (source.size <= MULTIPART_THRESHOLD) {
             val presign = api.presignMedia(
                 MediaPresignRequest(
@@ -1987,105 +1976,90 @@ class FieldRepository(
             withContext(Dispatchers.IO) {
                 putToStorage(presign.uploadUrl, presign.headers, source.size, mimeType, source.open, onProgress, digest)
             }
-            return UploadTarget(presign.objectKey, presign.bucket, presign.publicUrl, digest.hex())
+            val checksum = digest.hex()
+            resume?.save(landedUpload(presign.objectKey, presign.bucket, presign.publicUrl, checksum, source.size))
+            return UploadTarget(presign.objectKey, presign.bucket, presign.publicUrl, checksum)
         }
-        return uploadMultipart(context, filename, mimeType, mediaType, source, linkedRecordType, linkedRecordId, onProgress)
+        val create = MultipartCreateRequest(
+            filename = filename,
+            mimeType = mimeType,
+            mediaType = mediaType,
+            sizeBytes = source.size,
+            linkedRecordType = linkedRecordType.blankToNull(),
+            linkedRecordId = linkedRecordId.blankToNull()
+        )
+        return uploadMultipart(recordPartStore(context, create), source, onProgress, resume)
     }
+
+    private suspend fun <T> completeLanded(target: UploadTarget, resume: PartResume?, complete: suspend () -> T): T =
+        try {
+            complete()
+        } catch (refused: HttpException) {
+            if (refused.uploadNeverLanded()) {
+                resume?.save(null)
+                StagedJournal.drop(target.objectKey)
+            }
+            throw refused
+        }
 
     private suspend fun uploadMultipart(
-        context: Context,
-        filename: String,
-        mimeType: String,
-        mediaType: String,
+        store: PartStore,
         source: UploadSource,
-        linkedRecordType: String?,
-        linkedRecordId: String?,
-        onProgress: ((sent: Long, total: Long) -> Unit)?
+        onProgress: ((sent: Long, total: Long) -> Unit)?,
+        resume: PartResume?
     ): UploadTarget {
-        val create = api.createMultipart(
-            MultipartCreateRequest(
-                filename = filename,
-                mimeType = mimeType,
-                mediaType = mediaType,
-                sizeBytes = source.size,
-                linkedRecordType = linkedRecordType.blankToNull(),
-                linkedRecordId = linkedRecordId.blankToNull()
-            )
-        )
-        StagedJournal.record(context, create.objectKey, uploadId = create.uploadId)
-        try {
-            val partUrls = api.presignMultipartParts(
-                MultipartPresignPartsRequest(
-                    objectKey = create.objectKey,
-                    uploadId = create.uploadId,
-                    partNumbers = (1..create.partCount).toList()
-                )
-            ).urls
-            val completed = ArrayList<CompletedPart>(create.partCount)
-            val digest = ContentDigest()
-            withContext(Dispatchers.IO) {
-                source.open().use { input ->
-                    var sentTotal = 0L
-                    for (partNumber in 1..create.partCount) {
-                        val thisSize = minOf(create.partSize, source.size - (partNumber - 1).toLong() * create.partSize)
-                        val bytes = readExactly(input, thisSize.toInt())
-                        digest.update(bytes, bytes.size)
-                        val url = partUrls[partNumber.toString()]
-                            ?: throw IllegalStateException("The upload didn't finish. Try again.")
-                        val base = sentTotal
-                        val etag = putPart(
-                            url = url,
-                            bytes = bytes,
-                            onProgress = { sent -> onProgress?.invoke(base + sent, source.size) },
-                            repesign = {
-                                api.presignMultipartParts(
-                                    MultipartPresignPartsRequest(
-                                        objectKey = create.objectKey,
-                                        uploadId = create.uploadId,
-                                        partNumbers = listOf(partNumber)
-                                    )
-                                ).urls[partNumber.toString()]
-                            }
-                        )
-                        completed.add(CompletedPart(partNumber = partNumber, etag = etag))
-                        sentTotal += bytes.size.toLong()
-                    }
-                }
-            }
-            val done = api.completeMultipart(
-                MultipartCompleteRequest(
-                    objectKey = create.objectKey,
-                    uploadId = create.uploadId,
-                    parts = completed
-                )
-            )
-            return UploadTarget(done.objectKey, done.bucket, done.publicUrl, digest.hex())
+        var started: PartUpload? = null
+        val done = try {
+            sendResumableParts(source.size, source.open, resume ?: PartResume(null) { started = it }, store, onProgress)
         } catch (t: Throwable) {
-            withContext(NonCancellable) {
-                attempt {
-                    api.abortMultipart(MultipartAbortRequest(create.objectKey, create.uploadId))
-                    StagedJournal.drop(create.objectKey)
-                }
-            }
+            if (resume == null) withContext(NonCancellable) { started?.let { val _ = attempt { store.discard(it) } } }
             throw t
         }
+        return UploadTarget(done.objectKey, done.bucket, done.publicUrl, done.contentSha256)
     }
 
-    private fun readExactly(input: InputStream, size: Int): ByteArray {
-        val buffer = ByteArray(size)
-        var offset = 0
-        while (offset < size) {
-            val read = input.read(buffer, offset, size - offset)
-            if (read < 0) break
-            offset += read
+    private fun recordPartStore(context: Context, create: MultipartCreateRequest): PartStore = object : PartStore {
+        override suspend fun start(): PartUpload {
+            val created = api.createMultipart(create)
+            StagedJournal.record(context, created.objectKey, uploadId = created.uploadId)
+            return PartUpload(created.objectKey, created.uploadId, created.bucket, created.partSize, create.sizeBytes)
         }
-        return if (offset == size) buffer else buffer.copyOf(offset)
+
+        override suspend fun put(upload: PartUpload, partNumber: Int, bytes: ByteArray, onSent: (Long) -> Unit): String {
+            val sign: suspend () -> String? = {
+                api.presignMultipartParts(
+                    MultipartPresignPartsRequest(
+                        objectKey = upload.objectKey,
+                        uploadId = upload.uploadId,
+                        partNumbers = listOf(partNumber)
+                    )
+                ).urls[partNumber.toString()]
+            }
+            val url = sign() ?: throw IllegalStateException("The upload didn't finish. Try again.")
+            return putPart(url, bytes, onSent, sign)
+        }
+
+        override suspend fun assemble(upload: PartUpload): PartUpload {
+            val done = api.completeMultipart(
+                MultipartCompleteRequest(
+                    objectKey = upload.objectKey,
+                    uploadId = upload.uploadId,
+                    parts = upload.partsDone.sortedBy { it.partNumber }.map { CompletedPart(it.partNumber, it.etag) }
+                )
+            )
+            return upload.copy(objectKey = done.objectKey, bucket = done.bucket, publicUrl = done.publicUrl)
+        }
+
+        override suspend fun discard(upload: PartUpload) {
+            api.abortMultipart(MultipartAbortRequest(upload.objectKey, upload.uploadId))
+            StagedJournal.drop(upload.objectKey)
+        }
     }
 
     private suspend fun putPart(
         url: String,
         bytes: ByteArray,
-        onProgress: ((sent: Long) -> Unit)?,
+        onSent: (Long) -> Unit,
         repesign: suspend () -> String?
     ): String {
         val maxAttempts = 3
@@ -2101,17 +2075,20 @@ class FieldRepository(
                     bytes.size.toLong(),
                     null,
                     { java.io.ByteArrayInputStream(bytes) },
-                    onProgress?.let { cb -> { sent, _ -> cb(sent) } }
+                    { sent, _ -> onSent(sent) }
                 )
-                executeCancellable(storageClient.newCall(Request.Builder().url(target).put(body).build())).use { response ->
+                storageClient.newCall(Request.Builder().url(target).put(body).build()).await().use { response ->
                     if (response.isSuccessful) {
                         return response.header("ETag")
                             ?: throw IllegalStateException("The upload didn't finish. Try again.")
                     }
+                    if (response.code == 404) throw PartUploadGone("Storage no longer holds this upload.")
                     if (response.code == 403 && !refreshed) expired = true
                     else if (response.code < 500) throw IllegalStateException("The upload didn't finish. Try again.")
                     lastError = IllegalStateException("The upload didn't finish. Try again.")
                 }
+            } catch (gone: PartUploadGone) {
+                throw gone
             } catch (e: IOException) {
                 lastError = e
             }
@@ -2185,7 +2162,9 @@ class FieldRepository(
 
     suspend fun sweepStagedObjects(context: Context): Int {
         if (!hasToken() || !ConnectivityObserver.isOnline(context)) return 0
+        val resuming = OfflineOutbox.heldUploadKeys(context)
         return StagedJournal.sweep(context) { objectKey, uploadId ->
+            if (objectKey in resuming) return@sweep false
             val abortSettled = uploadId == null || try {
                 api.abortMultipart(MultipartAbortRequest(objectKey, uploadId))
                 true
@@ -2387,6 +2366,7 @@ class FieldRepository(
                 when (val outcome = sendQueued { replayEntry(context, current) }) {
                     ReplayOutcome.Synced -> {
                         OfflineOutbox.remove(context, queued)
+                        LandedUploads.mark()
                         synced++
                     }
                     is ReplayOutcome.Rejected -> {
@@ -2489,23 +2469,17 @@ class FieldRepository(
             OfflineOutbox.update(context, entry)
         }
 
-        val alreadyUp = entry.uploadedMedia.toMutableSet()
         val refused = mutableListOf<String>()
-        val remaining = entry.media.withIndex().filterNot { (index, _) -> index in alreadyUp }
+        val remaining = entry.media.withIndex().filterNot { (index, _) -> index in entry.uploadedMedia }
         val landed = ConcurrentLinkedQueue<FileOutcome>()
 
-        suspend fun persistProgress() {
-            var changed = false
+        fun drainLanded() {
             while (true) {
                 when (val outcome = landed.poll() ?: break) {
-                    is FileOutcome.Uploaded -> alreadyUp.add(outcome.index)
+                    is FileOutcome.Uploaded -> LandedUploads.mark()
                     is FileOutcome.Refused -> refused.add(outcome.reason)
                 }
-                changed = true
             }
-            if (!changed) return
-            entry = entry.copy(uploadedMedia = alreadyUp.sorted())
-            OfflineOutbox.update(context, entry)
         }
 
         var stopped = false
@@ -2519,10 +2493,10 @@ class FieldRepository(
                     stopped = true
                     break
                 }
-                persistProgress()
+                drainLanded()
             }
         } finally {
-            withContext(NonCancellable) { persistProgress() }
+            drainLanded()
         }
         if (stopped) return ReplayOutcome.Retry
 
@@ -2561,7 +2535,8 @@ class FieldRepository(
                     return@launch
                 }
                 try {
-                    uploadLocalFile(context, pm, target.first, target.second)
+                    uploadLocalFile(context, pm, target.first, target.second, OfflineOutbox.partResume(context, entry.id, pm))
+                    OfflineOutbox.markMediaUploaded(context, entry.id, index)
                     landed.add(FileOutcome.Uploaded(index))
                 } catch (e: CancellationException) {
                     throw e
@@ -2695,7 +2670,8 @@ class FieldRepository(
         context: Context,
         pm: PendingMedia,
         linkedRecordType: String,
-        linkedRecordId: String
+        linkedRecordId: String,
+        resume: PartResume
     ) {
         val file = File(pm.localPath)
         if (!file.exists()) return
@@ -2719,20 +2695,23 @@ class FieldRepository(
             source = source,
             linkedRecordType = linkedRecordType,
             linkedRecordId = linkedRecordId,
-            onProgress = null
+            onProgress = null,
+            resume = resume
         )
-        completeUpload(
-            pm.completeRequest(
-                filename = filename,
-                sizeBytes = file.length(),
-                objectKey = target.objectKey,
-                bucket = target.bucket,
-                url = target.publicUrl,
-                linkedRecordType = linkedRecordType,
-                linkedRecordId = linkedRecordId
-            ),
-            target.checksum
-        )
+        completeLanded(target, resume) {
+            completeUpload(
+                pm.completeRequest(
+                    filename = filename,
+                    sizeBytes = file.length(),
+                    objectKey = target.objectKey,
+                    bucket = target.bucket,
+                    url = target.publicUrl,
+                    linkedRecordType = linkedRecordType,
+                    linkedRecordId = linkedRecordId
+                ),
+                target.checksum
+            )
+        }
         StagedJournal.drop(target.objectKey)
     }
 
@@ -2774,20 +2753,6 @@ class FieldRepository(
         )
     }
 
-    private suspend fun executeCancellable(call: Call): Response =
-        suspendCancellableCoroutine { continuation ->
-            continuation.invokeOnCancellation { val _ = attempt { call.cancel() } }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    if (continuation.isActive) continuation.resumeWithException(e)
-                }
-
-                override fun onResponse(call: Call, response: Response) {
-                    if (continuation.isActive) continuation.resume(response) else response.close()
-                }
-            })
-        }
-
     private suspend fun putToStorage(
         uploadUrl: String,
         headers: Map<String, String>,
@@ -2805,7 +2770,7 @@ class FieldRepository(
                 val body = StreamingRequestBody(contentLength, mimeType.toMediaType(), openStream, onProgress, digest)
                 val builder = Request.Builder().url(uploadUrl).put(body)
                 headers.forEach { (name, value) -> builder.header(name, value) }
-                executeCancellable(storageClient.newCall(builder.build())).use { response ->
+                storageClient.newCall(builder.build()).await().use { response ->
                     if (response.isSuccessful) return
                     if (response.code < 500) {
                         throw IllegalStateException("The upload didn't finish. Try again.")

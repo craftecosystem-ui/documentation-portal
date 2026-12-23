@@ -120,21 +120,39 @@ saved, so the transfer overlaps the minutes spent typing.
 | A grid-measurement photo re-captured or discarded | same path, per photo |
 | `deleteStaged` itself | `FieldRepository.kt` → `deleteStaged` → `DELETE /media/object` |
 
-### 2.3 Multipart above a size threshold
+### 2.3 Multipart above a size threshold, resumed after any interruption
 
-`MULTIPART_THRESHOLD = 64 MiB` (`FieldRepository.kt`). At or under it, one streamed PUT; above it,
+`MULTIPART_THRESHOLD = 16 MiB` (`FieldRepository.kt`). At or under it, one streamed PUT; above it,
 `create` -> `presign-parts` -> per-part PUT -> `complete`, and S3 stitches the parts into a single
-object so the stored file is still whole (`uploadBytesToS3`, `uploadMultipart`).
+object so the stored file is still whole (`uploadBytesToS3`, `uploadMultipart`). The server sets the
+part size, 16 MiB (`MULTIPART_PART_SIZE` in `backend/app/api/routes/media.py`).
 
-- Per-part retry with backoff, 3 attempts: `putPart`.
+- **A queued file resumes where it stopped.** The part loop has one home, `data/PartUploads.kt`
+  (`sendResumableParts`, `sendMissingParts`), called by the record outbox and by the interview-clip
+  outbox (`questionnaire/data/SessionOutbox.kt`). For a queued record file the object key, the
+  `uploadId`, the part size and every sent part (its number, ETag and the SHA-256 of its bytes) are
+  written onto the queued item (`PendingMedia.upload`) as each part lands (`data/OutboxPartResume.kt`). The next attempt sends
+  only the missing parts, then completes.
+- **Only three things start a file again from its first byte.** Storage answering 404 to a part,
+  because the upload is gone (aborted, or expired by the bucket's lifecycle rule): `PartUploadGone`.
+  The file no longer being what was sent, a different size or a sent part whose bytes hash
+  differently: `PartSourceChanged`. And `complete` failing three times in a row
+  (`PART_COMPLETE_RESTART_AFTER`, the rule the clip outbox already used), because an error from
+  `complete` cannot say whether the upload still exists.
+- **A file whose bytes landed is never sent twice.** Once the bytes are whole in storage (a single
+  PUT that finished, or a multipart that completed) the key is written onto the queued item before
+  `/media/complete` is called (`landedUpload`), and the file is marked uploaded on its entry the
+  moment `/media/complete` answers (`markMediaUploaded`), not after its batch of three. A pass killed
+  between the two sends `/media/complete` again for the same key, and the server answers with the row
+  it already made (§1). A `/media/complete` that says the bytes never arrived (409, `X-Upload-Missing`)
+  clears the saved key, so the next try uploads the file again.
+- Per-part retry with backoff, 3 attempts: `putPart`. Each part is signed when it is sent, and a part
+  whose URL has expired (403) is re-signed once without spending one of the three attempts.
 - `Content-Type` is deliberately unset on a part — the part presign does not sign it.
-- **Abort on any failure** so half-written parts never linger.
-- **Per-part re-presigning on expiry.** Every part is signed once, up front, for an hour
-  (`s3.py`); on a field connection the last parts of a 400 MB video can still be queued when
-  their signature runs out, and S3 rejects it with 403. That part alone is re-signed and re-sent
-  (`putPart`'s `repesign`), which does not spend one of its three retry attempts — an expired URL is
-  not a failed transfer. Allowed once per part, so a genuine `AccessDenied` still fails fast.
-- Bytes are streamed from the content Uri, never held on the heap: `uploadResolved`.
+- An upload that nothing queues (an eager pre-upload, §2.1) keeps no state and **aborts on failure**,
+  so half-written parts never linger.
+- The file is streamed for a single PUT (`uploadResolved`); the multipart path holds one part in
+  memory at a time.
 
 ### 2.4 Safe-request retry with backoff
 
@@ -143,6 +161,14 @@ plus `/media/presign`, `/media/multipart/create`, `/media/multipart/presign-part
 `/media/multipart/abort`. Record-creating calls are deliberately excluded so a 504 can never create a
 duplicate. Retriable codes: 502/503/504, up to 4 attempts, backoff `min(4 s, 600 ms × attempt)`.
 Generous transport timeouts and `retryOnConnectionFailure(true)` for mobile data.
+
+Storage calls use one client of their own (`StorageHttp` in `data/StorageHttp.kt`): 30 s to connect,
+then 60 s with no byte accepted or answered (`STORAGE_STALL_SECONDS`) before a part fails and is
+retried. There is no cap on a whole call: a 16 MiB part on a slow but live line can outlast any cap,
+and with parts resumable a stall costs one part at most. When the default network changes (mobile
+data to Wi-Fi), every storage upload in flight is cancelled and idle connections are dropped, so the
+part is sent again at once on the new network (`StorageHttp.followDefaultNetwork`). Every storage call
+is cancellable (`Call.await`): a stopped job or a closed screen ends the part in flight.
 
 ### 2.5 Offline outbox
 
@@ -160,6 +186,16 @@ With no validated internet, a create is written to disk instead of the network a
 Android's stop-at-first-failure is the one place the two clients deliberately differ; §3.1 explains
 why the web does the opposite.
 
+**Every pass runs inside a job or on screen.** The outbox drains in `OutboxSyncWorker`
+(WorkManager) and, while the app is on screen, in the 12/45 s loop in `MainActivity.kt`. The loop
+stops when the app leaves the screen and schedules the worker, and a network that returns schedules
+the worker rather than syncing in the screen's scope. A pass that moved anything (a part, a file or a
+record), whether it finished or was stopped, enqueues a fresh request at once instead of waiting out
+WorkManager's growing backoff; one that moved nothing backs off as before. While anything waits, a
+15-minute periodic backstop (`outbox-sync-backstop`) is kept as well, so a job always exists to wake
+the app, even when the one-time request was lost to a force-stop reschedule; the first pass that leaves
+nothing waiting cancels it.
+
 ### 2.6 Idempotent completion
 
 Android never auto-retries `/complete` at the transport layer, but the server-side idempotency
@@ -174,13 +210,15 @@ and nothing in memory that remembers they exist. Eager upload makes that window 
 researcher spends typing.
 
 So every presigned key is written to disk **before the first byte moves** — in `uploadBytesToS3` for
-a single PUT and in `uploadMultipart` for a multipart — and forgotten the moment it settles:
+a single PUT and in `recordPartStore` when a multipart is created — and forgotten the moment it settles:
 `/complete` claimed it, `deleteStaged` removed it, or an aborted multipart discarded its parts.
 `data/StagedJournal.kt` is `filesDir/staged-objects.json`, written through the same
 file + `Mutex` + kotlinx mechanism as the offline outbox, because both have to survive the same kill.
 
 Each entry carries the id of the process that wrote it, and the sweep deletes only entries owned by
-a **previous** one (`StagedJournal.sweep`, called from `sweepStagedObjects`).
+a **previous** one (`StagedJournal.sweep`, called from `sweepStagedObjects`). A key that a queued item
+still holds for a resumable upload is skipped (`heldUploadKeys`): sweeping it would abort the upload
+the next pass is about to resume.
 That is the whole ownership rule — a phone has one process, and a process that is gone cannot still
 be waiting to save, so nothing can be deleted out from under an open form. The web needs a 60 s
 heartbeat and a 5-minute staleness cut-off only because one browser has many tabs.
@@ -204,7 +242,9 @@ inside `StreamingRequestBody.writeTo` for a single PUT, and per part as each is 
 upload — so there is no second read of a 400 MB video and no size cap (the web skips above 32 MiB
 because `crypto.subtle.digest` needs the whole file in one allocation). A retry re-sends from the
 start, so the digest resets with it; multipart parts are hashed in read order, which is the order S3
-stitches them, so the hash is of the whole stored object either way.
+stitches them, so the hash is of the whole stored object either way. A resumed multipart reads the
+parts it already sent again, checks each against the SHA-256 it stored, and hashes them in order, so
+the checksum is still of the whole object.
 
 For a staged object the hash is produced minutes before the save that sends it, so it is kept in the
 journal entry for that key (`StagedJournal.checksumFor`) — the one record of a staged object that
@@ -287,7 +327,7 @@ instead of five.
 
 ### 3.5 Multipart for large files
 
-Mirrors Android: over `MULTIPART_THRESHOLD = 64 MiB`, `create` -> `presign-parts` -> per-part PUT
+Over `MULTIPART_THRESHOLD = 64 MiB` (Android splits from 16 MiB, §2.3), `create` -> `presign-parts` -> per-part PUT
 (3 in parallel, 3 attempts each) -> `complete`, with `abort` on any failure. Two things it does that
 Android does not:
 
@@ -415,11 +455,14 @@ claim all behave exactly as before, and the files are handed over only if the sa
 | Delete staged object on discard / leave | yes | **yes (new)** |
 | Journal + sweep of orphaned staged objects | **yes (new)** — see §2.7 | **yes (new)** |
 | `beforeunload` guard while bytes are moving | n/a | **yes (new)** |
-| Multipart over 64 MiB, per-part retry, abort | yes | **yes (new)** |
+| Multipart over 16 MiB on Android, 64 MiB on the web, per-part retry, abort | yes | **yes (new)** |
+| Resume a queued file from its last sent part | **yes (new)** — see §2.3 | no — see §5 |
+| A landed file is never completed twice | **yes (new)** — see §2.3 | n/a |
 | ETag capability probe + fallback | n/a (OkHttp reads the header directly) | **yes (new)** |
 | Per-part re-presigning on expiry | **yes (new)** — see §2.3 | **yes (new)** |
 | Parallel files with a concurrency cap | **yes (new, 3)** | **yes (new, 3)** |
-| Stall watchdog instead of a flat timeout | n/a (OkHttp) | **yes (new)** |
+| Stall watchdog instead of a flat timeout | **yes (new)** — 60 s per write or read, no call cap, see §2.4 | **yes (new)** |
+| Retry a part at once when the default network changes | **yes (new)** — see §2.4 | no |
 | Safe-request retry on 502/503/504 | yes | **yes (new)** |
 | Retriable, idempotent `/complete` | server-side | **yes (new, client too)** |
 | Content checksum | **yes (new)** — see §2.8 | **yes (new)** |
@@ -445,6 +488,25 @@ and completed part ETags could be journalled and the transfer picked up later), 
 re-open the user's file after a reload without them re-picking it, so "resume" would still start with
 a file dialog. Not worth the machinery; the eager upload already means a reload rarely lands
 mid-transfer.
+
+**Asking storage which parts it holds before resuming a record file.** The clip outbox asks
+`GET /media/uploads/{clientClipKey}`, which reads the server's upload intent for that clip. Record
+files use the older `/media/multipart/*` routes, which record no intent, so there is nothing to ask.
+A record file trusts the parts it saved, as the clip outbox does once it holds an `uploadId`: an upload
+that is gone shows as a 404 on the next part, and a `complete` that keeps failing starts again after
+three tries. A route listing the parts S3 holds would let a resume confirm each one first. Not built.
+
+**A foreground service or a user-initiated data transfer job for long uploads.** With parts
+resumable, a stopped job costs one part at most, and the next pass sends only what is missing: a
+75 MB recording on a 1 MB/s line needs about 75 s of job time in all, across as many jobs as it takes.
+The failing case was a job the platform started in the background (after a reboot, a kill or the
+network returning), and Android 12 and later refuse a foreground service started from the background,
+while the `dataSync` type is declared to Google Play for downloads a person taps
+([ANDROID_BACKGROUND_DOWNLOADS.md](ANDROID_BACKGROUND_DOWNLOADS.md)). A user-initiated data transfer
+job needs Android 14 and the app on screen when it is scheduled, and WorkManager cannot schedule one,
+so it would be a second background mechanism. Neither changes a background-started pass, so neither
+was added. If the per-app job runtime quota, rather than a stop, proves to be what ends long passes, a
+foreground worker started at Save, while the app is on screen, is the next step.
 
 **Client-side dedupe on checksum.** Now cheap to add (the hash already exists) but it needs a server
 lookup endpoint and a policy for what "the same file twice" means for two different records. Noted,
@@ -512,7 +574,7 @@ data (see [QA_AUDIT.md](QA_AUDIT.md) §3):
 |---|---|
 | Symbol references | Symbol names, not line numbers — see the note at the top. `docs/tools/check-docs.mjs` resolves every file path and reports any document still pinning line numbers. A symbol that has been renamed is caught by `grep -n "fun <name>"` returning nothing. |
 | The server contract (§1) | `backend/app/api/routes/media.py` and `backend/app/schemas/media.py`. The idempotency property rests on `MediaFile.objectKey` being `@unique` in `backend/prisma/schema.prisma` — if that constraint ever goes, §1's first row is false and retrying `/complete` starts duplicating rows. |
-| Thresholds and lifetimes | `MULTIPART_THRESHOLD` in `FieldRepository.kt` and `frontend/lib/media.ts`; `ExpiresIn` in `backend/app/services/s3.py`. All four are single constants. |
+| Thresholds and lifetimes | `MULTIPART_THRESHOLD` in `FieldRepository.kt` and `frontend/lib/media.ts`; `MULTIPART_PART_SIZE` in `backend/app/api/routes/media.py`; `STORAGE_STALL_SECONDS` and `PART_COMPLETE_RESTART_AFTER` in the shared `data/StorageHttp.kt` and `data/PartUploads.kt`; `ExpiresIn` in `backend/app/services/s3.py`. Each is a single constant. |
 | The tactic matrix (§4) | The only way to keep it true is to add a row when a tactic is added. It is a checklist for parity between two clients that drift independently — a tactic in one and not the other is exactly what it exists to show. |
 | §7's procedures | Manual. Steps 6 and 7 correspond to real regressions and are the two to run before any release that touches `frontend/lib/offline.ts` or `Offline.kt`. |
 

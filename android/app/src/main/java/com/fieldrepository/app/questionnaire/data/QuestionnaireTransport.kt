@@ -2,12 +2,11 @@ package com.fieldrepository.app.questionnaire.data
 
 import com.fieldrepository.app.data.TOO_LARGE_SENTENCE
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.data.await
+import com.fieldrepository.app.data.StorageHttp
 import com.fieldrepository.app.data.httpRefusalSentence
 import com.fieldrepository.app.questionnaire.portal.QuestionnairePortal
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okio.BufferedSink
@@ -16,7 +15,6 @@ import retrofit2.HttpException
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
-import java.util.concurrent.TimeUnit
 
 class QuestionnaireTransport(
     private val api: QuestionnaireApi,
@@ -25,12 +23,7 @@ class QuestionnaireTransport(
     private val formIdOf: suspend (String) -> String? = { it }
 ) : SessionTransport {
 
-    private val storage = OkHttpClient.Builder()
-        .retryOnConnectionFailure(true)
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(10, TimeUnit.MINUTES)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .build()
+    private val storage = StorageHttp.client
 
     private suspend fun <T> call(block: suspend () -> T): T = try {
         block()
@@ -85,19 +78,19 @@ class QuestionnaireTransport(
         call { api.patchSession(sessionId, body) }
     }
 
-    override suspend fun put(url: String, headers: Map<String, String>, file: File, offset: Long, length: Long, contentType: String): String =
-        withContext(Dispatchers.IO) {
-            val body = FileRangeBody(file, offset, length, contentType)
-            val request = Request.Builder().url(url).put(body).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
-            storage.newCall(request).execute().use { response ->
-                if (response.code == 403) throw SignedUrlExpired("The upload link expired. Try again.")
-                if (response.code in 400..499 && response.code != 408 && response.code != 429) {
-                    throw PermanentStepFailure(if (response.code == 413) TOO_LARGE_SENTENCE else "Storage refused the upload. Try again.")
-                }
-                if (!response.isSuccessful) throw IOException("Storage answered ${response.code}")
-                response.header("ETag") ?: ""
+    override suspend fun put(url: String, headers: Map<String, String>, file: File, offset: Long, length: Long, contentType: String): String {
+        val body = FileRangeBody(file, offset, length, contentType)
+        val request = Request.Builder().url(url).put(body).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
+        return storage.newCall(request).await().use { response ->
+            if (response.code == 403) throw SignedUrlExpired("The upload link expired. Try again.")
+            if (response.code == 404) throw UploadMissing("Storage no longer holds this upload.")
+            if (response.code in 400..499 && response.code != 408 && response.code != 429) {
+                throw PermanentStepFailure(if (response.code == 413) TOO_LARGE_SENTENCE else "Storage refused the upload. Try again.")
             }
+            if (!response.isSuccessful) throw IOException("Storage answered ${response.code}")
+            response.header("ETag") ?: ""
         }
+    }
 
     private class FileRangeBody(val file: File, val offset: Long, val length: Long, val type: String) : RequestBody() {
         override fun contentType() = type.toMediaTypeOrNull()

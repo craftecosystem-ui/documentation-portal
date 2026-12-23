@@ -1,6 +1,7 @@
 package com.fieldrepository.app.questionnaire.data
 
 import com.fieldrepository.app.data.Naming
+import com.fieldrepository.app.data.StorageHttp
 import android.content.Context
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.portal.QuestionnairePortal
@@ -37,6 +38,7 @@ class QuestionnaireV2 private constructor(context: Context) {
 
     init {
         OutboxReport.attach(installId) { outbox.snapshot() }
+        StorageHttp.followDefaultNetwork(app)
     }
     private val _config = MutableStateFlow(
         prefs.getString("config", null)?.let { attempt { outboxJson.decodeFromString(QConfig.serializer(), it) }.getOrNull() }
