@@ -228,7 +228,7 @@ trgm AS (
            WHERE word_similarity(q.lq, lower(b."title")) >= {TRIGRAM_THRESHOLD}) t
 ){vec_cte},
 fused AS (
-  SELECT id, sum(CASE WHEN r <= {CANDIDATES} THEN 1.0 / ({RRF_K} + r) ELSE 0 END) AS score FROM (
+  SELECT id, sum(1.0 / ({RRF_K} + r)) AS score FROM (
     SELECT id, r FROM fts
     UNION ALL SELECT id, r FROM trgm
     {vec_union}
