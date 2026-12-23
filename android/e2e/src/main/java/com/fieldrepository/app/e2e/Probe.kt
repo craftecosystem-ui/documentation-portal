@@ -1,11 +1,12 @@
 package com.fieldrepository.app.e2e
 
 import android.graphics.Rect
+import android.os.Bundle
 import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -130,10 +131,7 @@ internal class Probe(private val portal: Portal) {
         val first = waitFor(90_000) { it.named(portal.loginButton).isNotEmpty() || atHome(it) || it.named(AGREE).isNotEmpty() || it.dialog }
         if (first != null && first.named(portal.loginButton).isNotEmpty() && onSignIn(first)) {
             look("Sign-in", signInScreen = true)
-            val fields = device.findObjects(By.clazz("android.widget.EditText")).sortedBy { it.visibleBounds.top }
-            check(fields.size >= 2) { "the sign-in screen shows ${fields.size} text fields" }
-            fields[0].text = email
-            fields[1].text = password
+            check(type(0, email) && type(1, password)) { "the sign-in fields did not take the account" }
             if ("mInputShown=true" in sh("dumpsys input_method")) device.pressBack()
             val button = snap().named(portal.loginButton).maxByOrNull { it.bounds.top } ?: error("no ${portal.loginButton} button")
             tap(button)
@@ -164,6 +162,19 @@ internal class Probe(private val portal: Portal) {
         }
         look("Dashboard")
         error("the dashboard did not appear after sign-in")
+    }
+
+    private fun type(index: Int, value: String): Boolean {
+        val fields = mutableListOf<AccessibilityNodeInfo>()
+        fun walk(node: AccessibilityNodeInfo?) {
+            if (node == null) return
+            if (node.isEditable) fields += node
+            for (child in 0 until node.childCount) walk(node.getChild(child))
+        }
+        walk(instrumentation.uiAutomation.rootInActiveWindow)
+        val field = fields.sortedBy { Rect().also(it::getBoundsInScreen).top }.getOrNull(index) ?: return false
+        val text = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) }
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, text)
     }
 
     private fun consent(seen: Snapshot) {
@@ -200,18 +211,24 @@ internal class Probe(private val portal: Portal) {
 
     private fun drawerLabels(): List<String> {
         if (!home()) return emptyList()
-        var seen = openDrawer() ?: return emptyList()
-        seen.nodes.firstOrNull { it.checkable && it.key == ADMIN_VIEW && !it.checked }?.let { toggle ->
-            tap(toggle)
-            seen = snap()
-        }
-        val sheet = sheet(seen)
+        val sheet = sheet(openDrawer() ?: return emptyList())
         repeat(3) { swipe(sheet, up = false) }
         val labels = linkedSetOf<String>()
         var quiet = 0
+        var toggled = false
         while (quiet < 2 && labels.size < 80) {
             val before = labels.size
-            snap().nodes
+            val seen = snap()
+            val toggle = seen.nodes.firstOrNull { it.checkable && it.key == ADMIN_VIEW && !it.checked }
+            if (toggle != null && !toggled) {
+                toggled = true
+                tap(toggle)
+                note("Admin view switched on", "PASS", "a local display setting")
+                repeat(4) { swipe(sheet, up = false) }
+                quiet = 0
+                continue
+            }
+            seen.nodes
                 .filter { it.clickable && !it.checkable && sheet.contains(it.bounds.centerX(), it.bounds.centerY()) }
                 .map { it.key }
                 .filter { it.isNotEmpty() && it !in portal.neverTap }
@@ -473,8 +490,8 @@ internal class Probe(private val portal: Portal) {
             consent(seen)
             return true
         }
-        if (!seen.dialog) return false
-        for (label in DOORS) {
+        val doors = if (seen.dialog) DOORS else SAFE_DOORS
+        for (label in doors) {
             seen.named(label).maxByOrNull { it.bounds.top }?.let {
                 tap(it)
                 return true
@@ -528,7 +545,7 @@ internal class Probe(private val portal: Portal) {
     private fun content(): Rect {
         val seen = snap()
         val island = seen.named(MENU).minOfOrNull { it.bounds.top } ?: device.displayHeight
-        return Rect(0, (device.displayHeight * 0.1).toInt(), device.displayWidth, island)
+        return Rect(0, (device.displayHeight * 0.07).toInt(), device.displayWidth, island)
     }
 
     fun tap(node: Node, across: Float = 0.5f) {
@@ -611,7 +628,8 @@ internal class Probe(private val portal: Portal) {
         const val UPDATE = "Update"
         const val OPEN_ROW = "Open ›"
         const val REPORT = "Field-visit report"
-        val DOORS = listOf("Skip", "Not now", "Later", "Keep draft", "Leave", "Got it", "Close", "Cancel")
+        val SAFE_DOORS = listOf("Skip", "Not now", "Later", "Keep draft", "Leave", "Got it")
+        val DOORS = SAFE_DOORS + listOf("Close", "Cancel")
         val STAT = Regex("""^(.+): ([\d,]+)\. Opens a search of the .+$""")
         val LOADING = Regex("""(?i)^(loading|fetching|searching|signing in|opening|preparing|checking|recording your answer)\b""")
         val SIGN_IN_REFUSED = Regex("""(?i)(incorrect|invalid|wrong|not recognised|locked|too many)""")
