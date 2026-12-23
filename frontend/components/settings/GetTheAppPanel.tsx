@@ -82,7 +82,7 @@ export function GetTheAppPanel() {
           )}
 
           {status === "published" && release?.notes ? (
-            <p className="rounded-md border border-line-200 bg-surface-50 px-3 py-2 text-xs leading-5 text-ink-700">
+            <p className="rounded-md border border-line-200 bg-surface-50 px-3 py-2 text-xs leading-5 text-ink-700 [overflow-wrap:anywhere]">
               {release.notes}
             </p>
           ) : null}

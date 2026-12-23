@@ -311,7 +311,7 @@ export function QuestionnaireAdminEditor({
           {localSections.length === 0 ? <p className="text-sm text-ink-muted">No sections yet.</p> : null}
           {localSections.map((section) => (
             <section key={section.id} className="rounded-md border border-line-200 bg-card p-3" aria-labelledby={`builder-section-${section.id}`}>
-              <h3 id={`builder-section-${section.id}`} className="font-display text-xl font-bold text-ink">
+              <h3 id={`builder-section-${section.id}`} className="font-display text-lg font-bold text-ink [overflow-wrap:anywhere] sm:text-xl">
                 {section.sortOrder}. {section.code} - {section.title}
                 {!section.isActive ? <span className="ml-2 rounded bg-line-200 px-1.5 py-0.5 align-middle text-xs font-normal text-ink-500">inactive</span> : null}
               </h3>
@@ -385,7 +385,7 @@ export function QuestionnaireAdminEditor({
                 setDragSectionId(null);
               }}
             >
-              <div className="flex items-center gap-2 font-display font-bold text-xl text-ink">
+              <div className="flex items-center gap-2 font-display text-lg font-bold text-ink sm:text-xl">
                 <button
                   type="button"
                   className="grid h-9 w-9 cursor-grab place-items-center rounded-md border border-line-200 bg-field-50 text-ink-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-field-600 active:cursor-grabbing disabled:opacity-60"
@@ -401,7 +401,7 @@ export function QuestionnaireAdminEditor({
                 >
                   <GripVertical className="h-4 w-4" aria-hidden />
                 </button>
-                <span>{section.sortOrder}. {section.code} - {section.title}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{section.sortOrder}. {section.code} - {section.title}</span>
               </div>
 
               <form

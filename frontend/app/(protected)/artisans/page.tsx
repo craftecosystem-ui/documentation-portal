@@ -8,7 +8,7 @@ import { ArtisanCardSheetActions, useArtisanCardsEnabled } from "@/components/ar
 import { CollabDialog } from "@/components/CollabDialog";
 import { deleteConfirm, useConfirm } from "@/components/dialogs/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
-import { EMPTY_FUNNEL, FunnelFilters, type FunnelValue, type FunnelWorkshop } from "@/components/FunnelFilters";
+import { EMPTY_FUNNEL, FunnelEmptyState, FunnelFilters, type FunnelValue, type FunnelWorkshop } from "@/components/FunnelFilters";
 import { PageHeader } from "@/components/PageHeader";
 import { CompletenessFilter } from "@/components/records/CompletenessFilter";
 import { RowCompletenessRing } from "@/components/records/CompletenessRing";
@@ -57,6 +57,7 @@ export default function ArtisansPage() {
     try {
       const result = await listResource<Artisan>("/artisans", {
         search: applied || undefined,
+        workshopId: funnel.workshopId || undefined,
         craftId: funnel.craftId || undefined,
         statusFilter: statusFilterParam(statusChoice),
         aadhaarNotShared: followUp ? "true" : undefined,
@@ -134,10 +135,7 @@ export default function ArtisansPage() {
     }
   }
 
-  const workshopArtisanIds = funnelWorkshop?.artisans?.length
-    ? new Set(funnelWorkshop.artisans.map((link) => link.artisan.id))
-    : null;
-  const rows = data ? (workshopArtisanIds ? data.items.filter((artisan) => workshopArtisanIds.has(artisan.id)) : data.items) : [];
+  const rows = data ? data.items : [];
   const allRowsPicked = rows.length > 0 && rows.every((artisan) => picked.has(artisan.id));
 
   function togglePicked(ids: string[], on: boolean) {
@@ -218,7 +216,9 @@ export default function ArtisansPage() {
           <div className="p-4 text-sm text-ink-700">Loading...</div>
         ) : rows.length === 0 ? (
           <div className="p-4">
-            <EmptyState title="No artisans found" body="Add the first artisan." />
+            <FunnelEmptyState noun="artisans" workshop={funnelWorkshop} onShowAll={() => onFunnelChange(EMPTY_FUNNEL, null)}>
+              <EmptyState title="No artisans found" body="Add the first artisan." />
+            </FunnelEmptyState>
           </div>
         ) : (
           <div className="overflow-x-auto">

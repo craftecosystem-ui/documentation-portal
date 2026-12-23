@@ -1,1 +1,2 @@
 /api/auth/login signs in and returns a token; it writes nothing a user can see
+/api/usage/consent saves the gate account's answer to the usage-recording notice, the default agree, once when the prompt is owed, so the prompt stops covering the screens; it changes no other record
