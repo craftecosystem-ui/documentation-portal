@@ -194,8 +194,14 @@ then 60 s with no byte accepted or answered (`STORAGE_STALL_SECONDS`) before a p
 retried. There is no cap on a whole call: a 16 MiB part on a slow but live line can outlast any cap,
 and with parts resumable a stall costs one part at most. When the default network changes (mobile
 data to Wi-Fi), every storage upload in flight is cancelled and idle connections are dropped, so the
-part is sent again at once on the new network (`StorageHttp.followDefaultNetwork`). Every storage call
-is cancellable (`Call.await`): a stopped job or a closed screen ends the part in flight.
+part is sent again at once on the new network (`StorageHttp.followDefaultNetwork`). The price is
+the part in flight: each change of default network sends up to one part again, as much as 16 MiB,
+even when the old network could still have finished it. Cancelling only when an upload's own network
+is lost would keep that part, but the client cannot tell which network a running upload is on: it
+follows the default network, not each socket's, and a connection back in the pool stays on the
+network it was opened on. The rule stays, so an upload left on a network that is no longer the
+default never waits out the 60 s stall. Every storage call is cancellable (`Call.await`): a stopped
+job or a closed screen ends the part in flight.
 
 ### 2.5 Offline outbox
 
