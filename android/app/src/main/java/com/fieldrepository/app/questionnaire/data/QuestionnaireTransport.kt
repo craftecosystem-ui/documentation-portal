@@ -16,6 +16,8 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 
+private val ABANDON_SETTLED = setOf(404, 409, 410, 422)
+
 class QuestionnaireTransport(
     private val api: QuestionnaireApi,
     private val createArtisanCall: suspend (idempotencyKey: String, bodyJson: String) -> String,
@@ -61,10 +63,10 @@ class QuestionnaireTransport(
         }
     }
     override suspend fun abandonUpload(clientClipKey: String) {
-        call {
-            val response = api.abandonUpload(QUploadAbandon(clientClipKey))
-            if (!response.isSuccessful && (response.code() != 404 || v2SwitchedOff())) throw HttpException(response)
-        }
+        val response = api.abandonUpload(QUploadAbandon(clientClipKey))
+        val code = response.code()
+        if (response.isSuccessful || (code in ABANDON_SETTLED && !(code == 404 && v2SwitchedOff()))) return
+        throw IOException(httpRefusalSentence(code, null, "Try again in a moment."))
     }
     override suspend fun presign(body: QPresignRequest): QPresignResponse = call { api.presign(body) }
     override suspend fun multipartCreate(body: QPresignRequest): QMultipartCreateResponse = call { api.multipartCreate(body) }

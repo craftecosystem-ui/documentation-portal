@@ -453,6 +453,8 @@ function describe(error: unknown): string {
   return apiErrorMessage(error, "Something went wrong. Try again.");
 }
 
+const ABANDON_SETTLED = new Set([404, 409, 410, 422]);
+
 export function isPermanent(error: unknown): boolean {
   return error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
 }
@@ -597,7 +599,7 @@ export async function runUnit(
       await api.abandonUpload(step.clientClipKey);
       step.status = "DONE";
     } catch (error) {
-      if (!isPermanent(error)) continue;
+      if (!(error instanceof ApiError && ABANDON_SETTLED.has(error.status))) continue;
       step.status = "DONE";
     }
     await persist(step);

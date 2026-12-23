@@ -735,7 +735,7 @@ class SessionOutbox(
         } catch (refused: PermanentStepFailure) {
             updateStep(clientKey, stepId) {
                 it.copy(
-                    state = if (it.kind == StepKind.ABANDON) StepState.DONE else StepState.FAILED,
+                    state = StepState.FAILED,
                     failure = refused.message, failureCode = refused.code, attempts = it.attempts + 1
                 )
             }

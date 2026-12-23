@@ -117,9 +117,10 @@ complete (404), so a copy of the take still queued somewhere cannot land after i
 On the device the discard is local and immediate: the take's file is deleted and the take leaves the
 queue. The abandon is its own outbox step (`ABANDON` on Android, `abandon` on the web) that carries
 only the clip key. It is sent straight away when the phone or browser is online and on a later pass
-when it is not, it never holds up or undoes the discard, and a refusal (another person's take, say)
-just drops the step. A take whose session never reached the server has no intent, so nothing is
-sent for it.
+when it is not, and it never holds up or undoes the discard. Only a 404, 409, 410 or 422 settles the
+step as well as a success does. Anything else, a 401 or 403 from an expired sign-in included, leaves
+it waiting, and it is sent again on a pass after the person signs back in. A take whose session never
+reached the server has no intent, so nothing is sent for it.
 
 ## 2. Android — the tactics already in place
 
