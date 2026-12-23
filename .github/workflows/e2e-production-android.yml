@@ -149,11 +149,19 @@ jobs:
           rm -f "${E2E_ACCOUNT:-}"
           python3 scripts/ci/e2e_production_verdict.py "$E2E_OUT/${{ matrix.device }}"
 
-      - name: Keep the screenshots, hierarchies and logcat
+      - name: Seal the screenshots, hierarchies and logcat
+        if: ${{ !cancelled() && steps.verdict.outputs.redacted == 'true' }}
+        env:
+          EVIDENCE_KEY: ${{ secrets.RELEASE_EVIDENCE_KEY }}
+          OUT: ${{ env.E2E_OUT }}/${{ matrix.device }}
+          SEALED: ${{ runner.temp }}/e2e-sealed
+        run: bash scripts/ci/seal_evidence.sh
+
+      - name: Keep the sealed screenshots, hierarchies and logcat
         if: ${{ !cancelled() && steps.verdict.outputs.redacted == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-production-android-${{ matrix.device }}
-          path: ${{ env.E2E_OUT }}/${{ matrix.device }}
-          if-no-files-found: warn
+          path: ${{ runner.temp }}/e2e-sealed
+          if-no-files-found: ignore
           retention-days: 7

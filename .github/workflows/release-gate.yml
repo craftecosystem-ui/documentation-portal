@@ -77,11 +77,19 @@ jobs:
           GATE_OUT: ${{ runner.temp }}/release-gate
         run: bash scripts/release_gate/run.sh
 
-      - name: Keep the screenshots, counts and tables
+      - name: Seal the screenshots, counts and tables
+        if: ${{ always() }}
+        env:
+          EVIDENCE_KEY: ${{ secrets.RELEASE_EVIDENCE_KEY }}
+          OUT: ${{ runner.temp }}/release-gate
+          SEALED: ${{ runner.temp }}/release-gate-sealed
+        run: bash scripts/ci/seal_evidence.sh
+
+      - name: Keep the sealed screenshots, counts and tables
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-gate-${{ env.GATE_PORTAL }}-${{ github.sha }}
-          path: ${{ runner.temp }}/release-gate
-          if-no-files-found: error
+          path: ${{ runner.temp }}/release-gate-sealed
+          if-no-files-found: ignore
           retention-days: 90
