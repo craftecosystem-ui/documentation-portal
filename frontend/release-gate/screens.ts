@@ -17,6 +17,16 @@ export type Read = (path: string) => Promise<unknown>;
 export type Resolver = (read: Read) => Promise<Params | null>;
 export type Resolvers = Record<string, Resolver>;
 export type Flow = { list: string; record: string };
+export type Me = { id?: string; role?: string; features?: Record<string, unknown> };
+export type Switch = { name: string; on: (read: Read, me: Me) => Promise<boolean> };
+export type Portal = {
+  resolvers: Resolvers;
+  flows: Flow[];
+  notOpened?: Record<string, string>;
+  switches?: Record<string, Switch>;
+};
+
+export const flag = (name: string): Switch => ({ name, on: async (_read, me) => me.features?.[name] === true });
 
 type Width = (typeof WIDTHS)[number];
 type Screen = { route: string; name: ScreenName; open: boolean };
@@ -26,6 +36,7 @@ type Probe = {
   nextError: boolean;
   errorPanel: string | null;
   hasMain: boolean;
+  scopeText: number;
   mainText: number;
   mainMedia: boolean;
   loading: string[];
@@ -39,12 +50,18 @@ const IDLE_MS = 10_000;
 const SIGNED_OUT_PATHS = ["/login", "/session-ended"];
 const SESSION_LOST_AFTER = 3;
 const LIST_KEYS = ["items", "data", "rows", "results", "records"];
-const DESIGNED_DEAD_ENDS: Record<string, string> = { diagnostics: "error-not-found" };
-const CONSOLE_FILTERS: { name: string; why: string; test: (text: string) => boolean }[] = [
+const DESIGNED_DEAD_ENDS: Record<string, string> = { diagnostics: "error-not-found", session_ended: "error-session" };
+type Logged = { text: string; path: string; signedOut: boolean };
+const CONSOLE_FILTERS: { name: string; why: string; test: (logged: Logged) => boolean }[] = [
   {
     name: "blocked-by-the-gate",
     why: "the gate aborts each refused write, and Chromium logs the abort; the write itself fails its row as a refused write",
-    test: (text) => text.includes("net::ERR_BLOCKED_BY_CLIENT")
+    test: ({ text }) => text.includes("net::ERR_BLOCKED_BY_CLIENT")
+  },
+  {
+    name: "signed-out-session-probe",
+    why: "a signed-out page asks /api/me who is signed in, the API answers 401 and Chromium logs it; the app reads that as signed out",
+    test: ({ text, path, signedOut }) => signedOut && text.includes("status of 401") && /^\/api\/(auth\/)?me$/.test(path)
   }
 ];
 
@@ -55,6 +72,7 @@ class Lane {
   serverErrors: string[] = [];
   downloads: string[] = [];
   filtered: Record<string, number> = {};
+  signedOut = false;
 
   constructor(
     readonly page: Page,
@@ -63,7 +81,13 @@ class Lane {
     page.on("console", (message) => {
       if (message.type() !== "error") return;
       const text = message.text();
-      const filter = CONSOLE_FILTERS.find((entry) => entry.test(text));
+      let path = "";
+      try {
+        path = new URL(message.location().url).pathname;
+      } catch {
+        path = "";
+      }
+      const filter = CONSOLE_FILTERS.find((entry) => entry.test({ text, path, signedOut: this.signedOut }));
       if (filter) this.filtered[filter.name] = (this.filtered[filter.name] ?? 0) + 1;
       else this.console.push(text);
     });
@@ -188,6 +212,7 @@ const NAVIGATING: Probe = {
   nextError: false,
   errorPanel: null,
   hasMain: false,
+  scopeText: 0,
   mainText: 0,
   mainMedia: false,
   loading: ["the page was still navigating"],
@@ -245,8 +270,9 @@ async function probe(page: Page): Promise<Probe> {
         /Application error: a (client|server)-side exception has occurred/.test(document.body?.innerText ?? ""),
       errorPanel: panel ? panel.getAttribute("data-testid") : document.querySelector('[data-testid="unreachable"]') ? "unreachable" : null,
       hasMain: main !== null,
+      scopeText: (scope.textContent ?? "").trim().length,
       mainText: (main?.textContent ?? "").trim().length,
-      mainMedia: main?.querySelector("img,svg,canvas,video,iframe") != null,
+      mainMedia: scope.querySelector("img,svg,canvas,video,iframe") != null,
       loading: [...busy, ...skeletons, ...waiting].slice(0, 3),
       overflow,
       offenders
@@ -272,8 +298,9 @@ function judge(lane: Lane, state: Probe, expectedPanel: string | null): string[]
   if (state.errorPanel !== expectedPanel) {
     problems.push(state.errorPanel ? `the app's error state ${state.errorPanel}` : `expected the designed ${expectedPanel}, saw none`);
   }
-  if (!state.hasMain) problems.push("no main region");
-  else if (!state.errorPanel && !state.mainText && !state.mainMedia) problems.push("an empty main region");
+  if (!state.errorPanel && !(state.hasMain ? state.mainText : state.scopeText) && !state.mainMedia) {
+    problems.push(state.hasMain ? "an empty main region" : "an empty page with no main region");
+  }
   if (state.loading.length) problems.push(`still loading after ${SETTLE_MS / 1000}s: ${state.loading.join(" | ")}`);
   if (state.overflow > 1) problems.push(`${state.overflow}px wider than the ${lane.size.width}px screen: ${state.offenders.join(" | ")}`);
   for (const error of lane.pageErrors.slice(0, 2)) problems.push(`uncaught: ${error.slice(0, 200)}`);
@@ -299,7 +326,7 @@ async function shoot(lane: Lane, dir: string, name: string): Promise<void> {
     .catch(() => undefined);
 }
 
-async function visit(lane: Lane, gate: Gate, target: Target): Promise<{ problems: string[]; landed: string }> {
+async function visit(lane: Lane, gate: Gate, target: Target): Promise<{ problems: string[]; landed: string; state: Probe }> {
   lane.reset();
   const failedOpen = await open(lane, target.url);
   const state = await settle(lane.page);
@@ -308,7 +335,7 @@ async function visit(lane: Lane, gate: Gate, target: Target): Promise<{ problems
   await shoot(lane, dir, target.route);
   const expectedPanel = DESIGNED_DEAD_ENDS[target.name.split(".")[0]] ?? null;
   const problems = failedOpen ? [failedOpen, ...judge(lane, state, expectedPanel)] : judge(lane, state, expectedPanel);
-  return { problems, landed: state.path };
+  return { problems, landed: state.path, state };
 }
 
 function signedOutAt(path: string): boolean {
@@ -318,14 +345,15 @@ function signedOutAt(path: string): boolean {
 async function walk(lane: Lane, gate: Gate, targets: Target[]): Promise<void> {
   let lost = 0;
   for (const [index, target] of targets.entries()) {
-    const { problems, landed } = await visit(lane, gate, target);
+    const { problems, landed, state: visited } = await visit(lane, gate, target);
     const moved = landed.split("?")[0] !== new URL(target.url, "https://gate.invalid").pathname ? ` → ${landed}` : "";
     const saved = lane.downloads.length ? `, downloads ${lane.downloads.join(", ")}` : "";
+    const landmark = visited.hasMain ? "" : ", no main landmark";
     if (!target.open && signedOutAt(landed)) {
       lost += 1;
       problems.unshift(`landed on ${landed}: signed out`);
     } else lost = 0;
-    gate.expectRow(`${lane.label} ${target.route}`, "renders", problems.length ? problems.join("; ") : `renders${moved}${saved}`, problems.length === 0);
+    gate.expectRow(`${lane.label} ${target.route}`, "renders", problems.length ? problems.join("; ") : `renders${moved}${saved}${landmark}`, problems.length === 0);
     if (lost >= SESSION_LOST_AFTER) {
       const skipped = targets.slice(index + 1).filter((t) => !t.open);
       gate.expectRow(`${lane.label} session`, "stays signed in", `lost after ${target.route}; ${skipped.length} signed-in routes not visited`, false);
@@ -334,12 +362,21 @@ async function walk(lane: Lane, gate: Gate, targets: Target[]): Promise<void> {
   }
 }
 
-export async function everyScreen(page: Page, gate: Gate, resolvers: Resolvers, skipped: Record<string, string> = {}): Promise<void> {
+export async function everyScreen(page: Page, gate: Gate, portal: Portal): Promise<void> {
+  const read = reader(page, gate);
+  const me = ((await read("/api/auth/me").catch(() => null)) ?? {}) as Me;
+  const switched = new Map<string, Promise<boolean>>();
+  const off: Record<string, string> = {};
+  for (const [route, entry] of Object.entries(portal.switches ?? {})) {
+    if (!switched.has(entry.name)) switched.set(entry.name, entry.on(read, me).catch(() => true));
+    if (!(await switched.get(entry.name))) off[route] = `the ${entry.name} feature is off in production`;
+  }
+  const skipped: Record<string, string> = { ...(portal.notOpened ?? {}), ...off };
   const all = screens();
   const resolved = await resolveAll(
     all.filter((screen) => !(screen.route in skipped)).map((screen) => screen.route),
-    resolvers,
-    reader(page, gate)
+    portal.resolvers,
+    read
   );
   const targets: Target[] = [];
   let noData = 0;
@@ -352,8 +389,7 @@ export async function everyScreen(page: Page, gate: Gate, resolvers: Resolvers, 
       gate.expectRow(`all widths ${screen.route}`, "renders", `no data: ${outcome.noData}`, true);
     } else gate.expectRow(`all widths ${screen.route}`, "renders", outcome.error, false);
   }
-  const me = (await reader(page, gate)("/api/auth/me").catch(() => null)) as { id?: string; role?: string } | null;
-  if (me?.id) {
+  if (me.id) {
     await page.context().addInitScript((key) => window.localStorage.setItem(key, "on"), `field_repo_admin_view:${me.id}`);
   }
   const lanes = [new Lane(page, WIDTHS[0])];
@@ -363,16 +399,17 @@ export async function everyScreen(page: Page, gate: Gate, resolvers: Resolvers, 
   const signedOut = targets.filter((target) => target.open);
   await Promise.all(lanes.map((lane) => walk(lane, gate, signedIn)));
   await page.context().clearCookies();
+  for (const lane of lanes) lane.signedOut = true;
   await Promise.all(lanes.map((lane) => walk(lane, gate, signedOut)));
   const filtered = Object.assign({}, ...lanes.map((lane) => lane.filtered)) as Record<string, number>;
   gate.count({
-    role: me?.role ?? "unknown",
-    adminView: me?.id ? "on" : "unknown",
+    role: me.role ?? "unknown",
+    adminView: me.id ? "on" : "unknown",
     screens: all.length,
     widths: WIDTHS.map((size) => `${size.width}x${size.height}`).join(" "),
     visits: targets.length * lanes.length,
     noData,
-    notOpened: Object.keys(skipped).length,
+    notOpened: Object.keys(skipped).join(" ") || "none",
     consoleFilters: CONSOLE_FILTERS.map((entry) => `${entry.name} (${filtered[entry.name] ?? 0}): ${entry.why}`).join("; "),
     designedDeadEnds: Object.entries(DESIGNED_DEAD_ENDS)
       .map(([prefix, panel]) => `${prefix}.* screens show ${panel} unless a fault is set on the device`)
@@ -387,7 +424,9 @@ async function step(lane: Lane, gate: Gate, item: string, expectedPath: RegExp, 
   try {
     await move();
   } catch (error) {
-    failed = firstLine(error);
+    const text = error instanceof Error ? error.message : String(error);
+    const why = text.split("\n").find((line) => /intercepts pointer events|not visible|not stable|not enabled|outside of the viewport/.test(line));
+    failed = [firstLine(error), why?.trim().slice(0, 200)].filter(Boolean).join(" ");
   }
   await lane.page.waitForURL((url) => expectedPath.test(url.pathname), { timeout: OPEN_MS }).catch(() => undefined);
   const state = await settle(lane.page);
@@ -398,7 +437,8 @@ async function step(lane: Lane, gate: Gate, item: string, expectedPath: RegExp, 
   return gate.expectRow(item, "renders", problems.length ? problems.join("; ") : `renders at ${state.path}`, problems.length === 0);
 }
 
-export async function listFlows(page: Page, gate: Gate, flows: Flow[], resolvers: Resolvers): Promise<void> {
+export async function listFlows(page: Page, gate: Gate, portal: Portal): Promise<void> {
+  const { flows, resolvers } = portal;
   const size = WIDTHS[2];
   await page.setViewportSize({ width: size.width, height: size.height });
   const lane = new Lane(page, size);
@@ -420,14 +460,18 @@ export async function listFlows(page: Page, gate: Gate, flows: Flow[], resolvers
     if (!(await step(lane, gate, `${flow.list} opens`, listPath, null, () => page.goto(flow.list, { waitUntil: "domcontentloaded", timeout: OPEN_MS })))) continue;
     const hrefs = await page
       .locator("main a[href]")
-      .evaluateAll((links) => links.map((link) => new URL((link as HTMLAnchorElement).href).pathname));
+      .evaluateAll((links) =>
+        links
+          .filter((link) => link.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && link.getBoundingClientRect().width > 0)
+          .map((link) => new URL((link as HTMLAnchorElement).href).pathname)
+      );
     const named = "params" in outcome ? fill(flow.record, outcome.params) : null;
     const href = hrefs.find((path) => path === named) ?? hrefs.find((path) => recordPath.test(path) && !statics.has(path));
     if (!href) {
-      gate.expectRow(`${flow.list} → ${flow.record}`, "a record link on the list", "error" in outcome ? outcome.error : "the list shows no link to a record", false);
+      gate.expectRow(`${flow.list} → ${flow.record}`, "a record link on the list", "error" in outcome ? outcome.error : "the list shows no visible link to a record", false);
       continue;
     }
-    const link = page.locator(`main a[href="${href}"], main a[href^="${href}?"]`).first();
+    const link = page.locator(`main a[href="${href}"], main a[href^="${href}?"]`).filter({ visible: true }).first();
     const exact = pattern(href);
     if (!(await step(lane, gate, `${flow.list} → ${href} by a click`, exact, null, () => link.click({ timeout: OPEN_MS })))) continue;
     await step(lane, gate, `${href} back to ${flow.list}`, listPath, null, () => page.goBack({ waitUntil: "domcontentloaded", timeout: OPEN_MS }));

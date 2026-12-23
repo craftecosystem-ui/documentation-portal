@@ -1,5 +1,5 @@
 import { test } from "./gate";
-import { everyScreen, firstOf, listFlows, listOf, type Flow, type Params, type Read, type Resolvers } from "./screens";
+import { everyScreen, firstOf, listFlows, listOf, type Flow, type Params, type Portal, type Read, type Resolvers, type Switch } from "./screens";
 
 const first =
   (path: string, key = "id", field = "id") =>
@@ -82,6 +82,20 @@ const NOT_OPENED: Record<string, string> = {
   "/report-share/[token]": "every open of a shared report adds a view its owner sees"
 };
 
+const ARCHIVE: Switch = {
+  name: "archive",
+  on: (read) =>
+    read("/api/archive/answers?limit=1").then(
+      () => true,
+      (error: unknown) => !String(error).includes("answered 404")
+    )
+};
+
+const SWITCHES: Record<string, Switch> = {
+  "/ask": ARCHIVE,
+  "/ask/[id]": ARCHIVE
+};
+
 const FLOWS: Flow[] = [
   { list: "/artisans", record: "/artisans/[id]" },
   { list: "/products", record: "/products/[id]" },
@@ -93,14 +107,16 @@ const FLOWS: Flow[] = [
   { list: "/questionnaires", record: "/questionnaires/[id]" }
 ];
 
+const PORTAL: Portal = { resolvers: RESOLVERS, flows: FLOWS, notOpened: NOT_OPENED, switches: SWITCHES };
+
 test.use({ trace: "off" });
 
 test("every screen at four widths", async ({ page, gate }) => {
   test.setTimeout(100 * 60_000);
-  await everyScreen(page, gate, RESOLVERS, NOT_OPENED);
+  await everyScreen(page, gate, PORTAL);
 });
 
 test("a record opened from its list survives back, forward, reload and a deep link", async ({ page, gate }) => {
   test.setTimeout(30 * 60_000);
-  await listFlows(page, gate, FLOWS, RESOLVERS);
+  await listFlows(page, gate, PORTAL);
 });
