@@ -400,7 +400,7 @@ internal class Probe(private val portal: Portal) {
         backHome(SETTINGS)
     }
 
-    private fun processDeath(name: String, before: Snapshot, marker: String, gone: Set<String>) {
+    private fun processDeath(name: String, before: Snapshot, marker: String, previous: Set<String>) {
         device.pressHome()
         SystemClock.sleep(2_000)
         var gone = false
@@ -418,7 +418,7 @@ internal class Probe(private val portal: Portal) {
             return
         }
         sh("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n $app/.MainActivity")
-        look("$name after process death", same = before, marker = marker, gone = gone)
+        look("$name after process death", same = before, marker = marker, gone = previous)
     }
 
     private fun glance() {
