@@ -1098,6 +1098,10 @@ private fun RepositoryApp(
         if (user == null) return@LaunchedEffect
         onPreferencesChanged(syncAppPreferences(repository, latestPreferences, AppPreferencesStore(preferencesContext)))
     }
+    LaunchedEffect(user?.id) {
+        if (user == null || mustChangePasswordBlocks(user)) return@LaunchedEffect
+        repository.refreshCraftCatalogueIfStale(preferencesContext)
+    }
 
     val appContext = LocalContext.current.applicationContext
     var pendingUploads by remember { mutableStateOf(0) }

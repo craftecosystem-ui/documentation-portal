@@ -1273,6 +1273,10 @@ class FieldRepository(
             }
         }
 
+    suspend fun refreshCraftCatalogueIfStale(context: Context) {
+        if (CraftCatalogueCache.isStale(context)) { val _ = attempt { craftCatalogue(context) } }
+    }
+
     suspend fun craftLookup(context: Context): PageResponse<CraftDto> {
         val catalogue = craftCatalogue(context) ?: throw IllegalStateException(CraftCatalogueCache.OFFLINE_FIRST_RUN)
         val items = catalogue.crafts.map { it.asCraftDto(catalogue) }
