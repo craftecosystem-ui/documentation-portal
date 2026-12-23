@@ -488,7 +488,9 @@ export async function listFlows(page: Page, gate: Gate, portal: Portal): Promise
           () => false
         );
       gate.expectRow(`${flow.list} widens ${WIDEN.filter} to ${WIDEN.choice}`, "widened", widened ? "widened" : "the filter did not open", widened);
-      href = pick(await recordLinks(page));
+      const until = Date.now() + IDLE_MS * 2;
+      while (!(href = pick(await recordLinks(page))) && Date.now() < until) await page.waitForTimeout(500);
+      await shoot(lane, join(gate.dir, lane.label), `${flow.list} widened`);
     }
     if (!href) {
       gate.expectRow(`${flow.list} → ${flow.record}`, "a record link on the list", "error" in outcome ? outcome.error : "the list shows no visible link to a record", false);
