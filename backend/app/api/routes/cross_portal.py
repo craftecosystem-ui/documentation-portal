@@ -22,6 +22,7 @@ from app.services import (
 )
 from app.services.access import record_edit_privilege, record_revision
 from app.services.artisan_identity import normalize_pehchan
+from app.transcription import ledger
 
 router = APIRouter(prefix="/cross-portal", tags=["cross-portal"])
 logger = logging.getLogger("app.cross_portal")
@@ -177,6 +178,18 @@ def _answer(artisan: Any, matched_by: str) -> dict[str, Any]:
     }
 
 
+ASKED_ONLY_FIELDS: tuple[str, ...] = ("phone", "dateOfBirth")
+
+
+async def _shared_answer(artisan: Any, matched_by: str) -> dict[str, Any]:
+    answer = _answer(artisan, matched_by)
+    row = await db.artisansharingconsent.find_unique(where={"artisanId": artisan.id})
+    if await sharing_consent.basis_for(artisan.id, row, client=db) == ledger.UNASKED_DEFAULT:
+        for key in ASKED_ONLY_FIELDS:
+            answer["fields"].pop(key, None)
+    return answer
+
+
 async def _card_code(artisan_id: str, settings: Any) -> str | None:
     if not artisan_card.active(settings):
         return None
@@ -217,7 +230,7 @@ async def peer_lookup(
                     matched_by=cross_portal.MATCHED_BY_PEHCHAN,
                 )
                 return _signed(
-                    settings, request, {"match": _answer(artisan, cross_portal.MATCHED_BY_PEHCHAN)}
+                    settings, request, {"match": await _shared_answer(artisan, cross_portal.MATCHED_BY_PEHCHAN)}
                 )
     code = (payload.aadhaarCode or "").strip().lower()
     if aadhaar_fingerprint.is_fingerprint(code):
@@ -235,7 +248,7 @@ async def peer_lookup(
                 return _signed(
                     settings,
                     request,
-                    {"match": _answer(artisan, cross_portal.MATCHED_BY_AADHAAR)},
+                    {"match": await _shared_answer(artisan, cross_portal.MATCHED_BY_AADHAAR)},
                 )
     await _log_access(request, ACTION_LOOKUP, "NO_MATCH")
     return _signed(settings, request, {"match": None})
@@ -349,7 +362,7 @@ async def peer_refresh(
     return _signed(
         settings,
         request,
-        {"match": _answer(artisan, link.matchedBy), "cardCode": await _card_code(artisan.id, settings)},
+        {"match": await _shared_answer(artisan, link.matchedBy), "cardCode": await _card_code(artisan.id, settings)},
     )
 
 
@@ -445,7 +458,7 @@ async def peer_resolve_card(
         if row is not None and getattr(row, "status", None) != "REJECTED":
             artisan = await _consenting(row.id)
             if artisan is not None:
-                match = {**_answer(artisan, cross_portal.MATCHED_BY_CARD), "cardCode": card.code}
+                match = {**(await _shared_answer(artisan, cross_portal.MATCHED_BY_CARD)), "cardCode": card.code}
     if match is None:
         await _log_access(request, ACTION_CARD_RESOLVE, "NO_MATCH")
         return _signed(settings, request, {"match": None})
