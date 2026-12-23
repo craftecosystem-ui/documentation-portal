@@ -5420,7 +5420,12 @@ private fun RecordPickerScreen(
                         onRetry = { rows.retry() }
                     )
                     rows.browseTotal == 0 && isInterviews && !workshopScope.isAllRecords ->
-                        Text("No interviews in these workshops yet.", color = Muted)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Text("No interviews in these workshops yet.", color = Muted)
+                            ActionRow(modifier = Modifier.fillMaxWidth()) {
+                                Button(onClick = { workshopScope.selectAllRecords() }) { Text("Show all workshops") }
+                            }
+                        }
                     rows.browseTotal == 0 && rows.browseLoaded ->
                         Text("No ${mode.label.lowercase()} records found yet.", color = Muted)
                     else -> {

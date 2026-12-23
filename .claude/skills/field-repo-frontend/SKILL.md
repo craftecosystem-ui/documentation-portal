@@ -310,10 +310,14 @@ Four mutually exclusive branches, in order: route-locked → admin-view settling
 ```tsx
 <PageHeader title="…" description="…" icon={<Icon className="h-5 w-5" aria-hidden />} actions={<>…</>} />
 ```
-Root `mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between`; title
-`display-title text-3xl md:text-4xl`; description `mt-2 max-w-3xl text-sm leading-6 text-ink-muted`;
-icon chip `mt-1 grid h-10 w-10 place-items-center rounded-xl bg-field-200 text-field-600`; actions
-`flex flex-wrap gap-2`. `back` defaults **true**; only a true root screen passes `back={false}`.
+Root `mb-6 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between`; the title
+block `min-w-0 sm:grow sm:basis-[min-content]`, so from `sm` the actions wrap onto their own line
+(`sm:ml-auto`) rather than squeeze the title below its longest word: a squeezed title broke
+"Questionnaires" mid-word at 768. Title `display-title text-2xl sm:text-3xl md:text-4xl`, breaking
+`anywhere` below `sm` and only at `break-word` from `sm`, so its longest word is what the basis measures; description
+`mt-2 max-w-3xl text-sm leading-6 text-ink-muted`; icon chip
+`mt-1 grid h-10 w-10 place-items-center rounded-xl bg-field-200 text-field-600`; actions go through
+the button-row component. `back` defaults **true**; only a true root screen passes `back={false}`.
 `PageHeader`'s `mb-6` + the shell's `lg:pt-24` (below `lg`, its `calc()`) is the whole top-of-page spec.
 
 `BackButton` calls `interceptLeave()` **before both** navigation branches, so an explicit `href` cannot
@@ -1527,6 +1531,14 @@ critical path. The highlights:
   over a full corpus** — indistinguishable from having no data. If it recurs, ask whether something is
   being created without a workshop, not whether the default is wrong. (`GET /workshops/unmapped` +
   `POST /workshops/unmapped/map` and the admin card on `/workshops` exist to close exactly that gap.)
+- **A list filtered to a workshop never shows a bare empty state.** Wrap the page's `EmptyState` in
+  `FunnelEmptyState` (exported from `FunnelFilters`), fed by `onSelectedWorkshop`: with a workshop
+  selected it reads "No <records> in <workshop>" and offers one "Show all workshops" button that
+  resets the funnel to `EMPTY_FUNNEL`; with none selected it renders the page's own empty state. The
+  latest-workshop default stays.
+- **A page-level `grid` takes `grid-cols-1`.** A bare `grid gap-4` has one implicit `auto` track that
+  grows to its widest card's min-content, so one non-wrapping label (a truncating `Dropdown` trigger)
+  pushes every card past a 360 px screen. `grid-cols-1` is `minmax(0, 1fr)` and holds them to the column.
 
 ### 12.7 Dates
 

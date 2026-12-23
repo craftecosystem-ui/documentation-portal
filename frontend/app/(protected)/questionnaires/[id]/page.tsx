@@ -205,7 +205,7 @@ function QuestionnaireFormView({ id }: { id: string }) {
 
       {report ? <UploadReport report={report} className="mb-5" /> : null}
 
-      <div className="grid gap-5">
+      <div className="grid grid-cols-1 gap-5">
         {saved ? (
           <p className="text-sm text-ink-500" data-saved-copy>
             {savedCopyLine(saved)}
