@@ -27,6 +27,7 @@ internal val PORTAL = Portal(
     workshopTile = "Workshop",
     neverTap = setOf("Logout", "Push update to all", "Admin view"),
     drawerFeatures = mapOf("Ask the archive" to "ask", "Themes" to "themes"),
+    writesOnOpen = emptyMap(),
     features = listOf(
         Feature("ask the archive") {
             openFromDrawer("Ask the archive", "ask")?.let {
@@ -44,14 +45,14 @@ internal val PORTAL = Portal(
         },
         Feature("field-visit setup") {
             openFromDrawer("Record workshop", null)?.let {
-                openNamed("Set up a field visit", "setup", "Set up a field visit", levels = 0)
+                openNamed("Set up a field visit", "setup", "Set up a field visit", levels = 0, marker = "Step 1 of")
             }
             backHome("Set up a field visit")
         },
         Feature("usage") {
-            openFromDrawer("Settings", null)?.let { openNamed("Usage recording", "usage", "Open usage recording", levels = 0) }
+            openFromDrawer("Settings", null)?.let { openNamed("Usage recording", "usage", "Open usage recording", levels = 0, marker = "What is held about you") }
             home()
-            openFromDrawer("Settings hub", null)?.let { openNamed("Usage across accounts", "usage", "Usage", levels = 0) }
+            openFromDrawer("Settings hub", null)?.let { openNamed("Usage across accounts", "usage", "Usage", levels = 0, marker = "Window") }
             home()
         },
     ),

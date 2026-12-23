@@ -6,6 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 ALLOWED_WRITES = re.compile(r"^/api/(auth/login|usage/consent|usage/screen-events|data/visits|data/views)$")
+STEP = re.compile(r" I E2E\s*: (?:phase )?(.+)$")
 REQUEST = re.compile(r"--> (GET|POST|PUT|PATCH|DELETE) (https?://[^\s/]+)(/[^\s?]*)")
 QUERY = re.compile(r"(https?://[^\s?\"']+)\?[^\s\"']*")
 MIN_PASSED = 25
@@ -61,7 +62,12 @@ def writes(root: Path, host: str) -> tuple[Counter, Counter, int]:
     allowed, refused, reads = Counter(), Counter(), 0
     if not path.exists():
         return allowed, refused, reads
+    last_step = "before the first step"
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        step = STEP.search(line)
+        if step:
+            last_step = step.group(1).strip()[:80]
+            continue
         match = REQUEST.search(line)
         if not match:
             continue
@@ -75,7 +81,7 @@ def writes(root: Path, host: str) -> tuple[Counter, Counter, int]:
         if origin == f"https://{host}" and ALLOWED_WRITES.match(route):
             allowed[key] += 1
         else:
-            refused[key] += 1
+            refused[f"{key} (after: {last_step})"] += 1
     return allowed, refused, reads
 
 
