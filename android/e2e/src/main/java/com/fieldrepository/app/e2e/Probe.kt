@@ -688,7 +688,8 @@ internal class Probe(private val portal: Portal) {
         val acting = generateSequence(mine) { it.parent }.firstOrNull { it.clickable || it.checkable } ?: mine
         val window = generateSequence(mine) { it.parent }.last()
         val above = generateSequence(acting) { it.parent }.toSet()
-        val rival = seen.nodes.firstOrNull { other ->
+        val drawnAfter = seen.nodes.dropWhile { it !== acting }.drop(1)
+        val rival = drawnAfter.firstOrNull { other ->
             (other.clickable || other.checkable) && other.bounds.contains(x, y) && other !in above &&
                 other.bounds != acting.bounds && generateSequence(other) { it.parent }.last() === window
         }
