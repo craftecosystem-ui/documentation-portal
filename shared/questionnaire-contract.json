@@ -67,7 +67,6 @@
     {"method": "POST", "path": "/api/media/multipart/presign-parts"},
     {"method": "POST", "path": "/api/media/multipart/complete"},
     {"method": "GET", "path": "/api/media/uploads/{clientClipKey}"},
-    {"method": "POST", "path": "/api/media/uploads/abandon"},
     {"method": "POST", "path": "/api/media/sha-lookup"},
     {"method": "POST", "path": "/api/media/complete"},
     {"method": "POST", "path": "/api/questionnaire/interviews", "note": "old-build shim: frozen request and response shapes"}
