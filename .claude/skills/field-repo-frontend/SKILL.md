@@ -311,10 +311,12 @@ Four mutually exclusive branches, in order: route-locked → admin-view settling
 <PageHeader title="…" description="…" icon={<Icon className="h-5 w-5" aria-hidden />} actions={<>…</>} />
 ```
 Root `mb-6 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between`; the title
-block `min-w-0 sm:grow sm:basis-[min-content]`, so from `sm` the actions wrap onto their own line
-(`sm:ml-auto`) rather than squeeze the title below its longest word: a squeezed title broke
-"Questionnaires" mid-word at 768. Title `display-title text-2xl sm:text-3xl md:text-4xl`, breaking
-`anywhere` below `sm` and only at `break-word` from `sm`, so its longest word is what the basis measures; description
+block `min-w-0 sm:grow sm:basis-[28rem]`, so from `sm` the actions wrap onto their own line
+(`sm:ml-auto`) rather than squeeze the title below 28rem: a squeezed title broke "Questionnaires"
+mid-word at 768. Title `display-title text-2xl [overflow-wrap:anywhere] sm:text-3xl md:text-4xl`;
+the `anywhere` keeps a one-token record title out of its parent's min-content, because a header
+inside a bare `grid` would otherwise widen the page (`page-width.spec.ts`, 834 px). Do not base the
+title block on `min-content`: that needs `break-word`, which brings the same overflow back; description
 `mt-2 max-w-3xl text-sm leading-6 text-ink-muted`; icon chip
 `mt-1 grid h-10 w-10 place-items-center rounded-xl bg-field-200 text-field-600`; actions go through
 the button-row component. `back` defaults **true**; only a true root screen passes `back={false}`.
