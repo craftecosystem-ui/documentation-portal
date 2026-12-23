@@ -83,6 +83,7 @@ internal class Probe(private val portal: Portal) {
         gone: Set<String> = emptySet(),
     ): Snapshot {
         step++
+        if (from != null) waitFor(15_000) { it.words != from.words }
         val seen = settle()
         val slug = "%03d-%s".format(step, name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(60))
         runCatching { device.takeScreenshot(File(out, "$slug.png"), 0.5f, 85) }
@@ -277,17 +278,28 @@ internal class Probe(private val portal: Portal) {
         val opened = openDrawer() ?: return "the menu did not open" to capture("$label, menu")
         val sheet = sheet(opened)
         toTop(sheet)
-        repeat(14) {
-            snap().nodes.firstOrNull { it.clickable && !it.checkable && it.key == label && sheet.contains(it.bounds.centerX(), it.bounds.centerY()) }?.let {
-                if (!tap(it)) return "the menu row kept moving or lay under another control" to capture("$label, menu")
-                if (waitFor(15_000) { seen -> !drawerOpen(seen) } != null) return null
-                return "the menu stayed open after its row was tapped" to capture("$label, menu")
+        var seen = snap()
+        for (attempt in 1..14) {
+            val row = seen.nodes.firstOrNull { it.clickable && !it.checkable && it.key == label && sheet.contains(it.bounds.centerX(), it.bounds.centerY()) }
+            val low = row != null && row.bounds.centerY() > sheet.top + sheet.height() * 0.7
+            if (row != null && !low) return pick(label, row)
+            swipe(sheet, up = true, reach = if (row != null) 0.3 else 0.55)
+            val now = snap()
+            if (now.words == seen.words) {
+                if (row != null) return pick(label, row)
+                break
             }
-            swipe(sheet, up = true)
+            seen = now
         }
         val shot = capture("$label, menu")
         device.pressBack()
         return "the row was not found in the menu" to shot
+    }
+
+    private fun pick(label: String, row: Node): Pair<String, String>? {
+        if (!tap(row)) return "the menu row kept moving or lay under another control" to capture("$label, menu")
+        if (waitFor(15_000) { seen -> !drawerOpen(seen) } != null) return null
+        return "the menu stayed open after its row was tapped" to capture("$label, menu")
     }
 
     private fun toTop(area: Rect) {
@@ -667,12 +679,21 @@ internal class Probe(private val portal: Portal) {
         }
         val x = target.bounds.left + (target.bounds.width() * across).toInt()
         val y = target.bounds.centerY()
-        val hit = snap().nodes
-            .filter { (it.clickable || it.checkable) && it.bounds.contains(x, y) }
-            .minByOrNull { it.bounds.width().toLong() * it.bounds.height() }
-        val ours = hit == null || hit.bounds == target.bounds || hit.bounds.contains(target.bounds)
-        if (!ours || (hit?.checkable == true && !target.checkable)) {
-            Log.w(TAG, "not tapping ${target.label}: the point lies on ${hit?.label}")
+        val seen = snap()
+        val mine = locate(seen, target)
+        if (mine == null) {
+            Log.w(TAG, "not tapping ${target.label}: it left the screen")
+            return false
+        }
+        val acting = generateSequence(mine) { it.parent }.firstOrNull { it.clickable || it.checkable } ?: mine
+        val window = generateSequence(mine) { it.parent }.last()
+        val above = generateSequence(acting) { it.parent }.toSet()
+        val rival = seen.nodes.firstOrNull { other ->
+            (other.clickable || other.checkable) && other.bounds.contains(x, y) && other !in above &&
+                other.bounds != acting.bounds && generateSequence(other) { it.parent }.last() === window
+        }
+        if (rival != null) {
+            Log.w(TAG, "not tapping ${target.label}: the point lies on ${rival.label.ifEmpty { rival.cls }}")
             return false
         }
         Log.i(TAG, "tap \"${target.label.take(60)}\" at $x,$y")
