@@ -34,7 +34,6 @@ import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
 import com.fieldrepository.app.questionnaire.data.RecordBy
 import com.fieldrepository.app.questionnaire.data.SessionOutbox
 import com.fieldrepository.app.questionnaire.data.SessionPurpose
-import com.fieldrepository.app.ui.AppToggle
 import com.fieldrepository.app.ui.CalendarField
 import com.fieldrepository.app.ui.SearchableMultiSelectField
 import com.fieldrepository.app.ui.SearchableSelectField
@@ -385,44 +384,5 @@ fun ProposalsDialog(
             }
         },
         buttons = listOf(PromptButton(QuestionnaireCopy.s("p5.ok"), primary = true, onClick = onDismiss))
-    )
-}
-
-data class NewArtisan(
-    val name: String = "",
-    val place: String = "",
-    val aadhaar: String = "",
-    val aadhaarNotShared: Boolean = false,
-    val dos: String = "",
-    val donts: String = ""
-) {
-    val aadhaarDigits: String get() = aadhaar.filter(Char::isDigit)
-    val valid: Boolean get() = name.isNotBlank() && place.isNotBlank() && dos.isNotBlank() && donts.isNotBlank() &&
-        (aadhaarNotShared || aadhaarDigits.length == 12)
-}
-
-@Composable
-fun RegisterArtisanDialog(onDismiss: () -> Unit, onRegister: (NewArtisan) -> Unit) {
-    var form by remember { mutableStateOf(NewArtisan()) }
-    QuestionnairePromptContent(
-        title = QuestionnaireCopy.s("artisan.register"),
-        onDismiss = onDismiss,
-        content = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = form.name, onValueChange = { form = form.copy(name = it) }, label = { Text(QuestionnaireCopy.s("artisan.name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = form.place, onValueChange = { form = form.copy(place = it) }, label = { Text(QuestionnaireCopy.s("artisan.place")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                AppToggle(label = QuestionnaireCopy.s("artisan.aadhaarNotShared"), checked = form.aadhaarNotShared, onCheckedChange = { form = form.copy(aadhaarNotShared = it) })
-                if (!form.aadhaarNotShared) OutlinedTextField(
-                    value = form.aadhaar, onValueChange = { form = form.copy(aadhaar = it.filter { c -> c.isDigit() || c == ' ' }.take(14)) },
-                    label = { Text(QuestionnaireCopy.s("artisan.aadhaar")) }, singleLine = true, modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(value = form.dos, onValueChange = { form = form.copy(dos = it) }, label = { Text(QuestionnaireCopy.s("artisan.dos")) }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = form.donts, onValueChange = { form = form.copy(donts = it) }, label = { Text(QuestionnaireCopy.s("artisan.donts")) }, modifier = Modifier.fillMaxWidth())
-            }
-        },
-        buttons = listOf(
-            PromptButton(QuestionnaireCopy.s("session.cancel"), onClick = onDismiss),
-            PromptButton(QuestionnaireCopy.s("artisan.register"), primary = true) { if (form.valid) onRegister(form) }
-        )
     )
 }

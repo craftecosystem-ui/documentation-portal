@@ -500,6 +500,18 @@ class SessionOutbox(
         })
     }
 
+    suspend fun replaceArtisan(clientKey: String, stepId: String, bodyJson: String) = mutate(clientKey) { unit ->
+        unit.copy(steps = unit.steps.map {
+            if (it.id == stepId && it.kind == StepKind.ARTISAN && it.state == StepState.FAILED) {
+                val unchanged = it.bodyJson?.let(AadhaarAtRest::openPayload) == AadhaarAtRest.openPayload(bodyJson)
+                it.copy(
+                    bodyJson = bodyJson, idempotencyKey = if (unchanged) it.idempotencyKey else newKey(),
+                    state = StepState.PENDING, failure = null, failureCode = null, attempts = 0
+                )
+            } else it
+        })
+    }
+
     suspend fun discardStep(clientKey: String, stepId: String) = mutate(clientKey) { unit ->
         unit.steps.firstOrNull { it.id == stepId }?.clip?.localPath?.let { File(it).delete() }
         unit.copy(steps = unit.steps.filterNot { it.id == stepId })

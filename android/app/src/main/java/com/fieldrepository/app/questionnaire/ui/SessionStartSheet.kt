@@ -257,7 +257,7 @@ fun SessionStartSheet(
     var addingGuest by remember { mutableStateOf(false) }
     val byId = remember(artisans, registered, scoped) {
         artisans.associateBy { it.id } + scoped.orEmpty().associateBy { it.id } +
-            registered.associate { (id, a) -> id to QArtisanOption(id = id, name = a.name.trim(), place = a.place.trim()) }
+            registered.associate { (id, a) -> id to QArtisanOption(id = id, name = a.name.trim(), place = a.place.trim(), craft = a.craftName.trim().ifBlank { null }) }
     }
     var form by remember {
         mutableStateOf(StartForm(
@@ -295,6 +295,7 @@ fun SessionStartSheet(
     LaunchedEffect(Unit) {
         val names = withContext(Dispatchers.IO) { attempt { v2.api.crafts().items.mapNotNull { (it.name ?: it.title)?.trim()?.ifBlank { null } } }.getOrDefault(emptyList()) }
         craftCatalog = names
+        val _ = attempt { QuestionnairePortal.refreshCrafts(v2.appContext) }
     }
     LaunchedEffect(form.workshopId, showAll) {
         scopedLoading = true

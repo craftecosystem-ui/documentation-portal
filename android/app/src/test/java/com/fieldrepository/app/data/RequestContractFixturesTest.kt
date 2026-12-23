@@ -15,8 +15,12 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.serializer
+import com.fieldrepository.app.questionnaire.portal.QuestionnairePortal
+import com.fieldrepository.app.questionnaire.ui.ArtisanHome
+import com.fieldrepository.app.questionnaire.ui.NewArtisan
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -178,6 +182,43 @@ class RequestContractFixturesTest {
         }
     }
 
+    private object ReversingSealer : AadhaarAtRest.Sealer {
+        override fun seal(plain: ByteArray): ByteArray = plain.reversedArray()
+        override fun open(sealed: ByteArray): ByteArray = sealed.reversedArray()
+    }
+
+    private fun registeredInSession(): JsonObject {
+        val spec = samples.getValue("artisanRegisteredInSession").jsonObject
+        val input = spec.getValue("artisan").jsonObject
+        fun text(key: String) = input.getValue(key).jsonPrimitive.content
+        val centres = DistrictCentres.decode(locate("android/app/src/main/assets/${DistrictCentres.ASSET}").readText())
+        val centre = centres.centre(text("state"), text("district")) ?: error("${text("district")} is not in ${DistrictCentres.ASSET}")
+        val artisan = NewArtisan(
+            name = text("name"), place = text("place"), aadhaar = text("aadhaar"), dos = text("dos"), donts = text("donts"),
+            home = ArtisanHome(text("state"), text("district"), centre.latitude, centre.longitude, centre.precision),
+            craftId = text("craftId")
+        )
+        assertTrue("the sample artisan is not complete enough to register", artisan.valid)
+        val previous = AadhaarAtRest.sealerForTests
+        AadhaarAtRest.sealerForTests = ReversingSealer
+        val sent = try {
+            QuestionnairePortal.openedArtisanBody(QuestionnairePortal.artisanCreateJson(artisan, text("workshopId")))
+        } finally {
+            AadhaarAtRest.sealerForTests = previous
+        }
+        val body = wire.encodeToJsonElement(ArtisanCreateRequest.serializer(), wire.decodeFromString(ArtisanCreateRequest.serializer(), sent))
+        return buildJsonObject {
+            put("app", app)
+            put("interface", "QuestionnairePortal")
+            put("function", "artisanCreateJson")
+            put("dto", spec.getValue("dto").jsonPrimitive.content)
+            put("method", spec.getValue("method").jsonPrimitive.content)
+            put("path", spec.getValue("path").jsonPrimitive.content)
+            put("variant", "registered-in-session")
+            put("body", body)
+        }
+    }
+
     @Test
     fun `every request body the app sends is written out for the backend to validate`() {
         val calls = calls()
@@ -200,6 +241,7 @@ class RequestContractFixturesTest {
                     .onFailure { broken += "${call.owner}.${call.function}: ${it.message}" }
             }
         }
+        entries += registeredInSession()
         val out = File("build/request-contract/android-requests.json")
         out.parentFile?.mkdirs()
         out.writeText(

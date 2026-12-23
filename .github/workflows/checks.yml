@@ -1305,6 +1305,7 @@ jobs:
           python3 scripts/sync_archive.py --check
           python3 scripts/sync_common.py --manifest shared/android-common.sha256 --check
           python3 scripts/sync_common.py --manifest shared/backend-common.sha256 --check
+          python3 scripts/tools/district_centres.py --check
           python3 scripts/sync_common.py --manifest shared/screen-analytics.sha256 --check
           python3 scripts/sync_common.py --manifest shared/workshop-setup-web.sha256 --check
           python3 scripts/sync_common.py --manifest shared/themes.sha256 --check

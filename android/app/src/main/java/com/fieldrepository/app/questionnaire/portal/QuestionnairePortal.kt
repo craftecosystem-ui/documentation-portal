@@ -25,6 +25,7 @@ import com.fieldrepository.app.data.replayableBy
 import com.fieldrepository.app.forms.FormsV2
 import com.fieldrepository.app.questionnaire.data.QWorkshopOption
 import com.fieldrepository.app.questionnaire.ui.NewArtisan
+import com.fieldrepository.app.questionnaire.ui.artisanHome
 import com.fieldrepository.app.ui.ActionRow
 import com.fieldrepository.app.ui.CAMERA_PERMISSION
 import com.fieldrepository.app.ui.CAMERA_REFUSED_SENTENCE
@@ -37,6 +38,8 @@ object QuestionnairePortal {
     const val NAME = "documentation-portal"
 
     const val FILES_UNDER_DESIGN_WORKSHOP = false
+
+    const val AADHAAR_MAY_BE_WITHHELD = true
 
     val json: Json get() = ApiClient.json
 
@@ -57,11 +60,37 @@ object QuestionnairePortal {
         ArtisanCreateRequest.serializer(),
         ArtisanCreateRequest(
             name = artisan.name.trim(), place = artisan.place.trim(),
-            aadhaarNumber = artisan.aadhaarDigits.takeUnless { artisan.aadhaarNotShared }?.ifBlank { null },
-            aadhaarNotShared = if (artisan.aadhaarNotShared) true else null,
-            dos = artisan.dos.trim(), donts = artisan.donts.trim(), workshopId = workshopId?.ifBlank { null }
+            aadhaarNumber = artisan.aadhaarDigits.takeUnless { artisan.aadhaarWithheld }?.ifBlank { null },
+            aadhaarNotShared = if (artisan.aadhaarWithheld) true else null,
+            dos = artisan.dos.trim(), donts = artisan.donts.trim(), workshopId = workshopId?.ifBlank { null },
+            craftId = artisan.craftId.ifBlank { null }, location = artisan.home.location()
         )
     ))
+
+    private fun queuedRequest(bodyJson: String): Pair<ArtisanCreateRequest, Boolean>? {
+        val opened = AadhaarAtRest.openPayload(bodyJson)
+        val request = attempt { json.decodeFromString(ArtisanCreateRequest.serializer(), opened) }.getOrNull() ?: return null
+        return request to AadhaarAtRest.numberWithheld(opened)
+    }
+
+    fun queuedArtisan(bodyJson: String): NewArtisan? = queuedRequest(bodyJson)?.let { (request, withheld) ->
+        NewArtisan(
+            name = request.name, place = request.place,
+            aadhaar = if (withheld) "" else request.aadhaarNumber.orEmpty(),
+            aadhaarNotShared = request.aadhaarNotShared == true,
+            dos = request.dos.orEmpty(), donts = request.donts.orEmpty(),
+            home = request.location.artisanHome(),
+            craftId = request.craftId.orEmpty(), craftName = request.craftName.orEmpty()
+        )
+    }
+
+    fun fixedArtisanJson(storedBody: String, artisan: NewArtisan): String =
+        artisanCreateJson(artisan, queuedRequest(storedBody)?.first?.workshopId)
+
+    suspend fun refreshCrafts(context: Context) {
+        val tokens = TokenStore(context.applicationContext)
+        FieldRepository(ApiClient.create(tokens), tokens).craftCatalogue(context.applicationContext)
+    }
 
     internal fun openedArtisanBody(bodyJson: String): String {
         val opened = AadhaarAtRest.openPayload(bodyJson)

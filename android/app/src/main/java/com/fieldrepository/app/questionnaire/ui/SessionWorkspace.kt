@@ -47,18 +47,14 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -226,6 +222,7 @@ fun SessionWorkspace(
     var menu by remember { mutableStateOf(false) }
     var showQr by remember { mutableStateOf(false) }
     var trayOpen by remember { mutableStateOf(false) }
+    var fixingArtisan by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
     var conflict by remember { mutableStateOf<List<SessionFieldDiff>?>(null) }
     var continuing by remember { mutableStateOf(false) }
@@ -695,7 +692,7 @@ fun SessionWorkspace(
             onBack = { reviewing = false },
             onNeedsYou = { row ->
                 val step = row.stepId
-                if (row.conflict) { reviewing = false; trayOpen = true }
+                if (row.opensTray) { reviewing = false; trayOpen = true }
                 else if (step != null) withUnit { key -> v2.outbox.retryStep(key, step) }
                 else row.code?.let { code ->
                     val section = instrument.sections.firstOrNull { it.code == code } ?: instrument.sections.firstOrNull { s -> s.questions.any { it.displayCode == code } }
@@ -747,7 +744,7 @@ fun SessionWorkspace(
                     )
                     SessionProgressBlock(
                         tally = tally, pill = pill, onOpenUploads = { trayOpen = true },
-                        onRetry = { pill.failedSteps.forEach { id -> withUnit { key -> v2.outbox.retryStep(key, id) } } }
+                        onRetry = { if (unit?.failedSteps?.any { it.kind == StepKind.ARTISAN } == true) { trayOpen = true } else pill.failedSteps.forEach { id -> withUnit { key -> v2.outbox.retryStep(key, id) } } }
                     )
                     PeopleRow(
                         participants = headerParticipants, locked = locked,
@@ -885,8 +882,10 @@ fun SessionWorkspace(
         onDiscard = { row -> discard = PendingDiscard(row) },
         onKeepTheirs = { row -> if (row.choice) withUnit { key -> v2.outbox.discardStep(key, row.stepId) } else row.conflict?.let { c -> withUnit { key -> v2.outbox.resolveConflict(key, row.stepId, c.artisanId, c.questionLineageId, keepMine = false) } } },
         onKeepMine = { row -> if (row.choice) withUnit { key -> v2.outbox.retryStep(key, row.stepId) } else row.conflict?.let { c -> withUnit { key -> v2.outbox.resolveConflict(key, row.stepId, c.artisanId, c.questionLineageId, keepMine = true) } } },
-        onSendWithoutConflicts = { stepId -> withUnit { key -> v2.outbox.dropConflicts(key, stepId) } }
+        onSendWithoutConflicts = { stepId -> withUnit { key -> v2.outbox.dropConflicts(key, stepId) } },
+        onEdit = { row -> fixingArtisan = row.stepId }
     )
+    fixingArtisan?.let { stepId -> QueuedArtisanFix(v2, clientKey, stepId, onDone = { fixingArtisan = null }, onError = onError, save = { work -> withUnit(work) }) }
     uploadOpen?.let { open ->
         val section = instrument?.section(open.sectionId ?: "")
         val questions = (section?.questions ?: instrument?.sections?.flatMap { it.questions }.orEmpty())
@@ -1321,44 +1320,6 @@ private fun removeParticipant(
     online { v2.api.removeParticipant(sessionId, artisanId, detach = if (detach) true else null) }
 }
 
-@Composable
-internal fun OutboxTray(
-    rows: List<TrayRow>,
-    onSendAgain: (TrayRow) -> Unit,
-    onDiscard: (TrayRow) -> Unit,
-    onKeepTheirs: (TrayRow) -> Unit,
-    onKeepMine: (TrayRow) -> Unit,
-    onSendWithoutConflicts: (stepId: String) -> Unit = {}
-) {
-    Surface(color = MaterialTheme.field.surface100, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(QuestionnaireCopy.s("tray.title") + " (${rows.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
-            rows.forEach { row ->
-                Text(row.title, style = MaterialTheme.typography.bodyMedium)
-                if (row.conflict != null || row.choice) {
-                    Text(QuestionnaireCopy.s("p9.title"), style = MaterialTheme.typography.labelLarge)
-                    Text(QuestionnaireCopy.s("tray.theirs") + ": " + row.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.body)
-                    row.mine?.let { Text(QuestionnaireCopy.s("tray.mine") + ": " + it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.body) }
-                    PromptButtons(listOf(
-                        PromptButton(QuestionnaireCopy.s("p9.theirs")) { onKeepTheirs(row) },
-                        PromptButton(QuestionnaireCopy.s("p9.mine"), primary = true) { onKeepMine(row) }
-                    ))
-                } else {
-                    Text(row.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted)
-                    PromptButtons(listOfNotNull(
-                        PromptButton(QuestionnaireCopy.s("tray.discard")) { onDiscard(row) },
-                        if (row.sendAgain) PromptButton(QuestionnaireCopy.s("tray.sendAgain"), primary = true) { onSendAgain(row) } else null
-                    ))
-                }
-                HorizontalDivider(color = MaterialTheme.field.hairline)
-            }
-            OutboxTrayModel.conflictSteps(rows).forEach { stepId ->
-                PromptButtons(listOf(PromptButton(QuestionnaireCopy.s("tray.sendWithout")) { onSendWithoutConflicts(stepId) }))
-            }
-        }
-    }
-}
-
 internal const val WORKSPACE_LEAD_ITEMS = 1
 
 internal fun LazyListScope.accordionTail(listState: LazyListState, open: Boolean) {
@@ -1644,34 +1605,6 @@ internal fun AnswerEditor(
                     if (changed) onSaveAnswer(parts.text.trim(), ids, note.trim().ifBlank { null }, parts.richText) else onCancel()
                 }
             ))
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun OutboxTraySheet(
-    pill: SavePillState,
-    rows: List<TrayRow>,
-    onDismiss: () -> Unit,
-    onSendAgain: (TrayRow) -> Unit,
-    onDiscard: (TrayRow) -> Unit,
-    onKeepTheirs: (TrayRow) -> Unit,
-    onKeepMine: (TrayRow) -> Unit,
-    onSendWithoutConflicts: (stepId: String) -> Unit
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
-        containerColor = MaterialTheme.colorScheme.surface
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(QuestionnaireCopy.t("openUploads"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-            SavePill(pill, onOpen = {}, onRetry = { rows.filter { it.sendAgain }.forEach(onSendAgain) })
-            if (rows.isNotEmpty()) OutboxTray(rows, onSendAgain, onDiscard, onKeepTheirs, onKeepMine, onSendWithoutConflicts)
         }
     }
 }

@@ -144,5 +144,21 @@
     "clientKey",
     "duplicateAcknowledged",
     "consents"
-  ]
+  ],
+  "artisanRegisteredInSession": {
+    "method": "POST",
+    "path": "/api/artisans",
+    "dto": "ArtisanCreateRequest",
+    "artisan": {
+      "name": "Fahim",
+      "place": "Taj Ganj",
+      "aadhaar": "2345 6789 0124",
+      "dos": "Ask before photographing the workshop.",
+      "donts": "No flash near the inlay.",
+      "state": "Uttar Pradesh",
+      "district": "Agra",
+      "craftId": "rec-7c1f6b52",
+      "workshopId": "rec-7c1f6b52"
+    }
+  }
 }

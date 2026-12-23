@@ -19,6 +19,7 @@ import com.fieldrepository.app.questionnaire.data.StepKind
 import com.fieldrepository.app.questionnaire.data.StepState
 import com.fieldrepository.app.questionnaire.data.SubjectRole
 import com.fieldrepository.app.questionnaire.data.outboxJson
+import com.fieldrepository.app.questionnaire.portal.QuestionnairePortal
 
 data class TrayRow(
     val stepId: String,
@@ -29,7 +30,8 @@ data class TrayRow(
     val mine: String? = null,
     val sendAgain: Boolean = true,
     val files: Int = 0,
-    val choice: Boolean = false
+    val choice: Boolean = false,
+    val edit: Boolean = false
 )
 
 internal fun SessionStep.isConflict(): Boolean =
@@ -65,7 +67,13 @@ object OutboxTrayModel {
                 }
             }
             StepKind.SESSION -> listOf(TrayRow(step.id, step.kind, QuestionnaireCopy.s("tray.session"), reason))
-            StepKind.ARTISAN -> listOf(TrayRow(step.id, step.kind, QuestionnaireCopy.s("tray.newArtisan"), reason))
+            StepKind.ARTISAN -> listOf(
+                TrayRow(
+                    step.id, step.kind, QuestionnaireCopy.s("tray.newArtisan"),
+                    reason = if (step.bodyJson?.let(QuestionnairePortal::queuedArtisan)?.hasHomeAndCraft == false) QuestionnaireCopy.s("tray.artisanNeedsHome") else reason,
+                    sendAgain = false, edit = true
+                )
+            )
             StepKind.SESSION_PATCH -> {
                 val queued = step.bodyJson?.let { attempt { outboxJson.decodeFromString(QueuedSessionPatch.serializer(), it) }.getOrNull() }
                 if (step.failureCode == SessionOutbox.RECORD_BY_CONFLICT && queued != null) listOf(
@@ -148,7 +156,7 @@ data class LeaveCounts(val uploading: Int, val failed: Int) {
     }
 }
 
-data class NeedsYouRow(val key: String, val title: String, val detail: String, val action: String, val stepId: String? = null, val code: String? = null, val conflict: Boolean = false)
+data class NeedsYouRow(val key: String, val title: String, val detail: String, val action: String, val stepId: String? = null, val code: String? = null, val opensTray: Boolean = false)
 
 data class StillToAskRow(val section: InstrumentSection, val status: SectionStatus) {
     val trailing: String get() =
@@ -189,10 +197,11 @@ data class ReviewModel(
                     val conflict = row.choice || row.conflict != null
                     val action = when {
                         conflict -> QuestionnaireCopy.t("choose")
+                        row.edit -> QuestionnaireCopy.s("tray.edit")
                         row.sendAgain -> QuestionnaireCopy.t("retry")
                         else -> ""
                     }
-                    NeedsYouRow("step:${row.stepId}", row.title, if (row.choice) QuestionnaireCopy.s("p9.title") else row.reason, action, stepId = row.stepId, conflict = conflict)
+                    NeedsYouRow("step:${row.stepId}", row.title, if (row.choice) QuestionnaireCopy.s("p9.title") else row.reason, action, stepId = row.stepId, opensTray = conflict || row.edit)
                 }
             }
             val still = if (served != null) {
