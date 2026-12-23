@@ -2,16 +2,158 @@ name: Android production end-to-end
 
 on:
   workflow_dispatch:
-  push:
-    branches: [e2e/production-android]
+    inputs:
+      feature_gaps:
+        description: Excuse error and missing states on the feature-programme screens, for a run before their backend is live
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: e2e-production-android
+  cancel-in-progress: false
+
+env:
+  APP_ID: com.fieldrepository.app
+  PRODUCTION_HOST: d2b34i3e92al6i.cloudfront.net
+
 jobs:
-  probe:
-    name: Dispatch probe
+  build:
+    name: Debug app against production, and the journey
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: android
     steps:
-      - run: echo "dispatched on ${GITHUB_REF_NAME} at ${GITHUB_SHA}"
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 27
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "27"
+          cache: gradle
+
+      - name: Ensure the required Android SDK packages are installed
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          sdkmanager="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+
+      - name: Fetch the reduced ONNX Runtime AAR and the trace test model
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ vars.MODEL_ARTIFACTS_REGION }}
+          BUCKET: ${{ vars.MODEL_ARTIFACTS_BUCKET }}
+        run: '"$GITHUB_WORKSPACE/scripts/ci/fetch_trace_runtime.sh" app/libs app/src/androidTest/assets/trace-models'
+
+      - name: Build the debug app and the journey
+        run: |
+          set -euo pipefail
+          test ! -e local.properties || { echo "::error::local.properties would point the app away from production."; exit 1; }
+          GRADLE_LOG="$RUNNER_TEMP/assemble.log" bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" \
+            :app:assembleDebug :e2e:assembleDebug --console=plain --stacktrace
+          config="$(find app/build/generated -path '*debug*' -name BuildConfig.java -print -quit)"
+          grep -qF "\"https://$PRODUCTION_HOST/api/\"" "$config" \
+            || { echo "::error::The debug app does not talk to https://$PRODUCTION_HOST/api/."; exit 1; }
+          mkdir -p "$RUNNER_TEMP/apks"
+          cp "$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)" "$RUNNER_TEMP/apks/app.apk"
+          cp "$(find e2e/build/outputs/apk/debug -name '*.apk' -print -quit)" "$RUNNER_TEMP/apks/e2e.apk"
+
+      - name: Keep the APKs for the device jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-production-android-apks
+          path: ${{ runner.temp }}/apks
+          if-no-files-found: error
+          retention-days: 1
+
+  device:
+    name: Production journey on a ${{ matrix.device }}
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [phone, tablet]
+    env:
+      E2E_APKS: ${{ github.workspace }}/e2e-apks
+      E2E_OUT: ${{ github.workspace }}/e2e-out
+      FEATURE_GAPS: ${{ inputs.feature_gaps && 'true' || 'false' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Fetch the APKs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-production-android-apks
+          path: ${{ env.E2E_APKS }}
+
+      - name: Hand the publishing account to the device
+        env:
+          EMAIL: ${{ secrets.APP_PUBLISH_EMAIL }}
+          PASSWORD: ${{ secrets.APP_PUBLISH_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "$EMAIL" ] && [ -n "$PASSWORD" ] || { echo "::error::APP_PUBLISH_EMAIL and APP_PUBLISH_PASSWORD must both be set."; exit 1; }
+          email="$(printf '%s' "$EMAIL" | base64 -w0)"
+          password="$(printf '%s' "$PASSWORD" | base64 -w0)"
+          echo "::add-mask::$email"
+          echo "::add-mask::$password"
+          umask 077
+          printf '%s\n%s\n' "$email" "$password" > "$RUNNER_TEMP/e2e-account"
+          echo "E2E_ACCOUNT=$RUNNER_TEMP/e2e-account" >> "$GITHUB_ENV"
+
+      - name: Enable KVM for the emulator
+        if: ${{ runner.environment != 'self-hosted' }}
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Drive the app against production on the ${{ matrix.device }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: "37.2"
+          target: google_apis_ps16k
+          arch: x86_64
+          profile: pixel_7
+          cores: 4
+          ram-size: 6144M
+          disk-size: 8G
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -no-boot-anim
+            -no-snapshot-save -no-snapshot-load -camera-back none -camera-front none
+          disable-animations: true
+          script: bash "$GITHUB_WORKSPACE/scripts/ci/e2e_production_device.sh" ${{ matrix.device }}
+
+      - name: Judge the run, with the account taken out of every log
+        id: verdict
+        if: ${{ !cancelled() }}
+        env:
+          E2E_EMAIL: ${{ secrets.APP_PUBLISH_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.APP_PUBLISH_PASSWORD }}
+        run: |
+          rm -f "${E2E_ACCOUNT:-}"
+          python3 scripts/ci/e2e_production_verdict.py "$E2E_OUT/${{ matrix.device }}"
+
+      - name: Keep the screenshots, hierarchies and logcat
+        if: ${{ !cancelled() && steps.verdict.outputs.redacted == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-production-android-${{ matrix.device }}
+          path: ${{ env.E2E_OUT }}/${{ matrix.device }}
+          if-no-files-found: warn
+          retention-days: 7

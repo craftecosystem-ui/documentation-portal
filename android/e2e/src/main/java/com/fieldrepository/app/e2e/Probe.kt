@@ -1,0 +1,631 @@
+package com.fieldrepository.app.e2e
+
+import android.graphics.Rect
+import android.os.SystemClock
+import android.util.Base64
+import android.util.Log
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+internal class Portal(
+    val app: String,
+    val home: String,
+    val loginButton: String,
+    val recordsGroup: Regex?,
+    val recordTiles: List<String>,
+    val listAnchors: Set<String>,
+    val emptyList: Regex,
+    val workshopTile: String,
+    val neverTap: Set<String>,
+    val drawerFeatures: Map<String, String>,
+    val features: List<Feature>,
+)
+
+internal class Feature(val name: String, val walk: Probe.() -> Unit)
+
+internal class Probe(private val portal: Portal) {
+    private val app = portal.app
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device: UiDevice = UiDevice.getInstance(instrumentation)
+    private val args = InstrumentationRegistry.getArguments()
+    private val pass = args.getString("pass") ?: "phone"
+    private val gapsExcused = args.getString("featureGaps") == "true"
+    @Suppress("DEPRECATION")
+    private val out = File(instrumentation.context.externalMediaDirs.first(), "e2e/$pass").apply {
+        deleteRecursively()
+        mkdirs()
+    }
+    private val report = File(out, "report.jsonl")
+    private val dp = instrumentation.context.resources.displayMetrics.density
+    private var step = 0
+    private var crashes = crashCount()
+    private var anrs = anrCount()
+    private var deathChecked = false
+    val failures = mutableListOf<String>()
+
+    fun run() {
+        phase("sign-in") { signIn() }
+        if (failures.isNotEmpty()) return
+        phase("drawer") { drawer() }
+        phase("records") { records() }
+        phase("at a glance") { glance() }
+        portal.features.forEach { feature -> phase(feature.name) { feature.walk(this) } }
+        phase("back out") { backOut() }
+        runCatching { device.setOrientationNatural() }
+    }
+
+    private fun phase(name: String, block: () -> Unit) {
+        Log.i(TAG, "phase $name")
+        try {
+            block()
+        } catch (failure: Throwable) {
+            record(name, "FAIL", "the journey stopped: ${failure.javaClass.simpleName}: ${failure.message}", "", null)
+            runCatching { device.setOrientationNatural() }
+            runCatching { recover() }
+        }
+    }
+
+    fun look(
+        name: String,
+        feature: String? = null,
+        same: Snapshot? = null,
+        marker: String? = null,
+        signInScreen: Boolean = false,
+    ): Snapshot {
+        step++
+        val seen = settle()
+        val slug = "%03d-%s".format(step, name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(60))
+        runCatching { device.takeScreenshot(File(out, "$slug.png"), 0.5f, 85) }
+        File(out, "$slug.xml").writeBytes(seen.xml)
+        val problems = mutableListOf<String>()
+        val died = died()
+        if (died != null) problems += died
+        val front = device.currentPackageName
+        if (front != app) {
+            problems += "the app is not in front ($front)"
+        } else {
+            if (seen.texts.distinct().size < 2) problems += "blank screen"
+            seen.texts.firstOrNull { ERROR.containsMatchIn(it) }?.let { problems += "error state: ${it.take(160)}" }
+            if (!signInScreen && onSignIn(seen)) problems += "the app is on the sign-in screen"
+            if (same != null && seen.overlap(same) < 0.5) problems += "the screen changed (text overlap ${"%.2f".format(seen.overlap(same))})"
+            if (marker != null && seen.words.none { it.contains(marker, ignoreCase = true) }) problems += "\"$marker\" is not on the screen"
+        }
+        val verdict = when {
+            problems.isEmpty() -> "PASS"
+            died == null && feature != null && gapsExcused -> "EXPECTED"
+            else -> "FAIL"
+        }
+        record(name, verdict, problems.joinToString("; "), slug, feature)
+        if (died != null) recover()
+        return seen
+    }
+
+    fun note(name: String, verdict: String, why: String, feature: String? = null) = record(name, verdict, why, "", feature)
+
+    private fun record(name: String, verdict: String, why: String, shot: String, feature: String?) {
+        val line = JSONObject()
+            .put("pass", pass)
+            .put("step", step)
+            .put("screen", name)
+            .put("verdict", verdict)
+            .put("why", why)
+            .put("shot", shot)
+            .put("feature", feature ?: "")
+        report.appendText("$line\n")
+        Log.i(TAG, "$verdict $name $why")
+        if (verdict == "FAIL") failures += "$name: $why"
+    }
+
+    private fun signIn() {
+        val account = sh("cat $ACCOUNT").lines().map { it.trim() }.filter { it.isNotEmpty() }
+        sh("rm -f $ACCOUNT")
+        check(account.size == 2) { "the account file was not on the device" }
+        val email = String(Base64.decode(account[0], Base64.DEFAULT))
+        val password = String(Base64.decode(account[1], Base64.DEFAULT))
+        launch()
+        val first = waitFor(90_000) { it.named(portal.loginButton).isNotEmpty() || atHome(it) || it.named(AGREE).isNotEmpty() || it.dialog }
+        if (first != null && first.named(portal.loginButton).isNotEmpty() && onSignIn(first)) {
+            look("Sign-in", signInScreen = true)
+            val fields = device.findObjects(By.clazz("android.widget.EditText")).sortedBy { it.visibleBounds.top }
+            check(fields.size >= 2) { "the sign-in screen shows ${fields.size} text fields" }
+            fields[0].text = email
+            fields[1].text = password
+            if ("mInputShown=true" in sh("dumpsys input_method")) device.pressBack()
+            val button = snap().named(portal.loginButton).maxByOrNull { it.bounds.top } ?: error("no ${portal.loginButton} button")
+            tap(button)
+            val after = waitFor(90_000) { !onSignIn(it) || it.says(ERROR) != null || it.says(SIGN_IN_REFUSED) != null }
+            if (after == null || onSignIn(after)) {
+                val why = after?.let { it.says(ERROR) ?: it.says(SIGN_IN_REFUSED) } ?: "no answer within 90 seconds"
+                note("Sign-in", "FAIL", "the publishing account could not sign in: ${why.take(160)}")
+                return
+            }
+        }
+        for (attempt in 1..10) {
+            val seen = settle(20_000)
+            if (onSignIn(seen)) {
+                val why = seen.says(ERROR) ?: seen.says(SIGN_IN_REFUSED) ?: "the sign-in screen stayed"
+                note("Sign-in", "FAIL", "the publishing account could not sign in: ${why.take(160)}")
+                return
+            }
+            if (seen.named(AGREE).isNotEmpty()) {
+                consent(seen)
+                continue
+            }
+            if (passDoor(seen)) continue
+            if (atHome(seen)) {
+                look("Dashboard")
+                return
+            }
+            SystemClock.sleep(1_500)
+        }
+        look("Dashboard")
+        error("the dashboard did not appear after sign-in")
+    }
+
+    private fun consent(seen: Snapshot) {
+        look("Usage consent prompt")
+        if (seen.named(DECLINE).isNotEmpty()) seen.nodes.firstOrNull { it.checkable && !it.checked }?.let { tap(it) }
+        val agree = snap().named(AGREE).maxByOrNull { it.bounds.top } ?: return
+        tap(agree)
+        val answered = waitFor(30_000) { it.named(AGREE).isEmpty() && it.named(DECLINE).isEmpty() }
+        note("Usage consent answered agree", if (answered != null) "PASS" else "FAIL", if (answered != null) "" else "the prompt stayed after Agree and continue", "usage")
+    }
+
+    private fun drawer() {
+        val labels = drawerLabels()
+        if (labels.isEmpty()) {
+            note("Menu", "FAIL", "the menu showed no destinations")
+            return
+        }
+        note("Menu", "PASS", labels.joinToString(" | "))
+        for (label in labels) {
+            if (!home()) continue
+            val feature = portal.drawerFeatures[label]
+            if (!goDrawer(label)) {
+                note(label, "FAIL", "the menu row could not be tapped", feature)
+                continue
+            }
+            val seen = look(label, feature)
+            rotate(label, feature, seen)
+            backHome(label)
+        }
+        portal.drawerFeatures.forEach { (label, feature) ->
+            if (label !in labels) note(label, "HIDDEN", "not in the menu: the server has this feature switched off", feature)
+        }
+    }
+
+    private fun drawerLabels(): List<String> {
+        if (!home()) return emptyList()
+        var seen = openDrawer() ?: return emptyList()
+        seen.nodes.firstOrNull { it.checkable && it.key == ADMIN_VIEW && !it.checked }?.let { toggle ->
+            tap(toggle)
+            seen = snap()
+        }
+        val sheet = sheet(seen)
+        repeat(3) { swipe(sheet, up = false) }
+        val labels = linkedSetOf<String>()
+        var quiet = 0
+        while (quiet < 2 && labels.size < 80) {
+            val before = labels.size
+            snap().nodes
+                .filter { it.clickable && !it.checkable && sheet.contains(it.bounds.centerX(), it.bounds.centerY()) }
+                .map { it.key }
+                .filter { it.isNotEmpty() && it !in portal.neverTap }
+                .forEach { labels += it }
+            quiet = if (labels.size == before) quiet + 1 else 0
+            swipe(sheet, up = true)
+        }
+        device.pressBack()
+        return labels.toList()
+    }
+
+    fun goDrawer(label: String): Boolean {
+        val opened = openDrawer() ?: return false
+        val sheet = sheet(opened)
+        repeat(3) { swipe(sheet, up = false) }
+        repeat(14) {
+            snap().nodes.firstOrNull { it.clickable && !it.checkable && it.key == label && sheet.contains(it.bounds.centerX(), it.bounds.centerY()) }?.let {
+                tap(it)
+                return true
+            }
+            swipe(sheet, up = true)
+        }
+        device.pressBack()
+        return false
+    }
+
+    private fun openDrawer(): Snapshot? {
+        val seen = snap()
+        if (drawerOpen(seen)) return seen
+        val menu = seen.named(MENU).firstOrNull() ?: return null
+        tap(menu)
+        return waitFor(8_000) { drawerOpen(it) }
+    }
+
+    private fun drawerOpen(seen: Snapshot) = seen.named(LOGOUT).isNotEmpty()
+
+    private fun sheet(seen: Snapshot): Rect {
+        var node = seen.named(LOGOUT).firstOrNull()
+        while (node != null) {
+            val box = node.bounds
+            if (box.height() > device.displayHeight * 0.6 && box.width() < device.displayWidth * 0.95) return box
+            node = node.parent
+        }
+        return Rect(0, 0, (device.displayWidth * 0.7).toInt(), device.displayHeight)
+    }
+
+    private fun records() {
+        for (tile in portal.recordTiles) {
+            if (!home()) continue
+            portal.recordsGroup?.let { group ->
+                scrollToNode { node -> group.containsMatchIn(node.desc) }?.let { if (it.desc.startsWith("Show")) tap(it) }
+            }
+            val label = scrollTo(tile)
+            val update = label?.let { nearest(snap(), it, UPDATE) }
+            if (update == null) {
+                note("$tile list", "SKIPPED", "no $tile tile with Update on the dashboard")
+                continue
+            }
+            tap(update)
+            val list = look("$tile list")
+            if (list.says(portal.emptyList) != null) {
+                note("$tile record", "SKIPPED", "the list is empty")
+                backHome("$tile list")
+                continue
+            }
+            val anchor = list.nodes.filter { it.text.trim() in portal.listAnchors }.maxOfOrNull { it.bounds.bottom }
+            val row = anchor?.let { firstCard(list, it) }
+            if (row == null) {
+                note("$tile record", "FAIL", "dead end: the list shows records but none can be opened")
+                backHome("$tile list")
+                continue
+            }
+            val title = row.label.substringBefore(" · ").substringBefore(", ").trim().take(24)
+            tap(row, 0.3f)
+            val view = look("$tile record", marker = title)
+            if (!deathChecked && device.currentPackageName == app) {
+                deathChecked = true
+                processDeath("$tile record", view, title)
+            }
+            if (tile == portal.workshopTile) workshopReport()
+            device.pressBack()
+            val back = settle(15_000)
+            if (back.nodes.none { it.text.trim() in portal.listAnchors }) {
+                note("$tile record back", "FAIL", "system back from the record did not return to the $tile list")
+            }
+            backHome("$tile list")
+        }
+    }
+
+    private fun workshopReport() {
+        val button = scrollTo(REPORT)
+        if (button == null) {
+            note(REPORT, if (gapsExcused) "EXPECTED" else "FAIL", "the workshop has no $REPORT button", "report")
+            return
+        }
+        tap(button)
+        look(REPORT, "report")
+        device.pressBack()
+        settle(10_000)
+    }
+
+    private fun processDeath(name: String, before: Snapshot, marker: String) {
+        device.pressHome()
+        SystemClock.sleep(2_000)
+        var gone = false
+        for (attempt in 1..10) {
+            sh("am kill $app")
+            SystemClock.sleep(800)
+            if (sh("pidof $app").isBlank()) {
+                gone = true
+                break
+            }
+        }
+        if (!gone) {
+            note("$name after process death", "FAIL", "the app process survived am kill")
+            launch()
+            return
+        }
+        sh("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n $app/.MainActivity")
+        look("$name after process death", same = before, marker = marker)
+    }
+
+    private fun glance() {
+        if (!home()) return
+        val tiles = linkedMapOf<String, Int>()
+        repeat(8) {
+            snap().nodes.forEach { node ->
+                STAT.find(node.desc)?.let { tiles[it.groupValues[1]] = it.groupValues[2].replace(",", "").toIntOrNull() ?: 0 }
+            }
+            swipe(content(), up = true)
+        }
+        if (tiles.isEmpty()) {
+            note("At a glance", "SKIPPED", "no At a glance tiles on the dashboard")
+            return
+        }
+        for ((label, count) in tiles) {
+            if (count == 0) {
+                note("At a glance: $label", "SKIPPED", "the count is 0")
+                continue
+            }
+            if (!home()) continue
+            val tile = scrollToNode { STAT.find(it.desc)?.groupValues?.get(1) == label } ?: continue
+            tap(tile)
+            val results = waitFor(30_000) { seen -> seen.nodes.any { it.text.trim().endsWith(OPEN_ROW) } }
+            look("At a glance: $label results")
+            val row = results?.nodes?.firstOrNull { it.text.trim().endsWith(OPEN_ROW) }
+            if (row == null) {
+                note("At a glance: $label record", "FAIL", "dead end: the tile counts $count but the search opens no record")
+                backHome("At a glance: $label")
+                continue
+            }
+            tap(row)
+            look("At a glance: $label record")
+            backHome("At a glance: $label record")
+        }
+    }
+
+    private fun backOut() {
+        if (!home()) return
+        device.pressBack()
+        SystemClock.sleep(2_000)
+        val died = died()
+        note("System back from the dashboard", if (died == null) "PASS" else "FAIL", died ?: "")
+        launch()
+        home()
+    }
+
+    fun rotate(name: String, feature: String?, before: Snapshot) {
+        runCatching { device.setOrientationLeft() }
+        SystemClock.sleep(1_500)
+        look("$name, rotated", feature, same = before)
+        runCatching { device.setOrientationNatural() }
+        SystemClock.sleep(1_000)
+    }
+
+    fun openFromDrawer(label: String, feature: String?): Snapshot? {
+        if (!home()) return null
+        if (!goDrawer(label)) {
+            note(label, if (feature != null) "HIDDEN" else "FAIL", "not in the menu", feature)
+            return null
+        }
+        return settle()
+    }
+
+    fun openFirst(name: String, feature: String?, below: Int, empty: Regex? = null): Snapshot? {
+        val seen = settle()
+        val row = firstCard(seen, below)
+        if (row == null) {
+            val verdict = when {
+                empty != null && seen.says(empty) != null -> "SKIPPED"
+                feature != null && gapsExcused -> "EXPECTED"
+                else -> "FAIL"
+            }
+            note(name, verdict, if (verdict == "SKIPPED") "the list is empty" else "dead end: nothing in the list can be opened", feature)
+            return null
+        }
+        tap(row, 0.3f)
+        return look(name, feature)
+    }
+
+    fun openNamed(name: String, feature: String?, target: String, levels: Int = 1): Snapshot? {
+        for (level in 0..levels) {
+            scrollTo(target)?.let {
+                tap(it)
+                return look(name, feature)
+            }
+            if (level == levels) break
+            val row = firstCard(settle(), (device.displayHeight * 0.12).toInt()) ?: break
+            tap(row, 0.3f)
+            settle()
+        }
+        note(name, if (feature != null && gapsExcused) "EXPECTED" else "FAIL", "\"$target\" could not be reached", feature)
+        return null
+    }
+
+    fun anchorBottom(name: String): Int =
+        snap().nodes.filter { it.called(name) }.minOfOrNull { it.bounds.bottom } ?: (device.displayHeight * 0.12).toInt()
+
+    fun backHome(name: String) {
+        for (press in 1..6) {
+            val seen = settle(12_000)
+            if (passDoor(seen)) continue
+            if (atHome(seen)) return
+            if (device.currentPackageName != app) {
+                note("$name, back", "FAIL", "system back left the app before reaching the dashboard")
+                recover()
+                return
+            }
+            device.pressBack()
+        }
+        note("$name, back", "FAIL", "system back did not reach the dashboard")
+        recover()
+    }
+
+    fun home(): Boolean {
+        for (attempt in 1..8) {
+            if (device.currentPackageName != app) launch()
+            val seen = settle(15_000)
+            if (passDoor(seen)) continue
+            if (atHome(seen)) return true
+            if (seen.named(MENU).isNotEmpty() && !drawerOpen(seen) && !seen.dialog) {
+                repeat(3) { swipe(content(), up = false) }
+                if (atHome(snap())) return true
+            }
+            device.pressBack()
+        }
+        val reached = atHome(settle(15_000))
+        if (!reached) note("Dashboard", "FAIL", "the dashboard could not be reached")
+        return reached
+    }
+
+    private fun atHome(seen: Snapshot) = !seen.dialog && !drawerOpen(seen) && seen.named(portal.home).isNotEmpty()
+
+    private fun onSignIn(seen: Snapshot) =
+        seen.named(portal.loginButton).isNotEmpty() && seen.nodes.count { it.cls.endsWith("EditText") } >= 2
+
+    private fun passDoor(seen: Snapshot): Boolean {
+        if (seen.named(AGREE).isNotEmpty()) {
+            consent(seen)
+            return true
+        }
+        if (!seen.dialog) return false
+        for (label in DOORS) {
+            seen.named(label).maxByOrNull { it.bounds.top }?.let {
+                tap(it)
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun recover() {
+        launch()
+        home()
+    }
+
+    private fun launch() {
+        sh("am start -W -n $app/.MainActivity")
+        SystemClock.sleep(1_500)
+    }
+
+    fun scrollTo(name: String): Node? = scrollToNode { it.called(name) }
+
+    private fun scrollToNode(match: (Node) -> Boolean): Node? {
+        val area = content()
+        repeat(10) {
+            snap().nodes.firstOrNull { match(it) && area.contains(it.bounds.centerX(), it.bounds.centerY()) }?.let { return it }
+            swipe(area, up = true)
+        }
+        return null
+    }
+
+    private fun nearest(seen: Snapshot, label: Node, button: String): Node? {
+        val anchor = label.bounds
+        return seen.named(button)
+            .filter { it.bounds.top >= anchor.top - (8 * dp).toInt() }
+            .minByOrNull {
+                val dy = (it.bounds.centerY() - anchor.centerY()).toLong()
+                val dx = (it.bounds.centerX() - anchor.centerX()).toLong()
+                dy * dy * 4 + dx * dx
+            }
+    }
+
+    private fun firstCard(seen: Snapshot, below: Int): Node? {
+        val floor = content().bottom
+        return seen.nodes
+            .filter { it.clickable && !it.checkable && !it.cls.endsWith("EditText") }
+            .filter { it.bounds.top >= below && it.bounds.bottom <= floor + (8 * dp).toInt() }
+            .filter { it.bounds.width() >= device.displayWidth * 0.4 && it.bounds.height() >= 40 * dp }
+            .filter { val label = it.label; label.isNotEmpty() && !DENY.containsMatchIn(label) && it.key !in portal.neverTap }
+            .minByOrNull { it.bounds.top }
+    }
+
+    private fun content(): Rect {
+        val seen = snap()
+        val island = seen.named(MENU).minOfOrNull { it.bounds.top } ?: device.displayHeight
+        return Rect(0, (device.displayHeight * 0.1).toInt(), device.displayWidth, island)
+    }
+
+    fun tap(node: Node, across: Float = 0.5f) {
+        val box = node.bounds
+        device.click(box.left + (box.width() * across).toInt(), box.centerY())
+        device.waitForIdle(1_000)
+        SystemClock.sleep(400)
+    }
+
+    private fun swipe(area: Rect, up: Boolean) {
+        val x = area.centerX()
+        val low = area.top + (area.height() * 0.8).toInt()
+        val high = area.top + (area.height() * 0.25).toInt()
+        if (up) device.swipe(x, low, x, high, 25) else device.swipe(x, high, x, low, 25)
+        device.waitForIdle(500)
+    }
+
+    fun settle(limitMs: Long = 30_000): Snapshot {
+        val end = SystemClock.uptimeMillis() + limitMs
+        var previous: List<String>? = null
+        while (true) {
+            device.waitForIdle(500)
+            val now = snap()
+            val busy = now.texts.any { LOADING.containsMatchIn(it) } ||
+                now.nodes.any { it.cls.endsWith("ProgressBar") && it.bounds.width() <= it.bounds.height() * 1.3 }
+            if (!busy && now.words == previous) return now
+            if (SystemClock.uptimeMillis() > end) return now
+            previous = if (busy) null else now.words
+            SystemClock.sleep(if (busy) 1_000 else 700)
+        }
+    }
+
+    private fun waitFor(limitMs: Long, test: (Snapshot) -> Boolean): Snapshot? {
+        val end = SystemClock.uptimeMillis() + limitMs
+        while (SystemClock.uptimeMillis() < end) {
+            val seen = snap()
+            if (test(seen)) return seen
+            SystemClock.sleep(700)
+        }
+        return null
+    }
+
+    private fun snap(): Snapshot {
+        repeat(3) {
+            val bytes = ByteArrayOutputStream()
+            val dumped = runCatching { device.dumpWindowHierarchy(bytes) }.isSuccess
+            if (dumped) return Snapshot(bytes.toByteArray(), app)
+            SystemClock.sleep(300)
+        }
+        return Snapshot(ByteArray(0), app)
+    }
+
+    private fun died(): String? {
+        val nowCrashes = crashCount()
+        val nowAnrs = anrCount()
+        val why = when {
+            nowCrashes > crashes -> "FATAL EXCEPTION in the app"
+            nowAnrs > anrs -> "ANR in the app"
+            else -> null
+        }
+        crashes = nowCrashes
+        anrs = nowAnrs
+        return why
+    }
+
+    private fun crashCount() = sh("logcat -d -b crash").lineSequence().count { "Process: $app," in it || ">>> $app <<<" in it }
+
+    private fun anrCount() = sh("logcat -d -b events -s am_anr").lineSequence().count { ",$app," in it }
+
+    private fun sh(command: String): String = runCatching { device.executeShellCommand(command) }.getOrDefault("")
+
+    private companion object {
+        const val TAG = "E2E"
+        const val ACCOUNT = "/data/local/tmp/e2e-account"
+        const val AGREE = "Agree and continue"
+        const val DECLINE = "Decline and continue"
+        const val MENU = "Open menu"
+        const val LOGOUT = "Logout"
+        const val ADMIN_VIEW = "Admin view"
+        const val UPDATE = "Update"
+        const val OPEN_ROW = "Open ›"
+        const val REPORT = "Field-visit report"
+        val DOORS = listOf("Skip", "Not now", "Later", "Keep draft", "Leave", "Got it", "Close", "Cancel")
+        val STAT = Regex("""^(.+): ([\d,]+)\. Opens a search of the .+$""")
+        val LOADING = Regex("""(?i)^(loading|fetching|searching|signing in|opening|preparing|checking|recording your answer)\b""")
+        val SIGN_IN_REFUSED = Regex("""(?i)(incorrect|invalid|wrong|not recognised|locked|too many)""")
+        val ERROR = Regex(
+            """(?i)(couldn'?t (load|open|respond|be found)|could not (load|open|be loaded|be found)|unable to load|""" +
+                """something went wrong|sign-in expired|don'?t have permission|can'?t open this|server is busy|""" +
+                """server couldn'?t respond|failed to load|you'?re offline)"""
+        )
+        val DENY = Regex(
+            """(?i)^(new|create|add|save|submit|delete|remove|upload|record|send|approve|reject|share|export|download|""" +
+                """import|generate|make|ask|start|join|invite|push|log ?out|sign out|withdraw|mark|turn|decline|revise|""" +
+                """merge|publish|discard|update|edit|set up|scan|take|capture|request|assign|restore|archive|finish|""" +
+                """retry|sync|clear|reset|change|enable|disable|accept|confirm|apply|copy|move|link|unlink|pin|follow|""" +
+                """close|cancel|back|show|hide|filter|sort|refresh)\b"""
+        )
+    }
+}
