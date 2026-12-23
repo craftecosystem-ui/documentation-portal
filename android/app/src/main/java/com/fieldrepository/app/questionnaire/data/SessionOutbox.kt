@@ -455,6 +455,10 @@ class SessionOutbox(
 
     suspend fun forget(clientKey: String) = lockFor(clientKey).withLock { store.delete(clientKey) }
 
+    suspend fun forgetSent(clientKey: String) {
+        lockFor(clientKey).withLock { if (store.read(clientKey)?.isDone != false) store.delete(clientKey) }
+    }
+
     suspend fun addAnswers(clientKey: String, body: QAnswersPut) = mutate(clientKey) { unit ->
         unit.copy(steps = unit.steps + SessionStep(newKey(), StepKind.ANSWERS, clock().toString(), newKey(), bodyJson = outboxJson.encodeToString(QAnswersPut.serializer(), body)))
     }.also { trackAction(ScreenAction.SAVE) }

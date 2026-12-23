@@ -268,11 +268,31 @@ fun EditSessionDialog(initial: SessionEdit, onDismiss: () -> Unit, extra: @Compo
 }
 
 @Composable
-fun MergeSessionDialog(v2: QuestionnaireV2, sessionId: String, questionnaireId: String, onDismiss: () -> Unit, onMerge: (QSession) -> Unit) {
+fun MergeSessionDialog(
+    v2: QuestionnaireV2,
+    sessionId: String,
+    questionnaireId: String,
+    waiting: Boolean,
+    onOpenUploads: () -> Unit,
+    onDismiss: () -> Unit,
+    onMerge: (QSession) -> Unit
+) {
     var options by remember { mutableStateOf<List<QSession>?>(null) }
     var target by remember { mutableStateOf("") }
     LaunchedEffect(sessionId) {
         options = attempt { v2.everySession(questionnaireId).filter { it.id != sessionId } }.getOrDefault(emptyList())
+    }
+    if (waiting) {
+        QuestionnairePrompt(
+            title = QuestionnaireCopy.s("session.merge"),
+            body = QuestionnaireCopy.s("session.mergeSendFirst"),
+            buttons = listOf(
+                PromptButton(QuestionnaireCopy.s("session.cancel"), onClick = onDismiss),
+                PromptButton(QuestionnaireCopy.t("openUploads"), primary = true, onClick = onOpenUploads)
+            ),
+            onDismiss = onDismiss
+        )
+        return
     }
     QuestionnairePromptContent(
         title = QuestionnaireCopy.s("session.merge"),

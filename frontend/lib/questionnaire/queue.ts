@@ -391,6 +391,10 @@ export type TrayItem = {
   state: "failed" | "conflict";
 };
 
+export function hasUnsent(unit: SessionUnit | null | undefined): boolean {
+  return Boolean(unit?.steps.some((step) => step.status !== "DONE"));
+}
+
 export function trayItems(units: SessionUnit[]): TrayItem[] {
   return units.flatMap((unit) =>
     unit.steps.flatMap((step): TrayItem[] => {

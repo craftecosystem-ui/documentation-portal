@@ -93,7 +93,9 @@ export function SessionActions({
   recordBy,
   onRecordBy,
   spoken,
-  onRemoveArtisan
+  onRemoveArtisan,
+  waiting = false,
+  onOpenUploads
 }: {
   session: Session;
   onChanged: () => void;
@@ -101,6 +103,8 @@ export function SessionActions({
   onRecordBy: (value: RecordBy) => void;
   spoken?: SpokenLanguageChoice | null;
   onRemoveArtisan?: (artisanId: string) => void;
+  waiting?: boolean;
+  onOpenUploads?: () => void;
 }) {
   const router = useRouter();
   const { canDeleteRecords } = useAdminView();
@@ -250,7 +254,27 @@ export function SessionActions({
           }}
         />
       ) : null}
-      {panel === "merge" ? (
+      {(panel === "merge" || panel === "delete") && waiting ? (
+        <FieldDialog open onClose={() => setPanel(null)} title={qs(panel === "merge" ? "mergeSession" : "deleteSessionTitle")} role="alertdialog">
+          <p className="text-sm text-ink-700">{qs(panel === "merge" ? "mergeSendFirst" : "deleteSendFirst")}</p>
+          <ButtonRow className="mt-4">
+            <button type="button" className="field-button-secondary" onClick={() => setPanel(null)}>
+              {qs("cancel")}
+            </button>
+            <button
+              type="button"
+              className="field-button"
+              onClick={() => {
+                setPanel(null);
+                onOpenUploads?.();
+              }}
+            >
+              {qs("openUploads")}
+            </button>
+          </ButtonRow>
+        </FieldDialog>
+      ) : null}
+      {panel === "merge" && !waiting ? (
         <MergeInto
           session={session}
           busy={busy}
@@ -264,7 +288,7 @@ export function SessionActions({
           }
         />
       ) : null}
-      {panel === "delete" ? (
+      {panel === "delete" && !waiting ? (
         <FieldDialog open onClose={() => setPanel(null)} title={qs("deleteSessionTitle")} tone="danger" busy={busy} role="alertdialog">
           <p className="text-sm text-ink-700">{qs("deleteSessionBody")}</p>
           {error ? <p className="mt-2 text-sm text-error-600">{error}</p> : null}

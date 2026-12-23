@@ -1250,16 +1250,32 @@ fun SessionWorkspace(
         )
     }
     if (merging && serverSessionId != null) {
-        MergeSessionDialog(v2, serverSessionId, unit?.questionnaireId ?: detail?.questionnaire?.id.orEmpty(), onDismiss = { merging = false }) { target ->
+        MergeSessionDialog(
+            v2, serverSessionId, unit?.questionnaireId ?: detail?.questionnaire?.id.orEmpty(),
+            waiting = unit?.isDone == false,
+            onOpenUploads = { merging = false; trayOpen = true; v2.requestSync() },
+            onDismiss = { merging = false }
+        ) { target ->
             merging = false
             scope.launch {
+                if (v2.outbox.unit(clientKey)?.isDone == false) { onError(QuestionnaireCopy.s("session.mergeSendFirst")); return@launch }
                 attempt { v2.api.mergeInto(serverSessionId, target.id) }
-                    .onSuccess { v2.outbox.forget(clientKey); onOpenSession(target) }
+                    .onSuccess { v2.outbox.forgetSent(clientKey); onOpenSession(target) }
                     .onFailure { onError(it.userSentence()) }
             }
         }
     }
-    if (deleting && serverSessionId != null) {
+    if (deleting && serverSessionId != null && unit?.isDone == false) {
+        QuestionnairePrompt(
+            title = QuestionnaireCopy.s("session.deleteTitle"),
+            body = QuestionnaireCopy.s("session.deleteSendFirst"),
+            buttons = listOf(
+                PromptButton(QuestionnaireCopy.s("session.cancel")) { deleting = false },
+                PromptButton(QuestionnaireCopy.t("openUploads"), primary = true) { deleting = false; trayOpen = true; v2.requestSync() }
+            ),
+            onDismiss = { deleting = false }
+        )
+    } else if (deleting && serverSessionId != null) {
         QuestionnairePrompt(
             title = QuestionnaireCopy.s("session.deleteTitle"),
             body = QuestionnaireCopy.s("session.softDeleteBody"),
@@ -1267,11 +1283,12 @@ fun SessionWorkspace(
                 PromptButton(QuestionnaireCopy.s("session.cancel")) { deleting = false },
                 PromptButton(QuestionnaireCopy.s("session.delete"), primary = true, destructive = true) {
                     scope.launch {
+                        if (v2.outbox.unit(clientKey)?.isDone == false) { deleting = false; onError(QuestionnaireCopy.s("session.deleteSendFirst")); return@launch }
                         val response = attempt { v2.api.deleteSession(serverSessionId) }.getOrNull()
                         deleting = false
                         when {
                             response == null -> onError(QuestionnaireCopy.s("error.needsSignal"))
-                            response.isSuccessful -> { v2.outbox.forget(clientKey); onBack() }
+                            response.isSuccessful -> { v2.outbox.forgetSent(clientKey); onBack() }
                             else -> {
                                 val raw = attempt { response.errorBody()?.string() }.getOrNull()
                                 onError(com.fieldrepository.app.data.httpRefusalSentence(response.code(), raw, QuestionnaireCopy.s("upload.waiting")))

@@ -56,7 +56,9 @@ export const WEB_ONLY_STRINGS = {
   chooseRecording: "Which recording?",
   takesLoadError: "Couldn't load the recordings. Try again.",
   coverageLoadError: "Couldn't load coverage. Try again.",
-  coverageNoArtisans: "No artisans in this workshop yet."
+  coverageNoArtisans: "No artisans in this workshop yet.",
+  mergeSendFirst: "Send this session's takes and answers first, then merge.",
+  deleteSendFirst: "Send this session's takes and answers first, then delete."
 } as const;
 
 type SharedKey = keyof typeof questionnaireStrings;

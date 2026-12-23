@@ -70,7 +70,7 @@ import {
   type SessionReview
 } from "@/lib/questionnaire/api";
 import { prompts, shortDate, type P2Input, type PromptSpec } from "@/lib/questionnaire/prompts";
-import { clipUploadState, isPermanent, isRecordByConflict, queuedRecordBy, sendDetails, sessionUnitKey, stepKey, type ClipStep, type SessionUnit } from "@/lib/questionnaire/queue";
+import { clipUploadState, hasUnsent, isPermanent, isRecordByConflict, queuedRecordBy, sendDetails, sessionUnitKey, stepKey, type ClipStep, type SessionUnit } from "@/lib/questionnaire/queue";
 import { consentSubject, pickedFileMeta, rosterArtisans, takesFor, takeSubjects } from "@/lib/questionnaire/view";
 import { assembleTake, recorderStore, recoverable, recoveredMinutes, type TakeChunk, type TakeDraft } from "@/lib/questionnaire/recorderStore";
 import { batchOutcome, settleBatch, uploadedLine, type QueuedCopy, type UploadRow } from "@/lib/questionnaire/uploads";
@@ -697,6 +697,13 @@ export function SessionWorkspace({ id }: { id: string }) {
         spec: prompts.p5({ ...base, case: "OTHER_SESSION" }),
         act: async (choice) => {
           if (choice !== "merge") return;
+          const key = sessionUnitKey(session);
+          if (unitsRef.current.some((u) => (u.id === key || u.sessionId === session.id) && hasUnsent(u))) {
+            toast({ title: qs("mergeSendFirst") });
+            setTrayOpen(true);
+            queue.retry();
+            return;
+          }
           await questionnaireApi.mergeInto(session.id, target);
           router.replace(`/questionnaire/sessions/${encodeURIComponent(target)}`);
         }
@@ -1573,6 +1580,11 @@ export function SessionWorkspace({ id }: { id: string }) {
                   }
                 : undefined
             }
+            waiting={hasUnsent(queue.unit)}
+            onOpenUploads={() => {
+              setTrayOpen(true);
+              queue.retry();
+            }}
           />
         }
       />

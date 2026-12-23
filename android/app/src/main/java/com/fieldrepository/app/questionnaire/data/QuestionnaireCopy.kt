@@ -643,6 +643,8 @@ object QuestionnaireCopy {
         "session.removeArtisan" to "Remove an artisan",
         "session.deleteBody" to "This can't be undone.",
         "session.mergeBody" to "Its takes and answers move into the session you pick. This can't be undone.",
+        "session.mergeSendFirst" to "Send this session's takes and answers first, then merge.",
+        "session.deleteSendFirst" to "Send this session's takes and answers first, then delete.",
         "session.noOtherSessions" to "No other session on this questionnaire.",
         "take.removed" to "Removed",
         "take.makePrimary" to "Make main take",
