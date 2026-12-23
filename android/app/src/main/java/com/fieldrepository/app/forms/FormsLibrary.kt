@@ -45,7 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.ConnectivityObserver
 import com.fieldrepository.app.data.Naming
-import com.fieldrepository.app.data.OutboxSyncWorker
+import com.fieldrepository.app.data.BackgroundSync
 import com.fieldrepository.app.data.UserDto
 import com.fieldrepository.app.data.userMessage
 import com.fieldrepository.app.questionnaire.data.QWorkshopOption
@@ -251,7 +251,7 @@ fun FormsTab(
             val created = if (ConnectivityObserver.isOnline(context)) attempt { v2.api.createForm(java.util.UUID.randomUUID().toString(), body) }.getOrNull() else null
             if (created != null) { refresh++; openForm(created.id) }
             else attempt { v2.outbox.queueForm(body, user?.id) }
-                .onSuccess { localId -> OutboxSyncWorker.schedule(context); refresh++; openForm(localId) }
+                .onSuccess { localId -> BackgroundSync.requestSoon(context); refresh++; openForm(localId) }
                 .onFailure { onError("Couldn't save that on this phone.") }
         }
     }
@@ -267,7 +267,7 @@ fun FormsTab(
                     if (localId == null) message = FormsCopy.BUNDLE_ALREADY
                     else {
                         message = FormsCopy.BUNDLE_ADDED
-                        OutboxSyncWorker.schedule(context)
+                        BackgroundSync.requestSoon(context)
                         if (ConnectivityObserver.isOnline(context)) { val _ = attempt { v2.sync() } }
                         refresh++
                     }

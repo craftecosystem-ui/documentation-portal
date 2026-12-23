@@ -74,14 +74,14 @@ Single files outside those trees that are the same in both portals are listed in
 
 | Work | Mechanism | Code |
 |---|---|---|
-| Outbox sync | WorkManager: unique one-time work, network-constrained, exponential backoff, a periodic backstop while anything waits; a pass runs only while a job, a service or the screen keeps the app awake | `data/OutboxSyncWorker.kt`, `data/AttendedWork.kt` |
+| Outbox sync | `JobScheduler`: a persisted "soon" job with backoff and a periodic job while anything waits, one pass at a time, the pass running only while its job is bound; a tray pass stops once nothing keeps the app awake | `data/BackgroundSync.kt` (shared), `data/OutboxSyncJobService.kt`, `data/AttendedWork.kt` |
 | Notification sync | WorkManager | `data/NotificationSyncWorker.kt` |
 | Data screen downloads | WorkManager `CoroutineWorker` in the foreground, type `dataSync` | `explorer/data/ExplorerWorker.kt` |
 | Recording | foreground services, type `microphone` | `recording/RecordingService.kt`, `legacyrecording/LegacyRecordingService.kt` |
 | Audio playback | a Media3 session service | `ExplorerAudioService` in `explorer/data/ExplorerAudio.kt` |
 
-Sync uses WorkManager here and `JobScheduler` in designer-portal. New background work here is a
-WorkManager worker. See `docs/ANDROID_BACKGROUND_DOWNLOADS.md` and `docs/ANDROID_OFFLINE_AUDIT.md`.
+Both portals sync in the same `JobScheduler` job service; new sync work joins the pass in
+`OutboxSyncJobService`. Other new background work here is a WorkManager worker. See `docs/ANDROID_BACKGROUND_DOWNLOADS.md` and `docs/ANDROID_OFFLINE_AUDIT.md`.
 
 ## Release build and R8
 

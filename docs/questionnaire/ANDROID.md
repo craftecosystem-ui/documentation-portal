@@ -9,7 +9,7 @@ The Android half of the questionnaire redesign (design and build plan: `C:/dev/I
 | Recording service (foreground, `microphone`; Pause and Stop in the notification) | `android/app/src/main/java/com/fieldrepository/app/recording/RecordingService.kt` |
 | AAC ADTS recorder, remux to `.m4a`, kill recovery (P13) | `recording/AdtsRecorder.kt`, `recording/Remuxer.kt`, `recording/RecoveryScanner.kt`, `recording/RecordingDraft.kt` |
 | One ordered outbox unit per session | `android/app/src/main/java/com/fieldrepository/app/data/SessionOutbox.kt`, `data/QuestionnaireTransport.kt` |
-| Old-format entries drained first, then the v2 queue | `data/QuestionnaireV2.kt` (`QuestionnaireSync`), `data/OutboxSyncWorker.kt` |
+| Old-format entries drained first, then the v2 queue | `data/QuestionnaireV2.kt` (`QuestionnaireSync`), `data/OutboxSyncJobService.kt` |
 | Offline coverage (P2 from the snapshot plus the outbox overlay) | `data/CoverageCache.kt` |
 | Join by QR (offline: live camera or a picked image) or code (online) | `data/JoinQr.kt`, `ui/questionnaire/JoinScanner.kt`, `ui/questionnaire/LiveQrScanner.kt` |
 | Generated titles and names (anyascii transliteration, the shared golden table) | `data/Naming.kt` |

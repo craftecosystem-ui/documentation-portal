@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.fieldrepository.app.data.ConnectivityObserver
 import com.fieldrepository.app.data.Naming
-import com.fieldrepository.app.data.OutboxSyncWorker
+import com.fieldrepository.app.data.BackgroundSync
 import com.fieldrepository.app.data.UserDto
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QWorkshopOption
@@ -189,7 +189,7 @@ fun FormDetailScreen(
                 scope.launch {
                     val copy = FormBundles.of(f).let { it.copy(form = it.form.copy(title = f.title + " (copy)")) }
                     val id = v2.outbox.queueBundle(copy, user?.id, bundleId = null)
-                    OutboxSyncWorker.schedule(context)
+                    BackgroundSync.requestSoon(context)
                     if (ConnectivityObserver.isOnline(context)) { val _ = attempt { v2.sync() } }
                     message = FormsCopy.REUSED
                     id?.let { v2.outbox.resolveFormId(it) ?: it }?.let(onOpenForm)
@@ -279,7 +279,7 @@ fun FormDetailScreen(
         scope.launch {
             val sent = !local && ConnectivityObserver.isOnline(context) &&
                 attempt { v2.api.createSection(java.util.UUID.randomUUID().toString(), QSectionCreate(formId, code, title)) }.isSuccess
-            if (!sent) { v2.outbox.queueSection(formId, code, title, null); OutboxSyncWorker.schedule(context) }
+            if (!sent) { v2.outbox.queueSection(formId, code, title, null); BackgroundSync.requestSoon(context) }
             refresh++
         }
     }
@@ -289,7 +289,7 @@ fun FormDetailScreen(
             scope.launch {
                 val sent = !FormQueue.isLocal(section.id) && ConnectivityObserver.isOnline(context) &&
                     attempt { v2.api.createQuestion(java.util.UUID.randomUUID().toString(), QQuestionCreate(section.id, prompt, help.ifBlank { null }, required)) }.isSuccess
-                if (!sent) { v2.outbox.queueQuestion(section.id, prompt, help, required, null); OutboxSyncWorker.schedule(context) }
+                if (!sent) { v2.outbox.queueQuestion(section.id, prompt, help, required, null); BackgroundSync.requestSoon(context) }
                 refresh++
             }
         }

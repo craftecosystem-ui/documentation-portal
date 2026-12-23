@@ -18,7 +18,7 @@ import com.fieldrepository.app.data.ApiClient
 import com.fieldrepository.app.data.ArtisanCreateRequest
 import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.OfflineOutbox
-import com.fieldrepository.app.data.OutboxSyncWorker
+import com.fieldrepository.app.data.BackgroundSync
 import com.fieldrepository.app.data.TokenStore
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.replayableBy
@@ -46,7 +46,7 @@ object QuestionnairePortal {
     val apiBaseUrl: String get() = BuildConfig.DEFAULT_API_BASE_URL
 
     fun retrofit(context: Context): Retrofit =
-        ApiClient.retrofit(TokenStore(context.applicationContext), OutboxSyncWorker.readCacheDir(context.applicationContext))
+        ApiClient.retrofit(TokenStore(context.applicationContext), ApiClient.readCacheDir(context.applicationContext))
 
     fun token(context: Context): String? = TokenStore(context.applicationContext).getToken()
 
@@ -54,7 +54,7 @@ object QuestionnairePortal {
 
     fun userName(context: Context): String? = TokenStore(context.applicationContext).getUser()?.name
 
-    fun requestSync(context: Context) = OutboxSyncWorker.schedule(context.applicationContext)
+    fun requestSync(context: Context) = BackgroundSync.requestSoon(context.applicationContext)
 
     fun artisanCreateJson(artisan: NewArtisan, workshopId: String?): String = AadhaarAtRest.sealPayload(json.encodeToString(
         ArtisanCreateRequest.serializer(),

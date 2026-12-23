@@ -364,7 +364,8 @@ import com.fieldrepository.app.data.EntryCommentDto
 import com.fieldrepository.app.data.EntryCommentBody
 import com.fieldrepository.app.data.OfflineMediaSpec
 import com.fieldrepository.app.data.OutboxKind
-import com.fieldrepository.app.data.OutboxSyncWorker
+import com.fieldrepository.app.data.BackgroundSync
+import com.fieldrepository.app.data.OutboxSyncJobService
 import com.fieldrepository.app.data.TaskUpdateBody
 import com.fieldrepository.app.data.MyGrantsDto
 import com.fieldrepository.app.data.RecordRevisionDto
@@ -707,7 +708,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) com.fieldrepository.app.forms.FormBundleInbox.take(applicationContext, intent)
         val tokenStore = TokenStore(applicationContext)
         val repository = MainRepositorySeam.factory?.invoke(applicationContext)
-            ?: FieldRepository(ApiClient.create(tokenStore, OutboxSyncWorker.readCacheDir(applicationContext)), tokenStore)
+            ?: FieldRepository(ApiClient.create(tokenStore, ApiClient.readCacheDir(applicationContext)), tokenStore)
         com.fieldrepository.app.data.PreviewCache.install(java.io.File(applicationContext.noBackupFilesDir, "media-previews")) {
             repository.cachedUser()?.id
         }
@@ -1120,7 +1121,8 @@ private fun RepositoryApp(
     val rootLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(user) {
         if (user == null || mustChangePasswordBlocks(user)) return@LaunchedEffect
-        OutboxSyncWorker.schedule(appContext)
+        OutboxSyncJobService.retireWorkManagerDrain(appContext)
+        BackgroundSync.requestSoon(appContext)
         val _ = attempt { DraftStore.sweep(appContext) }
         NotificationSyncWorker.schedule(appContext)
         rootLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
@@ -1132,7 +1134,7 @@ private fun RepositoryApp(
                     delay(if (pendingUploads > 0) 12_000L else 45_000L)
                 }
             } finally {
-                OutboxSyncWorker.schedule(appContext)
+                BackgroundSync.requestSoon(appContext)
             }
         }
     }
@@ -1148,7 +1150,7 @@ private fun RepositoryApp(
                     if (preferencesStore.pendingSince() != null) {
                         val _ = attempt { onPreferencesChanged(syncAppPreferences(repository, latestPreferences, preferencesStore)) }
                     }
-                    OutboxSyncWorker.schedule(appContext)
+                    BackgroundSync.requestSoon(appContext)
                     pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
                 }
             }

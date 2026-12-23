@@ -2197,23 +2197,23 @@ class FieldRepository(
         check(AadhaarAtRest.canSeal()) {
             "This phone can't keep the number safely right now. Save the artisan again from its form while online."
         }
-        if (OfflineOutbox.retypeAadhaar(context, entryId, number)) OutboxSyncWorker.schedule(context)
+        if (OfflineOutbox.retypeAadhaar(context, entryId, number)) BackgroundSync.requestSoon(context)
     }
 
     suspend fun retryRefused(context: Context, entryId: String) {
         OfflineOutbox.clearFailure(context, entryId)
-        OutboxSyncWorker.schedule(context)
+        BackgroundSync.requestSoon(context)
     }
 
     suspend fun fixRefused(context: Context, entryId: String, payloadJson: String): Boolean {
         val ok = OfflineOutbox.fixAndResend(context, entryId, payloadJson)
-        if (ok) OutboxSyncWorker.schedule(context)
+        if (ok) BackgroundSync.requestSoon(context)
         return ok
     }
 
     suspend fun useExistingForRefused(context: Context, entryId: String): Boolean {
         val ok = OfflineOutbox.useExisting(context, entryId)
-        if (ok) OutboxSyncWorker.schedule(context)
+        if (ok) BackgroundSync.requestSoon(context)
         return ok
     }
 
@@ -2313,7 +2313,7 @@ class FieldRepository(
             )
         )
         queuedActions(kind, type, steps.size, media.size).forEach { trackAction(it) }
-        OutboxSyncWorker.schedule(context)
+        BackgroundSync.requestSoon(context)
     }
 
     private fun queuedActions(kind: String, type: String, steps: Int, files: Int): List<ScreenAction> {
@@ -2334,7 +2334,7 @@ class FieldRepository(
     }
 
     suspend fun syncOutboxFromScreen(context: Context): Int =
-        whileAttended(handOff = { OutboxSyncWorker.schedule(context) }) { syncOutbox(context) } ?: 0
+        whileAttended(handOff = { BackgroundSync.requestSoon(context) }) { syncOutbox(context) } ?: 0
 
     suspend fun syncOutbox(context: Context): Int {
         if (sweptStagedObjects.compareAndSet(false, true)) {

@@ -2,7 +2,7 @@ package com.fieldrepository.app.transcript.portal
 
 import android.content.Context
 import com.fieldrepository.app.data.ApiClient
-import com.fieldrepository.app.data.OutboxSyncWorker
+import com.fieldrepository.app.data.BackgroundSync
 import com.fieldrepository.app.data.TokenStore
 import com.fieldrepository.app.transcript.data.RetrofitTranscriptBackend
 import com.fieldrepository.app.transcript.data.TranscriptApi
@@ -31,7 +31,7 @@ object TranscriptPortal {
 
     fun themes(context: Context): ThemesApi = ThemesClient.of(context)
 
-    fun requestSync(context: Context) = OutboxSyncWorker.schedule(context.applicationContext)
+    fun requestSync(context: Context) = BackgroundSync.requestSoon(context.applicationContext)
 
     fun fileProviderAuthority(context: Context): String = context.packageName + ".fileprovider"
 }

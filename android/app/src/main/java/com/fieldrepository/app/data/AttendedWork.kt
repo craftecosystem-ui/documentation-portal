@@ -13,18 +13,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 const val ATTENTION_POLL_MS = 1_000L
 const val UNATTENDED_POLLS = 4
 
-fun processAttended(): Boolean {
+fun processImportance(): Int {
     val state = ActivityManager.RunningAppProcessInfo()
     ActivityManager.getMyMemoryState(state)
-    return state.importance < ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED
-}
-
-suspend fun awaitAttended(): Boolean {
-    repeat(UNATTENDED_POLLS) {
-        if (processAttended()) return true
-        delay(ATTENTION_POLL_MS)
-    }
-    return processAttended()
+    return state.importance
 }
 
 suspend fun <T> whileAttended(handOff: () -> Unit = {}, block: suspend () -> T): T? {
@@ -36,9 +28,12 @@ suspend fun <T> whileAttended(handOff: () -> Unit = {}, block: suspend () -> T):
                 var away = 0
                 while (away < UNATTENDED_POLLS) {
                     delay(ATTENTION_POLL_MS)
-                    away = if (processAttended()) 0 else away + 1
+                    val importance = processImportance()
+                    away = if (importance < ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED) 0 else away + 1
+                    BackgroundSync.log("screen pass poll: importance=$importance unattended=$away")
                 }
                 leftAlone.set(true)
+                BackgroundSync.log("screen pass stopped: nothing keeps the app running, handing it to a job")
                 work.cancel(CancellationException("Nothing keeps the app running, so its job carries on."))
             }
             try {

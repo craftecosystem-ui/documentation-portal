@@ -21,7 +21,8 @@ Line citations below use the short file name. The full paths are:
 - `android/app/src/main/java/com/fieldrepository/app/data/FieldRepository.kt`
 - `android/app/src/main/java/com/fieldrepository/app/data/ApiClient.kt`
 - `android/app/src/main/java/com/fieldrepository/app/data/OfflineReadCache.kt` (new)
-- `android/app/src/main/java/com/fieldrepository/app/data/OutboxSyncWorker.kt` (new)
+- `android/app/src/main/java/com/fieldrepository/app/data/OutboxSyncJobService.kt` (new)
+- `android/app/src/main/java/com/fieldrepository/app/data/BackgroundSync.kt` (new, shared with the designer portal)
 - `android/app/src/main/java/com/fieldrepository/app/data/AtomicFiles.kt` (new)
 - `android/app/src/main/java/com/fieldrepository/app/data/StagedJournal.kt`
 - `android/app/src/main/java/com/fieldrepository/app/data/PartUploads.kt` (new, shared with the designer portal)
@@ -66,14 +67,15 @@ replays only the signed-in account's entries, plus legacy entries with no owner
 (`replayableBy`, `FieldRepository.kt:1611`). Signing out keeps the entries. They wait for their
 owner to sign in again on this device, and the sign-out shows a count of what is still waiting.
 
-**Sync runs without the app.** `OutboxSyncWorker` (WorkManager, needs a connected network) is
-scheduled whenever an entry is queued (`FieldRepository.kt:1574`) and at every sign-in
-(`MainActivity.kt:810`). WorkManager keeps the request across process death and reboots. A pass
-that is waiting (for a network, or out an exponential backoff after failures) is replaced by a fresh
-one each time, so new work never waits for an old backoff; a pass that is running is kept. The
-in-app timer and network callback still run while the app is open. Every pass, in the foreground
-or in the background, takes one process-wide lock (`outboxSyncMutex`, `FieldRepository.kt:192`), so
-two passes never replay the same entry. Replay progress (the created id, each uploaded file) is
+**Sync runs without the app.** `OutboxSyncJobService` (`JobScheduler`, needs a network) is asked
+for whenever an entry is queued and at every sign-in, through `BackgroundSync.requestSoon`, the same
+job model as the designer portal's. The job is persisted, so it survives process death and reboots.
+A soon job that is waiting (for a network, or out an exponential backoff after failures) is replaced
+by a fresh one each time, so new work never waits for an old backoff; one that is running is kept
+and runs again when it ends. The in-app timer and network callback still run while the app is open.
+One background pass runs at a time in the process, and every outbox pass, in the foreground or in
+the background, takes one process-wide lock (`outboxSyncMutex`), so two passes never replay the
+same entry. Replay progress (the created id, each uploaded file) is
 written back as it lands, so an interrupted pass resumes rather than repeats. Each file is marked
 uploaded the moment `/media/complete` answers (`markMediaUploaded`), not after its batch, so a kill
 mid-batch does not send the files that already landed again.
@@ -82,18 +84,19 @@ mid-batch does not send the files that already landed again.
 upload id and every part that landed (`PendingMedia.upload`, `OutboxPartResume.kt`). The next pass
 sends only the missing parts. It starts again from the first byte only when storage no longer holds
 the upload, when the file changed, or after `complete` failed three times
-([MEDIA_PIPELINE.md](MEDIA_PIPELINE.md) §2.3). A stopped worker cancels the part in flight; no
+([MEDIA_PIPELINE.md](MEDIA_PIPELINE.md) §2.3). A stopped job cancels the part in flight; no
 storage call waits more than 60 s without a byte moving, and a change of network retries the part at
 once (§2.4 there).
 
-**No pass runs unattended.** The screen loop stops when the app leaves the screen and schedules the
-worker, and a network that returns schedules the worker instead of syncing in the screen's scope. A
-pass that moved anything, finished or stopped, enqueues a fresh request rather than waiting out the
-backoff, and while anything waits a 15-minute periodic backstop (`outbox-sync-backstop`) keeps a job
-in place to wake the app. WorkManager can start the worker in the app's own process with no job behind
-it, so a worker started without its job's network waits up to 4 s for the job to attach and stops
-its pass once the app has been left alone for 4 s, handing back with a retry that schedules a real job (`AttendedWork.kt`). A pass started
-from the outbox tray hands over to the worker the same way.
+**No pass runs unattended.** The screen loop stops when the app leaves the screen and asks for the
+job, and a network that returns asks for the job instead of syncing in the screen's scope. A
+background pass runs only while its job is bound, so the app is never frozen in the middle of it;
+the platform stops the pass when the job ends. A pass that moved anything, finished or stopped,
+asks for a fresh job rather than waiting out the backoff, and while anything waits a 15-minute
+periodic job is kept to wake the app. A pass started from the outbox tray stops once the app has
+been left alone for 4 s and hands over to the job (`AttendedWork.kt`). The drain used to be a
+WorkManager worker, which WorkManager could run in the app's own process with no job behind it
+(after a swipe from Recents, for one); signing in cancels its old names.
 
 **Conflicts.** A queued edit replays with last write wins, the same as an online edit. The form
 sends the record as it stood when it was opened, plus the researcher's changes. A record deleted
@@ -227,7 +230,7 @@ AI keys and two-step state.
 
 | Concern | Evidence | Before | Now |
 |---|---|---|---|
-| Sync only while the app is open: a swiped-away app or a reboot left the queue unsent | `RepositoryApp`'s timer and network callback were the only triggers | GAP | **Fixed**: `OutboxSyncWorker` (WorkManager, needs network) |
+| Sync only while the app is open: a swiped-away app or a reboot left the queue unsent | `RepositoryApp`'s timer and network callback were the only triggers | GAP | **Fixed**: `OutboxSyncJobService` (`JobScheduler`, needs network) |
 | Sign-out then sign-in as **another** account replayed the first account's queue under the second account's name | `syncOutbox` replayed every entry | RISK | **Fixed**: `ownerUserId`, `replayableBy` |
 | Two sync passes at once (the lock was per repository instance) | `syncMutex` was an instance field | RISK | **Fixed**: process-wide `outboxSyncMutex` |
 | Entries the server refused were invisible after the toast, and counted as "uploading" | `outboxFailures` had no caller | RISK | **Fixed**: listed with the reason and **Try again** in the banner |
@@ -236,7 +239,7 @@ AI keys and two-step state.
 | Auto-backup copied the bearer token to the cloud and onto a restored phone; nothing excluded it | `android:allowBackup="true"` with no rules | RISK | **Fixed**: `allowBackup="false"`, and backup and data-extraction rules exclude the session, the outbox, drafts and captures |
 | Staged-object journal written with a plain `writeText` (a kill mid-write lost every multipart upload id) | `StagedJournal.kt:40` | RISK | **Fixed**: `writeFileAtomically` |
 | A large file started again from its first byte after every interruption, and a stopped worker aborted it | `uploadMultipart` made a new upload per attempt and aborted on any failure | GAP | **Fixed**: parts saved on the queued item and resumed (`sendResumableParts`) |
-| An upload kept running with no job behind it: the screen loop in the background, a stopped worker's part not cancelled, a worker WorkManager started in-process after a force-stop | screen-scoped `syncOutbox`; blocking `execute()` in the clip transport; WorkManager's in-process scheduler | RISK | **Fixed**: the loop follows the screen, every storage call is cancellable, the worker and tray passes run only while something keeps the app awake, periodic backstop while work waits |
+| An upload kept running with no job behind it: the screen loop in the background, a stopped worker's part not cancelled, a worker WorkManager started in-process after a force-stop | screen-scoped `syncOutbox`; blocking `execute()` in the clip transport; WorkManager's in-process scheduler | RISK | **Fixed**: the loop follows the screen, every storage call is cancellable, background passes run only while their job is bound (`OutboxSyncJobService`), one at a time, and tray passes only while something keeps the app awake; a periodic job while work waits |
 | Files of a batch that had landed were sent and completed again after a kill | `uploadedMedia` written after each batch of three | RISK | **Fixed**: marked per file, and a landed file's key is reused so a repeat `/media/complete` returns the same row |
 
 ## How this document is kept true

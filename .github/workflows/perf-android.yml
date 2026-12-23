@@ -68,8 +68,8 @@ jobs:
           abis="$(unzip -Z1 "$apk" 'lib/*' | cut -d/ -f2 | sort -u | tr '\n' ' ')"
           echo "Packaged ABIs: $abis"
           [ "$abis" = "arm64-v8a armeabi-v7a " ] || { echo "::error::The release APK packs '$abis'; it must pack exactly arm64-v8a and armeabi-v7a."; exit 1; }
-          grep -q '^com.fieldrepository.app.data.OutboxSyncWorker -> com.fieldrepository.app.data.OutboxSyncWorker:' "$mapping" \
-            || { echo "::error::R8 renamed OutboxSyncWorker; WorkManager finds workers by their stored class name."; exit 1; }
+          grep -q '^com.fieldrepository.app.data.NotificationSyncWorker -> com.fieldrepository.app.data.NotificationSyncWorker:' "$mapping" \
+            || { echo "::error::R8 renamed NotificationSyncWorker; WorkManager finds workers by their stored class name."; exit 1; }
           analyzer="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/apkanalyzer"
           "$analyzer" manifest print "$apk" > "$RUNNER_TEMP/release-manifest.xml"
           if grep -q 'PerfSignInReceiver' "$RUNNER_TEMP/release-manifest.xml"; then

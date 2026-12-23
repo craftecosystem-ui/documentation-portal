@@ -124,6 +124,8 @@ object ApiClient {
         coerceInputValues = true
     }
 
+    fun readCacheDir(context: android.content.Context): File = File(context.noBackupFilesDir, "http-read-cache")
+
     fun create(tokenStore: TokenStore, readCacheDir: File? = null): FieldRepositoryApi =
         retrofit(tokenStore, readCacheDir).create(FieldRepositoryApi::class.java)
 

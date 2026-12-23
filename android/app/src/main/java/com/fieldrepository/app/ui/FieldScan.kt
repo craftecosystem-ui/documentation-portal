@@ -55,7 +55,7 @@ import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.JoinQr
 import com.fieldrepository.app.data.OfflineOutbox
 import com.fieldrepository.app.data.cardWaitingToSync
-import com.fieldrepository.app.data.OutboxSyncWorker
+import com.fieldrepository.app.data.BackgroundSync
 import com.fieldrepository.app.questionnaire.data.QJoinRequest
 import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
 import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
@@ -262,7 +262,7 @@ suspend fun runFieldScanAction(context: Context, action: ScanAction, meId: Strin
                         ScanOutcome(ScanOutcomeKind.REFUSED, QuestionnaireCopy.s("join.noQr"))
                     } else {
                         if (v2.outbox.unit(payload.clientKey) == null) v2.outbox.startSession(JoinQr.sessionCreate(payload, meId), meId)
-                        OutboxSyncWorker.schedule(context)
+                        BackgroundSync.requestSoon(context)
                         onTarget(ScanTarget.Session(payload.clientKey))
                         null
                     }

@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.fieldrepository.app.data.ApiClient
-import com.fieldrepository.app.data.OutboxSyncWorker
 import com.fieldrepository.app.data.TokenStore
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QuestionnaireExport
@@ -18,7 +17,7 @@ import java.io.File
 class FormsV2 private constructor(context: Context) {
     private val app = context.applicationContext
     private val tokens = TokenStore(app)
-    val api: QuestionnaireFormsApi = ApiClient.retrofit(tokens, OutboxSyncWorker.readCacheDir(app)).create(QuestionnaireFormsApi::class.java)
+    val api: QuestionnaireFormsApi = ApiClient.retrofit(tokens, ApiClient.readCacheDir(app)).create(QuestionnaireFormsApi::class.java)
     private val liveApi: QuestionnaireFormsApi = ApiClient.retrofit(tokens).create(QuestionnaireFormsApi::class.java)
     val outbox = FormAuthoringOutbox(FileFormQueueStore(File(app.filesDir, "questionnaire-forms-outbox.json")))
     val transport: FormTransport = ApiFormTransport(liveApi)
