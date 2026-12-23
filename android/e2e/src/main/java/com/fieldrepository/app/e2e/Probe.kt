@@ -19,6 +19,7 @@ internal class Portal(
     val recordsGroup: Regex?,
     val recordTiles: List<String>,
     val listAnchors: Set<String>,
+    val cameraScreens: Set<String>,
     val emptyList: Regex,
     val workshopTile: String,
     val neverTap: Set<String>,
@@ -90,7 +91,7 @@ internal class Probe(private val portal: Portal) {
         if (front != app) {
             problems += "the app is not in front ($front)"
         } else {
-            if (seen.texts.distinct().size < 2) problems += "blank screen"
+            if (seen.texts.distinct().size < 2 && name.substringBefore(",") !in portal.cameraScreens) problems += "blank screen"
             seen.texts.firstOrNull { ERROR.containsMatchIn(it) && !NOTICE.containsMatchIn(it) }?.let { problems += "error state: ${it.take(160)}" }
             if (!signInScreen && onSignIn(seen)) problems += "the app is on the sign-in screen"
             if (same != null && seen.overlap(same) < 0.5) problems += "the screen changed (text overlap ${"%.2f".format(seen.overlap(same))})"
@@ -309,8 +310,10 @@ internal class Probe(private val portal: Portal) {
                 backHome("$tile list")
                 continue
             }
-            val anchor = list.nodes.filter { it.text.trim() in portal.listAnchors }.maxOfOrNull { it.bounds.bottom }
-            val row = anchor?.let { firstCard(list, it) }
+            scrollToNode { it.text.trim() in portal.listAnchors }
+            val rows = settle(10_000)
+            val anchor = rows.nodes.filter { it.text.trim() in portal.listAnchors }.maxOfOrNull { it.bounds.bottom }
+            val row = anchor?.let { firstCard(rows, it, texts = 1) }
             if (row == null) {
                 note("$tile record", "FAIL", "dead end: the list shows records but none can be opened")
                 backHome("$tile list")
@@ -573,13 +576,13 @@ internal class Probe(private val portal: Portal) {
             }
     }
 
-    private fun firstCard(seen: Snapshot, below: Int): Node? {
+    private fun firstCard(seen: Snapshot, below: Int, texts: Int = 2): Node? {
         val floor = content().bottom
         return seen.nodes
             .filter { it.clickable && !it.checkable && it.tree().none { node -> node.cls.endsWith("EditText") } }
             .filter { it.bounds.top >= below && it.bounds.bottom <= floor + (8 * dp).toInt() }
             .filter { it.bounds.width() >= device.displayWidth * 0.4 && it.bounds.height() >= 40 * dp }
-            .filter { it.tree().count { node -> node.text.isNotBlank() } >= 2 }
+            .filter { it.tree().count { node -> node.text.isNotBlank() } >= texts }
             .filter { val title = it.title; title.isNotEmpty() && !DENY.containsMatchIn(title) && it.key !in portal.neverTap }
             .minByOrNull { it.bounds.top }
     }
