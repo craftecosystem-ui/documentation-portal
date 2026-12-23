@@ -61,7 +61,7 @@ class GateTest(unittest.TestCase):
         self.assertTrue(allowed("POST", "/api/auth/login?x=1"))
         for method in ("POST", "PUT", "PATCH", "DELETE"):
             self.assertFalse(allowed(method, "/api/records/1"))
-        self.assertEqual(gate_module.read_only_posts(), frozenset({"/api/auth/login"}))
+        self.assertEqual(gate_module.read_only_posts(), frozenset({"/api/auth/login", "/api/usage/consent"}))
 
     def test_a_write_is_refused_before_it_is_sent(self) -> None:
         gate, recorder = self.make({})

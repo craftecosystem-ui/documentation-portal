@@ -7,7 +7,7 @@ import { GitBranch, MessageSquare, Pencil, Plus, Trash2 } from "lucide-react";
 import { CollabDialog } from "@/components/CollabDialog";
 import { deleteConfirm, useConfirm } from "@/components/dialogs/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
-import { EMPTY_FUNNEL, FunnelFilters, type FunnelValue, type FunnelWorkshop } from "@/components/FunnelFilters";
+import { EMPTY_FUNNEL, FunnelEmptyState, FunnelFilters, type FunnelValue, type FunnelWorkshop } from "@/components/FunnelFilters";
 import { PageHeader } from "@/components/PageHeader";
 import { Pagination } from "@/components/Pagination";
 import { ResizableTh } from "@/components/ResizableTh";
@@ -56,6 +56,7 @@ function ProcessesPageInner() {
 
   const [funnel, setFunnel] = useState<FunnelValue>(EMPTY_FUNNEL);
   const [funnelReady, setFunnelReady] = useState(false);
+  const [funnelWorkshop, setFunnelWorkshop] = useState<FunnelWorkshop | null>(null);
 
   async function load(pageToLoad = page) {
     try {
@@ -254,7 +255,7 @@ function ProcessesPageInner() {
           placeholder="Search process title or notes"
         />
       </div>
-      <FunnelFilters value={funnel} onChange={onFunnelChange} showArtisan restore={listReturn.restoredFunnel} />
+      <FunnelFilters value={funnel} onChange={onFunnelChange} onSelectedWorkshop={setFunnelWorkshop} showArtisan restore={listReturn.restoredFunnel} />
       <div className="mb-3">
         <RecordStatusFilter
           value={statusChoice}
@@ -270,11 +271,13 @@ function ProcessesPageInner() {
           <div className="p-4 text-sm text-ink-500">Loading...</div>
         ) : data.items.length === 0 ? (
           <div className="p-4">
-            {filtersActive ? (
-              <EmptyState title="No processes match these filters" body="Try widening the filters." />
-            ) : (
-              <EmptyState title="No processes documented yet" body="Add the first process." />
-            )}
+            <FunnelEmptyState noun="processes" workshop={funnelWorkshop} onShowAll={() => onFunnelChange(EMPTY_FUNNEL, null)}>
+              {filtersActive ? (
+                <EmptyState title="No processes match these filters" body="Try widening the filters." />
+              ) : (
+                <EmptyState title="No processes documented yet" body="Add the first process." />
+              )}
+            </FunnelEmptyState>
           </div>
         ) : (
           <div className="overflow-x-auto">
