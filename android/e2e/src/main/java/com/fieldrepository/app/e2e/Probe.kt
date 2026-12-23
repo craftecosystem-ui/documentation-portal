@@ -328,8 +328,8 @@ internal class Probe(private val portal: Portal) {
             }
             if (tile == portal.workshopTile) workshopReport()
             device.pressBack()
-            val back = settle(15_000)
-            if (back.nodes.none { it.text.trim() in portal.listAnchors }) {
+            settle(15_000)
+            if (scrollToNode { it.text.trim() in portal.listAnchors } == null) {
                 note("$tile record back", "FAIL", "system back from the record did not return to the $tile list")
             }
             backHome("$tile list")
@@ -397,13 +397,12 @@ internal class Probe(private val portal: Portal) {
             if (!home()) continue
             val tile = scrollToNode { STAT.find(it.desc)?.groupValues?.get(1) == label } ?: continue
             tap(tile)
-            val results = waitFor(30_000) { seen -> seen.nodes.any { it.text.trim().endsWith(OPEN_ROW) } }
             val shown = look("At a glance: $label results")
             if (atHome(shown)) {
                 note("At a glance: $label record", "FAIL", "the $label tile did not open a search")
                 continue
             }
-            val row = results?.nodes?.firstOrNull { it.text.trim().endsWith(OPEN_ROW) }
+            val row = scrollToNode { it.text.trim().endsWith(OPEN_ROW) }
             if (row == null) {
                 note("At a glance: $label record", "FAIL", "dead end: the tile counts $count but the search opens no record")
                 backHome("At a glance: $label")
@@ -593,20 +592,59 @@ internal class Probe(private val portal: Portal) {
         return Rect(0, (device.displayHeight * 0.07).toInt(), device.displayWidth, island)
     }
 
-    fun tap(node: Node, across: Float = 0.5f) {
-        val box = node.bounds
-        device.click(box.left + (box.width() * across).toInt(), box.centerY())
+    fun tap(node: Node, across: Float = 0.5f): Boolean {
+        val target = steady(node)
+        if (target == null) {
+            Log.w(TAG, "not tapping ${node.label}: it did not hold still")
+            return false
+        }
+        val x = target.bounds.left + (target.bounds.width() * across).toInt()
+        val y = target.bounds.centerY()
+        val hit = snap().nodes
+            .filter { (it.clickable || it.checkable) && it.bounds.contains(x, y) }
+            .minByOrNull { it.bounds.width().toLong() * it.bounds.height() }
+        val ours = hit == null || hit.bounds == target.bounds || hit.bounds.contains(target.bounds)
+        if (!ours || (hit?.checkable == true && !target.checkable)) {
+            Log.w(TAG, "not tapping ${target.label}: the point lies on ${hit?.label}")
+            return false
+        }
+        device.click(x, y)
         device.waitForIdle(1_000)
         SystemClock.sleep(400)
+        return true
     }
+
+    private fun steady(node: Node): Node? {
+        repeat(6) {
+            val first = locate(snap(), node)
+            SystemClock.sleep(400)
+            val second = locate(snap(), node)
+            if (first != null && second != null && first.bounds == second.bounds) return second
+        }
+        return null
+    }
+
+    private fun locate(seen: Snapshot, node: Node): Node? =
+        seen.nodes
+            .filter { it.text == node.text && it.desc == node.desc && it.cls == node.cls && it.checkable == node.checkable && it.label == node.label }
+            .minByOrNull { Math.abs(it.bounds.centerY() - node.bounds.centerY()) + Math.abs(it.bounds.centerX() - node.bounds.centerX()) }
 
     private fun swipe(area: Rect, up: Boolean, reach: Double = 0.55) {
         val x = area.centerX()
         val low = area.top + (area.height() * 0.8).toInt()
         val high = area.top + (area.height() * (0.8 - reach)).toInt()
-        if (up) device.swipe(x, low, x, high, 25) else device.swipe(x, high, x, low, 25)
+        if (up) device.swipe(x, low, x, high, 60) else device.swipe(x, high, x, low, 60)
         device.waitForIdle(500)
+        var before = layout(snap())
+        repeat(8) {
+            SystemClock.sleep(350)
+            val now = layout(snap())
+            if (now == before) return
+            before = now
+        }
     }
+
+    private fun layout(seen: Snapshot): List<String> = seen.nodes.map { "${it.text}|${it.desc}|${it.bounds.top}" }
 
     fun settle(limitMs: Long = 30_000): Snapshot {
         val end = SystemClock.uptimeMillis() + limitMs
