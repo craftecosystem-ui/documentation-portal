@@ -142,7 +142,7 @@ fun UsageScreen(
             }
             routes?.window?.let { window ->
                 Text(
-                    "${window.days} days, up to ${window.maxDays} at a time.",
+                    "${window.days.toBigDecimal().stripTrailingZeros().toPlainString()} days, up to ${window.maxDays} at a time.",
                     color = MaterialTheme.field.muted,
                     style = MaterialTheme.typography.bodySmall,
                     lineHeight = 17.sp

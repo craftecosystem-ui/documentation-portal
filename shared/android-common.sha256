@@ -22,7 +22,7 @@ a755d039e567c2de497d7a150c213e9c9b2e2ff66065c0a91e9766bb64ccf90b  android/app/sr
 fdbc3e537a52aebb930aa2d2cc89d14e78da28ba44133e3e8cf6f55fb2b46b0c  android/app/src/main/java/<pkg>/data/ToolArtisans.kt
 e143bc474a91b6c343433903da8762deca25cce713b011d234b38baab5ba7f5a  android/app/src/main/java/<pkg>/data/TranscriptInsightEditing.kt
 761b2b3727cf08958ac1efa996dd4c2afbbf8543a8c11574801336813637bfa3  android/app/src/main/java/<pkg>/data/UsageApi.kt
-22466c87f48cbf5f27feb4360454772ba31c0bc1da95884a9c53882cb32ea9da  android/app/src/main/java/<pkg>/data/UsageWire.kt
+8deea6e091312a110e19f91be578260dba26190b7b30019e96f75accfc801eb9  android/app/src/main/java/<pkg>/data/UsageWire.kt
 755f25efa6075abcd332f5d9cf8960e3e32c1d27c8501c51dd99f9033397212d  android/app/src/main/java/<pkg>/data/WorkshopTitle.kt
 efefd9ba4d967c8f1dce03c88ef00637df777484dc9c0419eaf55cd0b7694226  android/app/src/main/java/<pkg>/ui/AppMenuDrawer.kt
 0d163f13bd24def4d42cef6019fa4f7884c5ad0ddcefa9f8a836960446956e6d  android/app/src/main/java/<pkg>/ui/AppMessage.kt
@@ -58,7 +58,7 @@ f9fd4b468327999006a17d8efda17e972971ecd737b946035a16c016da9a1980  android/app/sr
 d68e2df9c2feea51957896f7018987e51e541e5feb68e4bb1c800c7f36fbd9d5  android/app/src/main/java/<pkg>/ui/UsageConsentGate.kt
 a4da616e939433182d4f020a6979f568f6103850fecb121f211050d6e22efd60  android/app/src/main/java/<pkg>/ui/UsageCopy.kt
 62cfcd3e3c410c0017b781317a6659e61ae901c1b7c85146dbce9a4e13d86fae  android/app/src/main/java/<pkg>/ui/UsageRecordingScreen.kt
-3e9edf073662d0eda65b0c3940a37dcee42aae7d172ffdf8bc747c3f2ed35052  android/app/src/main/java/<pkg>/ui/UsageScreen.kt
+b132998551fbceafa62c2b97beaadc2a321b196ca4002380ce85c8b11395c85d  android/app/src/main/java/<pkg>/ui/UsageScreen.kt
 7e08225256a5d5a736bd1b42fce112255263ac682bcb0887708bd5d3582e3402  android/app/src/main/java/<pkg>/ui/WalkthroughScreen.kt
 894089ad6f2ede27e4d59f8977062e358731a1baf7388f947e7b75b23faa5e05  android/app/src/main/java/<pkg>/workshopsetup/data/SetupDraftFile.kt
 0ad1343827ce155fce3306b61209d1b0ba4de41cbe9d403a953797b26e0581f4  android/app/src/main/java/<pkg>/workshopsetup/data/WorkshopSetupApi.kt
