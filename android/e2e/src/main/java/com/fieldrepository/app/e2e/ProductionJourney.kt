@@ -22,6 +22,7 @@ internal val PORTAL = Portal(
     recordsGroup = null,
     recordTiles = listOf("Artisan", "Product", "Process", "Tool", "Craft", "Workshop", "Questionnaire"),
     listAnchors = setOf("Or tap a recent record to read it"),
+    cameraScreens = setOf("Scan a code"),
     emptyList = Regex("^No .+ (records found|in these workshops) yet"),
     workshopTile = "Workshop",
     neverTap = setOf("Logout", "Push update to all", "Admin view"),
