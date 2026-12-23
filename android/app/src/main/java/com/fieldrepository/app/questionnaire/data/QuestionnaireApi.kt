@@ -233,6 +233,9 @@ interface QuestionnaireApi {
     @GET("media/uploads/{clientClipKey}")
     suspend fun uploadState(@Path("clientClipKey") clientClipKey: String): Response<QUploadState>
 
+    @POST("media/uploads/abandon")
+    suspend fun abandonUpload(@Body body: QUploadAbandon): Response<JsonObject>
+
     @POST("media/complete")
     suspend fun complete(@Header("Idempotency-Key") idempotencyKey: String, @Body body: QCompleteRequestWire): QRecording
 

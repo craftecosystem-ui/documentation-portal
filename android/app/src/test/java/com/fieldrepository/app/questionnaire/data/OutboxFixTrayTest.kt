@@ -56,6 +56,8 @@ class OutboxFixTrayTest {
         outbox.discardStep("c-1", stuck.id)
         assertTrue(outbox.unit("c-1")!!.failedSteps.isEmpty())
         assertFalse(file.exists())
+        outbox.sync(server, "u1")
+        assertTrue("the server is told the take was discarded", "abandon:k2" in server.calls)
     }
 
     @Test fun `a conflicted answer offers P9, and Keep mine resends on top of the server's version`() = runBlocking {

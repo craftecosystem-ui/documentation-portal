@@ -38,6 +38,7 @@ object StepKind {
     const val ANSWERS = "ANSWERS"
     const val FINISH = "FINISH"
     const val SESSION_PATCH = "SESSION_PATCH"
+    const val ABANDON = "ABANDON"
 }
 
 @Serializable
@@ -209,6 +210,7 @@ interface SessionTransport {
     suspend fun addParticipant(idempotencyKey: String, sessionId: String, artisanId: String)
     suspend fun patchParticipant(sessionId: String, artisanId: String, patch: QParticipantPatch)
     suspend fun uploadState(clientClipKey: String): QUploadState?
+    suspend fun abandonUpload(clientClipKey: String)
     suspend fun presign(body: QPresignRequest): QPresignResponse
     suspend fun multipartCreate(body: QPresignRequest): QMultipartCreateResponse
     suspend fun presignParts(objectKey: String, uploadId: String, partNumbers: List<Int>): Map<Int, String>
@@ -517,8 +519,15 @@ class SessionOutbox(
     }
 
     suspend fun discardStep(clientKey: String, stepId: String) = mutate(clientKey) { unit ->
-        unit.steps.firstOrNull { it.id == stepId }?.clip?.localPath?.let { File(it).delete() }
-        unit.copy(steps = unit.steps.filterNot { it.id == stepId })
+        val step = unit.steps.firstOrNull { it.id == stepId } ?: return@mutate unit
+        step.clip?.localPath?.let { File(it).delete() }
+        val abandon = step.clip?.takeIf { step.state != StepState.DONE && unit.sessionId != null }?.let {
+            SessionStep(
+                newKey(), StepKind.ABANDON, clock().toString(), newKey(),
+                bodyJson = outboxJson.encodeToString(QUploadAbandon.serializer(), QUploadAbandon(it.clientClipKey))
+            )
+        }
+        unit.copy(steps = unit.steps.filterNot { it.id == stepId } + listOfNotNull(abandon))
     }
 
     suspend fun resolveConflict(clientKey: String, stepId: String, artisanId: String, questionLineageId: String, keepMine: Boolean) =
@@ -582,7 +591,11 @@ class SessionOutbox(
     private suspend fun sendUnit(transport: SessionTransport, clientKey: String): PassResult {
         var sent = 0
         var unit = store.read(clientKey) ?: return PassResult(0, 0, 0)
-        val ordered = unit.ordered()
+        for (abandon in unit.steps.filter { it.kind == StepKind.ABANDON && it.state == StepState.PENDING }) {
+            if (runOne(transport, clientKey, abandon.id)) sent++
+        }
+        unit = store.read(clientKey) ?: return PassResult(sent, 0, 0)
+        val ordered = unit.ordered().filterNot { it.kind == StepKind.ABANDON }
         var index = 0
         while (index < ordered.size) {
             val step = ordered[index]
@@ -708,15 +721,24 @@ class SessionOutbox(
                 }
                 StepKind.FINISH -> {
                     val sessionId = unit.sessionId ?: return false
-                    if (unit.steps.any { it.kind != StepKind.FINISH && it.state == StepState.PENDING }) return false
+                    if (unit.steps.any { it.kind != StepKind.FINISH && it.kind != StepKind.ABANDON && it.state == StepState.PENDING }) return false
                     transport.finish(sessionId)
+                    updateStep(clientKey, stepId) { it.copy(state = StepState.DONE) }
+                }
+                StepKind.ABANDON -> {
+                    transport.abandonUpload(outboxJson.decodeFromString(QUploadAbandon.serializer(), step.bodyJson!!).clientClipKey)
                     updateStep(clientKey, stepId) { it.copy(state = StepState.DONE) }
                 }
                 else -> return false
             }
             true
         } catch (refused: PermanentStepFailure) {
-            updateStep(clientKey, stepId) { it.copy(state = StepState.FAILED, failure = refused.message, failureCode = refused.code, attempts = it.attempts + 1) }
+            updateStep(clientKey, stepId) {
+                it.copy(
+                    state = if (it.kind == StepKind.ABANDON) StepState.DONE else StepState.FAILED,
+                    failure = refused.message, failureCode = refused.code, attempts = it.attempts + 1
+                )
+            }
             false
         } catch (transient: IOException) {
             updateStep(clientKey, stepId) { it.copy(attempts = it.attempts + 1) }

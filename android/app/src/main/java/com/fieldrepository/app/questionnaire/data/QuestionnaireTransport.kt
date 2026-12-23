@@ -60,6 +60,12 @@ class QuestionnaireTransport(
             else -> throw HttpException(response)
         }
     }
+    override suspend fun abandonUpload(clientClipKey: String) {
+        call {
+            val response = api.abandonUpload(QUploadAbandon(clientClipKey))
+            if (!response.isSuccessful && (response.code() != 404 || v2SwitchedOff())) throw HttpException(response)
+        }
+    }
     override suspend fun presign(body: QPresignRequest): QPresignResponse = call { api.presign(body) }
     override suspend fun multipartCreate(body: QPresignRequest): QMultipartCreateResponse = call { api.multipartCreate(body) }
     override suspend fun presignParts(objectKey: String, uploadId: String, partNumbers: List<Int>): Map<Int, String> = call {

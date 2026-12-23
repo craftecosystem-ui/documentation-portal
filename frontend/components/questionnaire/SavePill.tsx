@@ -8,7 +8,7 @@ import { clipUploadState, type ClipStep, type Step } from "@/lib/questionnaire/q
 export type SaveState = { kind: "SAVED" } | { kind: "UPLOADING"; count: number; percent: number } | { kind: "WAITING" } | { kind: "FAILED" };
 
 export function saveState(steps: Step[], progress: Record<string, number>, online: boolean): SaveState {
-  const open = steps.filter((s) => s.status !== "DONE");
+  const open = steps.filter((s) => s.status !== "DONE" && s.kind !== "abandon");
   if (open.some((s) => s.status === "FAILED" || (s.kind === "clip" && s.error && s.error !== "MISSING_FILE" && online))) return { kind: "FAILED" };
   const clips = open.filter((s): s is ClipStep => s.kind === "clip" && s.error !== "MISSING_FILE");
   if (!open.length) return { kind: "SAVED" };

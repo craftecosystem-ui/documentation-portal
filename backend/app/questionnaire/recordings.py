@@ -277,7 +277,13 @@ async def _intent_for(client: Any, payload: Any, user: Any) -> dict[str, Any]:
     return await _intent_row(client, payload.clientClipKey) or {}
 
 
+def _refuse_abandoned(intent: dict[str, Any] | None) -> None:
+    if intent and intent.get("closedAt") and not intent.get("mediaFileId"):
+        fail("NOT_FOUND", "This take was discarded, so it is not sent.")
+
+
 def _closed(intent: dict[str, Any]) -> dict[str, Any] | None:
+    _refuse_abandoned(intent)
     if intent.get("closedAt"):
         return {"objectKey": str(intent["objectKey"]), "closed": True}
     return None
@@ -351,6 +357,29 @@ async def upload_state(client_clip_key: str, user: Any, *, client: Any = None) -
         "objectKey": str(intent["objectKey"]), "multipartUploadId": upload_id,
         "partSize": int(intent.get("partSize") or PART_SIZE), "partsDone": parts, "closed": intent.get("closedAt") is not None,
     }
+
+
+async def abandon(client_clip_key: str, user: Any, *, client: Any = None) -> dict[str, Any]:
+    from app.questionnaire.ports import s3
+
+    db = _db(client)
+    intent = await _intent_row(db, client_clip_key)
+    if not intent:
+        fail("NOT_FOUND", "No upload is known for that clip.")
+    if str(intent.get("uploaderId") or "") != str(user.id) and not is_content_admin(user):
+        fail("FORBIDDEN", "This upload belongs to another user.")
+    closed = await db.execute_raw(
+        'UPDATE "MediaUploadIntent" SET "closedAt" = now(), "multipartUploadId" = NULL '
+        "WHERE \"id\" = $1 AND \"closedAt\" IS NULL AND \"expiresAt\" > (now() AT TIME ZONE 'UTC')",
+        str(intent["id"]),
+    )
+    upload_id = intent.get("multipartUploadId")
+    if closed and upload_id:
+        try:
+            await asyncio.to_thread(s3.abort_multipart_upload, str(intent["objectKey"]), str(upload_id))
+        except Exception:  # noqa: BLE001 - already gone is the expected case
+            pass
+    return {"clientClipKey": client_clip_key, "abandoned": bool(closed)}
 
 
 async def sha_lookup(payload: Any, user: Any, *, client: Any = None) -> dict[str, Any]:
@@ -557,6 +586,7 @@ async def complete(payload: Any, user: Any, *, client: Any = None, provenance: s
     if not payload.objectKey.startswith(f"media/{user.id}/"):
         fail("FORBIDDEN", "You can only complete your own uploads.")
     intent = await _intent_row(db, payload.clientClipKey)
+    _refuse_abandoned(intent)
     if intent and str(intent["objectKey"]) != payload.objectKey:
         fail("VALIDATION_FAILED", "That object is not the one this clip was signed for.", fields={"objectKey": [payload.objectKey]})
     session = await _session_for_upload(db, payload.linkedRecordId, user)

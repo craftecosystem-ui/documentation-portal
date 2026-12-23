@@ -32,6 +32,7 @@ from app.questionnaire.schemas import (
     MultipartCreateRequest as V2MultipartCreateRequest,
     PresignRequest as V2PresignRequest,
     ShaLookupRequest as V2ShaLookupRequest,
+    UploadAbandonRequest as V2UploadAbandonRequest,
 )
 from app.schemas.media import (
     MediaCompleteRequest,
@@ -394,6 +395,14 @@ async def upload_state(client_clip_key: str, current_user: Any = Depends(get_cur
 
     await require_v2()
     return await v2_recordings.upload_state(client_clip_key, current_user)
+
+
+@router.post("/uploads/abandon")
+async def abandon_upload(payload: V2UploadAbandonRequest, current_user: Any = Depends(get_current_user)) -> dict[str, Any]:
+    from app.api.routes.questionnaire_v2 import require_v2
+
+    await require_v2()
+    return await v2_recordings.abandon(payload.clientClipKey, current_user)
 
 
 @router.post("/multipart/abort")

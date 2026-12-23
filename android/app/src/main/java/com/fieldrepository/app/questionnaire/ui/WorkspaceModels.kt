@@ -110,7 +110,7 @@ object SavePillModel {
             return if (percent <= 0) SavePillState(SaveTone.WAITING, line)
             else SavePillState(SaveTone.UPLOADING, QuestionnaireCopy.takesUploadingPercent(uploading.size, percent), percent)
         }
-        if (unit.steps.any { it.state == StepState.PENDING }) return SavePillState(SaveTone.ON_PHONE, QuestionnaireCopy.t("savedOnThisPhone"))
+        if (unit.steps.any { it.state == StepState.PENDING && it.kind != StepKind.ABANDON }) return SavePillState(SaveTone.ON_PHONE, QuestionnaireCopy.t("savedOnThisPhone"))
         return SavePillState(SaveTone.SAVED, QuestionnaireCopy.t("saved"))
     }
 }

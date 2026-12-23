@@ -866,6 +866,8 @@ export function questionnaireClient(fetchJson: JsonFetcher) {
     multipartComplete: (body: { objectKey: string; uploadId: string; parts: UploadPart[] }) =>
       fetchJson<{ objectKey: string }>(`/media/multipart/complete`, json("POST", body)),
     uploadState: (clientClipKey: string) => fetchJson<UploadState>(`/media/uploads/${encodeURIComponent(clientClipKey)}`),
+    abandonUpload: (clientClipKey: string) =>
+      fetchJson<{ clientClipKey: string; abandoned: boolean }>(`/media/uploads/abandon`, json("POST", { clientClipKey })),
     shaLookup: (sha256s: string[], sessionId?: string | null) =>
       fetchJson<{ items: ShaMatch[] }>(`/media/sha-lookup`, json("POST", { sha256s: sha256s.slice(0, 50), sessionId: sessionId ?? null })).then((out) => out?.items ?? []),
     complete: (body: CompleteRequest) => fetchJson<Recording>(`/media/complete`, json("POST", body, body.clientClipKey))

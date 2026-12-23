@@ -94,6 +94,33 @@ re-presigns per attempt for whole objects.
 
 ---
 
+### 1.1 Interview takes: the upload intent, and what a discard does to it
+
+An interview take (`linkedRecordType: "questionnaire_session"`) is signed against an upload intent,
+one `MediaUploadIntent` row per `clientClipKey` (`backend/app/questionnaire/recordings.py`). The
+intent holds the object key, the uploader, the session and, above the multipart threshold, the
+storage upload id; `GET /api/media/uploads/{clientClipKey}` reads it back, so a resumed take sends
+only its missing parts. `POST /api/media/complete` closes it (`closedAt`, with the new
+`mediaFileId`). An open intent lives 30 days (`INTENT_TTL`), and while one is open and unexpired its
+session cannot be deleted (`HAS_RECORDINGS` in `delete_session`), because the take may still be on
+its way.
+
+Discarding a take that has not landed, from the outbox tray on Android or on the web, sends
+`POST /api/media/uploads/abandon` with `{"clientClipKey": "…"}` (`recordings.abandon`). Only the
+person who started the upload or a content admin may: the intent row decides, and a clip the server
+does not know is refused (404). The call closes the intent with no `mediaFileId` and aborts the
+storage multipart upload if one is open, so the discarded take no longer holds its session. An
+intent that is already closed or has expired is left as it is, and the call still succeeds
+(`"abandoned": false`). Once abandoned, the clip key is refused by presign, multipart create and
+complete (404), so a copy of the take still queued somewhere cannot land after it was discarded.
+
+On the device the discard is local and immediate: the take's file is deleted and the take leaves the
+queue. The abandon is its own outbox step (`ABANDON` on Android, `abandon` on the web) that carries
+only the clip key. It is sent straight away when the phone or browser is online and on a later pass
+when it is not, it never holds up or undoes the discard, and a refusal (another person's take, say)
+just drops the step. A take whose session never reached the server has no intent, so nothing is
+sent for it.
+
 ## 2. Android — the tactics already in place
 
 ### 2.1 Eager pre-upload

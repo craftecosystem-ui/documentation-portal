@@ -648,6 +648,10 @@ class MultipartCreateRequest(PresignRequest):
     pass
 
 
+class UploadAbandonRequest(Strict):
+    clientClipKey: str = Field(min_length=1, max_length=128)
+
+
 class PresignResponse(Strict):
     objectKey: str
     url: str

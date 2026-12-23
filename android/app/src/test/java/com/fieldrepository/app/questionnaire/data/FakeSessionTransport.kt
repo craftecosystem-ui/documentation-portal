@@ -53,6 +53,8 @@ class FakeSessionTransport : SessionTransport {
 
     override suspend fun uploadState(clientClipKey: String): QUploadState? = uploads[clientClipKey]
 
+    override suspend fun abandonUpload(clientClipKey: String) { record("abandon:$clientClipKey") }
+
     override suspend fun presign(body: QPresignRequest): QPresignResponse {
         record("presign:${body.clientClipKey}")
         return QPresignResponse(objectKey = "media/u/${body.clientClipKey}/x.m4a", url = "https://s3/${body.clientClipKey}")

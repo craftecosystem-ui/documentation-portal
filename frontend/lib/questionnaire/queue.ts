@@ -55,7 +55,8 @@ export type AnswersStep = {
   conflicts?: AnswerResult[];
 };
 export type DetailsStep = { kind: "details"; status: StepStatus; key: string; version: number; recordBy: RecordBy; force?: boolean; error?: string };
-export type Step = SessionStep | ParticipantStep | ClipStep | AnswersStep | DetailsStep;
+export type AbandonStep = { kind: "abandon"; status: StepStatus; clientClipKey: string; error?: string };
+export type Step = SessionStep | ParticipantStep | ClipStep | AnswersStep | DetailsStep | AbandonStep;
 
 export type SessionUnit = {
   id: string;
@@ -89,6 +90,7 @@ export type QueueApi = Pick<
   | "multipartPresignParts"
   | "multipartComplete"
   | "uploadState"
+  | "abandonUpload"
   | "complete"
   | "putAnswers"
 > &
@@ -197,6 +199,8 @@ export function stepKey(step: Step): string {
       return `clip:${step.clientClipKey}`;
     case "details":
       return `details:${step.key}`;
+    case "abandon":
+      return `abandon:${step.clientClipKey}`;
     default:
       return `answers:${step.key ?? JSON.stringify(step.items)}`;
   }
@@ -211,6 +215,8 @@ function rank(step: Step): number {
       return 1;
     case "clip":
       return 2;
+    case "abandon":
+      return 4;
     default:
       return 3;
   }
@@ -421,6 +427,9 @@ export function discardStep(store: QueueStore, unitId: string, key: string): Pro
     }
     if (step.kind === "clip") void store.deleteBlob(step.blobKey).catch(() => undefined);
     const steps = current.steps.filter((s) => stepKey(s) !== key);
+    if (step.kind === "clip" && step.status !== "DONE" && current.sessionId) {
+      steps.push({ kind: "abandon", status: "PENDING", clientClipKey: step.clientClipKey });
+    }
     return steps.some((s) => s.status !== "DONE") ? { ...current, steps } : null;
   });
 }
@@ -582,6 +591,18 @@ export async function runUnit(
       }
     }
   }
+  for (const step of unit.steps) {
+    if (step.kind !== "abandon" || step.status !== "PENDING") continue;
+    try {
+      await api.abandonUpload(step.clientClipKey);
+      step.status = "DONE";
+    } catch (error) {
+      if (!isPermanent(error)) continue;
+      step.status = "DONE";
+    }
+    await persist(step);
+  }
+
   if (!unit.sessionId) return unit;
   const sessionId = unit.sessionId;
 

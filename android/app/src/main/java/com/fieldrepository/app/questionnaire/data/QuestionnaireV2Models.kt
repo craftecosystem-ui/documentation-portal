@@ -593,6 +593,9 @@ data class QMultipartPresignPartsResponse(val urls: Map<String, String> = emptyM
 data class QMultipartComplete(val objectKey: String, val uploadId: String, val parts: List<QPartDone>)
 
 @Serializable
+data class QUploadAbandon(val clientClipKey: String)
+
+@Serializable
 data class QUploadState(
     val objectKey: String,
     val multipartUploadId: String? = null,
