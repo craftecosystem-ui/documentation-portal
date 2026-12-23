@@ -199,7 +199,7 @@ export default function QuestionnairesLibraryPage() {
       {report ? <UploadReport report={report} className="mb-5" /> : null}
 
       <section className="panel mb-5 grid gap-4 p-4">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div data-forms-tabs>
           <SegmentedChoice
             label="Forms"
@@ -211,7 +211,7 @@ export default function QuestionnairesLibraryPage() {
             }}
           />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 md:w-[28rem]">
+          <div className="grid gap-3 sm:grid-cols-2 lg:w-[28rem]">
             {tab === "workshop" ? (
               <SearchableSelect
                 value={workshopId}

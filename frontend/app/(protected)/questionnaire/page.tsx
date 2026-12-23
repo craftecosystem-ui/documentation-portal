@@ -45,7 +45,7 @@ import {
 import { QuestionHelpText, RequiredByInstrument } from "@/components/questionnaires/QuestionHelpText";
 import { RowActions, rowAction } from "@/components/RowActions";
 import { SearchInput } from "@/components/SearchInput";
-import { EMPTY_FUNNEL, FunnelFilters, type FunnelValue } from "@/components/FunnelFilters";
+import { EMPTY_FUNNEL, FunnelEmptyState, FunnelFilters, type FunnelValue, type FunnelWorkshop } from "@/components/FunnelFilters";
 import { StatusBadge, statusLabel } from "@/components/StatusBadge";
 import { Accordion } from "@/components/ui/Accordion";
 import { MultiSelectDropdown } from "@/components/ui/Dropdown";
@@ -279,6 +279,7 @@ function QuestionnairePageBody() {
   const [page, setPage] = useState(1);
   const [funnel, setFunnel] = useState<FunnelValue>(EMPTY_FUNNEL);
   const [funnelReady, setFunnelReady] = useState(false);
+  const [funnelWorkshop, setFunnelWorkshop] = useState<FunnelWorkshop | null>(null);
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [completeness, setCompleteness] = useState<CompletenessValue>("");
@@ -298,6 +299,13 @@ function QuestionnairePageBody() {
   const restoreListScroll = listReturn.restoreScroll;
   useEffect(() => restoreListScroll(Boolean(data)), [data, restoreListScroll]);
   const rememberPlace = () => listReturn.remember({ query: searchQuery, page, funnel, completeness });
+
+  function onFunnelChange(next: FunnelValue) {
+    setFunnel(next);
+    setFunnelReady(true);
+    setPage(restoredPage.current ?? 1);
+    restoredPage.current = null;
+  }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<QuestionnaireInterview | null>(null);
@@ -1631,12 +1639,8 @@ function QuestionnairePageBody() {
       <div className="mb-4 grid gap-3">
         <FunnelFilters
           value={funnel}
-          onChange={(next) => {
-            setFunnel(next);
-            setFunnelReady(true);
-            setPage(restoredPage.current ?? 1);
-            restoredPage.current = null;
-          }}
+          onChange={onFunnelChange}
+          onSelectedWorkshop={setFunnelWorkshop}
           showArtisan
           restore={listReturn.restoredFunnel}
         />
@@ -1660,7 +1664,9 @@ function QuestionnairePageBody() {
           <div className="p-4 text-sm text-ink-700">Loading...</div>
         ) : data.items.length === 0 ? (
           <div className="p-4">
-            <EmptyState title="No questionnaire interviews yet" />
+            <FunnelEmptyState noun="interviews" workshop={funnelWorkshop} onShowAll={() => onFunnelChange(EMPTY_FUNNEL)}>
+              <EmptyState title="No questionnaire interviews yet" />
+            </FunnelEmptyState>
           </div>
         ) : (
           <div className="overflow-x-auto">
