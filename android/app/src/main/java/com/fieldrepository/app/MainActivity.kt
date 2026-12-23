@@ -3829,17 +3829,15 @@ private fun startEagerUpload(
     media.stagedProgress = media.stagedProgress + (uri to 0f)
     val deferred = AppScope.io.async {
         var lastPct = -1
-        com.fieldrepository.app.data.whileAttended {
-            attempt {
-                repository.preuploadObject(context, uri) { sent, total ->
-                    val pct = if (total > 0L) ((sent * 100) / total).toInt() else 0
-                    if (pct != lastPct) {
-                        lastPct = pct
-                        media.stagedProgress = media.stagedProgress + (uri to pct / 100f)
-                    }
-                }.also { com.fieldrepository.app.data.StagedObjects.keep(uri.toString(), it) }
-            }.getOrNull()
-        }
+        attempt {
+            repository.preuploadObject(context, uri) { sent, total ->
+                val pct = if (total > 0L) ((sent * 100) / total).toInt() else 0
+                if (pct != lastPct) {
+                    lastPct = pct
+                    media.stagedProgress = media.stagedProgress + (uri to pct / 100f)
+                }
+            }.also { com.fieldrepository.app.data.StagedObjects.keep(uri.toString(), it) }
+        }.getOrNull()
     }
     media.stagedDeferred[uri] = deferred
     uiScope.launch {

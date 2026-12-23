@@ -196,21 +196,23 @@ WorkManager's growing backoff; one that moved nothing backs off as before. While
 the app, even when the one-time request was lost to a force-stop reschedule; the first pass that leaves
 nothing waiting cancels it.
 
-**Outbox passes and early uploads stop when nothing keeps the app awake.** Android freezes an app
-about 10 s after nothing keeps it running (no screen, no job, no service), and a transfer in flight
-then stalls until something wakes it. `data/AttendedWork.kt` asks the system whether the app's
-process is in that state (`processAttended`). A pass started from the outbox tray, while the person
-is looking at it, runs in `whileAttended`: once the app has been left alone for 4 s the pass is
-cancelled, the part in flight with it, and the worker is scheduled (`syncOutboxFromScreen`), so the
-transfer carries on there. A file uploaded early while its form is open (`preuploadObject`) stops
-the same way and goes up with the record when it is saved. WorkManager can also start a worker in
-the app's own process with no job behind it (its in-process scheduler, which is how a request
-enqueued in the background, or re-enqueued after a force-stop, ran unattended and froze). A worker
-its job started is handed the job's network, and WorkManager stops it when the job ends. One started
-without that network (Android 9 and later) therefore waits up to 4 s for its job to attach
-(`awaitAttended`) and runs its pass in `whileAttended`; a worker left alone hands back with
-`Result.retry()`, which schedules a real job, so the work is never left marked running with nothing
-to run it, and the next pass sends only the missing parts.
+**Outbox passes stop when nothing keeps the app awake.** Android freezes an app about 10 s after
+nothing keeps it running (no screen, no job, no service), and a transfer in flight then stalls until
+something wakes it. `data/AttendedWork.kt` asks the system whether the app's process is in that
+state (`processAttended`). A pass started from the outbox tray, while the person is looking at it,
+runs in `whileAttended`: once the app has been left alone for 4 s the pass is cancelled, the part in
+flight with it, and the worker is scheduled (`syncOutboxFromScreen`), so the transfer carries on
+there. A file uploaded early while its form is open (`preuploadObject`) is not guarded: the app is
+often left alone behind the camera or the picker it opened, and a cancelled early upload would start
+again from the first byte at Save, while one that freezes simply fails when the app wakes and the
+file goes up with the record. WorkManager can also start a worker in the app's own process with no
+job behind it (its in-process scheduler, which is how a request enqueued in the background, or
+re-enqueued after a force-stop, ran unattended and froze). A worker its job started is handed the
+job's network, and WorkManager stops it when the job ends. One started without that network (Android
+9 and later) therefore waits up to 4 s for its job to attach (`awaitAttended`) and runs its pass in
+`whileAttended`; a worker left alone hands back with `Result.retry()`, which schedules a real job,
+so the work is never left marked running with nothing to run it, and the next pass sends only the
+missing parts.
 
 ### 2.6 Idempotent completion
 
