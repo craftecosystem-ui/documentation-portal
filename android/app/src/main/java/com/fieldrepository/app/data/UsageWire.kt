@@ -118,7 +118,7 @@ data class UsageWithdrawBody(
 data class UsageWindowDto(
     val from: String = "",
     val to: String = "",
-    val days: Int = 0,
+    val days: Double = 0.0,
     val maxDays: Int = 0,
     val interval: String = "",
     val naiveDatesReadAs: String = "",
@@ -130,7 +130,7 @@ data class UsageLimitsDto(
     val maxRoutesPerRequest: Int = 0,
     val minimumIdentifiedUsers: Int = 0,
     val rowsPerWrite: Int = 0,
-    val flushIntervalSeconds: Int = 0,
+    val flushIntervalSeconds: Double = 0.0,
     val bufferCeiling: Int = 0,
     val maxTimelineBuckets: Int = 0,
     val maxTrailRows: Int = 0,
