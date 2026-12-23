@@ -146,6 +146,16 @@ saved, so the transfer overlaps the minutes spent typing.
 | fired for every newly attached uri | `MainActivity.kt` → `MediaStagingEffect` |
 | applies the final filename and links the object at save | `FieldRepository.kt` → `completeStaged` |
 | a process-lifetime scope, so a transfer survives recomposition | `data/AppScope.kt` → `AppScope.io` |
+| the transfer in flight for each uri, and its hand-over to the outbox | `data/StagedObjects.kt` → `begin / ended / adopt` |
+
+A record can be queued while its file is still pre-uploading, or after the pre-upload has finished.
+`FieldRepository.kt` → `queueOfflineEntry` then takes the transfer over in the data layer, so a form only passes
+its `OfflineMediaSpec(uri, …)`. `StagedObjects.adopt` cancels the pre-upload, waits for it to stop,
+and puts what it had into the queued file's `upload`: the finished object, or the multipart's
+upload id and the parts already sent. The drain completes that object or sends only the missing
+parts, under the one drain lock, so one file never has two uploads. A pre-upload still in its single
+PUT has nothing to carry, so the drain sends the queued copy from the start. The pre-upload's own
+coroutine ends cancelled, and a form still waiting on it gets no staged object.
 
 ### 2.2 Cleanup of staged-but-unsaved objects
 
@@ -186,8 +196,9 @@ part size, 16 MiB (`MULTIPART_PART_SIZE` in `backend/app/api/routes/media.py`).
 - Per-part retry with backoff, 3 attempts: `putPart`. Each part is signed when it is sent, and a part
   whose URL has expired (403) is re-signed once without spending one of the three attempts.
 - `Content-Type` is deliberately unset on a part — the part presign does not sign it.
-- An upload that nothing queues (an eager pre-upload, §2.1) keeps no state and **aborts on failure**,
-  so half-written parts never linger.
+- An eager pre-upload (§2.1) keeps its state in memory only. If it fails before anything queues it,
+  it **aborts**, so half-written parts never linger. If its record is queued first, the outbox takes
+  the upload over instead.
 - The file is streamed for a single PUT (`uploadResolved`); the multipart path holds one part in
   memory at a time.
 

@@ -3838,7 +3838,7 @@ private fun startEagerUpload(
                     lastPct = pct
                     media.stagedProgress = media.stagedProgress + (uri to pct / 100f)
                 }
-            }.also { com.fieldrepository.app.data.StagedObjects.keep(uri.toString(), it) }
+            }
         }.getOrNull()
     }
     media.stagedDeferred[uri] = deferred

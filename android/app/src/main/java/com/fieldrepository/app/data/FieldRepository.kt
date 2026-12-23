@@ -22,6 +22,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
@@ -1912,6 +1913,8 @@ class FieldRepository(
         val extension = originalName.substringAfterLast('.', "").takeIf { it.isNotBlank() }
         val mediaType = inferMediaType(mimeType)
         val source = withContext(Dispatchers.IO) { resolveUploadSource(context, uri) }
+        val send = StagedObjects.begin(uri.toString(), currentCoroutineContext()[Job])
+        var staged: StagedMedia? = null
         try {
             val provisional = "staged-${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(8)}" +
                 (extension?.let { ".$it" } ?: "")
@@ -1923,7 +1926,8 @@ class FieldRepository(
                 source = source,
                 linkedRecordType = null,
                 linkedRecordId = null,
-                onProgress = onProgress
+                onProgress = onProgress,
+                resume = PartResume(null) { send.progress = it }
             )
             StagedJournal.record(context, target.objectKey, target.checksum)
             return StagedMedia(
@@ -1934,10 +1938,19 @@ class FieldRepository(
                 mediaType = mediaType,
                 sizeBytes = source.size,
                 extension = extension
-            )
+            ).also { staged = it }
         } finally {
+            val mine = StagedObjects.ended(uri.toString(), send, staged)
+            send.progress?.takeIf { mine && staged == null && !it.assembled }?.let { open ->
+                withContext(NonCancellable) { val _ = attempt { abortStagedParts(open) } }
+            }
             source.cleanup()
         }
+    }
+
+    private suspend fun abortStagedParts(upload: PartUpload) {
+        api.abortMultipart(MultipartAbortRequest(upload.objectKey, upload.uploadId))
+        StagedJournal.drop(upload.objectKey)
     }
 
     private data class UploadTarget(
@@ -2288,7 +2301,7 @@ class FieldRepository(
                 location = spec.location,
                 derivedFromId = spec.derivedFromId,
                 derivation = spec.derivation
-            )
+            ).let { staged -> staged.copy(upload = StagedObjects.adopt(spec.uri.toString()) { key -> StagedJournal.checksumFor(key) }) }
         }
         OfflineOutbox.enqueue(
             context,
