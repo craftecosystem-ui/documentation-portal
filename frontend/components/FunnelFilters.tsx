@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { EmptyState } from "@/components/EmptyState";
 import { workshopOccurrenceDate } from "@/components/forms/WorkshopSelect";
 import { CraftSelect } from "@/components/forms/CraftSelect";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { listAllPages } from "@/lib/listAllPages";
+import { workshopDisplayTitle } from "@/lib/workshopTitle";
 import type { Artisan, Workshop } from "@/lib/types";
 
 export type FunnelWorkshop = Workshop & {
@@ -22,12 +24,14 @@ export function FunnelFilters({
   value,
   onChange,
   showArtisan = false,
-  restore
+  restore,
+  onSelectedWorkshop
 }: {
   value: FunnelValue;
   onChange: (next: FunnelValue, workshop: FunnelWorkshop | null) => void;
   showArtisan?: boolean;
   restore?: () => FunnelValue | null;
+  onSelectedWorkshop?: (workshop: FunnelWorkshop | null) => void;
 }) {
   const [workshops, setWorkshops] = useState<FunnelWorkshop[]>([]);
   const [artisans, setArtisans] = useState<Artisan[]>([]);
@@ -72,6 +76,10 @@ export function FunnelFilters({
   }, [showArtisan, value.craftId]);
 
   const selectedWorkshop = value.workshopId ? (workshops.find((workshop) => workshop.id === value.workshopId) ?? null) : null;
+
+  useEffect(() => {
+    onSelectedWorkshop?.(selectedWorkshop);
+  }, [onSelectedWorkshop, selectedWorkshop]);
 
   const workshopCraftIds = new Set(
     (selectedWorkshop?.crafts ?? [])
@@ -127,5 +135,29 @@ export function FunnelFilters({
         />
       ) : null}
     </div>
+  );
+}
+
+export function FunnelEmptyState({
+  noun,
+  workshop,
+  onShowAll,
+  children
+}: {
+  noun: string;
+  workshop: FunnelWorkshop | null;
+  onShowAll: () => void;
+  children: ReactNode;
+}) {
+  if (!workshop) return children;
+  return (
+    <EmptyState
+      title={`No ${noun} in ${workshopDisplayTitle(workshop)}`}
+      action={
+        <button type="button" className="field-button" onClick={onShowAll}>
+          Show all workshops
+        </button>
+      }
+    />
   );
 }
