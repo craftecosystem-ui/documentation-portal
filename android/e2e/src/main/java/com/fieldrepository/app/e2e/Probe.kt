@@ -545,10 +545,11 @@ internal class Probe(private val portal: Portal) {
                 break
             }
             if (!press(row, name, feature, 0.3f)) return null
-            if (settle().words == seen.words) {
+            if (waitFor(15_000) { it.words != seen.words } == null) {
                 note(name, "FAIL", "tapping \"${row.title.take(60)}\" did not open it", feature, capture("$name, row did not open"))
                 return null
             }
+            settle()
         }
         note(name, if (feature != null && gapsExcused) "EXPECTED" else "FAIL", "\"$target\" could not be reached", feature, capture("$name, not reached"))
         return null
