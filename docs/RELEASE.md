@@ -72,7 +72,7 @@ timeline
 
 ## Release gate
 
-`release-gate.yml` runs by hand, after the deploy, from the commit that went out. It checks that the backend for that commit is live, then runs every real-data check against production and fails if any check fails. Every request is read-only. The screenshots, counts and expected-versus-actual tables are kept as the artifact `release-gate-<portal>-<sha>` for 90 days. The input `checks` runs only the checks it names.
+`release-gate.yml` runs by hand, after the deploy, from the commit that went out. It checks that the backend for that commit is live, then runs every real-data check against production and fails if any check fails. Every request is read-only. The repository is public, so the screenshots, counts and expected-versus-actual tables are sealed with the `RELEASE_EVIDENCE_KEY` secret (backed up in SSM as `/iit/shared/release-evidence-key`) by `scripts/ci/seal_evidence.sh` and kept as the artifact `release-gate-<portal>-<sha>` for 90 days; without the secret nothing is kept. Open one with `openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:RELEASE_EVIDENCE_KEY -in evidence.tar.gz.enc | tar -xzf -`. The production Android journey seals its evidence the same way. The input `checks` runs only the checks it names.
 
 How to add a check, the same in both repositories:
 
