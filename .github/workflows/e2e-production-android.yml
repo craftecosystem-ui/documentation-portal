@@ -1,0 +1,17 @@
+name: Android production end-to-end
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [e2e/production-android]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Dispatch probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "dispatched on ${GITHUB_REF_NAME} at ${GITHUB_SHA}"
