@@ -78,7 +78,10 @@ failed still leaves the transcript `READY`; that turn reads "Couldn't translate"
    stores the words as a new `TranscriptVersion` of `TranscriptTurn`s.
 2. **Translate + insights.** The existing TRANSCRIPT_INSIGHTS job. One Gemini pass (structured JSON,
    keyed by turn id) gives the English of every turn, the summary, the quotes and the craft terms.
-   Turns already in English are marked "Already in English" and not sent. Fallback model:
+   Turns already in English are marked "Already in English" and not sent. A turn counts as English only
+   when no other script holds at least `MIXED_SCRIPT_MIN_SHARE` (5 %) of its letters (`turns.language_script`):
+   a mostly-Latin turn that carries Devanagari, Bengali or another script takes that script's language and is
+   translated, so a code-mixed turn never reaches the English view untranslated. Fallback model:
    `gemini-3.7-flash`.
 
 Consent is re-read immediately before each external send (both jobs, and every on-demand call:

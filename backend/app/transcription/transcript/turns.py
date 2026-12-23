@@ -11,6 +11,7 @@ LOW_CONFIDENCE_LOGPROB = -1.0
 SPLIT_PAUSE_MS = 2_500
 SPLIT_AFTER_MS = 30_000
 SPLIT_HARD_MS = 120_000
+MIXED_SCRIPT_MIN_SHARE = 0.05
 _SENTENCE_END = ("।", "॥", ".", "?", "!", "؟", "|")
 
 ISO3_TO_SHORT = {
@@ -126,20 +127,40 @@ def _script_of(char: str) -> str | None:
     return None
 
 
-def dominant_script(text: str) -> str | None:
+def script_counts(text: str) -> Counter[str]:
     counts: Counter[str] = Counter()
     for char in text:
         if unicodedata.category(char)[0] in {"L", "M"}:
             script = _script_of(char)
             if script:
                 counts[script] += 1
+    return counts
+
+
+def dominant_script(text: str) -> str | None:
+    counts = script_counts(text)
     if not counts:
         return None
     return counts.most_common(1)[0][0]
 
 
+def language_script(text: str) -> str | None:
+    counts = script_counts(text)
+    if not counts:
+        return None
+    ranked = counts.most_common()
+    script = ranked[0][0]
+    if script != "Latin":
+        return script
+    total = sum(counts.values())
+    for other, letters in ranked[1:]:
+        if letters >= MIXED_SCRIPT_MIN_SHARE * total:
+            return other
+    return script
+
+
 def turn_language(text: str, detected: str | None) -> str:
-    script = dominant_script(text)
+    script = language_script(text)
     detected = detected or None
     if script is None:
         return detected or "und"
