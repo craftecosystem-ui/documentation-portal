@@ -103,8 +103,9 @@ transcript writes are never blocked; the migration's own `IF NOT EXISTS` build i
 Every answer is saved for its asker. Lists page newest first by a `<createdAt ms>~<id>` cursor,
 so the next page is never lost when the answer a page ended on is deleted or becomes unreadable. The asker can share a finished answer; it then opens for
 anyone signed in who can read every recording it drew on, checked again on each read (404
-otherwise). Content admins can open any answer. A consent change does not hide an answer already
-given. The asker or a content admin can delete it: the text, scope and citations are cleared at
+otherwise). Content admins can open any answer. When consent is refused, every saved answer that drew on a refused
+recording is cleared, field-visit reports that used it are built again, and machine theme
+suggestions on those recordings are removed. The asker or a content admin can delete it: the text, scope and citations are cleared at
 once and the empty row is removed two days later. A failed answer that sent nothing is removed
 at once.
 
