@@ -3064,6 +3064,11 @@ Counted with `count_tests.py`: 280 files and 1551 `def test_` before, 268 and 13
 | Before | 280 | 1551 | 2484 |
 | After | 268 | 1330 | 1941 |
 
+Speed changes in the same pass:
+
+- `tests/conftest.py` lowers `security.BCRYPT_ROUNDS` to 4 for the whole session (`_cheap_password_hashes`). `hash_password` reads the constant when it is called, so every password a fixture or a test sets is hashed at cost 4 instead of 12; production keeps 12. Stored hashes made at cost 12, such as the ones `test_password_hash_compat.py` and `test_auth_library_swap.py` verify, still verify at 12, and no test asserts the cost of a new hash.
+- The 100,000-row memory test moved from `test_report_xlsx.py` to `test_report_budget.py` as `test_a_production_sized_sheet_of_a_hundred_thousand_rows_stays_within_memory`, behind `REPORT_PRODUCTION=1`. It ran twice per full run before (about 53 s each, in Backend tests and in a DB shard) and now runs once, in the "Report workbook budget" job, whose budget step went from 39 s to 72 s (Checks run 51562491415 against 51523080222). Its assertions are unchanged.
+
 Decided after review:
 
 - `test_record_update_precondition.py` keeps its two route checks: every update route takes `expectedUpdatedAt` out of the body, and asks it before the audit row is written. They read the route source, but no other test holds that order on these five routes.
