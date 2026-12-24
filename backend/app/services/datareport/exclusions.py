@@ -110,8 +110,12 @@ SENSITIVE_ALLOWED = frozenset(
 
 IDENTITY_FIELDS = frozenset({"aadhaarNumber", "pehchanCardNumber"})
 
+IDENTITY_EXTRA_KEYS = frozenset({"formerPehchanCodes"})
+
 
 def identity_view(viewer: Any, row: Any, name: str, value: Any) -> Any:
+    if name == "extraMetadata" and isinstance(value, dict) and IDENTITY_EXTRA_KEYS & value.keys():
+        return {key: item for key, item in value.items() if key not in IDENTITY_EXTRA_KEYS}
     if name not in IDENTITY_FIELDS or value is None or value == "":
         return value
     from app.services.records import public_encode
