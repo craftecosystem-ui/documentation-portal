@@ -35,7 +35,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-home-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties', 'android/gradle.properties') }}
+          key: gradle-home-v2-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties', 'android/gradle.properties') }}
           lookup-only: true
 
   seed:
@@ -64,8 +64,10 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-home-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties', 'android/gradle.properties') }}
-          restore-keys: gradle-home-${{ runner.os }}-
+          key: gradle-home-v2-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties', 'android/gradle.properties') }}
+          restore-keys: |
+            gradle-home-v2-${{ runner.os }}-
+            gradle-home-${{ runner.os }}-
 
       - name: Make the Gradle wrapper executable
         run: chmod +x gradlew
@@ -88,3 +90,11 @@ jobs:
 
       - name: Build the debug, device-test, release and journey APKs
         run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :e2e:assembleDebug --console=plain
+
+      - name: Run the unit tests, so the home holds their dependencies too
+        continue-on-error: true
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:testDebugUnitTest :core-imaging:test :core-vector:test :core-pipeline:test :core-export:test :core-models:test --console=plain
+
+      - name: Lint the debug variant, so the home holds lint's outputs too
+        continue-on-error: true
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:lintDebug --console=plain

@@ -629,8 +629,10 @@ deploy gate on `main` is unchanged.
 - Checks: the database shards (`Backend integration tests` ×3 here, `Backend database tests` ×2 in
   the field repository), `Failing-first proofs`, the questionnaire unify job, the real-stack job, the
   five `… in a browser` jobs, `Report workbook budget` and the request-body contract job.
-  In the full tier `Backend tests` runs only `test_report_budget.py`, the one file that needs
-  LibreOffice, because the database shards run every other file.
+  On a pull request in the full tier `Backend tests` runs only `test_report_budget.py`, the one
+  file that needs LibreOffice, because the database shards run every other file and the deploy
+  wait accepts a pull request run only when the whole run passed (§1.1). A dispatched run still
+  runs every file there, because for a push or dispatch run the wait reads only the gating jobs.
 - All of Design fidelity.
 - `Trace runtime APK size`.
 
@@ -788,12 +790,12 @@ minutes for a hosted runner, because the organisation's 40 hosted slots are shar
 | `README check` | 8 to 10, twice per push | Pull requests only; on a pull request that leaves the kit alone it renders only the changed Markdown files. 8.7 (DR), 7.9 (FR), once per push |
 | `Google sign-in on devices`, FR `Live end-to-end specs` | ran again on every release tag | `branches: ["**"]`, so a tag push no longer starts them |
 | `Android production end-to-end` | 49.3 (DR), 45.7 (FR): one phone and one tablet job of 33 to 41 minutes | Six parts per device, balanced by estimated time, and one *Production journey verdict* job over all twelve. Measured 26.6 (DR) and 21.4 (FR), with parts waiting up to 6.3 minutes for a runner; about 21 and 18 on idle runners. Each part repeats about 2 minutes of sign-in and discovery and 3 of boot and install |
-| Gradle home | `setup-java`'s exact-key cache: a changed build file meant a cold start, and `main` held none, so each new pull request started cold | `actions/cache` keyed `gradle-home-` with that prefix as the restore key, so a job restores its ref's newest home or `main`'s; `gradle-home.yml` builds every APK the pull request jobs build when the build files change on `main`, so `main` always holds one. `publish-android.yml` only restores |
-| `Checks`, full tier | `Backend tests` ran every file the database shards ran (73 s DR, 63 s FR), and `test_report_options_matrix.py` ran three times (21 to 27 s each) | `Backend tests` runs only `test_report_budget.py` in the full tier; the shards leave out both report files, so the matrix runs once, in *Report workbook budget* |
-| Chromium's system packages | `playwright install-deps` on every browser job: 42 s (DR) and 543 s (FR) on 2026-12-24, 524 s of it the package mirror at 70 kB/s | `.github/actions/playwright-chromium` saves the `.deb` files it fetched, keyed on the runner image and the Playwright version, and installs them without the mirror on the next run |
-| Trace bench | ran on request only, so a pull request that changed the engine ran it only if someone remembered | `trace-bench.yml` runs it with `TRACE_BENCH=1` on pull requests that change the engine, in a web job and a Kotlin job, outside the gate |
+| Gradle home | `setup-java`'s exact-key cache: a changed build file meant a cold start, and `main` held none, so each new pull request started cold | `actions/cache` keyed `gradle-home-` with that prefix as the restore key, so a job restores its ref's newest home or `main`'s; `gradle-home.yml` builds every APK the pull request jobs build, and runs `lintDebug`, when the build files change on `main`, so `main` always holds one. `publish-android.yml` only restores. Measured on the next two pull request runs: the build job 4.5 and 5.6 minutes (DR, from 7.1) and 1.7 and 1.6 (FR, from 8.4); `Android Lint` 1.9 and 2.2 (DR, from 7.8) and 5.9 and 5.0 (FR, from 7.3). A key is written once, by the job that finishes first, and in DR that was `Android Lint`, so the unit tests still fetched their dependencies and a 429 from Maven Central failed a build. Since then the keys start `gradle-home-v2-`, only `build` writes one on a pull request, and every other job restores |
+| `Checks`, full tier | `Backend tests` ran every file the database shards ran (73 s DR, 63 s FR), and `test_report_options_matrix.py` ran three times (21 to 27 s each) | On a pull request `Backend tests` runs only `test_report_budget.py` in the full tier, 9 s (DR) and 11 s (FR); the shards leave out both report files, so the matrix runs once, in *Report workbook budget*. The shards' file times stay within 20 s of each other; a split by measured time would save about 7 s |
+| Chromium's system packages | `playwright install-deps` on every browser job: 42 s (DR) and 543 s (FR) on 2026-12-24, 524 s of it the package mirror at 70 kB/s | `.github/actions/playwright-chromium` saves the `.deb` files it fetched, keyed on the runner image and the Playwright version, and installs them without the mirror on the next run. The first run on image `ubuntu24/20261129.29` saved 22 packages; a run whose apt kept none saves nothing, so it never caches an empty set |
+| Trace bench | ran on request only, so a pull request that changed the engine ran it only if someone remembered | `trace-bench.yml` runs it with `TRACE_BENCH=1`, outside the gate, when the engine changed since the last commit the bench passed on in that pull request: a web job (2.8 to 4.7 minutes) and a Kotlin job (1.8 to 2.1) |
 | `android-emulator.yml` `ui` part | ran the `transcript` package, which holds no device tests | that run is gone |
-| Gradle | cold dependency and task caches, one module at a time | `org.gradle.parallel` and `org.gradle.caching` in `android/gradle.properties`. A cold build measured the same with them; they pay off once the Gradle home below holds a build cache |
+| Gradle | cold dependency and task caches, one module at a time | `org.gradle.parallel` and `org.gradle.caching` in `android/gradle.properties`. A cold build measured the same with them; with the Gradle home restored, `compileDebugKotlin` took 0.2 to 0.3 minutes instead of 2.8 to 4.4 |
 
 What stays as it was, on purpose:
 

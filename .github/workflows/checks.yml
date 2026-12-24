@@ -242,6 +242,7 @@ jobs:
         env:
           REQUIRE_LIBREOFFICE: "1"
           TIER: ${{ needs.changes.outputs.tier }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -uo pipefail
 
@@ -251,10 +252,10 @@ jobs:
           status=0
           targets=()
           floor=900
-          if [ "${TIER:-full}" != "fast" ]; then
+          if [ "${TIER:-full}" != "fast" ] && [ "${EVENT:-}" = pull_request ]; then
             targets=(tests/test_report_budget.py)
             floor=1
-            echo "Full tier: the database shards run every other file, so this job runs only the file that needs LibreOffice."
+            echo "Full tier on a pull request: the database shards run every other file and the deploy wait needs the whole run green, so this job runs only the file that needs LibreOffice."
           fi
           if ! python -m pytest -rf --durations=15 "${targets[@]}" | tee pytest-output.log; then
             status=1

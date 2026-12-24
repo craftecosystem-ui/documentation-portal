@@ -448,17 +448,16 @@ internal class Probe(private val portal: Portal) {
     }
 
     private fun tileUpdate(tile: String): Node? {
-        val group = portal.recordsGroup
+        val group = portal.recordsGroup ?: return scrollTo(tile)?.let { nearest(snap(), it, UPDATE) }
         repeat(3) { _ ->
-            val toggle = group?.let { pattern -> scrollToNode { pattern.containsMatchIn(it.desc) } }
-            if (group != null && toggle != null && toggle.desc.startsWith("Show")) {
+            toTop(content())
+            val toggle = scrollToNode { group.containsMatchIn(it.desc) }
+            if (toggle != null && toggle.desc.startsWith("Show")) {
                 tap(toggle)
-                waitFor(10_000) { seen -> seen.nodes.any { group.containsMatchIn(it.desc) && it.desc.startsWith("Hide") } }
+                waitFor(10_000) { seen -> seen.nodes.any { node -> group.containsMatchIn(node.desc) && node.desc.startsWith("Hide") } }
                 settle(10_000)
             }
-            val update = scrollTo(tile)?.let { nearest(snap(), it, UPDATE) }
-            if (update != null || toggle == null) return update
-            toTop(content())
+            scrollTo(tile)?.let { label -> nearest(snap(), label, UPDATE) }?.let { return it }
         }
         return null
     }

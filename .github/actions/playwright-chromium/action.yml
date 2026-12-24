@@ -62,14 +62,24 @@ runs:
           echo "::warning::The saved system packages did not install, so they come from the package mirror instead."
         fi
         before="$(mktemp)"
-        find "$archives" -maxdepth 1 -name '*.deb' -printf '%f\n' 2>/dev/null | sort > "$before" || :
-        npx playwright install-deps chromium
+        if [ "$HOSTED" = "true" ]; then
+          echo 'Binary::apt-get::APT::Keep-Downloaded-Packages "true"; APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99-keep-playwright-debs > /dev/null
+          find "$archives" -maxdepth 1 -name '*.deb' -printf '%f\n' 2>/dev/null | sort > "$before" || :
+        fi
+        log="$(mktemp)"
+        npx playwright install-deps chromium 2>&1 | tee "$log"
         if [ "$HOSTED" = "true" ]; then
           rm -rf "$debs"
           mkdir -p "$debs"
           find "$archives" -maxdepth 1 -name '*.deb' -printf '%f\n' | sort | comm -13 "$before" - | while IFS= read -r name; do
             cp "$archives/$name" "$debs/"
           done
-          touch "$debs/complete"
-          echo "Saved $(find "$debs" -name '*.deb' | wc -l) packages for the next run on this image."
+          saved="$(find "$debs" -name '*.deb' | wc -l)"
+          if [ "$saved" -gt 0 ] || ! grep -q '^Unpacking ' "$log"; then
+            touch "$debs/complete"
+            echo "Saved ${saved} packages for the next run on this image."
+          else
+            rm -rf "$debs"
+            echo "::warning::apt installed packages but kept none in ${archives}, so nothing is saved and the next run fetches them from the mirror again."
+          fi
         fi
