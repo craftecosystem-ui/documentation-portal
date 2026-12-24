@@ -784,6 +784,7 @@ measures them.
 | `Performance bench` | 9.4 | Runs only for `backend/app` outside its scripts, the schema, the lock, `pyproject.toml`, the Prisma client generator and the bench |
 | `README check` | 8 to 10, twice per push | Pull requests only; on a pull request that leaves the kit alone it renders only the changed Markdown files |
 | `Google sign-in on devices`, FR `Live end-to-end specs` | ran again on every release tag | `branches: ["**"]`, so a tag push no longer starts them |
+| Gradle home | `setup-java`'s exact-key cache: a changed build file meant a cold start, and `main` held none, so each new pull request started cold | `actions/cache` keyed `gradle-home-` with that prefix as the restore key, so a job restores its ref's newest home or `main`'s; `gradle-home.yml` builds every APK the pull request jobs build when the build files change on `main`, so `main` always holds one. `publish-android.yml` only restores |
 | Gradle | cold dependency and task caches, one module at a time | `org.gradle.parallel` and `org.gradle.caching` in `android/gradle.properties` |
 
 What stays as it was, on purpose:
