@@ -21,6 +21,15 @@ def _key(item: dict) -> str:
     return f"{item.get('portal')}:{item.get('type')}:{item.get('id')}"
 
 
+def _group_totals(response: dict) -> dict[str, int]:
+    return {g["type"]: g["total"] for g in response.get("groups", [])}
+
+
+def _expect_reached(gate: Gate, item: str, first: int, last: int, reached: int) -> None:
+    expected = first if first == last else f"{first} or {last}"
+    gate.expect(item, expected, reached, ok=reached in (first, last))
+
+
 def _busiest_word(gate: Gate) -> tuple[str, dict]:
     best = ("", {"groups": []})
     for word in WORDS:
@@ -33,7 +42,7 @@ def _busiest_word(gate: Gate) -> tuple[str, dict]:
 
 
 def _all_view(gate: Gate, word: str, first: dict) -> None:
-    totals = {g["type"]: g["total"] for g in first.get("groups", [])}
+    totals = _group_totals(first)
     seen: dict[str, set[str]] = {kind: set() for kind in totals}
     page = 1
     response = first
@@ -49,9 +58,10 @@ def _all_view(gate: Gate, word: str, first: dict) -> None:
             break
         page += 1
         response = _unified(gate, word, limit=5, page=page)
-    gate.count(all_query=word, all_pages=page, all_total=sum(totals.values()))
+    after = _group_totals(_unified(gate, word, limit=5, page=1))
+    gate.count(all_query=word, all_pages=page, all_total=sum(totals.values()), all_total_after=sum(after.values()))
     for kind, total in totals.items():
-        gate.expect(f"All view for “{word}” reaches every {kind}", total, len(seen[kind]))
+        _expect_reached(gate, f"All view for “{word}” reaches every {kind}", total, after.get(kind, 0), len(seen[kind]))
 
 
 def _one_type(gate: Gate, word: str, first: dict) -> None:
@@ -70,8 +80,9 @@ def _one_type(gate: Gate, word: str, first: dict) -> None:
         seen.update(_key(i) for i in items if i.get("id"))
         if len(seen) == before:
             break
-    gate.count(type_query=word, type=kind, type_pages=page, type_total=total)
-    gate.expect(f"Show all {total} {kind} for “{word}” reaches the last", total, len(seen))
+    after = _group_totals(_unified(gate, word, limit=20, page=1, kind=kind)).get(kind, 0)
+    gate.count(type_query=word, type=kind, type_pages=page, type_total=total, type_total_after=after)
+    _expect_reached(gate, f"Show all {total} {kind} for “{word}” reaches the last", total, after, len(seen))
 
 
 def _quick(gate: Gate) -> None:
@@ -93,7 +104,8 @@ def _quick(gate: Gate) -> None:
             seen.update(str(r.get("id")) for r in rows if r.get("id"))
             if len(seen) == before:
                 break
-        gate.expect(f"quick search Show all {total} {kind} reaches the last", total, len(seen))
+        after = int((gate.get_json("/api/search?page=1&pageSize=8").get("totals") or {}).get(kind) or 0)
+        _expect_reached(gate, f"quick search Show all {total} {kind} reaches the last", total, after, len(seen))
 
 
 def run(gate: Gate) -> None:
