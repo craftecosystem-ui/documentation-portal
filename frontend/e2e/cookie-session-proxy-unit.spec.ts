@@ -320,6 +320,9 @@ test("only the headers the API has a use for travel on; Vercel's own, its OIDC t
       "user-agent": "Mozilla/5.0 test",
       "idempotency-key": "k-12345678",
       "x-client-app": "web",
+      "x-app-version": "web-0.0.10",
+      "x-install-id": "install-1",
+      "x-outbox-pending": "2",
       "x-forwarded-for": "203.0.113.7"
     }
   });
@@ -354,6 +357,9 @@ test("only the headers the API has a use for travel on; Vercel's own, its OIDC t
   expect(sent.get("origin")).toBe(SITE);
   expect(sent.get("idempotency-key")).toBe("k-12345678");
   expect(sent.get("x-client-app")).toBe("web");
+  expect(sent.get("x-app-version")).toBe("web-0.0.10");
+  expect(sent.get("x-install-id")).toBe("install-1");
+  expect(sent.get("x-outbox-pending")).toBe("2");
   expect(sent.get("x-forwarded-for")).toBe("203.0.113.7");
   expect(sent.get("authorization")).toBe("Bearer from-cookie");
   expect(sent.get(PROXY_SECRET_HEADER)).toBe("s3cret-for-tests-only");

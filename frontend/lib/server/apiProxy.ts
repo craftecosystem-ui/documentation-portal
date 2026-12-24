@@ -41,6 +41,10 @@ const FORWARDED_REQUEST_HEADERS = new Set([
   "x-app-version",
   "x-app-version-code",
   "x-app-platform",
+  "x-install-id",
+  "x-outbox-pending",
+  "x-outbox-failed",
+  "x-outbox-oldest",
   "x-confirm-provider",
   "x-confirm-sign-in",
   "x-sign-in-proof"

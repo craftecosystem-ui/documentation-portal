@@ -491,7 +491,11 @@ The public Android download link still points at the API directly.
 **What the API is sent: an allowlist (2026-10-18).** `upstreamHeaders` copies only the browser
 headers it names (`FORWARDED_REQUEST_HEADERS`): `content-type`, `accept*`, `range` and `if-*`,
 `user-agent`, `origin`, `x-forwarded-for`, `idempotency-key`, `x-client-app` and the sign-in
-confirmation headers. It then sets `Authorization` from the cookie and adds the two proxy headers.
+confirmation headers; the build headers `x-client-time`, `x-app-version`, `x-app-version-code` and
+`x-app-platform`, which the version gate and the versions-in-use list read; and the outbox report
+`x-install-id`, `x-outbox-pending`, `x-outbox-failed` and `x-outbox-oldest`, so Phones holding
+recordings lists browsers as well as phones. The list is the same file in both portals. It then sets
+`Authorization` from the cookie and adds the two proxy headers.
 The `Cookie` header is never sent on, and neither is anything Vercel or Next.js added on the way in.
 A new request header from a client must be added to that list, with its reason, or the API never
 sees it.
