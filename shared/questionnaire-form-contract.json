@@ -1,7 +1,12 @@
 {
   "contract": "questionnaire-capture-form",
-  "version": 3,
+  "version": 4,
   "versionNote": [
+    "VERSION 4 (24 Dec 2026) says what still checks this file. `enforcedBy` names the one test that reads",
+    "it, which holds the `fields` keys and the request keys they fill. Nothing else here is checked by a",
+    "tool: where the text below speaks of the enforcing test, that test was removed in the 2026-12-13 test",
+    "prune, so compare those parts with the screens by hand. designer-portal no longer draws a legacy form",
+    "and no longer holds a file of this name, so this is the only form described. Nothing on any screen changed.",
     "VERSION 3 (5 Nov 2026) moves the questionnaire v2 session start sheet out of this file into",
     "shared/questionnaire-start-sheet-contract.json, which both portals hold byte-identical under",
     "shared/questionnaire.sha256, because the sheet is one shared screen. Nothing on any screen changed.",
@@ -9,12 +14,11 @@
     "",
     "THIS FILE IS THIS PORTAL'S OWN. `fields` describes the legacy capture form, which stays live while",
     "the server's QUESTIONNAIRE_V2 flag is false (GET /api/questionnaire/config says which one a client",
-    "draws). designer-portal's file of the same name describes its own form, which has a workshop type and",
-    "no questionnaire picker, and its version counts that portal's history; the two numbers are not meant",
-    "to agree. The parity tooling excludes this file by name. When the legacy form is retired, `fields`",
-    "is deleted in the same commit as the screens that draw it."
+    "draws). designer-portal retired its own legacy form and holds no file of this name. The parity tooling",
+    "excludes this file by name. When the legacy form is retired here, `fields` is deleted in the same commit",
+    "as the screens that draw it."
   ],
-  "enforcedBy": "backend/tests/test_questionnaire_form_contract.py",
+  "enforcedBy": "android/app/src/test/java/com/fieldrepository/app/ui/QuestionnaireFormWiringTest.kt: the `fields` keys and the request keys they fill; nothing else here is checked by a tool",
   "authority": "frontend/app/(protected)/questionnaire/page.tsx",
   "whatThisIs": [
     "The questionnaire capture form, declared ONCE. Every client and every guide that claims to",
