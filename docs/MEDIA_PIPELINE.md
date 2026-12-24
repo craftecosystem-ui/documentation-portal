@@ -149,7 +149,7 @@ saved, so the transfer overlaps the minutes spent typing.
 | fired for every newly attached uri | `MainActivity.kt` → `MediaStagingEffect` |
 | applies the final filename and links the object at save | `FieldRepository.kt` → `completeStaged` |
 | a process-lifetime scope, so a transfer survives recomposition | `data/AppScope.kt` → `AppScope.io` |
-| the transfer in flight for each uri, and its hand-over to the outbox | `data/StagedObjects.kt` → `begin / ended / adopt` |
+| the transfer in flight for each uri, what it sent if it gave up, and its hand-over to the save or the outbox | `data/StagedObjects.kt` → `begin / ended / park / adopt / unpark` |
 
 A record can be queued while its file is still pre-uploading, or after the pre-upload has finished.
 `FieldRepository.kt` → `queueOfflineEntry` then takes the transfer over in the data layer, so a form only passes
@@ -160,11 +160,20 @@ parts, under the one drain lock, so one file never has two uploads. A pre-upload
 PUT has nothing to carry, so the drain sends the queued copy from the start. The pre-upload's own
 coroutine ends cancelled, and a form still waiting on it gets no staged object.
 
+A pre-upload that gives up, offline after its retries or stopped, keeps what it sent: the
+multipart's upload id and the parts already landed stay with the file's uri (`StagedObjects.park`)
+until the form is saved or the file is dropped. A retry from the tile, a save while online
+(`uploadResolved`) and a save that queues the record (`queueOfflineEntry`) all go on from those
+parts, and a save that fails again leaves them parked for the queue. Removing the file or clearing
+the attachments aborts the multipart (`FieldRepository.kt` → `dropPreupload`). The parts are held in memory
+only: the form's attachments do not outlive the process either, and the sweep (§2.7) aborts
+whatever a dead process left open.
+
 ### 2.2 Cleanup of staged-but-unsaved objects
 
 | Situation | Handling |
 | --- | --- |
-| One attachment removed (`✕`) | await the in-flight transfer, then `deleteStaged` |
+| One attachment removed (`✕`) | await the in-flight transfer, then `deleteStaged`, or abort the parts a pre-upload that gave up had sent (`dropPreupload`) |
 | "Clear attachments" | the same, for the whole batch |
 | Capture screen dismissed without saving | `DisposableEffect { onDispose { … deleteStaged … } }` |
 | A grid-measurement photo re-captured or discarded | same path, per photo |
@@ -200,8 +209,9 @@ part size, 16 MiB (`MULTIPART_PART_SIZE` in `backend/app/api/routes/media.py`).
   whose URL has expired (403) is re-signed once without spending one of the three attempts.
 - `Content-Type` is deliberately unset on a part — the part presign does not sign it.
 - An eager pre-upload (§2.1) keeps its state in memory only. If it fails before anything queues it,
-  it **aborts**, so half-written parts never linger. If its record is queued first, the outbox takes
-  the upload over instead.
+  its parts are kept for the save (§2.1) until the file is removed, which aborts them, and the
+  sweep (§2.7) aborts what a dead process left. If its record is queued first, the outbox takes the
+  upload over instead.
 - The file is streamed for a single PUT (`uploadResolved`); the multipart path holds one part in
   memory at a time.
 
@@ -280,9 +290,8 @@ pass is cancelled, the part in flight with it, and a job is asked for, so the tr
 there. A pass stopped because its screen closed asks for the job as well. Each poll logs the
 importance it read under the `OutboxDrain` tag. A
 file uploaded early while its form is open (`preuploadObject`) is not guarded: the app is often left
-alone behind the camera or the picker it opened, and a cancelled early upload would start again from
-the first byte at Save, while one that freezes simply fails when the app wakes and the file goes up
-with the record.
+alone behind the camera or the picker it opened, and an early upload that freezes simply fails when
+the app wakes and keeps the parts it sent for the save (§2.1).
 
 ### 2.6 Idempotent completion
 

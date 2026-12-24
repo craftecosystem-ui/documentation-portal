@@ -4132,7 +4132,7 @@ private fun GridMeasurementSection(
                 val deferred = media.stagedDeferred[previous]
                 media.forget(previous)
                 media.uris = media.uris.filterNot { it == previous }
-                AppScope.io.launch { val _ = runCatching { deferred?.await()?.let { repository.deleteStaged(it.objectKey) } } }
+                AppScope.io.launch { val _ = attempt { repository.dropPreupload(previous, deferred) } }
             }
         }
         capturedUris = capturedUris + (group to uri)
@@ -4174,7 +4174,7 @@ private fun GridMeasurementSection(
         val deferred = media.stagedDeferred[uri]
         media.forget(uri)
         media.uris = media.uris.filterNot { it == uri }
-        AppScope.io.launch { val _ = runCatching { deferred?.await()?.let { repository.deleteStaged(it.objectKey) } } }
+        AppScope.io.launch { val _ = attempt { repository.dropPreupload(uri, deferred) } }
         capturedUris = capturedUris - group
         status = status - group
     }
@@ -5187,9 +5187,7 @@ private fun MediaCaptureSection(
                             val deferred = media.stagedDeferred[uri]
                             media.forget(uri)
                             media.uris = media.uris.filterNot { it == uri }
-                            AppScope.io.launch {
-                                val _ = runCatching { deferred?.await()?.let { repository.deleteStaged(it.objectKey) } }
-                            }
+                            AppScope.io.launch { val _ = attempt { repository.dropPreupload(uri, deferred) } }
                         }
                     )
                 }
@@ -5209,14 +5207,14 @@ private fun MediaCaptureSection(
                         border = BorderStroke(1.dp, tileInk.copy(alpha = TILE_OUTLINE_ALPHA)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = tileInk),
                         onClick = {
-                            val pending = media.stagedDeferred.values.toList()
+                            val pending = media.stagedDeferred.toMap()
                             media.stagedDeferred.clear()
                             media.staged = emptyMap()
                             media.stagedProgress = emptyMap()
                             media.stagedFailed = emptySet()
                             media.uris = emptyList()
                             AppScope.io.launch {
-                                pending.forEach { d -> val _ = runCatching { d.await()?.let { repository.deleteStaged(it.objectKey) } } }
+                                pending.forEach { (uri, d) -> val _ = attempt { repository.dropPreupload(uri, d) } }
                             }
                         }
                     ) { Text("Clear attachments", color = tileInk, fontWeight = FontWeight.SemiBold) }
@@ -12384,7 +12382,7 @@ private fun QuestionnaireForm(
         val deferred = qMedia.stagedDeferred[uri]
         qMedia.forget(uri)
         qMedia.uris = qMedia.uris.filterNot { it == uri }
-        AppScope.io.launch { val _ = runCatching { deferred?.await()?.let { repository.deleteStaged(it.objectKey) } } }
+        AppScope.io.launch { val _ = attempt { repository.dropPreupload(uri, deferred) } }
     }
     fun addClip(key: String, uri: Uri) {
         questionAudio = questionAudio + (key to ((questionAudio[key] ?: emptyList()) + uri))
