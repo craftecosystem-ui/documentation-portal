@@ -23,11 +23,52 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  measure:
-    name: Release APK before and after
+  changes:
+    name: Changed areas
     if: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 5
+    outputs:
+      measure: ${{ steps.diff.outputs.measure }}
+      base: ${{ steps.diff.outputs.base }}
+      head: ${{ steps.diff.outputs.head }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Does this change move what the release APK packs
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.event.pull_request.base.sha || inputs.base || 'feature/trace-engine' }}
+        run: |
+          set -euo pipefail
+          base="$(git rev-parse --verify -q "${BASE_REF}^{commit}" || git rev-parse --verify "origin/${BASE_REF}^{commit}")"
+          head="$(git rev-parse HEAD)"
+          measure=true
+          if [ "$EVENT" = pull_request ]; then
+            files="$(git diff --no-renames --name-only "${base}...${head}" -- android/app/build.gradle.kts android/app/proguard-rules.pro android/settings.gradle.kts scripts/ci/fetch_trace_runtime.sh .github/workflows/trace-runtime-apk-size.yml)"
+            other="$(git diff -U0 "${base}...${head}" -- android/app/build.gradle.kts | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ' | grep -vE '^[-+]val appVersion(Code|Name) = ' || true)"
+            if [ "$files" = "android/app/build.gradle.kts" ] && [ -z "$other" ]; then
+              measure=false
+              echo "Only the version lines of android/app/build.gradle.kts changed, which cannot move what the release APK packs, so nothing is built."
+            fi
+          fi
+          { echo "measure=${measure}"; echo "base=${base}"; echo "head=${head}"; } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Release APK at the ${{ matrix.side }}
+    needs: changes
+    if: ${{ needs.changes.outputs.measure == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [base, head]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,21 +89,19 @@ jobs:
           yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
           "$sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
 
-      - name: Build the release APK at the base and at the head
+      - name: Build the release APK
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: ${{ vars.MODEL_ARTIFACTS_REGION }}
           BUCKET: ${{ vars.MODEL_ARTIFACTS_BUCKET }}
-          BASE_REF: ${{ github.event.pull_request.base.sha || inputs.base || 'feature/trace-engine' }}
+          SIDE: ${{ matrix.side }}
+          SHA: ${{ matrix.side == 'base' && needs.changes.outputs.base || needs.changes.outputs.head }}
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/apk-size"
           mkdir -p "$out"
-          base="$(git rev-parse --verify -q "${BASE_REF}^{commit}" || git rev-parse --verify "origin/${BASE_REF}^{commit}")"
-          head="$(git rev-parse HEAD)"
-          echo "$base" > "$out/base.sha"
-          echo "$head" > "$out/head.sha"
+          echo "$SHA" > "$out/${SIDE}.sha"
           build() {
             local label="$1" sha="$2" tree="$RUNNER_TEMP/tree-$1"
             git worktree add --detach "$tree" "$sha"
@@ -80,10 +119,29 @@ jobs:
             cp "$apk" "$out/$label.apk"
             stat -c%s "$out/$label.apk" > "$out/$label.bytes"
             unzip -Z -l "$out/$label.apk" | awk '$NF ~ /^lib\// {print $NF, $4, $6}' | sort > "$out/$label.libs"
-            ./android/gradlew --stop > /dev/null 2>&1 || true
           }
-          build base "$base"
-          build head "$head"
+          build "$SIDE" "$SHA"
+          rm -f "$out/${SIDE}.apk"
+
+      - name: Upload the listing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trace-runtime-apk-size-${{ matrix.side }}
+          path: ${{ runner.temp }}/apk-size
+          retention-days: 14
+
+  measure:
+    name: Release APK before and after
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download both listings
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: trace-runtime-apk-size-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/apk-size
 
       - name: Report the sizes and refuse 32-bit ARM or x86_64 ONNX Runtime in the release APK
         run: |
