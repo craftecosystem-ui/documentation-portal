@@ -111,11 +111,12 @@ suspend fun Call.await(): Response {
 }
 
 suspend fun <T> cancelOnStop(cancel: () -> Unit, block: suspend () -> T): T = coroutineScope {
+    val finished = AtomicBoolean(false)
     val watch = launch(start = CoroutineStart.UNDISPATCHED) {
         try {
             awaitCancellation()
         } finally {
-            cancel()
+            if (!finished.get()) cancel()
         }
     }
     try {
@@ -124,6 +125,7 @@ suspend fun <T> cancelOnStop(cancel: () -> Unit, block: suspend () -> T): T = co
         coroutineContext.ensureActive()
         throw failed
     } finally {
+        finished.set(true)
         watch.cancel()
     }
 }

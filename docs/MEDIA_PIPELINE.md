@@ -175,7 +175,7 @@ whatever a dead process left open.
 | --- | --- |
 | One attachment removed (`✕`) | await the in-flight transfer, then `deleteStaged`, or abort the parts a pre-upload that gave up had sent (`dropPreupload`) |
 | "Clear attachments" | the same, for the whole batch |
-| Capture screen dismissed without saving | `DisposableEffect { onDispose { … deleteStaged … } }` |
+| Capture screen left without saving | nothing at once: a finished pre-upload stays kept and one that gave up stays parked, so the form takes either up again if it comes back to the file (`StagedObjects.kept / parked`); the sweep (§2.7) reclaims both once the process is gone |
 | A grid-measurement photo re-captured or discarded | same path, per photo |
 | `deleteStaged` itself | `FieldRepository.kt` → `deleteStaged` → `DELETE /media/object` |
 
@@ -613,6 +613,7 @@ claim all behave exactly as before, and the files are handed over only if the sa
 | Parallel files with a concurrency cap | **yes (new, 3)** | **yes (new, 3)** |
 | Stall watchdog instead of a flat timeout | **yes (new)** — 60 s per write or read, no call cap, see §2.4 | **yes (new)** |
 | Retry a part at once when the network it was sent on is lost | **yes (new)** — see §2.4 | **yes (new)** — the browser's `online`/`offline` events, see §3.4 |
+| A pre-upload that gave up hands the parts it sent to the save | **yes (new)** — see §2.1 | no — the save sends the file again, see §3.2 |
 | Safe-request retry on 502/503/504 | yes | **yes (new)** |
 | Retriable, idempotent `/complete` | server-side | **yes (new, client too)** |
 | Content checksum | **yes (new)** — see §2.8 | **yes (new)** |

@@ -1846,8 +1846,10 @@ class FieldRepository(
             originalName = originalName
         )
         val source = withContext(Dispatchers.IO) { resolveUploadSource(context, uri) }
-        var held = StagedObjects.adopt(uri.toString()) { key -> StagedJournal.checksumFor(key) }
+        var held: PartUpload? = null
         try {
+            held = StagedObjects.adopt(uri.toString()) { key -> StagedJournal.checksumFor(key) }
+            val resumed = held != null
             val send: suspend () -> MediaFileDto = {
                 val target = uploadBytesToS3(
                     context = context,
@@ -1894,6 +1896,9 @@ class FieldRepository(
             } catch (refused: HttpException) {
                 if (!refused.uploadNeverLanded()) throw refused
                 held = null
+                send()
+            } catch (gone: PartUploadGone) {
+                if (!resumed) throw gone
                 send()
             }
         } catch (failed: Throwable) {
