@@ -162,7 +162,8 @@ document's own maintenance table is for.
 `.github/workflows/readme-check.yml` extracts every mermaid block in `README.md`, `docs/**` and
 `.claude/skills/**`, renders each one with mermaid-cli on the mermaid release github.com ships, and
 fails on any that does not render. It then opens every file with a mermaid block on github.com with
-Playwright at the pushed commit, and fails when GitHub's viewer shows an error or draws no diagram,
+Playwright at the pushed commit (on a pull request that leaves the kit alone, every changed file
+that has one), and fails when GitHub's viewer shows an error or draws no diagram,
 when a label prints an HTML tag or entity raw, or when a label's text is wider than its box. Every
 block starts with the kit's `%%{init}%%` palette, with the font stack as the top-level `fontFamily`, so
 diagrams read on GitHub's light and dark themes alike and every box is sized for the font it draws

@@ -8,13 +8,6 @@ on:
       - "docs/**/*.md"
       - ".claude/skills/**"
       - ".github/workflows/readme-check.yml"
-  push:
-    paths:
-      - "README.md"
-      - "docs/readme-kit/**"
-      - "docs/**/*.md"
-      - ".claude/skills/**"
-      - ".github/workflows/readme-check.yml"
   workflow_dispatch:
 
 permissions:
@@ -37,11 +30,44 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
+
+      - name: Which Markdown files this run renders
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -uo pipefail
+          list="$RUNNER_TEMP/md-files.txt"
+          node docs/readme-kit/tools/check.mjs files | LC_ALL=C sort > "$RUNNER_TEMP/md-all.txt"
+          all=true
+          if [ "$EVENT" = pull_request ] && changed="$(git diff --no-renames --name-only --diff-filter=d "${BASE_SHA}...${HEAD_SHA}")"; then
+            if ! grep -qE '^docs/readme-kit/|^\.github/workflows/readme-check\.yml$' <<<"$changed"; then
+              all=false
+            fi
+          fi
+          if [ "$all" = true ]; then
+            cp "$RUNNER_TEMP/md-all.txt" "$list"
+            echo "Every Markdown file is rendered: this is ${EVENT}, or the kit or this workflow changed."
+          else
+            LC_ALL=C comm -12 "$RUNNER_TEMP/md-all.txt" <(LC_ALL=C sort <<<"$changed") > "$list"
+            echo "Only the $(wc -l < "$list") Markdown file(s) this pull request changed are rendered:"
+            cat "$list"
+          fi
+          mermaid=false
+          if [ "$all" = true ] || [ -n "$(xargs -r -d '\n' -a "$list" grep -lE '^ {0,3}(```|~~~)[[:space:]]*mermaid' 2>/dev/null || true)" ]; then
+            mermaid=true
+          fi
+          { echo "all=${all}"; echo "mermaid=${mermaid}"; } >> "$GITHUB_OUTPUT"
 
       - name: Kit tool tests
         run: node --test docs/readme-kit/tools/markdown.test.mjs
@@ -61,9 +87,8 @@ jobs:
 
       - name: SVGs are well-formed XML
         run: |
-          command -v xmllint >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq libxml2-utils; }
-          xargs -d '\n' -a "$RUNNER_TEMP/svgs.txt" xmllint --noout
-          echo "$(wc -l < "$RUNNER_TEMP/svgs.txt") SVG file(s) parsed by xmllint"
+          xargs -d '\n' -a "$RUNNER_TEMP/svgs.txt" python3 -c 'import sys, xml.etree.ElementTree as et; [et.parse(f) for f in sys.argv[1:]]'
+          echo "$(wc -l < "$RUNNER_TEMP/svgs.txt") SVG file(s) parsed as XML"
 
       - name: Image references and budgets
         run: node docs/readme-kit/tools/check.mjs refs
@@ -101,7 +126,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/rendered"
           status=0
-          for md in $(node docs/readme-kit/tools/check.mjs files); do
+          while IFS= read -r md; do
+            [ -n "$md" ] || continue
             html="$RUNNER_TEMP/rendered/${md//\//_}.html"
             if [ "$(wc -c < "$md")" -gt 400000 ]; then
               echo "::warning file=$md::larger than the 400 KB the Markdown API renders; its mermaid blocks are still checked above"
@@ -113,17 +139,20 @@ jobs:
               continue
             fi
             node docs/readme-kit/tools/check.mjs rendered "$html" "$md" || status=1
-          done
+          done < "$RUNNER_TEMP/md-files.txt"
           exit "$status"
 
       - name: github.com renders every mermaid block
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.scope.outputs.mermaid == 'true' }}
         env:
           RENDER_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          ALL: ${{ steps.scope.outputs.all }}
         run: |
           npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium || "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium
-          PLAYWRIGHT_DIR="$RUNNER_TEMP/pw/node_modules" node docs/readme-kit/tools/github.mjs "$RUNNER_TEMP/github"
+          only=()
+          if [ "$ALL" != true ]; then mapfile -t only < "$RUNNER_TEMP/md-files.txt"; fi
+          PLAYWRIGHT_DIR="$RUNNER_TEMP/pw/node_modules" node docs/readme-kit/tools/github.mjs "$RUNNER_TEMP/github" "${only[@]}"
 
       - name: Upload the github.com screenshots
         if: ${{ !cancelled() }}

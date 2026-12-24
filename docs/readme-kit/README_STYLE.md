@@ -403,13 +403,13 @@ and the generated `assets/` differ. Improve the kit in designer-portal first, th
 
 ## 12. CI
 
-`.github/workflows/readme-check.yml` runs on any change to `README.md`, a Markdown file under `docs/` or `.claude/skills/`, the kit or the workflow. It checks every one of those files, not only the README:
+`.github/workflows/readme-check.yml` runs on a pull request that changes `README.md`, a Markdown file under `docs/` or `.claude/skills/`, the kit or the workflow, and by hand. It checks every one of those files, not only the README, except that a pull request which leaves the kit and the workflow alone renders through `gh api markdown` and opens on github.com only the Markdown files it changed:
 
 | Step | Fails when |
 |---|---|
 | Kit assets match `kit.json` | `assets/` differs from a fresh `build.mjs` run |
 | SVG rules | over 60 KB; `<script>`, `<foreignObject>`, `<image>`, event attributes, external `href`/`url()`, `@import`, `@font-face`; no `<title>`, `aria-label` or `role="img"`; animated without a reduced-motion rule |
-| xmllint | an SVG is not well-formed XML |
+| SVGs are well-formed XML | an SVG is not well-formed XML |
 | Image references | a local image is missing, a GIF is over 3 MB, a raster is over 1 MB, a `<picture>` lacks the dark source or `alt` |
 | Mermaid | any block in `README.md`, `docs/**` or `.claude/skills/**` fails to render in mermaid-cli, run on the mermaid release github.com ships and with GitHub's `securityLevel` and layout settings; a block without `%%{init}%%` is a warning (`--strict` makes it an error) |
 | GitHub render | `gh api markdown` escapes an HTML tag, leaks a code fence, or drops a `<picture>` or mermaid block; a file over the API's 400 KB limit is skipped with a warning |
