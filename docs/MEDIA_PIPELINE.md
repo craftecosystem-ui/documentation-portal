@@ -271,10 +271,11 @@ has no such path, so both apps now drain the same way. Signing in cancels the ol
 **Outbox passes stop when nothing keeps the app awake.** Android freezes an app about 10 s after
 nothing keeps it running (no screen, no job, no service), and a transfer in flight then stalls until
 something wakes it. `data/AttendedWork.kt` reads the importance the system gives the app's process
-(`processImportance`); cached means nothing keeps it running. A pass started from the outbox tray,
-while the person is looking at it, runs in `whileAttended`: once the app has been left alone for 4 s
-the pass is cancelled, the part in flight with it, and a job is asked for (`syncOutboxFromScreen`), so
-the transfer carries on there. Each poll logs the importance it read under the `OutboxDrain` tag. A
+(`processImportance`); cached means nothing keeps it running. Every pass started on screen
+(the outbox tray's actions and the main screen's loop) runs through `screenPass`: once the app has been left alone for 4 s (`whileAttended`) the
+pass is cancelled, the part in flight with it, and a job is asked for, so the transfer carries on
+there. A pass stopped because its screen closed asks for the job as well. Each poll logs the
+importance it read under the `OutboxDrain` tag. A
 file uploaded early while its form is open (`preuploadObject`) is not guarded: the app is often left
 alone behind the camera or the picker it opened, and a cancelled early upload would start again from
 the first byte at Save, while one that freezes simply fails when the app wakes and the file goes up

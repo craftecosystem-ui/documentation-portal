@@ -1,6 +1,7 @@
 package com.fieldrepository.app.data
 
 import android.app.ActivityManager
+import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -46,5 +47,15 @@ suspend fun <T> whileAttended(handOff: () -> Unit = {}, block: suspend () -> T):
         if (!leftAlone.get() || !currentCoroutineContext().isActive) throw stopped
         handOff()
         null
+    }
+}
+
+suspend fun <T> screenPass(context: Context, block: suspend () -> T): T? {
+    val handOff = { BackgroundSync.requestSoon(context) }
+    return try {
+        whileAttended(handOff, block)
+    } catch (stopped: CancellationException) {
+        handOff()
+        throw stopped
     }
 }

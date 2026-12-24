@@ -1128,7 +1128,7 @@ private fun RepositoryApp(
         rootLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             try {
                 while (true) {
-                    val _ = attempt { repository.syncOutbox(appContext) }
+                    val _ = attempt { repository.syncOutboxFromScreen(appContext) }
                     pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
                     val _ = attempt { repository.syncNotifications(appContext) }
                     delay(if (pendingUploads > 0) 12_000L else 45_000L)

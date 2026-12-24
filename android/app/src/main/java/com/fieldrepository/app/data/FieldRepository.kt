@@ -2346,8 +2346,7 @@ class FieldRepository(
         return change + List(files) { ScreenAction.UPLOAD }
     }
 
-    suspend fun syncOutboxFromScreen(context: Context): Int =
-        whileAttended(handOff = { BackgroundSync.requestSoon(context) }) { syncOutbox(context) } ?: 0
+    suspend fun syncOutboxFromScreen(context: Context): Int = screenPass(context) { syncOutbox(context) } ?: 0
 
     suspend fun syncOutbox(context: Context): Int {
         if (sweptStagedObjects.compareAndSet(false, true)) {

@@ -93,8 +93,9 @@ job, and a network that returns asks for the job instead of syncing in the scree
 background pass runs only while its job is bound, so the app is never frozen in the middle of it;
 the platform stops the pass when the job ends. A pass that moved anything, finished or stopped,
 asks for a fresh job rather than waiting out the backoff, and while anything waits a 15-minute
-periodic job is kept to wake the app. A pass started from the outbox tray stops once the app has
-been left alone for 4 s and hands over to the job (`AttendedWork.kt`). The drain used to be a
+periodic job is kept to wake the app. A pass started on screen stops once the app has been left
+alone for 4 s, or its screen closes, and hands over to the job (`screenPass` in `AttendedWork.kt`).
+The drain used to be a
 WorkManager worker, which WorkManager could run in the app's own process with no job behind it
 (after a swipe from Recents, for one); signing in cancels its old names.
 
