@@ -17,7 +17,7 @@ import requests
 
 DEFAULT_API = "https://d2b34i3e92al6i.cloudfront.net"
 DRIVE_URL = "https://drive.usercontent.google.com/download?id={id}&export=download&confirm=t"
-DRIVE_API_URL = "https://www.googleapis.com/drive/v3/files/{id}?alt=media&acknowledgeAbuse=true&supportsAllDrives=true&key={key}"
+DRIVE_API_URL = "https://www.googleapis.com/drive/v3/files/{id}?alt=media&acknowledgeAbuse=true&supportsAllDrives=true"
 SOURCE = "google-drive-import"
 CEILING = 1_073_741_824
 TARGET = int(CEILING * 0.9)
@@ -350,13 +350,12 @@ def service_account_token() -> str | None:
 
 
 def drive_urls(drive_id: str) -> list[tuple[str, dict]]:
-    key = os.environ.get("DRIVE_API_KEY", "")
     routes: list[tuple[str, dict]] = []
     if os.environ.get("DRIVE_SA_JSON"):
         routes.append((DRIVE_SA_URL.format(id=drive_id), {"auth": "sa"}))
     routes.append((DRIVE_URL.format(id=drive_id), {}))
-    if key:
-        routes.append((DRIVE_API_URL.format(id=drive_id, key=key), {}))
+    if os.environ.get("DRIVE_API_KEY"):
+        routes.append((DRIVE_API_URL.format(id=drive_id), {"auth": "api"}))
     return routes
 
 
@@ -370,6 +369,8 @@ def download(drive_id: str, dest: Path, expected: int | None, log: Log) -> tuple
             headers = {}
             if opts.get("auth") == "sa":
                 headers["Authorization"] = f"Bearer {service_account_token()}"
+            elif opts.get("auth") == "api":
+                headers["X-goog-api-key"] = os.environ["DRIVE_API_KEY"]
             with requests.get(url, headers=headers, stream=True, timeout=(30, 600)) as response:
                 if response.status_code != 200 or "text/html" in response.headers.get("content-type", ""):
                     raise IOError(f"drive answered {response.status_code} {response.headers.get('content-type', '')[:30]}")
@@ -382,7 +383,7 @@ def download(drive_id: str, dest: Path, expected: int | None, log: Log) -> tuple
                 raise IOError(f"got {size} bytes, expected {expected}")
             return size, digest.hexdigest()
         except (requests.RequestException, IOError) as exc:
-            log("download-retry", drive=drive_id, attempt=attempt, via="sa" if opts.get("auth") else "api" if "googleapis" in url else "link", error=str(exc)[:120])
+            log("download-retry", drive=drive_id, attempt=attempt, via=opts.get("auth", "link"), error=str(exc)[:120])
             if attempt % len(urls) == len(urls) - 1:
                 time.sleep(min(30 * 2 ** (attempt // len(urls)), 300))
     raise Refused(f"could not download {drive_id}")

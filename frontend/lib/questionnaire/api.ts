@@ -689,9 +689,9 @@ export type ArtisanRecord = {
 
 export function mintKey(prefix: string): string {
   const random =
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    typeof crypto.randomUUID === "function"
       ? crypto.randomUUID()
-      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+      : Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
   return `${prefix}-${random}`;
 }
 

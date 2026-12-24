@@ -267,10 +267,8 @@ jobs:
     outputs:
       superseded: ${{ steps.poll.outputs.superseded }}
     steps:
-      - name: Checkout
+      - name: Checkout this workflow's own commit, so the wait runs only reviewed scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.gate.outputs.sha }}
 
       - name: Wait for the gating jobs, on the pull request run or the push run
         id: poll
@@ -312,8 +310,9 @@ jobs:
         with:
           node-version-file: frontend/package.json
           check-latest: true
-          cache: npm
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: frontend/package-lock.json
+          package-manager-cache: false
 
       - name: Install npm 12
         run: |

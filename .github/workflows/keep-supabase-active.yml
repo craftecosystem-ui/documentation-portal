@@ -21,7 +21,8 @@ jobs:
         with:
           node-version-file: frontend/package.json
           check-latest: true
-          cache: "npm"
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          package-manager-cache: false
 
       - name: Install keep-alive dependencies
         run: npm ci

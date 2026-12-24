@@ -85,7 +85,10 @@ commit, it ran in this repository from this repository's branch, it completed `s
 the three gating jobs `success`, a pull request into `main` from that branch has that commit as its
 head, and `compare/<that pull request's base>...<commit>` shows the base is an ancestor, so the run's
 merge ref had the same tree. Any API or `jq` failure counts as no proof, never as a pass. With a proof
-it runs `peer_checkout.sh` against `designer-portal@main`, so a lone push still stops the deploy. The
+it runs `peer_checkout.sh` against `designer-portal@main`, so a lone push still stops the deploy. Each wait job checks out its own workflow's commit, never the commit it grades, so the
+script it runs has already been reviewed onto that branch (2026-12-24, after CodeQL's
+`actions/cache-poisoning/poisonable-step`); in the frontend's wait that tree is the deployed
+commit unless `main` moved on while the backend deployed, and the peer check then reads `main`. The
 same script in `proof` mode runs in the `Changed areas` job of the push run, and when it finds the
 proof, `Backend tests` and the web job skip there. Without a proof it polls the push run as before; a
 skipped gating job is never a pass. The budget is 120 polls twenty seconds apart in the backend's wait
@@ -796,6 +799,8 @@ minutes for a hosted runner, because the organisation's 40 hosted slots are shar
 | Trace bench | ran on request only, so a pull request that changed the engine ran it only if someone remembered | `trace-bench.yml` runs it with `TRACE_BENCH=1`, outside the gate, when the engine changed since the last commit the bench passed on in that pull request: a web job (2.8 to 4.7 minutes) and a Kotlin job (1.8 to 2.1) |
 | `android-emulator.yml` `ui` part | ran the `transcript` package, which holds no device tests | that run is gone |
 | Gradle | cold dependency and task caches, one module at a time | `org.gradle.parallel` and `org.gradle.caching` in `android/gradle.properties`. A cold build measured the same with them; with the Gradle home restored, `compileDebugKotlin` took 0.2 to 0.3 minutes instead of 2.8 to 4.4 |
+| Node on the owner's runners | `setup-node`'s npm cache on `iit-fast`: *Set up Node* took 120 s (DR) and 139 s (FR), downloading 189 to 208 MB at about 1.5 MB/s, although each slot keeps a `~/.npm` of about 530 MB | Every `setup-node` step sets `cache:` to `npm` only on GitHub's runners and `package-manager-cache: false`, so `iit-fast` installs from its own `~/.npm` |
+| LibreOffice | `Backend tests` and `Report workbook budget` ran `apt-get update` and installed it on every run, 15 s and 28 to 29 s on GitHub's runners; on `iit-fast-1` a broken package source failed `Backend tests` there (exit 100) | Both skip the install when `soffice` is already on the runner, and the budget job also needs `pdftoppm` and `fonts-noto-core`; GitHub's runners install them as before |
 
 What stays as it was, on purpose:
 

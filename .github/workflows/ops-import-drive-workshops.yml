@@ -259,8 +259,9 @@ jobs:
           curl -s -m 20 https://checkip.amazonaws.com || true
           for id in 1DujrOfroA7uBuKfwRRC1wQ1c_ufFg4yC 187x3snExmrj0CAQZE6BcRv504QdyVMox 1rhYn-2Awu8M3QPQ_uaO_zihfiCotV3mv; do
             for via in api link; do
-              if [ "$via" = api ]; then url="https://www.googleapis.com/drive/v3/files/$id?alt=media&acknowledgeAbuse=true&supportsAllDrives=true&key=$DRIVE_API_KEY"; else url="https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t"; fi
-              out="$(curl -s -m 60 -r 0-299 -A 'Mozilla/5.0' -o /tmp/probe.bin -w '%{http_code} %{content_type}' "$url")"
+              key=()
+              if [ "$via" = api ]; then url="https://www.googleapis.com/drive/v3/files/$id?alt=media&acknowledgeAbuse=true&supportsAllDrives=true"; key=(-H "X-goog-api-key: $DRIVE_API_KEY"); else url="https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t"; fi
+              out="$(curl -s -m 60 -r 0-299 -A 'Mozilla/5.0' "${key[@]}" -o /tmp/probe.bin -w '%{http_code} %{content_type}' "$url")"
               head="$(head -c 300 /tmp/probe.bin | tr -c '[:print:]' ' ' | sed -e 's/<[^>]*>/ /g' -e "s/$DRIVE_API_KEY/KEY/g" | tr -s ' ' | cut -c1-200)"
               echo "$via ${id:0:6} $out :: $head"
             done

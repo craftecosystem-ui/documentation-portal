@@ -64,7 +64,8 @@ export function mediaDuration(file: File): Promise<number | null> {
     media.preload = "metadata";
     media.onloadedmetadata = () => done(Number.isFinite(media.duration) && media.duration > 0 ? Math.round(media.duration * 1000) : null);
     media.onerror = () => done(null);
-    media.src = url;
+    if (url.startsWith("blob:")) media.src = url;
+    else done(null);
   });
 }
 

@@ -79,7 +79,7 @@ async def enqueue(
     except UniqueViolationError:
         if dedupe_key is None:
             raise
-        logger.info("mail: %s message %s was already queued", kind, dedupe_key)
+        logger.info("mail: message %s was already queued", dedupe_key)
         return None
     logger.info("mail: queued %s message %s for account %s", kind, row.id, recipient_id or "-")
     return row

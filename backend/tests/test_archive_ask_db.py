@@ -50,7 +50,7 @@ class _Gemini:
         self.bodies: list[str] = []
 
     def __call__(self, url: str, **kwargs: Any) -> _Response:
-        assert "generativelanguage.googleapis.com" in url, "only Gemini may be called here"
+        assert urlsplit(url).hostname == "generativelanguage.googleapis.com", "only Gemini may be called here"
         self.bodies.append(json.dumps(kwargs.get("json"), ensure_ascii=False))
         reply = {
             "covered": True,
