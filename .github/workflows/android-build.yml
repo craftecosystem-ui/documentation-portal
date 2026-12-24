@@ -20,6 +20,10 @@ jobs:
     name: Changed areas
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
       android: ${{ steps.diff.outputs.android }}
     steps:
@@ -30,6 +34,28 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
+      - name: Checkout the release scripts
+        if: ${{ github.event_name == 'workflow_run' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Did the pull request run already build this commit
+        id: proof
+        if: ${{ github.event_name == 'workflow_run' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          WORKFLOW: android-build.yml
+          LABEL: Android build
+          GATING_JOBS: '["build","Android Lint"]'
+        run: |
+          set -uo pipefail
+          if bash scripts/ci/wait_for_checks.sh proof; then
+            echo "proven=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "proven=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Does this change touch what the Android build reads
         id: diff
         env:
@@ -37,11 +63,15 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PROVEN: ${{ steps.proof.outputs.proven }}
           PATTERN: '^android/|^\.github/workflows/android-build\.yml$|^frontend/lib/trace/|^frontend/e2e/trace-conformance-unit\.spec\.ts$|^frontend/e2e/trace-bench-unit\.spec\.ts$|^frontend/e2e/trace-resources-unit\.spec\.ts$|^scripts/tools/trace_engine_[^/]*\.py$|^trace-engine/'
         run: |
           set -uo pipefail
           android=true
-          if [ "$EVENT" != pull_request ]; then
+          if [ "$PROVEN" = true ]; then
+            android=false
+            echo "The pull request run built and tested this exact commit, so this run does not build it again."
+          elif [ "$EVENT" != pull_request ]; then
             echo "${EVENT} always builds."
           elif [ "$BASE_REF" = main ]; then
             echo "A pull request into main always builds."
@@ -124,10 +154,6 @@ jobs:
           fi
           bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:testDebugUnitTest             :core-imaging:test :core-vector:test :core-pipeline:test :core-export:test :core-models:test             --console=plain
 
-      - name: Android Lint (debug)
-        id: lint
-        run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:lintDebug --console=plain
-
       - name: Assemble the debug APK
         id: assemble
         run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleDebug --console=plain --stacktrace
@@ -144,17 +170,6 @@ jobs:
           name: app-debug-${{ github.sha }}
           path: android/app/build/outputs/apk/debug/FieldRepository_Android-App_Debug-Build_v*.apk
           if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload the lint report
-        if: ${{ always() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android-lint-report
-          path: |
-            android/app/build/reports/lint-results-debug.html
-            android/app/build/reports/lint-results-debug.xml
-          if-no-files-found: warn
           retention-days: 14
 
       - name: Upload unit-test results
@@ -178,35 +193,100 @@ jobs:
             echo "|---|---|"
             echo "| compileDebugKotlin | ${{ steps.compile.outcome }} |"
             echo "| testDebugUnitTest + core-*:test | ${{ steps.tests.outcome }} |"
-            echo "| lintDebug | ${{ steps.lint.outcome }} (errors fail the build) |"
             echo "| assembleDebug | ${{ steps.assemble.outcome }} |"
             echo "| APK | \`FieldRepository_Android-App_Debug-Build_v<version>.apk\` — debug-signed, NOT an OTA release |"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  lint:
+    name: Android Lint
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.android != 'false' }}
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 27
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "27"
+          cache: gradle
+
+      - name: Make the Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Fetch the reduced ONNX Runtime AAR and the trace test model
+        working-directory: android
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ vars.MODEL_ARTIFACTS_REGION }}
+          BUCKET: ${{ vars.MODEL_ARTIFACTS_BUCKET }}
+        run: '"$GITHUB_WORKSPACE/scripts/ci/fetch_trace_runtime.sh" app/libs app/src/androidTest/assets/trace-models'
+
+      - name: Ensure the required Android SDK packages are installed
+        run: |
+          set -euo pipefail
+          sdkmanager="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+
+      - name: Android Lint (debug)
+        id: lint
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:lintDebug --console=plain
+
+      - name: Upload the lint report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-lint-report
+          path: |
+            android/app/build/reports/lint-results-debug.html
+            android/app/build/reports/lint-results-debug.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Summarise
+        if: ${{ always() }}
+        run: |
+          {
+            echo "### Android Lint"
+            echo ""
+            echo "| step | result |"
+            echo "|---|---|"
+            echo "| lintDebug | ${{ steps.lint.outcome }} (errors fail the build) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   gate:
     name: Android gate
-    needs: [changes, build]
+    needs: [changes, build, lint]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: The build passed, or nothing it reads changed
+      - name: The build and lint passed, or nothing they read changed
         env:
           CHANGES: ${{ needs.changes.result }}
           ANDROID: ${{ needs.changes.outputs.android }}
           BUILD: ${{ needs.build.result }}
+          LINT: ${{ needs.lint.result }}
         run: |
           set -euo pipefail
-          echo "Changed areas: ${CHANGES}. Android touched: ${ANDROID:-unknown}. Build: ${BUILD}."
-          case "$BUILD" in
-            success) echo "The Android build passed." ;;
-            skipped)
-              if [ "$CHANGES" = success ] && [ "$ANDROID" = false ]; then
-                echo "Nothing the Android build reads changed."
-              else
-                echo "::error::The Android build was skipped although the change may touch it."
-                exit 1
-              fi
-              ;;
-            *) echo "::error::The Android build is ${BUILD}."; exit 1 ;;
-          esac
+          echo "Changed areas: ${CHANGES}. Android to build: ${ANDROID:-unknown}. Build: ${BUILD}. Lint: ${LINT}."
+          for result in "$BUILD" "$LINT"; do
+            case "$result" in
+              success) ;;
+              skipped)
+                if [ "$CHANGES" != success ] || [ "$ANDROID" != false ]; then
+                  echo "::error::The Android build or lint was skipped although the change may touch it."
+                  exit 1
+                fi
+                ;;
+              *) echo "::error::The Android build is ${BUILD} and lint is ${LINT}."; exit 1 ;;
+            esac
+          done
+          if [ "$BUILD" = success ]; then echo "The Android build and lint passed."; else echo "Nothing the Android build reads changed, or the pull request run already built this commit."; fi

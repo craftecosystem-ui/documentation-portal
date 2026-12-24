@@ -3,7 +3,9 @@ set -euo pipefail
 
 : "${REPO:?REPO is owner/name}"
 : "${SHA:?SHA is the commit to be shipped}"
-: "${GATING_JOBS:?GATING_JOBS is the JSON list of Checks jobs that gate a deploy}"
+: "${GATING_JOBS:?GATING_JOBS is the JSON list of the jobs that must have passed}"
+WORKFLOW="${WORKFLOW:-checks.yml}"
+LABEL="${LABEL:-Checks}"
 MODE="${1:-wait}"
 ATTEMPTS="${ATTEMPTS:-120}"
 POLL_SECONDS="${POLL_SECONDS:-20}"
@@ -81,17 +83,17 @@ detail=""
 run_id=""
 tip=""
 for attempt in $(seq 1 "$ATTEMPTS"); do
-  runs="$(gh api "${api}/workflows/checks.yml/runs?head_sha=${SHA}&per_page=30" 2>/dev/null || echo '{"workflow_runs":[]}')"
+  runs="$(gh api "${api}/workflows/${WORKFLOW}/runs?head_sha=${SHA}&per_page=30" 2>/dev/null || echo '{"workflow_runs":[]}')"
   if found="$(pull_request_proof "$runs")"; then
     read -r proof_run proof_base <<< "$found"
     if [ "$MODE" = proof ]; then
-      say "Checks run ${proof_run}, on the pull request into ${BASE_BRANCH}, proved ${SHA}."
+      say "${LABEL} run ${proof_run}, on the pull request into ${BASE_BRANCH}, proved ${SHA}."
       exit 0
     fi
     accept_proof "$proof_run" "$proof_base"
   fi
   if [ "$MODE" = proof ]; then
-    say "No successful pull request run of Checks proves ${SHA}."
+    say "No successful pull request run of ${LABEL} proves ${SHA}."
     exit 1
   fi
   candidates="$(jq -r --arg repo "$REPO" '
