@@ -23,18 +23,6 @@ offer text colour or font choices, because the stored document format can't carr
 
 ---
 
-### Process notes on Android — S
-
-**What is missing.** The Android process form has no box for the process-level notes. The web form
-has had one since 2026-09-13, and so has the designer portal's Android form ("What happens in this
-process").
-
-**What users see.** Nothing on the handset. The form loads the stored notes, keeps them in its
-unsaved-changes check and sends them back unchanged, so a handset edit never clears them; it just
-can't write them. A process recorded on the handset has no notes until someone adds them on the web.
-
----
-
 ## How this document is kept true
 
 | What | Check |

@@ -16,7 +16,7 @@ val RECORD_DICTATED: Map<RecordFormKind, Set<String>> = mapOf(
         "processUsedIn", "material",
         "suggestionsForToolImprovement", "remarks",
     ),
-    RecordFormKind.PROCESS to setOf("name", "stepName", "stepNotes"),
+    RecordFormKind.PROCESS to setOf("name", "notes", "stepName", "stepNotes"),
     RecordFormKind.MEDIA to setOf("mediaTitle", "caption"),
     RecordFormKind.LOCATION to setOf("village"),
 )

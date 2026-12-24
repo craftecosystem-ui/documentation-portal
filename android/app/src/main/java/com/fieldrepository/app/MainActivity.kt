@@ -8263,6 +8263,8 @@ private fun ProcessForm(
         }
         if (productError != null) Text(productError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 
+        TextInput("What happens in this process", notes, minLines = 3, dictate = dictates("notes"), rich = true, resetKey = editing?.id) { notes = it }
+
         AppToggle(
             label = "Pre-processes available",
             checked = preProcessAvailable,
