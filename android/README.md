@@ -48,14 +48,14 @@ ignored local override in `android/local.properties`. Three ways, simplest first
 
 ```properties
 # 1. Any emulator or USB-connected phone, after `adb reverse tcp:8000 tcp:8000`.
-#    Loopback: no extra permission, no network config edit, works for release-variant builds too.
+#    Loopback: no extra permission and no network config edit, in a debug build.
 apiBaseUrl=http://127.0.0.1:8000/api/
 
 # 2. The emulator's alias for the host computer.
 apiBaseUrl=http://10.0.2.2:8000/api/
 
 # 3. A physical device on the same Wi-Fi: run the backend on 0.0.0.0, and also add the IP to
-#    app/src/main/res/xml/network_security_config.xml temporarily (that file says how).
+#    app/src/debug/res/xml/network_security_config.xml temporarily, and do not commit it.
 apiBaseUrl=http://YOUR_COMPUTER_LAN_IP:8000/api/
 ```
 
@@ -63,7 +63,10 @@ apiBaseUrl=http://YOUR_COMPUTER_LAN_IP:8000/api/
 local-network address times out unless the app holds `ACCESS_LOCAL_NETWORK` (Settings → Apps → Field
 Repository → Permissions → Nearby devices). Debug builds declare it (`app/src/debug/AndroidManifest.xml`)
 and ask for it at launch when the API base is such an address (`ui/LocalNetworkAccess.kt`); allow it.
-Release builds never declare it, so a release-variant build aimed at your machine must use option 1.
+Release builds never declare it, and their network config allows no plain HTTP at all, so aim a
+debug build at your machine. The performance workflow's `nonMinifiedRelease` and `benchmarkRelease`
+builds keep the loopback entries in their own copies under `app/src/nonMinifiedRelease/res/xml/` and
+`app/src/benchmarkRelease/res/xml/`, so option 1 works for them.
 
 Command-line debug build:
 

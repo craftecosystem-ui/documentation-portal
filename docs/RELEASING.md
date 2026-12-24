@@ -404,9 +404,9 @@ build. The assertion exists anyway, because "cannot happen" is what the debug-si
 looked like too.
 
 > **Why not just grep for `localhost`.** Because it goes red on a correct build, and that was
-> measured rather than guessed. `android/app/src/main/res/xml/network_security_config.xml` lists
-> `localhost`, `10.0.2.2` and `127.0.0.1` as cleartext-permitted development domains and that resource
-> ships inside the APK — so the bare word is expected. The narrower `://localhost` looks safe and is
+> measured rather than guessed. The debug and performance builds' `network_security_config.xml`
+> lists `localhost`, `10.0.2.2` and `127.0.0.1` as cleartext-permitted development domains and that
+> resource ships inside those APKs — so the bare word is expected there. The narrower `://localhost` looks safe and is
 > not: a real `assembleRelease` output on this tree carries `http://localhost/` inside `classes4.dex`,
 > in **OkHttp's own string pool**, as an internal placeholder. It is in every build that links OkHttp.
 > A check that cries wolf on the happy path is a check somebody deletes, which is worse than never
