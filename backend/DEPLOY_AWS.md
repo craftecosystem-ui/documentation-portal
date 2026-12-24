@@ -495,7 +495,7 @@ but glibc (`ldd`: libc, libm, libpthread, libdl, librt, libutil).
 | `/home/ubuntu/app/venvs/py3.14-<16 hex>` | 24.04 box only: the venv the apt-based deploy built on the morning of 2026-10-09, on deadsnakes' `/usr/bin/python3.14`. The first deploy on the pinned interpreter switches away from it and names it in `venv-previous`, which keeps it until a later deploy moves on. |
 | `/home/ubuntu/app/venvs/py3.12-legacy` | 24.04 box only: the 3.12 venv every deploy before 2026-10-09 built in place, moved aside by the first 3.14 deploy and kept for rollback. |
 | `/home/ubuntu/app/venv-wanted`, `venv-previous` | The venv the last deploy built or chose, and the one `.venv` pointed at before it. |
-| `/home/ubuntu/.cache/prisma-python/nodeenv` | A symlink to `nodeenv-<version>`, the Node the Prisma CLI runs on, pinned in the deploy by `NODE_PIN` in `backend/deploy/blue_green.sh` (26.15.0 now, 26.11.1 on 2026-10-09; it had been 26.3.0, downloaded once and never refreshed). |
+| `/home/ubuntu/.cache/prisma-python/nodeenv` | A symlink to `nodeenv-<version>`, the Node the Prisma CLI runs on, pinned in the deploy by `NODE_PIN` in `backend/deploy/blue_green.sh` (26.15.1 now, 26.11.1 on 2026-10-09; it had been 26.3.0, downloaded once and never refreshed). |
 
 **On 24.04 and on 26.04:**
 

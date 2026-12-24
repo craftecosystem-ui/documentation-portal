@@ -6,7 +6,7 @@ HOME_DIR="${HOME_DIR:-/home/ubuntu}"
 SITE="${NGINX_SITE:-/etc/nginx/sites-available/fieldrepo}"
 NODE_CACHE="${NODE_CACHE:-$HOME_DIR/.cache/prisma-python}"
 CPYTHON_ROOT="${CPYTHON_ROOT:-/opt/cpython}"
-NODE_PIN="${NODE_PIN:-26.15.0}"
+NODE_PIN="${NODE_PIN:-}"
 LOG="${LOG:-$HOME_DIR/ops-logs/clear-earlier-versions.log}"
 APPLY=no
 
@@ -20,6 +20,7 @@ done
 
 say() { printf '%s\n' "$*"; }
 die() { say "refused: $*"; exit 1; }
+[ -n "$NODE_PIN" ] || die "NODE_PIN is not set. Run this through scripts/ops/run_box_clear.sh, which passes the deploy's Prisma CLI Node pin."
 real() { readlink -f "$1" 2>/dev/null || true; }
 size_of() { local s; s="$(sudo -n timeout 120 du -sh "$1" 2>/dev/null || timeout 120 du -sh "$1" 2>/dev/null || true)"; s="${s%%$'\t'*}"; echo "${s:-?}"; }
 stamp() { date -u +%Y-%m-%dT%H:%M:%SZ; }
