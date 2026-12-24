@@ -3,7 +3,7 @@ description: Installs on a self-hosted runner what GitHub's ubuntu image already
 
 inputs:
   android:
-    description: Install JDK 25 and the Android SDK with cmdline-tools latest, platform-tools, platform 37.2 and build-tools 37.0.0
+    description: Install JDK 27 and the Android SDK with cmdline-tools latest, platform-tools, platform 37.2 and build-tools 37.0.0
     required: false
     default: "false"
   emulator:
@@ -56,12 +56,12 @@ runs:
           echo "ANDROID_AVD_HOME=$slot/android-user/avd"
         } >> "$GITHUB_ENV"
 
-    - name: Install JDK 25 for sdkmanager
+    - name: Install JDK 27 for sdkmanager
       if: inputs.android == 'true' || inputs.emulator == 'true'
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: temurin
-        java-version: "25"
+        java-version: "27"
 
     - name: Reuse the Android SDK already in this slot and install only what it lacks
       id: sdk
