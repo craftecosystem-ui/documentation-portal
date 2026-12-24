@@ -392,7 +392,7 @@ export type TrayItem = {
 };
 
 export function hasUnsent(unit: SessionUnit | null | undefined): boolean {
-  return Boolean(unit?.steps.some((step) => step.status !== "DONE"));
+  return Boolean(unit?.steps.some((step) => step.status !== "DONE" && step.kind !== "abandon"));
 }
 
 export function trayItems(units: SessionUnit[]): TrayItem[] {

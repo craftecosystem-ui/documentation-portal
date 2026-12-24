@@ -122,14 +122,17 @@ step as well as a success does. Anything else, a 401 or 403 from an expired sign
 it waiting, and it is sent again on a pass after the person signs back in. A take whose session never
 reached the server has no intent, so nothing is sent for it.
 
-A session that still has anything waiting on the phone or in the browser (a take, answers, the
-finish or an abandon) is not merged or deleted from there. The menu entry stays, opens one line,
-"Send this session's takes and answers first, then merge." (or "then delete."), and offers Open
-uploads, which also starts a send. The device keeps the queue for the session until every step is
-sent, and only then drops it after a merge or a delete. The waiting steps are not moved to the
-target session: queued answers can carry the source session's id in their bodies, and the other
-steps (guests, participants, takes, the finish) were queued against the source session's people
-and state, so sending first is the safe path.
+A session that still has a take, answers or the finish waiting on the phone or in the browser is not
+merged or deleted from there. The menu entry stays, opens one line, "Send this session's takes and
+answers first, then merge." (or "then delete."), and offers Open uploads, which also starts a send.
+A waiting abandon does not hold the session. The tray never shows it, so holding the session for it
+would ask for a send over an empty tray, and it carries only the clip key, so a later pass sends it
+whether the session was merged, deleted or neither (`hasUnsent` in
+`frontend/lib/questionnaire/queue.ts` on the web). The device keeps the queue for the session until
+every step is sent, and only then drops it after a merge or a delete. The waiting steps are not
+moved to the target session: queued answers can carry the source session's id in their bodies, and
+the other steps (guests, participants, takes, the finish) were queued against the source session's
+people and state, so sending first is the safe path.
 
 ## 2. Android — the tactics already in place
 
