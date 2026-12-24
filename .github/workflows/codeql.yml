@@ -122,13 +122,15 @@ jobs:
         run: |
           set -uo pipefail
           log="$RUNNER_TEMP/compile-kotlin.log"
+          status=0
           ./gradlew :app:compileDebugKotlin \
             --no-daemon --no-build-cache --console=plain --stacktrace \
             -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
-            -Pkotlin.compiler.execution.strategy=in-process 2>&1 | tee "$log"
-          status="${PIPESTATUS[0]}"
-          [ "$status" -eq 0 ] && exit 0
-          found="$(grep -oE 'Kotlin version [0-9][0-9A-Za-z.+-]* is too recent\. CodeQL currently supports versions below [0-9][0-9.]*[0-9]' "$log" | head -n 1)"
+            -Pkotlin.compiler.execution.strategy=in-process 2>&1 | tee "$log" || status=$?
+          if [ "$status" -eq 0 ]; then
+            exit 0
+          fi
+          found="$(grep -m 1 -oE 'Kotlin version [0-9][0-9A-Za-z.+-]* is too recent\. CodeQL currently supports versions below [0-9][0-9.]*[0-9]' "$log" || true)"
           [ -n "$found" ] || exit "$status"
           kotlin="$(sed -E 's/^Kotlin version ([^ ]+) is too recent.*/\1/' <<< "$found")"
           bound="$(sed -E 's/.*supports versions below ([0-9.]+)$/\1/' <<< "$found")"
