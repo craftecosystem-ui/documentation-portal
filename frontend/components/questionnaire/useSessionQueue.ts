@@ -15,7 +15,6 @@ import {
   dropQueuedRecordBy,
   enqueueStep,
   existingSessionUnit,
-  fetchTransport,
   heldIdsToSettle,
   heldUnits,
   indexedDbQueueStore,
@@ -28,6 +27,7 @@ import {
   sendWithoutConflicts,
   sessionUnitKey,
   stampOwner,
+  storageTransport,
   unitsOwnedBy,
   withRecordBy,
   type HeldUnits,
@@ -119,7 +119,7 @@ export function drainQueue(): Promise<void> {
       do {
         again = false;
         for (const unit of await drainableUnits(getStore(), owner)) {
-          await runUnit(unit, questionnaireApi, getStore(), fetchTransport, {
+          await runUnit(unit, questionnaireApi, getStore(), storageTransport, {
             multipartThresholdBytes: config.multipartThresholdBytes,
             partSizeBytes: config.partSizeBytes,
             slowLink,

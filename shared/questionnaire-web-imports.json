@@ -59,6 +59,7 @@
     "@/components/dataExplorer/DownloadsTray",
     "@/components/dataExplorer/useDownloads",
     "@/lib/dataExplorer/contract",
-    "@/lib/dataExplorer/downloads"
+    "@/lib/dataExplorer/downloads",
+    "@/lib/partUploads"
   ]
 }

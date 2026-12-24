@@ -1,5 +1,14 @@
 import { ApiError, apiErrorMessage } from "@/lib/api";
 import { contractError, ownerKey } from "@/lib/questionnaire/api";
+import {
+  mergeParts,
+  putToStorage,
+  sendResumableParts,
+  startedUpload,
+  StoragePutError,
+  type PartResume,
+  type PartStore
+} from "@/lib/partUploads";
 import type {
   AnswerItem,
   AnswerOwner,
@@ -41,6 +50,7 @@ export type ClipStep = {
   uploadId?: string | null;
   partSize?: number;
   partsDone?: UploadPart[];
+  completeFailures?: number;
   uploaded?: boolean;
   recordingId?: string;
   attempts?: number;
@@ -77,7 +87,13 @@ export interface QueueStore {
 }
 
 export interface ByteTransport {
-  put(url: string, body: Blob, headers: Record<string, string>): Promise<{ etag: string | null }>;
+  put(url: string, body: Blob, headers: Record<string, string>, signal?: AbortSignal): Promise<{ etag: string | null }>;
+}
+
+const clipUploads = new Map<string, AbortController>();
+
+function stopClipUpload(step: Step): void {
+  if (step.kind === "clip") clipUploads.get(step.clientClipKey)?.abort();
 }
 
 export type QueueApi = Pick<
@@ -183,7 +199,10 @@ export async function claimUnits(store: QueueStore, ids: readonly string[], user
 export async function discardUnits(store: QueueStore, ids: readonly string[]): Promise<void> {
   for (const id of ids) {
     await mutateUnit(store, id, (current) => {
-      if (current) for (const s of current.steps) if (s.kind === "clip") void store.deleteBlob(s.blobKey).catch(() => undefined);
+      if (current) for (const s of current.steps) if (s.kind === "clip") {
+        stopClipUpload(s);
+        void store.deleteBlob(s.blobKey).catch(() => undefined);
+      }
       return null;
     });
   }
@@ -426,10 +445,16 @@ export function discardStep(store: QueueStore, unitId: string, key: string): Pro
     const step = current.steps.find((s) => stepKey(s) === key);
     if (!step) return current;
     if (step.kind === "session" && !current.sessionId) {
-      for (const s of current.steps) if (s.kind === "clip") void store.deleteBlob(s.blobKey).catch(() => undefined);
+      for (const s of current.steps) if (s.kind === "clip") {
+        stopClipUpload(s);
+        void store.deleteBlob(s.blobKey).catch(() => undefined);
+      }
       return null;
     }
-    if (step.kind === "clip") void store.deleteBlob(step.blobKey).catch(() => undefined);
+    if (step.kind === "clip") {
+      stopClipUpload(step);
+      void store.deleteBlob(step.blobKey).catch(() => undefined);
+    }
     const steps = current.steps.filter((s) => stepKey(s) !== key);
     if (step.kind === "clip" && step.status !== "DONE" && current.sessionId) {
       steps.push({ kind: "abandon", status: "PENDING", clientClipKey: step.clientClipKey });
@@ -470,7 +495,56 @@ export function signedParts(signed: { urls?: Record<string, string> | null }, wa
   return parts;
 }
 
-async function uploadClip(step: ClipStep, sessionId: string, api: QueueApi, store: QueueStore, transport: ByteTransport, opts: QueueOptions, persist: () => Promise<void>) {
+function clipResume(step: ClipStep, blob: Blob, partSizeBytes: number, persist: () => Promise<void>): PartResume {
+  const saved =
+    step.objectKey && step.uploadId
+      ? {
+          ...startedUpload({ objectKey: step.objectKey, uploadId: step.uploadId, partSize: step.partSize || partSizeBytes, partsDone: step.partsDone }, blob),
+          sizeBytes: step.sizeBytes,
+          completeFailures: step.completeFailures ?? 0
+        }
+      : null;
+  return {
+    saved,
+    save: async (upload) => {
+      step.objectKey = upload?.objectKey;
+      step.uploadId = upload?.uploadId;
+      step.partSize = upload?.partSize;
+      step.partsDone = upload?.partsDone;
+      step.completeFailures = upload?.completeFailures;
+      await persist();
+    }
+  };
+}
+
+function clipPartStore(api: QueueApi, request: PresignRequest, blob: Blob, partSizeBytes: number): PartStore {
+  return {
+    start: async () => {
+      const created = await api.multipartCreate(request);
+      return startedUpload({ ...created, partSize: created.partSize || partSizeBytes }, blob);
+    },
+    sign: async (upload, partNumbers) => {
+      const signed = await api.multipartPresignParts({ objectKey: upload.objectKey, uploadId: upload.uploadId, partNumbers });
+      return Object.fromEntries(signedParts(signed, partNumbers).map((part) => [String(part.partNumber), part.url]));
+    },
+    assemble: async (upload) => {
+      await api.multipartComplete({ objectKey: upload.objectKey, uploadId: upload.uploadId, parts: upload.partsDone });
+      return upload;
+    },
+    discard: async () => undefined
+  };
+}
+
+async function uploadClip(
+  step: ClipStep,
+  sessionId: string,
+  api: QueueApi,
+  store: QueueStore,
+  transport: ByteTransport,
+  opts: QueueOptions,
+  persist: () => Promise<void>,
+  signal: AbortSignal
+) {
   const blob = await store.getBlob(step.blobKey);
   if (!blob) {
     step.status = "FAILED";
@@ -506,45 +580,25 @@ async function uploadClip(step: ClipStep, sessionId: string, api: QueueApi, stor
       const signed = await api.presign(request);
       step.objectKey = signed.objectKey;
       await persist();
-      await transport.put(signed.url, blob, signed.headers);
+      await transport.put(signed.url, blob, signed.headers, signal);
       opts.onProgress?.(step.clientClipKey, 1);
       step.uploaded = true;
       await persist();
     } else if (!step.uploaded) {
-      if (!step.uploadId) {
-        const created = await api.multipartCreate(request);
-        step.objectKey = created.objectKey;
-        step.uploadId = created.uploadId;
-        if (created.partSize) step.partSize = created.partSize;
-        step.partsDone = mergeParts(step.partsDone ?? [], created.partsDone ?? []);
-        await persist();
-      }
-      const partSize = step.partSize || opts.partSizeBytes;
-      const total = Math.max(1, Math.ceil(step.sizeBytes / partSize));
-      const done = new Set((step.partsDone ?? []).map((p) => p.partNumber));
-      const missing = Array.from({ length: total }, (_, i) => i + 1).filter((n) => !done.has(n));
-      if (missing.length) {
-        const signed = await api.multipartPresignParts({ objectKey: step.objectKey!, uploadId: step.uploadId!, partNumbers: missing });
-        for (const part of signedParts(signed, missing)) {
-          const start = (part.partNumber - 1) * partSize;
-          const slice = blob.slice(start, Math.min(start + partSize, step.sizeBytes));
-          const { etag } = await transport.put(part.url, slice, {});
-          if (!etag) throw new Error("The upload server did not return a part tag.");
-          step.partsDone = mergeParts(step.partsDone ?? [], [{ partNumber: part.partNumber, etag }]);
-          opts.onProgress?.(step.clientClipKey, step.partsDone.length / total);
-          await persist();
-        }
-      }
-      await api.multipartComplete({
-        objectKey: step.objectKey!,
-        uploadId: step.uploadId!,
-        parts: [...(step.partsDone ?? [])].sort((a, b) => a.partNumber - b.partNumber)
+      await sendResumableParts({
+        file: blob,
+        resume: clipResume(step, blob, opts.partSizeBytes, persist),
+        store: clipPartStore(api, request, blob, opts.partSizeBytes),
+        transport: ({ url, body, headers, signal: cancel }) => transport.put(url, body, headers ?? {}, cancel),
+        onProgress: (sent, total) => opts.onProgress?.(step.clientClipKey, total ? sent / total : 0),
+        signal
       });
       step.uploaded = true;
       await persist();
     }
   }
 
+  signal.throwIfAborted();
   const recording = await api.complete({
     objectKey: step.objectKey!,
     clientClipKey: step.clientClipKey,
@@ -558,12 +612,6 @@ async function uploadClip(step: ClipStep, sessionId: string, api: QueueApi, stor
   opts.onRecording?.(recording);
   await persist();
   await store.deleteBlob(step.blobKey);
-}
-
-export function mergeParts(a: UploadPart[], b: UploadPart[]): UploadPart[] {
-  const byNumber = new Map<number, UploadPart>();
-  for (const part of [...a, ...b]) byNumber.set(part.partNumber, part);
-  return [...byNumber.values()].sort((x, y) => x.partNumber - y.partNumber);
 }
 
 export async function runUnit(
@@ -647,13 +695,17 @@ export async function runUnit(
       const step = clips[cursor];
       cursor += 1;
       step.attempts = (step.attempts ?? 0) + 1;
+      const controller = new AbortController();
+      clipUploads.set(step.clientClipKey, controller);
       try {
-        await uploadClip(step, sessionId, api, store, transport, opts, () => persist(step));
+        await uploadClip(step, sessionId, api, store, transport, opts, () => persist(step), controller.signal);
         if (step.error === "MISSING_FILE") await persist(step);
       } catch (error) {
         step.error = describe(error);
         if (isPermanent(error)) step.status = "FAILED";
         await persist(step);
+      } finally {
+        if (clipUploads.get(step.clientClipKey) === controller) clipUploads.delete(step.clientClipKey);
       }
     }
   }
@@ -792,9 +844,13 @@ export function indexedDbQueueStore(): QueueStore {
 }
 
 export const fetchTransport: ByteTransport = {
-  async put(url, body, headers) {
-    const response = await fetch(url, { method: "PUT", body, headers });
-    if (!response.ok) throw new Error(`Upload refused (${response.status}).`);
+  async put(url, body, headers, signal) {
+    const response = await fetch(url, { method: "PUT", body, headers, signal });
+    if (!response.ok) throw new StoragePutError("refused", { status: response.status, sentBytes: 0, totalBytes: body.size });
     return { etag: response.headers.get("etag") };
   }
+};
+
+export const storageTransport: ByteTransport = {
+  put: (url, body, headers, signal) => putToStorage({ url, body, headers, signal })
 };

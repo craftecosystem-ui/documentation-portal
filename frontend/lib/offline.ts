@@ -7,6 +7,7 @@ import { writeBody } from "@/lib/writeBody";
 import { countNoun } from "@/lib/format";
 import { editedFields } from "@/lib/recordDiff";
 import type { DerivationPayload } from "@/lib/types";
+import type { PartResume, PartUpload } from "@/lib/partUploads";
 
 const DB_NAME = "field-repo-outbox";
 const DB_VERSION = 1;
@@ -49,6 +50,7 @@ export type OutboxMediaBatch = {
   linkedRecordId?: string | null;
   derivedFromId?: string | null;
   derivation?: DerivationPayload | null;
+  uploads?: (PartUpload | null)[];
 };
 
 export function withTranscribeFlags(batch: OutboxMediaBatch): OutboxMediaBatch {
@@ -68,6 +70,23 @@ export function transcribeFlagsFor(batch: OutboxMediaBatch, subset: readonly Fil
     const position = batch.files.indexOf(file);
     return position >= 0 ? Boolean(batch.transcribe?.[position]) : false;
   });
+}
+
+export function uploadsFor(batch: OutboxMediaBatch, subset: readonly File[]): (PartUpload | null)[] {
+  return subset.map((file) => {
+    const position = batch.files.indexOf(file);
+    return position >= 0 ? (batch.uploads?.[position] ?? null) : null;
+  });
+}
+
+function narrowedBatch(batch: OutboxMediaBatch, files: File[]): OutboxMediaBatch {
+  return {
+    ...batch,
+    files,
+    transcribe: transcribeFlagsFor(batch, files),
+    spokenLanguages: files.map((file) => batch.spokenLanguages?.[batch.files.indexOf(file)] ?? null),
+    uploads: uploadsFor(batch, files)
+  };
 }
 
 export type OutboxEntry = {
@@ -164,6 +183,34 @@ function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequ
   );
 }
 
+function updateEntry(id: number, apply: (row: OutboxEntry) => OutboxEntry | null): Promise<void> {
+  return openDb().then(
+    (db) =>
+      new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(STORE, "readwrite");
+        const store = transaction.objectStore(STORE);
+        const read = store.get(id) as IDBRequest<OutboxEntry | undefined>;
+        read.onsuccess = () => {
+          const next = read.result ? apply(read.result) : null;
+          if (next) store.put(next);
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error ?? new Error("Offline outbox write failed"));
+        transaction.onabort = () => reject(transaction.error ?? new Error("Offline outbox write failed"));
+      })
+  );
+}
+
+async function saveHeldUpload(id: number, batchIndex: number, position: number, upload: PartUpload | null): Promise<void> {
+  await updateEntry(id, (row) => {
+    const batch = row.media[batchIndex];
+    if (!batch || position < 0 || position >= batch.files.length) return null;
+    const uploads = batch.files.map((_, at) => batch.uploads?.[at] ?? null);
+    uploads[position] = upload;
+    return { ...row, media: row.media.map((queued, at) => (at === batchIndex ? { ...queued, uploads } : queued)) };
+  });
+}
+
 const listeners = new Set<() => void>();
 let cache: OutboxEntry[] = [];
 
@@ -248,9 +295,25 @@ export async function queueOffline(
   await refreshOutbox();
 }
 
+const sendingEntries = new Map<number, AbortController>();
+
+function heldUploads(entry: OutboxEntry | undefined): PartUpload[] {
+  if (!entry) return [];
+  const sent = new Set(entry.uploadedBatches ?? []);
+  return entry.media.flatMap((batch, index) =>
+    sent.has(index) ? [] : (batch.uploads ?? []).filter((upload): upload is PartUpload => upload !== null)
+  );
+}
+
 export async function discardOutboxEntry(id: number): Promise<void> {
+  sendingEntries.get(id)?.abort();
+  const entry = await tx("readonly", (store) => store.get(id) as IDBRequest<OutboxEntry | undefined>);
   await tx("readwrite", (store) => store.delete(id));
   await refreshOutbox();
+  const held = heldUploads(entry);
+  if (!held.length) return;
+  const { releaseHeldUpload } = await import("@/lib/media");
+  await Promise.all(held.map((upload) => releaseHeldUpload(upload)));
 }
 
 export async function claimUnownedOutboxEntries(): Promise<void> {
@@ -273,7 +336,7 @@ export async function discardHeldOutboxEntries(): Promise<void> {
 }
 
 async function markFailure(entry: OutboxEntry, failure: string, extra: Partial<OutboxEntry> = {}): Promise<void> {
-  await tx("readwrite", (store) => store.put({ ...entry, ...extra, attempts: entry.attempts + 1, failure }));
+  await updateEntry(entry.id!, () => ({ ...entry, ...extra, attempts: entry.attempts + 1, failure }));
 }
 
 export async function resolvePossibleDuplicate(
@@ -289,7 +352,7 @@ export async function resolvePossibleDuplicate(
 }
 
 async function persistProgress(entry: OutboxEntry): Promise<void> {
-  await tx("readwrite", (store) => store.put(entry));
+  await updateEntry(entry.id!, () => entry);
 }
 
 function pendingFileCount(entry: OutboxEntry): number {
@@ -299,6 +362,11 @@ function pendingFileCount(entry: OutboxEntry): number {
 function isTransient(error: unknown): boolean {
   if (error instanceof ApiError) return error.status >= 500 || error.status === 408 || error.status === 429;
   return true;
+}
+
+function passesForNow(cause: unknown): boolean {
+  const status = (cause as { status?: unknown } | null)?.status;
+  return typeof status === "number" ? status >= 500 || status === 408 || status === 429 : true;
 }
 
 export function uploadFailureIsOffline(error: unknown): boolean {
@@ -328,6 +396,8 @@ async function runSync(): Promise<SyncResult> {
     if (entry.failure) continue;
     if (outboxEntryIsHeld(entry.ownerUserId, sessionUserId)) continue;
     const progress: OutboxEntry = { ...entry };
+    const sending = new AbortController();
+    sendingEntries.set(progress.id!, sending);
     try {
       if (progress.mediaOnly) {
         progress.created = true;
@@ -397,6 +467,15 @@ async function runSync(): Promise<SyncResult> {
             continue;
           }
           restoreSpokenLanguages(batch);
+          const uploads = uploadsFor(batch, batch.files);
+          progress.media = progress.media.map((queued, position) => (position === index ? { ...queued, uploads } : queued));
+          const resumeFor = (position: number): PartResume => ({
+            saved: uploads[position] ?? null,
+            save: async (upload) => {
+              uploads[position] = upload;
+              await saveHeldUpload(progress.id!, index, position, upload);
+            }
+          });
           const { uploadMediaBatch } = await import("@/lib/media");
           const result = await uploadMediaBatch({
             files: batch.files,
@@ -410,14 +489,31 @@ async function runSync(): Promise<SyncResult> {
             alwaysTranscribe: batch.alwaysTranscribe ?? batch.transcribeAudio === true,
             transcribe: transcribeFlagsFor(batch, batch.files),
             derivedFromId: batch.derivedFromId,
-            derivation: batch.derivation
+            derivation: batch.derivation,
+            resumeFor,
+            signal: sending.signal
           });
-          mediaFailed.push(...result.failed);
-          uploaded.add(index);
+          if (sending.signal.aborted) break;
+          const outstanding = batch.files.filter((_, position) => !result.uploadedByIndex[position]);
+          if (outstanding.length) {
+            const queued = progress.media[index];
+            progress.media = progress.media.map((entryBatch, position) =>
+              position === index ? narrowedBatch(queued, outstanding) : entryBatch
+            );
+          } else {
+            uploaded.add(index);
+            progress.media = progress.media.map((entryBatch, position) =>
+              position === index ? { ...entryBatch, uploads: undefined } : entryBatch
+            );
+          }
           progress.uploadedBatches = Array.from(uploaded);
           await persistProgress(progress);
+          const later = result.failed.find((failure) => passesForNow(failure.cause));
+          if (later && result.failed.every((failure) => passesForNow(failure.cause))) throw later.cause;
+          mediaFailed.push(...result.failed);
         }
       }
+      if (sending.signal.aborted) continue;
       if (mediaFailed.length) {
         await markFailure(
           progress,
@@ -428,15 +524,19 @@ async function runSync(): Promise<SyncResult> {
         continue;
       }
 
-      await discardOutboxEntry(progress.id!);
+      await tx("readwrite", (store) => store.delete(progress.id!));
+      await refreshOutbox();
       synced += 1;
     } catch (error) {
+      if (sending.signal.aborted) continue;
       if (isTransient(error)) {
         stoppedOffline = true;
         break;
       }
       await markFailure(progress, apiErrorMessage(error, "This entry couldn’t be saved."));
       failed += 1;
+    } finally {
+      sendingEntries.delete(progress.id!);
     }
   }
 
