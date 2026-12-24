@@ -1680,7 +1680,7 @@ keyboard; inner controls keep their own clicks through `rowClickOpensRecord`), a
 back on Back (`useListReturn`, `lib/listReturn.ts`). The row action is labelled **Update**, never
 "Edit". A dashboard tile is one stretched link over the whole card (its primary action), with Update
 lifted above it as a separate link. `e2e/record-view-unit.spec.ts` pins what is left of it after 2026-12-24 (the Update gates are the server's, `test_permission_matrix.py`); Android's twin is
-`ui/RecordOpen.kt` + `RecordOpenTest`.
+`ui/RecordOpen.kt`.
 
 **Receiving side — always `useEditDeepLink` (`components/hooks/useEditDeepLink.ts`), never hand-rolled.**
 

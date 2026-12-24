@@ -543,6 +543,17 @@ months stays 0.
 - `docs/CI.md` no longer names `eslint-rules-run-unit.spec.ts`; `docs/COVERAGE_MAP.md`,
   `docs/data-explorer/REPORT_PACK_AI_HINDI.md` and the frontend skill name the lint rules or nothing.
 
+### Speed fixes in the same pass
+
+- `trace-bench-unit.spec.ts` runs on request: its bench tests skip unless `TRACE_BENCH` is set or
+  `TRACE_BENCH_OUT` names an output, which `update_baseline.py` and the private corpus run both do.
+  The conformance, parity and preset specs still run on every pull request. This was item 1 of the
+  plan above.
+- `data-explorer-engine-unit.spec.ts` compares the resumed 20 MB download with `Buffer.compare`
+  instead of `toEqual`, which walked it element by element (item 2 of the plan).
+- On Checks run 51562491415 (79494242) the `Unit specs` step took 38 s, against 269 s on the
+  baseline run 51523080222.
+
 ### Coverage given up
 
 - No web spec pins `isContentAdmin` or the delete card any more; the server's

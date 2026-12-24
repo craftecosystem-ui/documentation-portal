@@ -293,7 +293,7 @@ Paths are under `android/app/src/test/java/com/fieldrepository/app/`.
 - `ui/OutboxTrayReloadTest.kt` (4 to 1, K2): re-read UI and source text went; kept refused outbox entries surfaced (duplicate holds excluded)
 - `ui/PasswordSetupCopyTest.kt` (8 to 3, K1): client validation and copy went; kept must-change gate, pasted-link token, https set-password link origin check
 - `ui/PreferencesSyncTest.kt` (3 to 2, K2): edge case went; kept later-write-wins and nothing-queued-never-overrides
-- `ui/PrimitivesTest.kt` (14 to 4, K1): OTP widget details, copy and 5 source-text tests went; kept 6-digit gate, paste fill, 2FA on only when verified, status decode
+- `ui/PrimitivesTest.kt` (14 to 4, K1): OTP widget details, copy and 5 source-text tests went; kept 6-digit gate, paste fill, 2FA on only when verified, status decode (the second pass, 2026-12-24, kept only the verified-code switch)
 - `ui/ProgressIndicatorSourceTest.kt` (4 to 1, K7): Kept the banned-API guard (no direct Material progress indicator outside FieldProgress); colour contrast checks went; convert to a lint rule later
 - `ui/QuestionnaireEditRevealTest.kt` (14 to 2, K6): variants, copy and 4 source-text tests went; kept the reported-defect regressions: answered section opens, recorded answer shown
 - `ui/QuestionnaireFormWiringTest.kt` (8 to 2, K3): MainActivity.kt source parsing and picker copy went; kept shared form contract keys and request serialisation of every field
@@ -422,7 +422,7 @@ Paths are under `android/app/src/androidTest/java/com/fieldrepository/app/`.
 - `TopBarScanDeviceTest.kt` (2 to 1, K2): android-emulator.yml. Kept QR scan into the outbox; join-code dispatch is covered by JVM ScanDispatchTest fixture
 - `TraceOrtProbeTest.kt` (4 to 1, K4): Only on-device run of the reduced ORT AAR (emulator CI stages the model); kept the end-to-end learned-edges pipeline test
 - `ui/ContentAdminDeleteUiTest.kt` (9 to 3, K1): Kept confirm-before-delete for comment and record plus the row hiding Remove from a researcher; role matrix is in JVM ui/RecordDangerZoneTest
-- `ui/MaskedFieldsUiTest.kt` (5 to 4, K1): design-fidelity.yml. Kept date, Aadhaar, password-hidden and the board capture; OTP digits covered by JVM ui/PrimitivesTest
+- `ui/MaskedFieldsUiTest.kt` (5 to 4, K1): design-fidelity.yml. Kept date, Aadhaar, password-hidden and the board capture; OTP digits were covered by JVM ui/PrimitivesTest until the second pass, 2026-12-24
 
 ### Kept whole (11)
 
@@ -538,6 +538,11 @@ A second cut over the app tests, by the levers in the 2026-12-24 brief: client c
 
 What else this pass changed:
 
+- `core-pipeline/BenchTest.kt` runs on request: `core-pipeline/build.gradle.kts` leaves it out of
+  `test` unless `TRACE_BENCH`, `TRACE_BENCH_OUT` or `TRACE_BENCH_CORPUS` is set, which
+  `update_baseline.py` and `trace-bench-private.yml` do. `ConformanceTest` and the other engine
+  tests still run on every pull request. On Android build run 51562491410 the `Unit tests` step took
+  66 s, against 105 s on the baseline run 51523080221.
 - Duplicates of shared code: where a test here and its designer-portal twin exercise a file pinned identical in both portals, the copy with fewer cases went. Deleted here: `ManifestStreamTest`, `data/PlaceSearchParityTest` (with its fixture `src/test/resources/placeSearchParity.json`, byte-identical to designer-portal's), `data/RequestGateTest`, `data/StandardValuesParityTest` and `data/ToolScopeParityTest`. Kept here and deleted in designer-portal: `ui/DimensionUnitsTest`, `data/TranscriptInsightEditingTest` (which now alone carries H1) and `ui/SearchReachTest`. `data/ArtisanFormContractTest.kt` and `data/NamingTest.kt` stay in both portals because backend tests require both copies; `data/PasswordChangeRequiredTest`, `data/ScanDispatchTest` and `data/CoverageMathTest` stay in both because each drives this portal's own wiring or fixture.
 - Shared trees: the explorer and questionnaire files under the two "copied from designer-portal" headings below were changed in designer-portal and copied here with its `scripts/explorer_android.py --to` and `scripts/sync_questionnaire.py --to`, which rewrote both manifests.
 - `ui/PasswordSetupCopyTest.kt` also lost `answer`, a private helper no test used before this pass.
