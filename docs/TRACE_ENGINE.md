@@ -1717,16 +1717,16 @@ TEED and NAFNet are held to PyTorch on every runtime that ships them, and the en
 - **Tiling against one tile** (tile 64, overlap 16 on the 96x128 input, six tiles against one): TEED max 0.45, mean 0.02; NAFNet 128 levels max, 24 mean. These limits only catch gross breakage, for the reasons under Tiling.
 - **Tiled NAFNet against an independent double-precision blend of the same tiles: at most 1 level.** This check holds the tiling code itself.
 
-### Observed deviations (2026-12-12)
+### Observed deviations (2026-12-24)
 
-Max abs / mean abs, from the trace-models-reference run (48893743252) and the conformance runs on 2026-12-12 (designer-portal 48896770892, documentation-portal 48896762875). The web numbers were identical in both runs. The JVM numbers moved in the seventh decimal between runners, and where they differed the table gives the range.
+Max abs / mean abs, from the trace-models-reference run (51639241455) and designer-portal's conformance run 51648522419 on 2026-12-24, against the reference that run wrote. The 2026-12-12 runs against the earlier reference (reference 48893743252, conformance designer-portal 48896770892 and documentation-portal 48896762875) gave the same figures to within 1e-7. Their web numbers were identical in both portals, and their JVM numbers moved in the seventh decimal between runners.
 
 | Pair | TEED 64x64 | TEED 96x128 | NAFNet 64x64 | NAFNet 96x128 |
 |---|---|---|---|---|
-| Python onnxruntime 1.32.0 vs PyTorch | 1.13e-6 / 1.36e-7 | 1.67e-6 / 1.52e-7 | 5.74e-4 / 1.00e-4 | 2.99e-3 / 5.14e-4 |
-| JVM onnxruntime 1.32.0 (Linux x64) vs PyTorch | 1.13e-6 / 1.35e-7 | 1.67e-6 / 1.52e-7 | 5.73e-4 to 5.74e-4 / 1.00e-4 | 2.99e-3 / 5.14e-4 |
-| onnxruntime-web 1.31.1 (WASM, Node) vs PyTorch | 1.19e-6 / 1.46e-7 | 2.15e-6 / 1.61e-7 | 5.74e-4 / 1.00e-4 | 2.99e-3 / 5.14e-4 |
-| web vs JVM | 1.19e-6 to 1.43e-6 / 1.3e-7 | 2.26e-6 / 1.35e-7 | 5.96e-7 to 8.34e-7 / 1.1e-7 | 3.76e-6 / 3.67e-7 |
+| Python onnxruntime 1.32.0 vs PyTorch | 1.19e-6 / 1.36e-7 | 1.67e-6 / 1.52e-7 | 5.73e-4 / 1.00e-4 | 2.99e-3 / 5.14e-4 |
+| JVM onnxruntime 1.32.0 (Linux x64) vs PyTorch | 1.19e-6 / 1.36e-7 | 1.67e-6 / 1.52e-7 | 5.73e-4 / 1.00e-4 | 2.99e-3 / 5.14e-4 |
+| onnxruntime-web 1.31.1 (WASM, Node) vs PyTorch | 1.25e-6 / 1.47e-7 | 2.15e-6 / 1.61e-7 | 5.74e-4 / 1.00e-4 | 2.99e-3 / 5.14e-4 |
+| web vs JVM | 1.19e-6 / 1.32e-7 | 2.26e-6 / 1.35e-7 | 5.96e-7 / 8.34e-8 | 3.76e-6 / 3.67e-7 |
 
 - TEED is about 1,000 times inside its 2e-3 tolerance on every pair.
 - All of NAFNet's distance from PyTorch comes from the FP16-stored weights. The three runtimes agree with each other to within 4e-6, yet each sits up to 2.99e-3 from PyTorch, which is 0.76 of an 8-bit level (mean 0.13 of a level). The tolerance is 2 levels max and 0.25 of a level mean.
