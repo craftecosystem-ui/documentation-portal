@@ -49,7 +49,9 @@ pull_request_proof() {
              and .repository.full_name == $repo and .head_repository.full_name == $repo)
     | "\(.id) \(.head_branch)"' <<< "$runs" 2>/dev/null)" || return 1
   while read -r id branch; do
-    [ -n "${id:-}" ] && [ -n "${branch:-}" ] || continue
+    if [ -z "${id:-}" ] || [ -z "${branch:-}" ]; then
+      continue
+    fi
     jobs="$(gh api "${api}/runs/${id}/jobs?per_page=100" 2>/dev/null)" || continue
     [ "$(grade <<< "$jobs" 2>/dev/null)" = "pass " ] || continue
     pulls="$(gh api "repos/${REPO}/pulls?state=all&base=${BASE_BRANCH}&head=${REPO%%/*}:${branch}&per_page=100" 2>/dev/null)" || continue
