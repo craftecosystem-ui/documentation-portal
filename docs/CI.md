@@ -71,6 +71,22 @@ manual dispatch, which is the documented emergency override (§4). A Checks run 
 ends green as *superseded* and the newer commit's own run ships both (§6). See **The checks** below,
 under "it runs; it does not gate", for what this still does not cover.
 
+Both waits run `scripts/ci/wait_for_checks.sh` (2026-12-24), identical in designer-portal and compared
+by `peer_checkout.sh`. **It accepts the pull request run first.** A release reaches `main` by
+fast-forwarding `integration/features`, so the commit on `main` is the head of a pull request whose
+Checks ran in full. The script takes that run, and the deploy starts at once instead of waiting about
+eight minutes for the push run, when the run's event is `pull_request`, its `head_sha` is the exact
+commit, it ran in this repository from this repository's branch, it completed `success` with each of
+the three gating jobs `success`, a pull request into `main` from that branch has that commit as its
+head, and `compare/<that pull request's base>...<commit>` shows the base is an ancestor, so the run's
+merge ref had the same tree. Any API or `jq` failure counts as no proof, never as a pass. With a proof
+it runs `peer_checkout.sh` against `designer-portal@main`, so a lone push still stops the deploy. The
+same script in `proof` mode runs in the `Changed areas` job of the push run, and when it finds the
+proof, `Backend tests` and the web job skip there. Without a proof it polls the push run as before; a
+skipped gating job is never a pass. The budget is 120 polls twenty seconds apart in the backend's wait
+and 60 in the frontend's; each job's `timeout-minutes` (55 and 35) adds the ten minutes the peer check
+may wait. Both jobs need `actions: read` and `pull-requests: read`.
+
 | # | Workflow | File | Trigger | What it does |
 |---|---|---|---|---|
 | 1 | Deploy backend to EC2 | `.github/workflows/deploy-backend.yml` | `push` to `main` | `wait-for-checks` → **the release venv built on the runner** (CPython 3.15.3 from a checksummed python-build-standalone build, the lock, the Prisma client generated from this schema, `pip check` and the app's own imports; named after interpreter, lock and schema, so a code-only release ships none, 2026-10-19) → open port 22 for this runner's /32 → the pinned CPython under `/opt/cpython` if the box lacks it → rsync into the **idle** blue/green port's tree → write and pin `.env` (database URL, CORS, origin secret, provider keys, two-step keys, proxy hops) → `backend/deploy/blue_green.sh release`: migrate through `python -m app.prisma_cli` with the live port still serving, start the idle port, wait for `/health`, reload nginx onto it, stop the old port → ask the transcript providers from the box (status codes only) → close port 22. [backend/DEPLOY_AWS.md](../backend/DEPLOY_AWS.md) has the layout and `blue_green.sh rollback`. |
@@ -215,7 +231,7 @@ not named in `GATING_JOBS`, so a deploy does not wait on them:
 | **Web outbox against a real stack** | the web outbox replaying against a real API and database on the runner |
 | **Questionnaire unify backfill** | the questionnaire backfill before and after the U0 migration, then the deferred migrations, on an empty Postgres |
 | **Questionnaire parity (both portals)** | the shared manifests, the schema fragment and `shared/questionnaire-features.json`, checked against a checkout of designer-portal, and `shared/trace-engine.sha256` against designer-portal's copy (a warning while that checkout predates it) |
-| **Deploy scripts** | shellcheck, `backend/deploy/test_blue_green.sh` (the release logic against stubs), `scripts/ci/test_backup_freshness.sh` (the backup verdict against fixed clocks), `scripts/ci/test_peer_checkout.sh` (the peer checkout against a local peer that pushes late, moves on or differs) and `scripts/ci/test_await_backend_release.sh` (the Android publish gate against stubbed deploy runs and `/health`) |
+| **Deploy scripts** | shellcheck, `backend/deploy/test_blue_green.sh` (the release logic against stubs), `scripts/ci/test_backup_freshness.sh` (the backup verdict against fixed clocks), `scripts/ci/test_peer_checkout.sh` (the peer checkout against a local peer that pushes late, moves on or differs) `scripts/ci/test_await_backend_release.sh` (the Android publish gate against stubbed deploy runs and `/health`) and `scripts/ci/test_wait_for_checks.sh` (the deploy wait against stubbed Checks runs and pull requests) |
 | **Shared-file manifests** | `scripts/sync_data_report.py --check`, `scripts/sync_field_voices.py --check` and `scripts/sync_trace_engine.py --check`, the same verdict a local run gives |
 | **Comment stripper** | `scripts/tools/strip_comments.py`: its self-test, a stripped copy that still parses (Python, TypeScript, shell), then `--check`, which fails when any comment is left in code (0.0.10). Since 0.0.12 a quoted heredoc that feeds a shell, such as `ssh host 'bash -s' <<'REMOTE'` or a `cat <<'REMOTE'` group piped into one, is read as shell code, so its comments are stripped and checked too, while shebangs, `shellcheck` directives, unquoted heredocs and data heredocs stay; `scripts/tools/verify_strip_workflows.py` then runs `bash -n` over every POSIX `run:` script and every such heredoc body, committed and stripped |
 
@@ -1091,10 +1107,12 @@ Read the error, because there are three:
 - *Checks failed* — a gating job is red on that commit. The job summary links the Checks run. Fix the
   commit; the next push ships it.
 - *Checks … was CANCELLED, not failed* — the Checks run was cancelled while that commit was still
-  `main`'s tip, and nothing re-ran it within twenty minutes. Re-run that Checks run (or dispatch Checks
+  `main`'s tip, and nothing re-ran it within the budget. Re-run that Checks run (or dispatch Checks
   on `main`), then re-run the deploy. A gating job that hits its own `timeout-minutes` also ends as
   cancelled, so look at the job before assuming a person cancelled it.
-- *Timed out* — no verdict at all within twenty minutes.
+- *Timed out* — no verdict at all within the budget.
+- *No pull request run could be confirmed* — the push run skipped its suites on a proof this wait
+  could not confirm. Dispatch Checks on `main`, which runs every job, then re-run the deploy.
 
 In an emergency, dispatch stage 2 with `force=true`, which skips the wait (§4); a manual dispatch of
 stage 1 always skips it.
@@ -1258,7 +1276,7 @@ parts that are not are exactly the parts that were wrong before.
 | The §5 non-gates | The absence of a job. A row leaves that list when a workflow gains the step — so re-read §5 against the workflow files, not against memory. Three rows left it on 2026-09-14. |
 | The measured figures in §1 (`1019 passed`, `104 specs`, `4 problems`) | Dated, and measured on a laptop rather than a runner. Totals move the day anybody adds a test or a document; re-run the §4 commands and re-date them, or delete them. The only numbers the workflow itself enforces are floors, not targets. |
 | Vercel project settings (Root Directory, Git link, `createDeployments`, Node.js Version) | **UNVERIFIED from here** — dashboard state. §3 and §6 say what they must be. At deploy time the workflow **asserts** Root Directory and the project's name (since 2026-10-09, only `field-repository` may be published to), and **warns** on a Node.js Version that differs from `engines.node` in `frontend/package.json`, then prints the runtime the built functions carry; the Git link and `createDeployments` are checked by nothing. |
-| The two `wait-for-checks` copies | `GATING_JOBS` in `deploy-backend.yml` and `deploy-frontend.yml` must hold the same three names as `checks.yml`'s jobs (`grep -n "GATING_JOBS" .github/workflows/*.yml`). A renamed job makes both waits time out, with every poll in the log naming the job it is still waiting for, which is loud, not silent. Their run selection, verdict program and `cancelled` branch are byte-identical to each other and to the sister repository's two copies as of 2026-10-09: `grep -n superseded` over `.github/workflows/deploy-backend.yml` and `.github/workflows/deploy-frontend.yml` finds, in each, the job's output, the branch that writes it and the `deploy` job's refusal. Fix a defect in one copy, fix it in all four. |
+| The deploy wait | `scripts/ci/wait_for_checks.sh`, run by `wait-for-checks` in both deploy workflows and by the `Changed areas` job of a push run, and identical in designer-portal (`peer_checkout.sh` compares it). `GATING_JOBS` in each caller must hold the same three names as `checks.yml`'s jobs (`grep -n "GATING_JOBS" .github/workflows/*.yml`). A renamed job makes both waits time out, with every poll naming the job it is still waiting for. `scripts/ci/test_wait_for_checks.sh` runs it against stubbed runs and pull requests in the Deploy scripts job. |
 | The production domain serving the new deployment | Asserted after every publish, not measured here: the deploy job reads which deployment `field-repository.vercel.app` resolves to, promotes the upload out of a rollback, and fails if production is still elsewhere (§1, the three assertions). That a rollback turns auto-assignment off is Vercel's documented behaviour, linked there; that `field-repository.vercel.app` is a project domain rather than a hand-set alias was measured on 2026-10-09 (**Project → Settings → Domains**). |
 | The action pins (§5) | `grep -nE "^\s*(- )?uses:" .github/workflows/*.yml` — every hit must read `owner/repo@<40-hex SHA> # vX.Y.Z`. To check one against its comment, or to redo one by hand: `gh api repos/<owner>/<repo>/git/ref/tags/<vX.Y.Z> --jq .object`. A `commit` object's `sha` is the pin; a `tag` object is an annotated tag, so read the commit it points at with `gh api repos/<owner>/<repo>/git/tags/<sha> --jq .object`. Only the SHA runs and only the comment gets read, so a comment that names a different release from its SHA is the bug. |
 | The backend dependency lock (§1) | `backend/requirements.lock` is generated: its header names the Python that compiled it (3.14) and the command. Re-run the command in §1 and diff — an empty diff on the same day means it is current. `grep -n "requirements.lock" .github/workflows/checks.yml .github/workflows/deploy-backend.yml backend/Dockerfile` finds every place that installs it. |

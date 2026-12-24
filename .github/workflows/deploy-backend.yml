@@ -136,19 +136,25 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.backend == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 55
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     outputs:
       superseded: ${{ steps.poll.outputs.superseded }}
     steps:
-      - name: Poll for the gating jobs
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Wait for the gating jobs, on the pull request run or the push run
         id: poll
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
           GATING_JOBS: '["Backend tests","Web typecheck, lint and unit specs","Docs check"]'
+          PEER: ${{ github.repository_owner }}/designer-portal
           TARGETED_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.targeted_run || '' }}
         run: |
           set -euo pipefail
@@ -180,79 +186,7 @@ jobs:
             echo "Gate: targeted run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${TARGETED_RUN} (tested ${rsha})" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          api="repos/${GITHUB_REPOSITORY}/actions"
-          last=""
-          for attempt in $(seq 1 120); do
-            runs="$(gh api "${api}/workflows/checks.yml/runs?head_sha=${SHA}&per_page=30" 2>/dev/null || echo '{"workflow_runs":[]}')"
-            run_id="$(printf '%s' "$runs" | jq -r '([.workflow_runs[] | select(.conclusion != "cancelled")] | ([.[] | select(.event == "push")][0] // .[0])) // .workflow_runs[0] | .id // ""')"
-            if [ -z "$run_id" ]; then
-              echo "attempt ${attempt}/120: no Checks run for ${SHA} yet"
-              last=""
-              sleep 20
-              continue
-            fi
-            jobs="$(gh api "${api}/runs/${run_id}/jobs?per_page=100" 2>/dev/null || echo '{"jobs":[]}')"
-            verdict="$(printf '%s' "$jobs" | jq -r --argjson want "$GATING_JOBS" '
-              [ .jobs[] | select(.name | IN($want[])) ]                       as $g
-              | ($want - [ $g[].name ])                                        as $missing
-              | ([ $g[] | select(.status != "completed") | .name ])            as $running
-              | ([ $g[] | select(.status == "completed" and .conclusion == "cancelled") | .name ]) as $cancelled
-              | ([ $g[] | select(.status == "completed" and .conclusion != "success" and .conclusion != "cancelled") | .name ]) as $bad
-              | if   ($bad | length) > 0     then "fail " + ($bad | join(", "))
-                elif (($missing + $running) | length) > 0 then "wait " + (($missing + $running) | join(", "))
-                elif ($cancelled | length) > 0 then "cancelled " + ($cancelled | join(", "))
-                else "pass" end')"
-            state="${verdict%% *}"
-            detail="${verdict#* }"
-            last="$state"
-            case "$state" in
-              pass)
-                echo "Checks passed for ${SHA} — run ${run_id}"
-                echo "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${run_id}" >> "$GITHUB_STEP_SUMMARY"
-                exit 0
-                ;;
-              fail)
-                echo "::error::Checks failed for ${SHA} (${detail}). Not deploying. See ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${run_id}"
-                exit 1
-                ;;
-              cancelled)
-                tip="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha 2>/dev/null || true)"
-                if ! grep -Eq '^[0-9a-f]{40}$' <<< "$tip"; then tip=""; fi
-                if [ -n "$tip" ] && [ "$tip" != "$SHA" ]; then
-                  echo "::notice title=Superseded by a newer commit on main::Checks on ${SHA} was cancelled (${detail}), and main has moved on to ${tip}. That commit's own run of this pipeline ships these changes with its own, so this run ships nothing."
-                  echo "superseded=true" >> "$GITHUB_OUTPUT"
-                  {
-                    echo "### Superseded by a newer commit — nothing shipped from this run"
-                    echo ""
-                    echo "Checks on \`${SHA}\` was cancelled (\`${detail}\`), and \`main\` has moved on to"
-                    echo "\`${tip}\`. That commit's own run of this pipeline ships these changes with its own."
-                    echo ""
-                    echo "[Cancelled Checks run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${run_id})"
-                  } >> "$GITHUB_STEP_SUMMARY"
-                  exit 0
-                fi
-                echo "attempt ${attempt}/120: Checks on ${SHA} was cancelled (${detail}) and main's tip reads '${tip:-unreadable}', so nothing newer will ship it; waiting for a re-run or a dispatch of Checks"
-                ;;
-              *)
-                echo "attempt ${attempt}/120: still waiting on ${detail}"
-                ;;
-            esac
-            sleep 20
-          done
-          if [ "$last" = "cancelled" ]; then
-            echo "::error::Checks on ${SHA} was CANCELLED, not failed (${detail}), and nothing re-ran it within 40 minutes. Main's tip read '${tip:-unreadable}' at the last look, so no newer run will ship this commit, and nothing has been shipped from this one. Re-run that Checks run (or dispatch Checks on main), then re-run this workflow. A gating job that hits its own timeout-minutes also ends as cancelled: if one did, the suite is the problem."
-            {
-              echo "### Stopped — Checks on this commit was cancelled, not failed"
-              echo ""
-              echo "\`${detail}\` was cancelled on \`${SHA}\` and nothing re-ran it within twenty minutes, so"
-              echo "nothing was shipped. Re-run the Checks run, then re-run this workflow."
-              echo ""
-              echo "[Checks run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${run_id})"
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          echo "::error::timed out after 40 minutes waiting for the Checks jobs on ${SHA}. Nothing was deployed. If the suite is genuinely this slow now, raise the loop bound here rather than deleting the gate; a dispatch of this workflow waits for the same Checks, so re-run Checks on this commit first."
-          exit 1
+          bash scripts/ci/wait_for_checks.sh
 
   deploy:
     needs: [changes, wait-for-checks]

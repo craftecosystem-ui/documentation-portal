@@ -30,27 +30,6 @@ env:
   EXPECTED_APPLICATION_ID: com.fieldrepository.app
 
 jobs:
-  backend-live:
-    name: Backend for this commit is live
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 1
-
-      - name: Wait for deploy-backend on this commit, then for /health to report its backend
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-          ENFORCE: ${{ (github.event_name == 'push' || inputs.dry_run == false) && 'true' || 'false' }}
-        run: bash scripts/ci/await_backend_release.sh
-
   provenance:
     name: The commit is on main
     runs-on: ubuntu-24.04
@@ -82,9 +61,12 @@ jobs:
           echo "${GITHUB_SHA} is on main"
 
   publish:
-    needs: [backend-live, provenance]
+    needs: provenance
     runs-on: ubuntu-24.04
     environment: android-release
+    permissions:
+      contents: write
+      actions: read
     outputs:
       version: ${{ steps.version.outputs.version_name }}
       artifact: app-release-${{ steps.version.outputs.version_name }}-${{ github.sha }}
@@ -239,46 +221,6 @@ jobs:
             echo "version_name=${tree_version}"
             echo "version_code=${version_code}"
           } >> "$GITHUB_OUTPUT"
-
-      - name: GUARD 3 — the API must be THIS product's
-        id: api_identity
-        run: |
-          set -euo pipefail
-          code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "${API_BASE}/api/access-roster" || true)"
-          code="${code:-000}"
-          echo "GET ${API_BASE}/api/access-roster -> ${code}"
-          case "$code" in
-            401)
-              echo "401 as expected: the route exists and requires an admin bearer token, which is this product's API."
-              ;;
-            404)
-              echo "::error::${API_BASE} answered 404 for /api/access-roster. THAT ROUTE DOES NOT EXIST ON THE SIBLING PRODUCT'S DISTRIBUTION (${SIBLING_API_HOST}), which mounts its roster at /api/access — this is almost certainly the wrong CloudFront distribution."
-              echo "::error::Publishing there would succeed and would push this app over ANOTHER PRODUCT'S app. Refusing. docs/CDN.md's first table is the register of which distribution is which."
-              exit 1
-              ;;
-            200)
-              echo "::error::${API_BASE} answered 200 for /api/access-roster with no Authorization header. On this product that route is Depends(require_admin), so either this is not our API or the route has lost its guard."
-              echo "::error::Do not publish until that is understood: an unauthenticated access roster is a data-exposure finding, not a CI nuisance."
-              exit 1
-              ;;
-            000)
-              echo "::error::No HTTP response at all from ${API_BASE} (curl reported 000 — DNS, TLS or timeout). Nothing has been built or published."
-              exit 1
-              ;;
-            *)
-              echo "::error::${API_BASE} answered ${code} for /api/access-roster, which is neither the expected 401 nor the sibling's 404. Do not guess: find out what is in front of this hostname before publishing."
-              exit 1
-              ;;
-          esac
-
-          sibling_route="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "${API_BASE}/api/design-workshops" || true)"
-          sibling_route="${sibling_route:-000}"
-          echo "GET ${API_BASE}/api/design-workshops -> ${sibling_route} (expected 404 — that route belongs to the sibling product)"
-          if [ "$sibling_route" != "404" ]; then
-            echo "::error::${API_BASE} answered ${sibling_route} for /api/design-workshops, a route this backend does not define (backend/app/api/router.py mounts no design_workshops router). A 401 here means this hostname is in front of the DESIGN PROTOTYPE WORKSHOP's API, not ours."
-            echo "::error::Refusing. Both probes have to agree before a signing key is decoded or an APK is uploaded anywhere."
-            exit 1
-          fi
 
       - name: Set up JDK 27
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -550,6 +492,56 @@ jobs:
             echo "::notice title=Approaching the single-PUT ceiling::Only ${headroom} bytes of headroom under the 64 MiB limit. The multipart flow named in this step will be needed within a release or two; build it before it is urgent."
           fi
           echo "APK_BYTES=${bytes}" >> "$GITHUB_ENV"
+
+      - name: Wait for deploy-backend on this commit, then for /health to report its backend
+        working-directory: .
+        timeout-minutes: 110
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          ENFORCE: ${{ (github.event_name == 'push' || inputs.dry_run == false) && 'true' || 'false' }}
+        run: bash scripts/ci/await_backend_release.sh
+
+      - name: GUARD 3 — the API must be THIS product's
+        id: api_identity
+        run: |
+          set -euo pipefail
+          code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "${API_BASE}/api/access-roster" || true)"
+          code="${code:-000}"
+          echo "GET ${API_BASE}/api/access-roster -> ${code}"
+          case "$code" in
+            401)
+              echo "401 as expected: the route exists and requires an admin bearer token, which is this product's API."
+              ;;
+            404)
+              echo "::error::${API_BASE} answered 404 for /api/access-roster. THAT ROUTE DOES NOT EXIST ON THE SIBLING PRODUCT'S DISTRIBUTION (${SIBLING_API_HOST}), which mounts its roster at /api/access — this is almost certainly the wrong CloudFront distribution."
+              echo "::error::Publishing there would succeed and would push this app over ANOTHER PRODUCT'S app. Refusing. docs/CDN.md's first table is the register of which distribution is which."
+              exit 1
+              ;;
+            200)
+              echo "::error::${API_BASE} answered 200 for /api/access-roster with no Authorization header. On this product that route is Depends(require_admin), so either this is not our API or the route has lost its guard."
+              echo "::error::Do not publish until that is understood: an unauthenticated access roster is a data-exposure finding, not a CI nuisance."
+              exit 1
+              ;;
+            000)
+              echo "::error::No HTTP response at all from ${API_BASE} (curl reported 000 — DNS, TLS or timeout). Nothing has been published."
+              exit 1
+              ;;
+            *)
+              echo "::error::${API_BASE} answered ${code} for /api/access-roster, which is neither the expected 401 nor the sibling's 404. Do not guess: find out what is in front of this hostname before publishing."
+              exit 1
+              ;;
+          esac
+
+          sibling_route="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "${API_BASE}/api/design-workshops" || true)"
+          sibling_route="${sibling_route:-000}"
+          echo "GET ${API_BASE}/api/design-workshops -> ${sibling_route} (expected 404 — that route belongs to the sibling product)"
+          if [ "$sibling_route" != "404" ]; then
+            echo "::error::${API_BASE} answered ${sibling_route} for /api/design-workshops, a route this backend does not define (backend/app/api/router.py mounts no design_workshops router). A 401 here means this hostname is in front of the DESIGN PROTOTYPE WORKSHOP's API, not ours."
+            echo "::error::Refusing. Both probes have to agree before a signing key is decoded or an APK is uploaded anywhere."
+            exit 1
+          fi
 
       - name: Sign in to the API as the publishing master admin
         id: login

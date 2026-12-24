@@ -19,7 +19,12 @@ jobs:
     name: Changed areas
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
+      proven: ${{ steps.proof.outputs.proven }}
       beyond_android: ${{ steps.diff.outputs.beyond_android }}
       frontend: ${{ steps.diff.outputs.frontend }}
       backend: ${{ steps.diff.outputs.backend }}
@@ -32,6 +37,27 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
+
+      - name: Checkout the release scripts
+        if: ${{ github.event_name == 'push' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Did a pull request run already prove this commit
+        id: proof
+        if: ${{ github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          GATING_JOBS: '["Backend tests","Web typecheck, lint and unit specs","Docs check"]'
+        run: |
+          set -uo pipefail
+          if bash scripts/ci/wait_for_checks.sh proof; then
+            echo "proven=true" >> "$GITHUB_OUTPUT"
+            echo "A green pull request run into main tested this exact commit, so Backend tests and the web job skip here and the deploys read that run." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "proven=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Does this change touch anything outside android/
         id: diff
@@ -106,7 +132,7 @@ jobs:
       - name: Give the owner's idle runners to the heaviest jobs of this run
         id: pick
         env:
-          CANDIDATES: ${{ steps.tier.outputs.tier != 'fast' && 'backend-db:2 backend backend-db:1' || (steps.diff.outputs.backend != 'false' && 'backend' || '') }}
+          CANDIDATES: ${{ steps.tier.outputs.tier != 'fast' && 'backend-db:2 backend backend-db:1' || (steps.proof.outputs.proven != 'true' && steps.diff.outputs.backend != 'false' && 'backend' || '') }}
           LABEL: ${{ vars.EMULATOR_RUNNER }}
           EVENT: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -140,7 +166,7 @@ jobs:
   backend:
     name: Backend tests
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.tier != 'fast' || needs.changes.outputs.backend != 'false') }}
+    if: ${{ !cancelled() && needs.changes.outputs.proven != 'true' && (needs.changes.outputs.tier != 'fast' || needs.changes.outputs.backend != 'false') }}
     runs-on: ${{ fromJSON(needs.changes.outputs.routes || '{}')['backend'] || 'ubuntu-26.04' }}
     defaults:
       run:
@@ -306,7 +332,7 @@ jobs:
   web:
     name: Web typecheck, lint and unit specs
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.tier != 'fast' || needs.changes.outputs.frontend != 'false') }}
+    if: ${{ !cancelled() && needs.changes.outputs.proven != 'true' && (needs.changes.outputs.tier != 'fast' || needs.changes.outputs.frontend != 'false') }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -1177,6 +1203,9 @@ jobs:
 
       - name: Android publish gate against stubbed deploy runs and /health
         run: shellcheck -x scripts/ci/await_backend_release.sh scripts/ci/test_await_backend_release.sh && bash scripts/ci/test_await_backend_release.sh
+
+      - name: Deploy wait against stubbed Checks runs and pull requests
+        run: shellcheck -x scripts/ci/wait_for_checks.sh scripts/ci/test_wait_for_checks.sh && bash scripts/ci/test_wait_for_checks.sh
 
       - name: Release gate harness, read-only client and summary
         run: shellcheck -x scripts/release_gate/run.sh && python3 scripts/release_gate/test_gate.py -v
