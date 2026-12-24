@@ -101,6 +101,24 @@ A server-only fix that installed apps can use deploys without waiting for the fu
 
 Releases that change Android or the web keep the full Checks gate.
 
+## Three workshop records settled (FR, after the 0.0.10 respin)
+
+The owner's rulings of 25 December 2026, for the Field Repository only; the designer portal needs no data step. `scripts/ops/settle_workshop_records.py` makes them through the app's own API, signed in as the master admin, with the requests the web app sends:
+
+1. **An artisan of the 3rd Craft Toolkit Workshop filed under Chilika-V2V.** Artisan `cmu14qfs2001l12yndmiotixd` moves to workshop `cmtydcwle0007u1we4h4p4538` through `PATCH /api/artisans/{id}` with `workshopId`. The edit records a `RecordRevision`, adds the 3rd workshop's `WorkshopArtisan` row and leaves the Chilika-V2V row (`cmscy9skq0002zrdxagtmilym`) in place. A master admin's edit keeps the record's review status.
+2. **An empty duplicate session of the 4th workshop.** Session `cmwerm9ba00ani3ebyao5mbpf` is rejected through `POST /api/review/questionnaire/{id}/reject` with the reason `DUPLICATE` and the note "Empty duplicate of session cmwetduvf00zfi3ebm7gtyow9". This writes a `ReviewLog` row and, where mail is configured, e-mails the session's creator.
+3. **Three duplicate photographs, only with `--pictures`.** Media `cmxkiicta04dvuv1d6519hxzr`, `cmxkifm1x03qvuv1dwk98yolx` and `cmxkruxvz0d74uv1dmngvju1y` are filed under artisan `cmu15gfst002w12ynlmiveefk`. They are the camera originals of three product photographs of the artisan in step 1: `cmu779iod00meb2y26fi2pbgc`, `cmu77sgss00mwb2y2465ucndo` and `cmu77p5u300mqb2y26ptj87z2`. Each is rejected through `POST /api/review/media/{id}/reject` with the reason `DUPLICATE`. The Field Repository has no bin for a photograph, and `DELETE /api/media/{id}` removes the row and the file for good. A rejection keeps both, writes a `ReviewLog` row, no longer counts the photograph towards the record's completeness, and is undone by approving it again. The app still lists a rejected photograph, marked rejected.
+
+Each step reads its records first. A step whose records are not in the state the ruling expects stops the run before anything is written. A step already made reads as done, so a second run writes nothing.
+
+Run `ops-settle-workshop-records.yml` by hand from `main` after the deploy: a dry run prints the plan, the apply makes it, and a second dry run shows every step done. Add `-f pictures=true` to all three runs to include the photographs.
+
+```bash
+GH_TOKEN=$(gh auth token --user ankits1802) gh workflow run ops-settle-workshop-records.yml -R craftecosystem-ui/documentation-portal --ref main -f apply=false
+GH_TOKEN=$(gh auth token --user ankits1802) gh workflow run ops-settle-workshop-records.yml -R craftecosystem-ui/documentation-portal --ref main -f apply=true
+GH_TOKEN=$(gh auth token --user ankits1802) gh workflow run ops-settle-workshop-records.yml -R craftecosystem-ui/documentation-portal --ref main -f apply=false
+```
+
 ## Feature programme data steps (0.0.9)
 
 Both portals, against production, before the backend deploy:

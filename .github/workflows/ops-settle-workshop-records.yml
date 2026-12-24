@@ -1,0 +1,46 @@
+name: Ops - settle three workshop records
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Write to the Field Repository. Unticked prints the plan only."
+        type: boolean
+        default: false
+      pictures:
+        description: "Also reject the three duplicate photographs"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-settle-workshop-records
+  cancel-in-progress: false
+
+jobs:
+  settle:
+    name: Settle
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.3"
+
+      - name: Settle the records
+        env:
+          REFINE_ADMIN_EMAIL: ${{ secrets.APP_PUBLISH_EMAIL }}
+          REFINE_ADMIN_PASSWORD: ${{ secrets.APP_PUBLISH_PASSWORD }}
+          MODE: ${{ inputs.apply && '--apply' || '--dry-run' }}
+          PICTURES: ${{ inputs.pictures && '--pictures' || '' }}
+        run: |
+          set -euo pipefail
+          python -m pip install -q requests
+          python scripts/ops/settle_workshop_records.py $PICTURES "$MODE" | tee -a "$GITHUB_STEP_SUMMARY"
