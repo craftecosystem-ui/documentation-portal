@@ -449,7 +449,7 @@ internal class Probe(private val portal: Portal) {
 
     private fun tileUpdate(tile: String): Node? {
         val group = portal.recordsGroup
-        for (attempt in 1..3) {
+        repeat(3) { _ ->
             val toggle = group?.let { pattern -> scrollToNode { pattern.containsMatchIn(it.desc) } }
             if (group != null && toggle != null && toggle.desc.startsWith("Show")) {
                 tap(toggle)

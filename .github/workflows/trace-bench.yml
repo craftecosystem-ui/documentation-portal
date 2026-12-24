@@ -1,0 +1,83 @@
+name: Trace bench
+
+on:
+  pull_request:
+    paths:
+      - "frontend/lib/trace/**"
+      - "frontend/e2e/trace-bench-unit.spec.ts"
+      - "trace-engine/**"
+      - "android/core-*/**"
+      - "scripts/tools/trace_engine_*.py"
+      - ".github/workflows/trace-bench.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  TRACE_BENCH: "1"
+
+jobs:
+  web:
+    name: Trace bench on the web engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/package.json
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install npm 12
+        run: npm install --global npm@12 && npm --version
+
+      - name: Install
+        run: npm ci
+
+      - name: Run the bench against the committed baseline
+        run: npx playwright test e2e/trace-bench-unit.spec.ts
+
+  kotlin:
+    name: Trace bench on the Kotlin engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 27
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "27"
+          cache-jdk: true
+
+      - name: Restore the Gradle home this ref can read
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-home-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties', 'android/gradle.properties') }}
+          restore-keys: gradle-home-${{ runner.os }}-
+
+      - name: Make the Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Run the bench against the committed baseline
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :core-pipeline:test --tests com.offlinetracer.pipeline.BenchTest --console=plain

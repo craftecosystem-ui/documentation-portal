@@ -1,5 +1,5 @@
 name: Playwright Chromium
-description: Restores Playwright's browsers keyed on the locked Playwright version, installs Chromium only on a miss, and installs Chromium's system packages.
+description: Restores Playwright's browsers keyed on the locked Playwright version and installs Chromium only on a miss. Installs Chromium's system packages from the .deb files a run on the same runner image saved, and from the package mirror only when there are none.
 inputs:
   working-directory:
     description: The directory that holds package-lock.json and node_modules
@@ -7,11 +7,13 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Read the locked Playwright version
+    - name: Read the locked Playwright version and the runner image
       id: version
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: echo "version=$(node -p "const p = require('./package-lock.json').packages; (p['node_modules/playwright-core'] || p['node_modules/@playwright/test'] || {}).version || 'unlocked'")" >> "$GITHUB_OUTPUT"
+      run: |
+        echo "version=$(node -p "const p = require('./package-lock.json').packages; (p['node_modules/playwright-core'] || p['node_modules/@playwright/test'] || {}).version || 'unlocked'")" >> "$GITHUB_OUTPUT"
+        echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
 
     - name: Restore Playwright's browsers
       id: cache
@@ -20,6 +22,14 @@ runs:
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.version }}
+
+    - name: Restore Chromium's system packages
+      id: debs
+      if: ${{ runner.environment == 'github-hosted' }}
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/playwright-debs
+        key: playwright-debs-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.image }}-${{ steps.version.outputs.version }}
 
     - name: Install Chromium
       if: ${{ steps.cache.outputs.cache-hit != 'true' }}
@@ -30,4 +40,36 @@ runs:
     - name: Install Chromium's system packages
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: npx playwright install-deps chromium
+      env:
+        HOSTED: ${{ runner.environment == 'github-hosted' }}
+        HIT: ${{ steps.debs.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
+        debs="$HOME/.cache/playwright-debs"
+        archives=/var/cache/apt/archives
+        if [ "$HIT" = "true" ] && [ -f "$debs/complete" ]; then
+          shopt -s nullglob
+          files=("$debs"/*.deb)
+          shopt -u nullglob
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "This runner image already holds every system package Chromium needs."
+            exit 0
+          fi
+          if sudo apt-get install -y --no-install-recommends "${files[@]}"; then
+            echo "Installed ${#files[@]} saved packages without the package mirror."
+            exit 0
+          fi
+          echo "::warning::The saved system packages did not install, so they come from the package mirror instead."
+        fi
+        before="$(mktemp)"
+        find "$archives" -maxdepth 1 -name '*.deb' -printf '%f\n' 2>/dev/null | sort > "$before" || :
+        npx playwright install-deps chromium
+        if [ "$HOSTED" = "true" ]; then
+          rm -rf "$debs"
+          mkdir -p "$debs"
+          find "$archives" -maxdepth 1 -name '*.deb' -printf '%f\n' | sort | comm -13 "$before" - | while IFS= read -r name; do
+            cp "$archives/$name" "$debs/"
+          done
+          touch "$debs/complete"
+          echo "Saved $(find "$debs" -name '*.deb' | wc -l) packages for the next run on this image."
+        fi

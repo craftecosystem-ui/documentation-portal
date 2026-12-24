@@ -545,7 +545,8 @@ months stays 0.
 
 ### Speed fixes in the same pass
 
-- `trace-bench-unit.spec.ts` runs on request: its bench tests skip unless `TRACE_BENCH` is set or
+- `trace-bench-unit.spec.ts` runs on request (and in `trace-bench.yml` when the engine changes): its
+  bench tests skip unless `TRACE_BENCH` is set or
   `TRACE_BENCH_OUT` names an output, which `update_baseline.py` and the private corpus run both do.
   The conformance, parity and preset specs still run on every pull request. This was item 1 of the
   plan above.

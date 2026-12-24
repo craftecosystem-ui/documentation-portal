@@ -531,6 +531,9 @@ added, require only the three gating jobs, which never skip.
 `test_*.py` and `*_test.py` under `backend/tests` as pytest would collect them, sorts the paths, and
 gives shard *k* the files whose position modulo 2 is *k−1*. It refuses to run if the shards do not
 partition the list exactly, or if a shard is empty, so every test file runs in exactly one shard.
+The workflow passes `--exclude` for `test_report_budget.py`, which needs LibreOffice and runs in
+`Backend tests`, and for `test_report_options_matrix.py`, which runs in `Report workbook budget`;
+the script refuses an excluded file that does not exist.
 Each shard keeps the check that no test skipped on its database opt-in gate. On run 42405238515, the
 suite took 300 s of a 6-minute job.
 
@@ -612,6 +615,7 @@ report.
 | `Web typecheck, lint and unit specs` | `frontend/`, `shared/`, `scripts/`, `.github/actions/` or `checks.yml` changed |
 | `Android build` (its own workflow) | its `paths:` list changed |
 | `Trace models conformance` (its own workflow) | its `paths:` list changed |
+| `Trace bench` (its own workflow, not a gate) | the trace engine, its bench spec or `trace-bench.yml` changed |
 | `README check` (its own workflow) | `README.md` changed |
 | `Docs check` (which also fails when `docs/REPO_FACTS.md` is stale), `Comment stripper`, `Shared-file manifests`, `Deploy scripts`, `Questionnaire parity (both portals)`, `Container and manifest packaging` (designer portal only) | always |
 | `Commit identity`, `Conflict markers` | always |
@@ -625,6 +629,8 @@ deploy gate on `main` is unchanged.
 - Checks: the database shards (`Backend integration tests` ×3 here, `Backend database tests` ×2 in
   the field repository), `Failing-first proofs`, the questionnaire unify job, the real-stack job, the
   five `… in a browser` jobs, `Report workbook budget` and the request-body contract job.
+  In the full tier `Backend tests` runs only `test_report_budget.py`, the one file that needs
+  LibreOffice, because the database shards run every other file.
 - All of Design fidelity.
 - `Trace runtime APK size`.
 
@@ -783,6 +789,10 @@ minutes for a hosted runner, because the organisation's 40 hosted slots are shar
 | `Google sign-in on devices`, FR `Live end-to-end specs` | ran again on every release tag | `branches: ["**"]`, so a tag push no longer starts them |
 | `Android production end-to-end` | 49.3 (DR), 45.7 (FR): one phone and one tablet job of 33 to 41 minutes | Six parts per device, balanced by estimated time, and one *Production journey verdict* job over all twelve. Measured 26.6 (DR) and 21.4 (FR), with parts waiting up to 6.3 minutes for a runner; about 21 and 18 on idle runners. Each part repeats about 2 minutes of sign-in and discovery and 3 of boot and install |
 | Gradle home | `setup-java`'s exact-key cache: a changed build file meant a cold start, and `main` held none, so each new pull request started cold | `actions/cache` keyed `gradle-home-` with that prefix as the restore key, so a job restores its ref's newest home or `main`'s; `gradle-home.yml` builds every APK the pull request jobs build when the build files change on `main`, so `main` always holds one. `publish-android.yml` only restores |
+| `Checks`, full tier | `Backend tests` ran every file the database shards ran (73 s DR, 63 s FR), and `test_report_options_matrix.py` ran three times (21 to 27 s each) | `Backend tests` runs only `test_report_budget.py` in the full tier; the shards leave out both report files, so the matrix runs once, in *Report workbook budget* |
+| Chromium's system packages | `playwright install-deps` on every browser job: 42 s (DR) and 543 s (FR) on 2026-12-24, 524 s of it the package mirror at 70 kB/s | `.github/actions/playwright-chromium` saves the `.deb` files it fetched, keyed on the runner image and the Playwright version, and installs them without the mirror on the next run |
+| Trace bench | ran on request only, so a pull request that changed the engine ran it only if someone remembered | `trace-bench.yml` runs it with `TRACE_BENCH=1` on pull requests that change the engine, in a web job and a Kotlin job, outside the gate |
+| `android-emulator.yml` `ui` part | ran the `transcript` package, which holds no device tests | that run is gone |
 | Gradle | cold dependency and task caches, one module at a time | `org.gradle.parallel` and `org.gradle.caching` in `android/gradle.properties`. A cold build measured the same with them; they pay off once the Gradle home below holds a build cache |
 
 What stays as it was, on purpose:

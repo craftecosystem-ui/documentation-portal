@@ -241,6 +241,7 @@ jobs:
       - name: Run the suite
         env:
           REQUIRE_LIBREOFFICE: "1"
+          TIER: ${{ needs.changes.outputs.tier }}
         run: |
           set -uo pipefail
 
@@ -248,7 +249,14 @@ jobs:
           LIST
 
           status=0
-          if ! python -m pytest -rf --durations=15 | tee pytest-output.log; then
+          targets=()
+          floor=900
+          if [ "${TIER:-full}" != "fast" ]; then
+            targets=(tests/test_report_budget.py)
+            floor=1
+            echo "Full tier: the database shards run every other file, so this job runs only the file that needs LibreOffice."
+          fi
+          if ! python -m pytest -rf --durations=15 "${targets[@]}" | tee pytest-output.log; then
             status=1
           fi
 
@@ -259,8 +267,8 @@ jobs:
           summary=$(grep -E '^=+ .*(passed|failed|error).*=+$' pytest-output.log | tail -n 1 || :)
           passed=$(printf '%s\n' "$summary" | sed -nE 's/.*[^0-9]([0-9]+) passed.*/\1/p')
           echo "pytest summary line: ${summary:-<none>}"
-          if [ "${passed:-0}" -lt 900 ]; then
-            echo "::error::pytest reported only ${passed:-0} passing tests, far below the 1019 measured when this job landed. The suite did not really run — look for collection errors, a wrong testpaths, or a wrong working directory. A green tick here would be meaningless."
+          if [ "${passed:-0}" -lt "$floor" ]; then
+            echo "::error::pytest reported only ${passed:-0} passing tests, below the ${floor} this run needs (the whole suite passed 1019 when this job landed). The suite did not really run — look for collection errors, a wrong testpaths, or a wrong working directory. A green tick here would be meaningless."
             exit 1
           fi
 
@@ -960,7 +968,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: |
           set -uo pipefail
-          if ! python ../scripts/ci/pytest_shard.py --index "$SHARD" --total 2 > shard-files.txt; then
+          if ! python ../scripts/ci/pytest_shard.py --index "$SHARD" --total 2 --exclude tests/test_report_budget.py --exclude tests/test_report_options_matrix.py > shard-files.txt; then
             echo "::error::could not split the test files into shards."
             exit 1
           fi

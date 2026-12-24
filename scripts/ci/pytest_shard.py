@@ -32,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--index", type=int, required=True)
     parser.add_argument("--total", type=int, required=True)
     parser.add_argument("--root", default="tests")
+    parser.add_argument("--exclude", action="append", default=[])
     args = parser.parse_args(argv)
     if args.total < 1 or not 1 <= args.index <= args.total:
         print(f"shard {args.index} of {args.total} is not a shard", file=sys.stderr)
@@ -40,7 +41,12 @@ def main(argv: list[str] | None = None) -> int:
     if not root.is_dir():
         print(f"{root} is not a directory", file=sys.stderr)
         return 2
-    files = test_files(root)
+    missing = [name for name in args.exclude if not Path(name).is_file()]
+    if missing:
+        print(f"excluded files that do not exist: {', '.join(missing)}", file=sys.stderr)
+        return 2
+    excluded = {Path(name).as_posix() for name in args.exclude}
+    files = [name for name in test_files(root) if name not in excluded]
     if not files:
         print(f"no test files under {root}", file=sys.stderr)
         return 2

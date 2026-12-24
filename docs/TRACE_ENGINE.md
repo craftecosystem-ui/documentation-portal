@@ -1437,7 +1437,9 @@ before the Android additions below.
     `bench` block of `TOLERANCES.json`: nodes, paths, SVG bytes and peak bytes exactly, the scores within a
     small tolerance. A drift between the engines fails, even when neither got worse.
   - The gate runs on request, not on every pull request: the conformance set and the parity check are
-    the trace engine's tests, and the gate took about 350 s of each portal's CI on every run. Set
+    the trace engine's tests, and the gate took about 350 s of each portal's CI on every run. The
+    *Trace bench* workflow (`trace-bench.yml`) runs it on pull requests that change the engine and
+    on dispatch, outside the Checks gate. Set
     `TRACE_BENCH=1` to run it: `TRACE_BENCH=1 npx playwright test e2e/trace-bench-unit.spec.ts` from
     `frontend/`, and `TRACE_BENCH=1 ./gradlew :core-pipeline:test --tests
     com.offlinetracer.pipeline.BenchTest` from `android/`. Without it the web family and classifier
