@@ -128,6 +128,7 @@ data class SessionUnit(
     val uploadingClips: List<SessionStep> get() = steps.filter { it.kind == StepKind.CLIP && it.state == StepState.PENDING }
     val failedSteps: List<SessionStep> get() = steps.filter { it.state == StepState.FAILED }
     val isDone: Boolean get() = steps.all { it.state == StepState.DONE }
+    val hasUnsent: Boolean get() = steps.any { it.state != StepState.DONE && it.kind != StepKind.ABANDON }
     val isFinished: Boolean get() = isDone && steps.any { it.kind == StepKind.FINISH && it.state == StepState.DONE }
 
     private fun rank(kind: String) = when (kind) {
@@ -455,8 +456,15 @@ class SessionOutbox(
 
     suspend fun forget(clientKey: String) = lockFor(clientKey).withLock { store.delete(clientKey) }
 
+    suspend fun hasUnsent(clientKey: String): Boolean = store.read(clientKey)?.hasUnsent == true
+
     suspend fun forgetSent(clientKey: String) {
-        lockFor(clientKey).withLock { if (store.read(clientKey)?.isDone != false) store.delete(clientKey) }
+        lockFor(clientKey).withLock {
+            val unit = store.read(clientKey) ?: return@withLock
+            if (unit.hasUnsent) return@withLock
+            val abandons = unit.steps.filter { it.kind == StepKind.ABANDON && it.state != StepState.DONE }
+            if (abandons.isEmpty()) store.delete(clientKey) else store.write(unit.copy(steps = abandons, touchedAt = clock().toString()))
+        }
     }
 
     suspend fun addAnswers(clientKey: String, body: QAnswersPut) = mutate(clientKey) { unit ->

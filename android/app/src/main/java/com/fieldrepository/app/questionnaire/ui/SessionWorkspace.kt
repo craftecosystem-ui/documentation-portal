@@ -1252,20 +1252,20 @@ fun SessionWorkspace(
     if (merging && serverSessionId != null) {
         MergeSessionDialog(
             v2, serverSessionId, unit?.questionnaireId ?: detail?.questionnaire?.id.orEmpty(),
-            waiting = unit?.isDone == false,
+            waiting = unit?.hasUnsent == true,
             onOpenUploads = { merging = false; trayOpen = true; v2.requestSync() },
             onDismiss = { merging = false }
         ) { target ->
             merging = false
             scope.launch {
-                if (v2.outbox.unit(clientKey)?.isDone == false) { onError(QuestionnaireCopy.s("session.mergeSendFirst")); return@launch }
+                if (v2.outbox.hasUnsent(clientKey)) { onError(QuestionnaireCopy.s("session.mergeSendFirst")); return@launch }
                 attempt { v2.api.mergeInto(serverSessionId, target.id) }
                     .onSuccess { v2.outbox.forgetSent(clientKey); onOpenSession(target) }
                     .onFailure { onError(it.userSentence()) }
             }
         }
     }
-    if (deleting && serverSessionId != null && unit?.isDone == false) {
+    if (deleting && serverSessionId != null && unit?.hasUnsent == true) {
         QuestionnairePrompt(
             title = QuestionnaireCopy.s("session.deleteTitle"),
             body = QuestionnaireCopy.s("session.deleteSendFirst"),
@@ -1283,7 +1283,7 @@ fun SessionWorkspace(
                 PromptButton(QuestionnaireCopy.s("session.cancel")) { deleting = false },
                 PromptButton(QuestionnaireCopy.s("session.delete"), primary = true, destructive = true) {
                     scope.launch {
-                        if (v2.outbox.unit(clientKey)?.isDone == false) { deleting = false; onError(QuestionnaireCopy.s("session.deleteSendFirst")); return@launch }
+                        if (v2.outbox.hasUnsent(clientKey)) { deleting = false; onError(QuestionnaireCopy.s("session.deleteSendFirst")); return@launch }
                         val response = attempt { v2.api.deleteSession(serverSessionId) }.getOrNull()
                         deleting = false
                         when {

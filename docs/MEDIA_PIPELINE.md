@@ -240,6 +240,9 @@ With no validated internet, a create is written to disk instead of the network a
 - `syncOutbox` — create the record, upload its media, *then* drop the local copy; **stops at the
   first failure** so the rest stay queued.
 - `syncProcessEntry` — process records fan their media out to the right freshly-created step.
+- `SessionOutbox.hasUnsent` — what holds an interview session back from a merge or a delete (§1.2).
+  A waiting abandon does not: `forgetSent` keeps only the session's waiting abandons, which go on
+  the next pass once their owner is signed in.
 - A legacy entry that would 422 forever is repaired rather than allowed to block the queue.
 
 Android's stop-at-first-failure is the one place the two clients deliberately differ; §3.1 explains
