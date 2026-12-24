@@ -6,7 +6,9 @@ export GATE_OUT="${GATE_OUT:-${root}/release-gate-out}"
 mkdir -p "$GATE_OUT"
 status=0
 
-python3 "${here}/run_checks.py" || status=1
+checks_log="$(mktemp)"
+python3 "${here}/run_checks.py" > "$checks_log" 2>&1 &
+checks=$!
 
 specs=()
 for spec in "${root}"/frontend/release-gate/*.spec.ts; do
@@ -19,6 +21,10 @@ done
 if [ "${#specs[@]}" -gt 0 ]; then
   (cd "${root}/frontend" && npx playwright test -c playwright.release-gate.config.ts "${specs[@]}") || status=1
 fi
+
+wait "$checks" || status=1
+cat "$checks_log"
+rm -f "$checks_log"
 
 python3 "${here}/run_checks.py" --summary || status=1
 exit "$status"
