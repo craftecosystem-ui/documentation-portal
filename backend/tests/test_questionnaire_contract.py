@@ -55,6 +55,7 @@ def test_the_v2_media_shapes_are_dark_until_the_flag_and_the_old_shapes_keep_the
         assert v2.status_code == 404 and v2.json()["detail"]["code"] == "NOT_FOUND"
         done = http.post("/api/media/complete", json=CONTRACT["examples"]["CompleteRequest"])
         assert done.status_code == 404 and done.json()["detail"]["code"] == "NOT_FOUND"
+        assert http.post("/api/media/uploads/abandon", json={"clientClipKey": "clip-1"}).json()["detail"]["code"] == "NOT_FOUND"
         old = http.post("/api/media/presign", json={"filename": "a.jpg"})
         assert old.status_code == 422 and isinstance(old.json()["detail"], list), "the old route keeps FastAPI's 422 list"
         assert http.get("/api/questionnaire/sessions").status_code == 404
