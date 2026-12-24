@@ -674,7 +674,13 @@ Callers that legitimately need the full value read the raw column. Nothing write
 
 `pehchanCardNumber` (the PM Vishwakarma artisan ID) is an ordinary government reference number,
 normalised to uppercase alphanumerics, `@unique`, required exactly when the artisan says they hold
-one. It is not masked.
+one. It is stored in full and masked on the way out: `records._redact_sensitive` sends `XXXX XXXX`
+and its last four characters to every viewer below Professor who did not record the artisan, and
+report sheets and edit history mask it by the same rule. Professor and above and the artisan's
+recorder receive it in full, which the edit form needs. No read-only screen prints it: the web record
+page and the handset's detail screen say "On file" (the handset printed the number until
+2026-12-24). The cross-portal answer carries it in full to the designer portal, only for an artisan
+who agreed to share.
 
 ### 4A.2 Everything else about a person
 

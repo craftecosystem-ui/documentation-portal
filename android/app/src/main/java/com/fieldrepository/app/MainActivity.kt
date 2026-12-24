@@ -11203,7 +11203,7 @@ private fun ViewDataDetail(
                     if (v.aadhaarNotShared && v.aadhaarNumber.isNullOrBlank()) "Not shared by artisan — follow up" else maskAadhaar(v.aadhaarNumber)
                 )
                 DetailRow("Pehchan card", if (v.pehchanCardAvailable) "Yes" else "No")
-                DetailRow("Pehchan card number", v.pehchanCardNumber)
+                DetailRow("Pehchan card number", v.pehchanCardNumber?.takeIf { it.isNotBlank() }?.let { "On file" })
                 NumberedListDisplay("Do's", v.dos)
                 NumberedListDisplay("Don'ts", v.donts)
                 DetailRow("Status", v.status)
