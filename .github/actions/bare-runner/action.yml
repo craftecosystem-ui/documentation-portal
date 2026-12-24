@@ -58,7 +58,7 @@ runs:
 
     - name: Install JDK 25 for sdkmanager
       if: inputs.android == 'true' || inputs.emulator == 'true'
-      uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: temurin
         java-version: "25"
