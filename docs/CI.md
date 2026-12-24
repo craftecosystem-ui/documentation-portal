@@ -763,6 +763,44 @@ unless a row says otherwise. Where they disagree with §1.8 or §1.9, this secti
 **Required checks.** Branch protection should require `Checks gate`, `Design fidelity gate` and
 `Android gate`, and nothing else.
 
+### 1.11 CI speed: the release chain and the pull request workflows (2026-12-24)
+
+Measured on release 0.0.10 (2026-12-24), in minutes. The release chain ran 94 minutes from the
+production Android journey to the end of the release gate, and about 45 of those were waiting:
+each deploy waited for a Checks run on `main` that repeated the pull request's, and the Android
+publish waited for the backend before it started building.
+
+| What | Before | Change |
+|---|---|---|
+| `deploy-backend.yml` | 12.2, of which 7.9 waiting for Checks | The wait accepts the green pull request run for the exact commit (§1). About 4.5 |
+| `Checks` on the push to `main` | 8.2 | `Backend tests` and the web job skip when that proof holds; nothing waits for them |
+| `publish-android.yml` | 21, of which 12 waiting for the backend | The publish job builds and signs while the backend deploys and waits for `/health` only before it signs in to the API. About 10 |
+| `Android build` after the deploy | 13.8 | Builds nothing when the pull request run built and linted the same commit |
+| `Android build` on a pull request | 21.6 (DR), 12.4 (FR) | `lintDebug` runs in its own job beside the build. About 13 (DR) |
+| Release gate | 19.3 (FR), 6.0 (DR) | The Python checks run beside the browser checks, and the browser checks four at a time. About 9 (FR) |
+| `Trace runtime APK size` | 24.8 (DR), 13.3 (FR) | Base and head build in parallel jobs; nothing builds when only the version lines of `android/app/build.gradle.kts` changed |
+| `Performance bench` | 9.4 | Runs only for `backend/app` outside its scripts, the schema, the lock, `pyproject.toml`, the Prisma client generator and the bench |
+| `README check` | 8 to 10, twice per push | Pull requests only; on a pull request that leaves the kit alone it renders only the changed Markdown files |
+| `Google sign-in on devices`, FR `Live end-to-end specs` | ran again on every release tag | `branches: ["**"]`, so a tag push no longer starts them |
+| Gradle | cold dependency and task caches, one module at a time | `org.gradle.parallel` and `org.gradle.caching` in `android/gradle.properties` |
+
+What stays as it was, on purpose:
+
+- Every deploy still needs green gating jobs for its exact commit: either the pull request run
+  that tested that tree, under the conditions in §1, or the push run. A lone push still stops
+  at `peer_checkout.sh`.
+- The production Android journey before a release, the release gate after the deploy, CodeQL
+  and the pull request's full tier run as before.
+- Design fidelity is not filtered by surface in the full tier: the release pull request's diff
+  against `main` touches every surface, so a filter would skip nothing it needs to and would
+  let a skip pass where the full tier refuses one (§1.8).
+- The Gradle configuration cache stays off: it is kept in the project directory, which a fresh
+  runner never has, so it saves nothing on CI.
+
+Registered workflows whose file no longer exists on `main` or `integration/features` were
+disabled on 2026-12-24 (15 here, 16 in the other portal). The `dynamic/` entries, which are
+Dependabot and CodeQL default setup, were left alone.
+
 ## 2. Required repository secrets
 
 **Settings → Secrets and variables → Actions → New repository secret.** Names are case-sensitive.
