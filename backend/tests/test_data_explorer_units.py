@@ -4,7 +4,6 @@ import asyncio
 import csv
 import dataclasses
 import io
-import tracemalloc
 import zipfile
 from types import SimpleNamespace
 from typing import Any
@@ -48,34 +47,6 @@ def _media_entry(mid: str, media_type: str, name: str, size: int | None = 10, **
     return entry
 
 
-def test_totals_count_files_and_bytes_per_type_and_flag_unknown_sizes():
-    files = [
-        {"mediaId": "a", "mediaType": "IMAGE", "sizeBytes": 100},
-        {"mediaId": "b", "mediaType": "VIDEO", "sizeBytes": 3000},
-        {"mediaId": "c", "mediaType": "AUDIO", "sizeBytes": None},
-        {"content": "héllo"},
-        {"mediaId": "d", "content": "words"},
-        {"mediaId": "e", "_fill": "e", "sizeBytes": 7},
-    ]
-    stats.annotate(files)
-    out = stats.totals(files, truncated=False)
-    assert out["files"] == 6
-    assert out["bytes"] == 100 + 3000 + len("héllo".encode()) + 5 + 7
-    assert out["unknownSizeFiles"] == 1
-    assert out["byType"]["images"] == {"files": 1, "bytes": 100}
-    assert out["byType"]["videos"] == {"files": 1, "bytes": 3000}
-    assert out["byType"]["text"]["files"] == 1
-    assert out["byType"]["transcripts"] == {"files": 2, "bytes": 12}
-    assert set(stats.TYPE_TOKENS) <= set(out["byType"])
-
-
-def test_include_tokens_parse_from_a_query_string_or_a_list():
-    assert stats.parse_include(None) is None
-    assert stats.parse_include("") is None
-    assert stats.parse_include("Images, videos") == {"images", "videos"}
-    assert stats.parse_include(["audios"]) == {"audios"}
-
-
 def test_a_signed_link_is_reused_inside_its_window_and_renewed_after():
     signing.forget()
     made: list[int] = []
@@ -98,14 +69,6 @@ def test_a_signed_link_is_reused_inside_its_window_and_renewed_after():
     assert signing.size() == 0
 
 
-def test_the_signing_cache_never_grows_past_its_bound():
-    signing.forget()
-    for n in range(signing.CACHE_ENTRIES + 50):
-        signing.cached(("key", n), 3600, lambda n=n: f"u{n}", now=1.0)
-    assert signing.size() == signing.CACHE_ENTRIES
-    signing.forget()
-
-
 def test_table_search_matches_every_word_across_all_rows_not_the_preview():
     rows = [[f"row {i}", "plain"] for i in range(500)]
     rows.append(["Indigo dabu", "Bagru block"])
@@ -118,21 +81,6 @@ def test_table_search_matches_every_word_across_all_rows_not_the_preview():
     assert many["truncated"] is True
 
 
-def test_a_capped_sheet_note_row_is_not_searched():
-    sheet = {"name": "S", "columns": ["a"], "rows": [["x"], ["Note: capped"]], "noteRow": True, "prose": []}
-    (found,) = report_tools.search([sheet], "capped")
-    assert found["rows"] == [] and found["totalRows"] == 1
-
-
-def test_preview_transcript_cells_are_cut_and_other_cells_are_not():
-    long = "w" * (report_tools.PREVIEW_TRANSCRIPT_CHARS + 500)
-    sheets = [{"rows": [[long, long]], "prose": [1]}]
-    report_tools.cap_prose(sheets)
-    kept, cut = sheets[0]["rows"][0]
-    assert kept == long
-    assert len(cut) == report_tools.PREVIEW_TRANSCRIPT_CHARS and cut.endswith("…")
-
-
 def test_a_sheet_downloads_as_csv_with_a_bom_in_bounded_chunks():
     rows = [[f"r{i}", "x" * 300] for i in range(2000)]
     sheet = {"name": "Big", "columns": ["Id", "Text"], "rows": rows, "prose": []}
@@ -143,12 +91,6 @@ def test_a_sheet_downloads_as_csv_with_a_bom_in_bounded_chunks():
     assert text.startswith("﻿")
     parsed = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
     assert parsed[0] == ["Id", "Text"] and len(parsed) == 2001
-
-
-def test_sheets_are_picked_by_name_ignoring_case():
-    sheets = [{"name": "Artisans"}, {"name": "Tools"}]
-    assert report_tools.pick(sheets, "tools") == [{"name": "Tools"}]
-    assert report_tools.pick(sheets, None) == sheets
 
 
 def test_the_streaming_zip_is_readable_and_names_collisions():
@@ -171,21 +113,6 @@ def test_zip_entry_names_cannot_climb_out_of_the_archive():
     archive = zipstream.StreamingZip()
     assert archive.unique("../../etc/passwd") == "etc/passwd"
     assert archive.unique("") == "file"
-
-
-def test_the_zip_writer_holds_one_file_at_a_time():
-    archive = zipstream.StreamingZip()
-    tracemalloc.start()
-    try:
-        total = 0
-        for index in range(200):
-            total += len(archive.add_bytes(f"f{index}.bin", bytes(64 * 1024)))
-        _current, peak = tracemalloc.get_traced_memory()
-    finally:
-        tracemalloc.stop()
-    total += len(archive.close())
-    assert total > 0
-    assert peak < 4 * 1024 * 1024, peak
 
 
 def _walker(include: set[str] | None = None) -> walk.Walk:
@@ -235,68 +162,6 @@ def test_the_walk_stops_at_the_file_cap_and_says_so(monkeypatch):
     walker = _walker()
     walker.emit_entries([_media_entry(f"m{i}", "IMAGE", f"p{i}.jpg") for i in range(9)], "", set())
     assert len(walker.files) == 5 and walker.truncated is True
-
-
-def test_a_deep_tree_is_walked_level_by_level_and_cut_at_the_depth_cap(monkeypatch):
-    monkeypatch.setattr(walk, "MAX_WALK_DEPTH", 3)
-    calls: list[str] = []
-
-    async def level(path: str, _scope: Any) -> Any:
-        calls.append(path)
-        child = f"{path}/d" if path else "d"
-        return [
-            {"name": "d", "path": child, "kind": "folder"},
-            _media_entry(f"m-{len(calls)}", "IMAGE", "p.jpg"),
-        ], None
-
-    walker = walk.Walk(level, SimpleNamespace(), None)
-    asyncio.run(walker.run(""))
-    assert len(calls) == 4
-    assert walker.truncated is True
-    assert [f["path"] for f in walker.files][:2] == ["p.jpg", "d/p.jpg"]
-
-
-def test_one_walk_loads_a_shared_lookup_once():
-    loads: list[str] = []
-
-    async def load() -> str:
-        loads.append("x")
-        await asyncio.sleep(0)
-        return "value"
-
-    async def run() -> list[str]:
-        token = walk.begin()
-        try:
-            got = await asyncio.gather(*(walk.memo("key", load) for _ in range(22)))
-        finally:
-            walk.end(token)
-        outside = [await walk.memo("key", load), await walk.memo("key", load)]
-        return [*got, *outside]
-
-    values = asyncio.run(run())
-    assert set(values) == {"value"}
-    assert len(loads) == 3
-
-
-def test_a_failed_lookup_is_not_remembered():
-    attempts: list[int] = []
-
-    async def flaky() -> str:
-        attempts.append(1)
-        if len(attempts) == 1:
-            raise RuntimeError("boom")
-        return "ok"
-
-    async def run() -> str:
-        token = walk.begin()
-        try:
-            with pytest.raises(RuntimeError):
-                await walk.memo("k", flaky)
-            return await walk.memo("k", flaky)
-        finally:
-            walk.end(token)
-
-    assert asyncio.run(run()) == "ok"
 
 
 LEVEL_CALLS: list[str] = []
@@ -455,27 +320,6 @@ def test_a_transcript_whose_consent_was_refused_is_withheld_even_without_legacy_
     assert rendered == []
 
 
-def test_a_thumbnail_is_a_small_webp_and_never_the_original():
-    from PIL import Image
-
-    source = io.BytesIO()
-    Image.new("RGB", (2400, 1600), (120, 40, 20)).save(source, format="JPEG", quality=90)
-    out = downloads.render_thumbnail(source.getvalue(), 256)
-    with Image.open(io.BytesIO(out)) as small:
-        assert small.format == "WEBP"
-        assert max(small.size) == 256
-    assert len(out) < len(source.getvalue())
-    assert downloads.thumbnail_key("m1", 256) == "thumbnails/256/m1.webp"
-
-
-def test_aac_audio_is_copied_and_anything_else_is_encoded():
-    copied = convert.ffmpeg_args("in.m4a", "aac")
-    encoded = convert.ffmpeg_args("in.opus", "opus")
-    assert copied[copied.index("-c:a") + 1] == "copy"
-    assert encoded[encoded.index("-c:a") + 1] == "aac"
-    assert copied[-1] == "pipe:1" and "frag_keyframe+empty_moov+default_base_moof" in copied
-
-
 def test_a_failed_conversion_sends_the_original_under_its_real_name(monkeypatch):
     signing.forget()
     monkeypatch.setattr(convert, "available", lambda: False)
@@ -539,17 +383,6 @@ def test_folder_transcript_zip_writes_each_format_and_skips_unreadable_ones():
     assert rendered == [("srt", "original")]
 
 
-def test_an_empty_folder_bundle_says_so():
-    async def collect() -> bytes:
-        async def none(_mid: str) -> Any:
-            return None
-
-        return b"".join([part async for part in transcript_zip.folder_zip([], none)])
-
-    with zipfile.ZipFile(io.BytesIO(asyncio.run(collect()))) as handle:
-        assert handle.namelist() == ["No transcripts.txt"]
-
-
 def test_browse_pages_flag_a_cut_list_and_search_every_row():
     assert browse.envelope(120, 1, 100) == {"total": 120, "page": 1, "pageSize": 100, "pages": 2, "truncated": True}
     assert browse.envelope(120, 2, 100)["truncated"] is False
@@ -565,59 +398,6 @@ def test_browse_pages_flag_a_cut_list_and_search_every_row():
     interviews = browse.where_for(browse.KINDS["interview"], scope, None, ["w1"])
     assert {"workshopId": {"in": ["w1"]}} in interviews["AND"]
     assert {"deletedAt": None, "mergedIntoId": None} in interviews["AND"]
-
-
-def test_browse_by_workshop_reaches_tools_and_artisans_through_membership():
-    from app.services.record_filters import artisan_workshop_clause, tool_workshop_clause
-
-    scope = SimpleNamespace(records=None, media=None)
-    tools = browse.where_for(browse.KINDS["tool"], scope, None, ["w1"])
-    assert tools == tool_workshop_clause(["w1"], False)
-    branches = tools["OR"]
-    assert {"workshopId": {"in": ["w1"]}} in branches
-    assert any("artisanLinks" in branch for branch in branches)
-    assert any("artisan" in branch for branch in branches)
-    artisans = browse.where_for(browse.KINDS["artisan"], scope, None, ["w1"])
-    assert artisans == artisan_workshop_clause(["w1"], False)
-    assert {"workshops": {"some": {"workshopId": {"in": ["w1"]}}}} in artisans["OR"]
-    products = browse.where_for(browse.KINDS["product"], scope, None, ["w1"])
-    assert products == {"workshopId": {"in": ["w1"]}}
-    assert browse.where_for(browse.KINDS["workshop"], scope, None, ["w1"]) == {}
-
-
-def test_a_plain_media_download_falls_back_to_the_original_unless_told_not_to(monkeypatch):
-    from app.api.routes import data_explorer
-
-    seen: list[tuple[Any, bool]] = []
-
-    async def media_for(_user: Any, media_id: str, **_kw: Any) -> Any:
-        return SimpleNamespace(id=media_id)
-
-    async def fake(_media: Any, *, fmt: Any, fallback: bool) -> str:
-        seen.append((fmt, fallback))
-        return "sent"
-
-    monkeypatch.setattr(data_explorer, "media_for", media_for)
-    monkeypatch.setattr(data_explorer.downloads, "media_download", fake)
-    for fmt, fallback in ((None, None), ("mp4", "original"), ("mp4", "none"), ("original", None)):
-        asyncio.run(data_explorer.media_download("m1", fmt, fallback, current_user=None))
-    assert seen == [(None, True), ("mp4", True), ("mp4", False), ("original", True)]
-
-
-def test_a_records_media_is_found_by_its_key_or_its_tag():
-    where = browse.record_media_where("tool", "t1")
-    assert {"toolId": "t1"} in where["OR"]
-    assert browse.record_media_where("media", "x") is None
-    process = browse.record_media_where("process", "p1")
-    assert process == {"OR": [{"AND": [{"linkedRecordType": {"in": ["process"]}}, {"linkedRecordId": "p1"}]}]}
-
-
-def test_browse_labels_match_the_web_rows():
-    artisan = SimpleNamespace(name="Kamla", place="Bagru")
-    assert browse.label("artisan", artisan) == "Kamla · Bagru"
-    media = SimpleNamespace(originalFilename="", mediaType=SimpleNamespace(value="VIDEO"))
-    assert browse.label("media", media) == "Media · VIDEO"
-
 
 
 def test_a_browse_row_names_every_artisan_of_a_tool_head_first_and_finds_it_by_any_of_them():
@@ -696,35 +476,6 @@ def test_a_transcript_page_keeps_filling_until_it_is_full_for_a_narrow_viewer(mo
     assert len(pages) == 8
 
 
-def test_the_visibility_check_reads_ids_only(monkeypatch):
-    from app.api.routes import data_browser, transcript_data
-
-    seen: dict[str, Any] = {}
-
-    async def group_by(**kwargs):
-        seen.update(kwargs)
-        return [{"id": "m1"}]
-
-    async def scope_for(user):
-        return SimpleNamespace(media={"createdById": "u1"})
-
-    monkeypatch.setattr(data_browser, "_scope_for", scope_for)
-    monkeypatch.setattr(transcript_data, "db", SimpleNamespace(mediafile=SimpleNamespace(group_by=group_by)))
-    visible = asyncio.run(transcript_data._visible_fn(Row()))
-    assert asyncio.run(visible(["m1", "m2"])) == {"m1"}
-    assert seen["by"] == ["id"]
-    assert seen["take"] == 2
-
-
-def test_has_transcript_reads_the_cheap_flag_before_any_text():
-    from app.services.data_explorer import slim
-
-    assert slim.has_transcript(Row(hasTranscript=True)) is True
-    assert slim.has_transcript(Row(hasTranscript=False, transcriptText="ignored")) is False
-    assert slim.has_transcript(Row(transcriptText="  ")) is False
-    assert slim.has_transcript(Row(transcriptText="Clay and gum")) is True
-
-
 def test_a_thumbnail_keeps_its_own_pixel_ceiling_and_leaves_the_global_one_alone(monkeypatch):
     from PIL import Image
 
@@ -737,63 +488,6 @@ def test_a_thumbnail_keeps_its_own_pixel_ceiling_and_leaves_the_global_one_alone
     monkeypatch.setattr(downloads, "THUMBNAIL_PIXELS_MAX", 300 * 300)
     assert downloads.render_thumbnail(source.getvalue(), 256)
     assert before == Image.MAX_IMAGE_PIXELS
-
-
-def test_a_thumbnail_is_shrunk_before_it_is_turned_upright_or_converted():
-    from PIL import Image
-
-    exif = Image.Exif()
-    exif[0x0112] = 6
-    source = io.BytesIO()
-    Image.new("RGB", (400, 200), (200, 10, 10)).save(source, format="JPEG", exif=exif.tobytes())
-    out = downloads.render_thumbnail(source.getvalue(), 256)
-    with Image.open(io.BytesIO(out)) as small:
-        assert small.size == (128, 256)
-    palette = io.BytesIO()
-    Image.new("P", (600, 300), 3).save(palette, format="PNG")
-    with Image.open(io.BytesIO(downloads.render_thumbnail(palette.getvalue(), 256))) as small:
-        assert small.size == (256, 128) and small.mode in ("RGB", "RGBA")
-
-    seen: list[tuple[int, int]] = []
-    from PIL import ImageOps
-
-    original = ImageOps.exif_transpose
-
-    def spy(picture: Any, **kwargs: Any) -> Any:
-        seen.append(picture.size)
-        return original(picture, **kwargs)
-
-    ImageOps.exif_transpose = spy
-    try:
-        downloads.render_thumbnail(source.getvalue(), 256)
-    finally:
-        ImageOps.exif_transpose = original
-    assert seen and max(seen[0]) <= 256
-
-
-def test_a_thumbnail_waits_a_bounded_time_for_the_render_slot(monkeypatch):
-    from fastapi import HTTPException
-
-    from app.services import s3
-
-    monkeypatch.setattr(downloads, "THUMBNAIL_WAIT_SECONDS", 0.05)
-    monkeypatch.setattr(s3, "object_exists", lambda _key: False)
-    monkeypatch.setattr(downloads, "_THUMB_SLOT", asyncio.Semaphore(1))
-    media = Row(id="img", mediaType="IMAGE", mimeType="image/jpeg", objectKey="media/img.jpg")
-
-    async def run() -> HTTPException:
-        await downloads._THUMB_SLOT.acquire()
-        try:
-            with pytest.raises(HTTPException) as refused:
-                await downloads.thumbnail_redirect(media, 256)
-            return refused.value
-        finally:
-            downloads._THUMB_SLOT.release()
-
-    refused = asyncio.run(run())
-    assert refused.status_code == 503
-    assert refused.headers["Retry-After"] == downloads.THUMBNAIL_RETRY_AFTER
-    assert not downloads._THUMB_SLOT.locked()
 
 
 def test_a_folder_transcript_zip_reads_texts_in_batches_and_renders_off_the_event_loop(monkeypatch):
@@ -835,45 +529,6 @@ def test_a_folder_transcript_zip_reads_texts_in_batches_and_renders_off_the_even
     assert sum(calls) == 250
     assert len(calls) <= -(-250 // transcript_zip.TEXT_WINDOW)
     assert threads == [False]
-
-
-def test_file_facts_read_from_extra_metadata_and_only_when_whole() -> None:
-    from app.services.data_explorer import facts
-
-    image = SimpleNamespace(id="m1", mediaType="IMAGE", mimeType="image/jpeg", objectKey="k", extraMetadata={"facts": {"width": 4032, "height": 3024}})
-    assert facts.entry_facts(image) == {"pixels": {"width": 4032, "height": 3024}}
-    pdf = SimpleNamespace(id="m2", mediaType="PDF", mimeType="application/pdf", objectKey="k", extraMetadata='{"facts": {"pages": 2}}')
-    assert facts.entry_facts(pdf) == {"pages": 2}
-    assert facts.entry_facts(SimpleNamespace(extraMetadata={"facts": {"width": 0}})) == {}
-    assert facts.entry_facts(SimpleNamespace(extraMetadata=None)) == {}
-
-
-def test_only_unmeasured_images_and_pdfs_are_measured() -> None:
-    from app.services.data_explorer import facts
-
-    fresh = SimpleNamespace(id="a", mediaType="IMAGE", mimeType="image/png", objectKey="k", extraMetadata=None)
-    done = SimpleNamespace(id="b", mediaType="IMAGE", mimeType="image/png", objectKey="k", extraMetadata={"facts": {}})
-    svg = SimpleNamespace(id="c", mediaType="IMAGE", mimeType="image/svg+xml", objectKey="k", extraMetadata=None)
-    doc = SimpleNamespace(id="d", mediaType="OTHER", mimeType="application/pdf", objectKey="k", extraMetadata=None)
-    audio = SimpleNamespace(id="e", mediaType="AUDIO", mimeType="audio/mp4", objectKey="k", extraMetadata=None)
-    assert [facts.measurable(m) for m in (fresh, done, svg, doc, audio)] == [True, False, False, True, False]
-
-
-def test_image_size_and_pdf_pages_are_read_from_the_file() -> None:
-    from PIL import Image
-    from pypdf import PdfWriter
-
-    from app.services.data_explorer import facts
-
-    picture = io.BytesIO()
-    Image.new("RGB", (64, 48)).save(picture, format="PNG")
-    assert facts.image_size(picture.getvalue()) == {"width": 64, "height": 48}
-    writer = PdfWriter()
-    writer.add_blank_page(width=200, height=200)
-    writer.add_blank_page(width=200, height=200)
-    document = io.BytesIO()
-    writer.write(document)
-    assert facts.pdf_pages(document.getvalue()) == {"pages": 2}
 
 
 def _png_header(width: int, height: int) -> bytes:

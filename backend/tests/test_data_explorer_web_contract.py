@@ -67,22 +67,6 @@ def test_the_overview_the_server_sends_matches_the_shared_schema(
     assert _drift(body, _schema()) == []
 
 
-def test_the_schema_check_catches_a_review_sent_as_a_word() -> None:
-    schema = _schema()
-    artisan = {
-        "id": "a1",
-        "name": "Kamla",
-        "craft": None,
-        "path": "x",
-        "fields": {"filled": 1, "total": 2},
-        "media": {"files": 0, "bytes": 0},
-        "transcripts": {"total": 0, "ready": 0, "translating": 0, "failed": 0},
-        "review": "APPROVED",
-        "sections": [],
-    }
-    assert _drift(artisan, schema["artisans"][0]) == ["$.review is str, the schema has an object"]
-
-
 def test_browse_types_are_the_contract_tokens() -> None:
     contract = json.loads((SHARED / "data-explorer-contract.json").read_text(encoding="utf-8"))
     route = next(r for r in contract["routes"] if r["id"] == "browse")

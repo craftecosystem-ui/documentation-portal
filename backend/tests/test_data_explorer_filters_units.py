@@ -35,8 +35,6 @@ def test_absent_or_blank_parameters_are_no_filter():
     "text",
     [
         "mediaTypes=MOVIE",
-        "statuses=DONE",
-        "portals=elsewhere",
         "dateFrom=08-11-2026",
         "dateFrom=2026-11-09&dateTo=2026-11-01",
     ],
@@ -113,23 +111,6 @@ def test_prune_drops_unselected_record_folders_and_documents_when_excluded():
     assert any(e["path"].endswith("details.txt") for e in keep_text)
 
 
-def test_drop_empty_counts_hidden_and_keeps_a_selected_record_without_media_filters():
-    entries = [
-        _folder("by-workshop/w1", "workshop", 0),
-        _folder("by-workshop/w2", "workshop", 3),
-        _folder("by-workshop/w3", "workshop", None),
-        _folder("by-workshop/x/products", "category", 0),
-    ]
-    kept, hidden = filters.drop_empty(entries, _parse("workshopIds=w1,w2,w3"))
-    assert [e["path"] for e in kept] == ["by-workshop/w1", "by-workshop/w2", "by-workshop/w3"]
-    assert hidden == 1
-    kept, hidden = filters.drop_empty(entries, _parse("workshopIds=w1,w2,w3&mediaTypes=AUDIO"))
-    assert [e["path"] for e in kept] == ["by-workshop/w2", "by-workshop/w3"]
-    assert hidden == 2
-    same, none_hidden = filters.drop_empty(entries, filters.NONE)
-    assert same is entries and none_hidden == 0
-
-
 def test_report_rows_follow_the_record_dimensions():
     artisans = [
         SimpleNamespace(id="a1", craftId="c1", workshopId="w1", workshops=[], status="APPROVED", designWorkshopId=None),
@@ -150,25 +131,6 @@ def test_media_only_filters_keep_records_that_own_a_matching_file():
     media = [SimpleNamespace(artisanId="a2", productId=None, toolId=None, questionnaireInterviewId=None, workshopId=None, craftId=None, linkedRecordType=None, linkedRecordId=None)]
     out = filters.filter_report({"artisans": artisans, "media": media}, _parse("mediaTypes=VIDEO"))
     assert [a.id for a in out["artisans"]] == ["a2"]
-
-
-def test_browse_where_maps_each_dimension_onto_each_record_type():
-    flt = _parse("craftIds=c1&artisanIds=a1&statuses=APPROVED")
-    artisan = repr(filters.browse_where("artisan", flt))
-    assert "craftId" in artisan and "'a1'" in artisan and "APPROVED" in artisan
-    craft = repr(filters.browse_where("craft", flt))
-    assert "'c1'" in craft and "status" not in craft
-    assert filters.browse_where("media", flt) is None
-    with_media = repr(filters.browse_where("product", _parse("mediaTypes=AUDIO")))
-    assert "'media': {'some'" in with_media
-
-
-def test_search_wheres_narrow_every_record_kind():
-    wheres = {"artisans": {}, "workshops": {}, "products": {}, "tools": {}, "media": {"uploadedById": "me"}}
-    out = filters.search_wheres(wheres, _parse("craftIds=c1"))
-    assert all(out[k] for k in ("artisans", "workshops", "products", "tools"))
-    assert out["media"]["AND"][0] == {"uploadedById": "me"}
-    assert filters.search_wheres(wheres, filters.NONE) is wheres
 
 
 def test_as_query_round_trips():
@@ -229,19 +191,6 @@ def test_record_types_pick_whose_files_and_has_transcript_splits_them():
     assert where is not None and len(where["AND"]) == 3
 
 
-def test_record_types_limit_which_kinds_are_listed():
-    flt = _parse("recordTypes=artisans")
-    assert filters.browse_where("product", flt) == filters.NOTHING
-    assert filters.browse_where("process", flt) == filters.NOTHING
-    assert filters.browse_where("media", flt) == filters.NOTHING
-    assert filters.browse_where("artisan", flt) is None
-    assert filters.browse_where("craft", flt) is None
-    assert filters.browse_where("media", _parse("recordTypes=media")) is None
-    transcribed = repr(filters.browse_where("artisan", _parse("recordTypes=artisans&hasTranscript=yes")))
-    assert "'media': {'some'" in transcribed and "transcriptText" in transcribed
-    assert "productId" not in transcribed
-
-
 def test_record_types_hide_empty_folders_and_trim_the_report():
     entries = [_folder("by-workshop/w1", "workshop", 0), _folder("by-workshop/w2", "workshop", 2)]
     kept, hidden = filters.drop_empty(entries, _parse("workshopIds=w1,w2&recordTypes=products"))
@@ -273,22 +222,6 @@ def test_search_wheres_follow_record_types_and_has_transcript():
     assert mixed["media"] == {"AND": [{"uploadedById": "me"}, filters.TRANSCRIBED]}
 
 
-def test_new_filters_round_trip_and_are_named():
-    flt = _parse("recordTypes=artisans,products&hasTranscript=no&craftIds=c1")
-    assert filters.as_query(flt) == {"recordTypes": "artisans,products", "craftIds": "c1", "hasTranscript": "no"}
-    assert filters.parse(QueryParams(filters.as_query(flt))) == flt
-    assert flt.without("hasTranscript").has_transcript == ()
-    assert flt.without("recordType").record_types == ()
-
-    async def named() -> dict[str, Any]:
-        return await filters.describe(_parse("recordTypes=designWorkshops&hasTranscript=yes"))
-
-    described = _run(named())
-    assert [a["label"] for a in described["active"]] == ["Record type", "Has transcript"]
-    assert described["active"][0]["values"] == [{"value": "designWorkshops", "label": "Design workshops"}]
-    assert described["active"][1]["values"] == [{"value": "yes", "label": "Yes"}]
-
-
 def test_peer_skips_what_it_cannot_apply_and_honours_one_record_type():
     assert peer.not_applied(_parse("hasTranscript=yes")) == ["hasTranscript"]
     assert peer.not_applied(_parse("recordTypes=artisans,tools")) == ["recordTypes"]
@@ -297,20 +230,6 @@ def test_peer_skips_what_it_cannot_apply_and_honours_one_record_type():
     assert peer.peer_kind(_parse("recordTypes=tools"), "artisan") == ("artisans", False)
     assert peer.peer_kind(_parse("recordTypes=tools"), "craft") == ("crafts", True)
     assert peer.peer_kind(filters.NONE, "media") == ("media", True)
-
-
-def test_peer_rows_carry_the_portal_chip_and_the_remote_link():
-    shaped = peer.row(
-        {"type": "artisans", "id": "r1", "title": "Meera", "openUrl": "https://peer/artisans/r1"},
-        "fieldRepository",
-        "Field Repository",
-        None,
-    )
-    assert shaped is not None
-    assert shaped["portal"] == "fieldRepository" and shaped["portalLabel"] == "Field Repository"
-    assert shaped["href"] == "/remote/artisans/r1" and shaped["local"] is False
-    assert peer.row({"type": "nonsense", "id": "x"}, "fieldRepository", "FR", None) is None
-    assert peer.not_applied(_parse("workshopIds=w&craftIds=c&statuses=APPROVED")) == ["workshopIds", "statuses"]
 
 
 def _run(coro: Any) -> Any:

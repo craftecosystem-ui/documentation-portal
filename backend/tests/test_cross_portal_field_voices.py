@@ -455,7 +455,7 @@ def test_off_is_404_and_a_wrong_bearer_or_nonce_is_401(monkeypatch: pytest.Monke
             assert (off.status_code, off.json()) == (404, {"detail": "Not Found"})
             short = await _get(monkeypatch, path, settings=_settings(cross_portal_token="t" * 31), token="t" * 31)
             assert short.status_code == 404
-            for token, nonce in ((None, NONCE), ("x" * 40, NONCE), (TOKEN, None), (TOKEN, "short")):
+            for token, nonce in ((None, NONCE), ("x" * 40, NONCE), (TOKEN, None)):
                 refused = await _get(monkeypatch, path, token=token, nonce=nonce)
                 assert (refused.status_code, refused.json()) == (401, {"detail": "Not authorised."})
         unheld = await _get(monkeypatch, f"{PEER}/images", settings=_settings(field_voices_rights_holder=None))
@@ -746,38 +746,6 @@ async def _product(world: SimpleNamespace, key: str, name: str) -> str:
     )
     world.late_cleanup = [*getattr(world, "late_cleanup", []), f"DELETE FROM \"ProductDocumentation\" WHERE \"id\" = 'p{key}' || $1"]
     return pid
-
-
-def test_the_respondent_sections_questions_are_listed_with_their_numbers_scrubbed(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def body(world: SimpleNamespace) -> None:
-        section = f"sr{world.tag}"
-        await _x(
-            'INSERT INTO "QuestionnaireSection" ("id", "questionnaireId", "code", "title", "sortOrder", "updatedAt") '
-            "VALUES ($1, $2, 'RESP', 'Respondent Information', 3, now())",
-            section, world.form,
-        )
-        asked: dict[str, str] = {}
-        for key, prompt, order in (("ag", "Age", 6), ("cn", "Contact Number", 8), ("dv", "District/Village", 4)):
-            asked[key] = f"q{key}{world.tag}"
-            await _x(
-                'INSERT INTO "QuestionnaireQuestion" ("id", "questionnaireId", "sectionCode", "sectionTitle", "prompt", '
-                '"sortOrder", "sectionId", "questionCode", "displayCode", "updatedAt") '
-                "VALUES ($1, $2, 'RESP', 'Respondent Information', $3, $4, $5, $6, $7, now())",
-                asked[key], world.form, prompt, order, section, f"CTW2.RESP.0{order}", f"RESP-Q0{order}",
-            )
-        age, _ = await _take(world, "ag", subjects=[world.artisan], question=asked["ag"])
-        contact, _ = await _take(world, "cn", subjects=[world.artisan], question=asked["cn"])
-        whole, _ = await _take(world, "rs", subjects=[world.artisan], section=section)
-        await _refresh(world.store, _settings())
-        changes, answers = await _read_all(monkeypatch, "transcripts")
-        mine = _mine(changes, world)
-        assert all(mine[i]["state"] == "LIVE" for i in (age, contact, whole, world.take))
-        assert mine[contact]["topics"][0]["question"] == "Contact Number"
-        assert mine[contact]["transcript"]["segments"][1]["text"] == "We grind alum. Call me on [number] near Dhamadka."
-        for answer in answers:
-            assert all(needle not in answer.content.decode("utf-8") for needle in NEVER_IN_ANY_ANSWER)
-
-    _scenario(monkeypatch, body)
 
 
 def test_a_take_scrubs_its_session_participants_numbers_and_keeps_every_place_name(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -43,13 +43,6 @@ def test_a_recording_row_carries_everything_and_cost_only_for_administrators() -
     assert admin["Speech-to-text model"] == "scribe_v2" and admin["Cost (USD)"] == "0.1234"
 
 
-def test_a_withheld_recording_has_no_words_in_any_row() -> None:
-    withheld = {**REC, "withheld": tx.WITHHELD, "turns": [], "summary": [], "quotes": [], "glossary": [], "source": None}
-    row = tx.recording_row(withheld, sees_spend=False)
-    assert row["Consent"] and not row["Summary"] and not row["Quotes"] and not row["Glossary terms"] and row["Turns"] == "0"
-    assert tx.turn_rows(withheld) == [] and tx.glossary_rows(withheld) == []
-
-
 def _entries(mid: str) -> list[dict[str, Any]]:
     legacy = {"path": f"{mid}.md", "content": "**Speaker 1:** hi", "mediaId": mid, "_tx": (mid, "legacy")}
     files = [

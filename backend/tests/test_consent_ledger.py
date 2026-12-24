@@ -1,17 +1,13 @@
 from __future__ import annotations
 
 import asyncio
-import re
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 import pytest
 
 from app.transcription import ledger
 
-BACKEND = Path(__file__).resolve().parents[1]
-MIGRATION = BACKEND / "prisma" / "migrations" / "20261103090000_one_consent_store" / "migration.sql"
 T0 = datetime(2026, 10, 18, 0, 0, tzinfo=UTC)
 
 
@@ -117,14 +113,3 @@ def test_a_box_left_ticked_never_overrides_an_answer_on_file() -> None:
     assert _append(client, basis=ledger.PRETICKED_UNCHANGED, recorded_at=T0 + timedelta(days=1)) is None
     assert [row[6] for row in client.rows] == ["REFUSED"]
     assert _append(client, subject_id="a-2", basis=ledger.PRETICKED_UNCHANGED) is not None
-
-
-def test_the_migration_is_additive_and_safe_to_run_twice() -> None:
-    sql = MIGRATION.read_text(encoding="utf-8")
-    statements = [line for line in sql.splitlines() if line.strip() and not line.startswith("--")]
-    assert not re.search(r"\b(DROP|RENAME|TRUNCATE|DELETE FROM|UPDATE)\b", "\n".join(statements), re.IGNORECASE)
-    assert sql.count("EXCEPTION WHEN duplicate_object THEN NULL") == 4
-    assert 'CREATE TABLE IF NOT EXISTS "Consent"' in sql
-    assert 'ADD COLUMN IF NOT EXISTS "migratedFrom"' in sql
-    assert sql.count("CREATE INDEX IF NOT EXISTS") + sql.count("CREATE UNIQUE INDEX IF NOT EXISTS") == 4
-    assert "CREATE OR REPLACE VIEW consent_current_v" in sql

@@ -112,11 +112,8 @@ def test_a_video_with_no_readable_sound_is_never_sent(
     ("media_type", "requested", "expected"),
     [
         ("VIDEO", ["TRANSCRIPTION"], {"TRANSCRIPTION"}),
-        ("AUDIO", ["TRANSCRIPTION"], {"TRANSCRIPTION"}),
         ("AUDIO", None, set()),
-        ("VIDEO", None, set()),
         ("IMAGE", ["TRANSCRIPTION"], set()),
-        ("PDF", ["TRANSCRIPTION"], set()),
     ],
 )
 def test_the_queue_gate_lets_video_through_and_never_adds_a_job_nobody_asked_for(

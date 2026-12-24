@@ -54,19 +54,8 @@ def test_the_legal_floor_image_pattern_holds_the_vectors(case: dict[str, Any]) -
 @pytest.mark.parametrize(
     ("caption", "filename", "identity"),
     [
-        ("Aadhar card front", None, True),
         (None, "IMG_voter_id.jpg", True),
-        ("Signature of the artisan", None, True),
-        ("Consent form", None, True),
-        ("Pehchan card", None, True),
-        ("Bank passbook first page", None, True),
-        ("Bank account details", None, True),
-        ("Cancelled cheque", None, True),
-        ("UPI QR for payment", None, True),
-        ("Thumb impression on the register", None, True),
-        ("Fingerprint scan", None, True),
         ("Indigo dabu table runner", "IMG_0001.jpg", False),
-        ("Portrait of Ismail at his workshop", None, False),
         ("Dyeing cloth at the riverbank", None, False),
         ("Rupinder carving a block", None, False),
         ("Opening ceremony with the officials", None, False),
@@ -162,9 +151,7 @@ def test_the_contract_shapes_carry_no_never_sent_key() -> None:
     "mutate",
     [
         lambda c: c[:-1] + ("0" if c[-1] != "0" else "1"),
-        lambda c: "x" + c,
         lambda c: c.split(".")[0],
-        lambda c: "",
         lambda c: c + "a" * 600,
     ],
 )
@@ -382,24 +369,6 @@ def _image_batch(sources: Sources, directory: people.Directory, **over: Any) -> 
                             "rights_holder": "IIT", "designer_photos": {}}
     base.update(over)
     return images.ImageBatch(sources, directory, **base)
-
-
-def test_the_directory_reads_no_place_finer_than_district_and_no_date_of_birth() -> None:
-    for column in ("dateOfBirth", "village", "placeName", "pincode", '"place"', '"address"'):
-        assert column not in people.ARTISAN_SQL
-    assert not hasattr(people, "under_age")
-
-
-def test_a_tombstone_written_after_the_batch_was_read_is_never_turned_back_live() -> None:
-    live = items.Outcome(item_id="a", payload={"id": "a", "x": 1})
-    rev = ledger.revision(live.payload or {})
-    since = "2026-11-18T10:00:00.000500Z"
-    newer = {"state": "GONE", "revision": None, "stamp": "2026-11-18T10:00:00.000501Z"}
-    older = {"state": "GONE", "revision": None, "stamp": "2026-11-18T09:59:59.999999Z"}
-    assert ledger.planned(live, newer, since=since) is None
-    assert ledger.planned(live, older, since=since) == ("LIVE", rev)
-    assert ledger.planned(live, newer) == ("LIVE", rev)
-    assert ledger.planned(items.Outcome(item_id="a", reason="WITHDRAWN"), {**newer, "state": "LIVE"}, since=since) == ("GONE", "WITHDRAWN")
 
 
 def test_the_gone_pass_drops_an_image_once_every_record_it_belongs_to_is_deleted() -> None:

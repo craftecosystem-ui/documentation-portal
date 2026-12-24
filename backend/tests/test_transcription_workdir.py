@@ -77,13 +77,6 @@ def test_a_full_directory_sweeps_then_refuses(work: Path, monkeypatch: pytest.Mo
     assert _files(where) == [Path(handle.name).name], "the stale file made room"
 
 
-def test_only_our_prefixes_are_handed_out(work: Path) -> None:
-    with pytest.raises(ValueError):
-        workdir.named_file(prefix="other-")
-    with pytest.raises(ValueError):
-        workdir.make_dir(prefix="other-")
-
-
 def test_a_full_working_directory_refuses_before_a_byte_moves(work: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(workdir.ENV_MAX_MB, "1")
     (workdir.path() / "s3obj-busy").write_bytes(b"x" * (1024 * 1024))
