@@ -51,6 +51,8 @@ import com.fieldrepository.app.ui.MediaViewerDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
+import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.data.receive
 import java.io.File
 import com.fieldrepository.app.analytics.TrackScreen
 import com.fieldrepository.app.analytics.ScreenId
@@ -107,17 +109,19 @@ internal fun ExplorerPreviewDialog(entry: ExplorerEntry, onSave: (() -> Unit)?, 
 
 private const val PDF_LIMIT = 60L * 1024L * 1024L
 
-private fun fetchPdf(context: android.content.Context, entry: ExplorerEntry, url: String): File? = runCatching {
-    if ((entry.sizeBytes ?: 0) > PDF_LIMIT) return@runCatching null
+private suspend fun fetchPdf(context: android.content.Context, entry: ExplorerEntry, url: String): File? = attempt {
+    if ((entry.sizeBytes ?: 0) > PDF_LIMIT) return@attempt null
     val dir = File(context.cacheDir, ExplorerDownloads.PREVIEW_DIR).apply { mkdirs() }
     val target = File(dir, (entry.mediaId ?: entry.path.hashCode().toString()) + ".pdf")
-    if (target.isFile && target.length() > 0) return@runCatching target
+    if (target.isFile && target.length() > 0) return@attempt target
     val part = File(dir, target.name + ".part")
-    ExplorerEngine.defaultStorage().newCall(Request.Builder().url(url).build()).execute().use { response ->
-        if (!response.isSuccessful) return@runCatching null
-        response.body.byteStream().use { input -> part.outputStream().use { input.copyTo(it, 64 * 1024) } }
+    val fetched = ExplorerEngine.defaultStorage().newCall(Request.Builder().url(url).build()).receive { response ->
+        if (response.isSuccessful) {
+            response.body.byteStream().use { input -> part.outputStream().use { input.copyTo(it, 64 * 1024) } }
+        }
+        response.isSuccessful
     }
-    if (!part.renameTo(target)) return@runCatching null
+    if (!fetched || !part.renameTo(target)) return@attempt null
     target
 }.getOrNull()
 

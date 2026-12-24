@@ -62,8 +62,8 @@ fun sha256OfFile(file: File): String {
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
-fun serverAcceptsRanges(client: OkHttpClient, url: String): Boolean = attempt {
-    client.newCall(Request.Builder().url(url).head().build()).execute().use { response ->
+suspend fun serverAcceptsRanges(client: OkHttpClient, url: String): Boolean = attempt {
+    client.newCall(Request.Builder().url(url).head().build()).await().use { response ->
         response.isSuccessful && response.header("Accept-Ranges")?.contains("bytes", ignoreCase = true) == true
     }
 }.getOrDefault(false)
@@ -89,7 +89,7 @@ suspend fun fetchResumable(
 
     val builder = Request.Builder().url(url).get()
     if (askedFrom > 0L) builder.header("Range", "bytes=$askedFrom-")
-    client.newCall(builder.build()).execute().use { response ->
+    return client.newCall(builder.build()).receive { response ->
         if (response.code == 401) throw ModelArtifactSignedOut()
         if (!response.isSuccessful) throw IllegalStateException("the file was not available")
         val startFrom = resumeStartAfterResponse(response.code, response.header("Content-Range"), askedFrom)
@@ -116,7 +116,7 @@ suspend fun fetchResumable(
         if (startFrom + written != expectedBytes) {
             throw IllegalStateException("the connection closed before the whole file arrived")
         }
-        return written
+        written
     }
 }
 

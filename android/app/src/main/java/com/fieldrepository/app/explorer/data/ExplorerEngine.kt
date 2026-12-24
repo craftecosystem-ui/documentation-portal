@@ -1,5 +1,6 @@
 package com.fieldrepository.app.explorer.data
 
+import com.fieldrepository.app.data.await
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -426,16 +427,18 @@ class ExplorerEngine(
         }
     }
 
-    private fun openStorage(url: String, offset: Long): Opened {
+    private suspend fun openStorage(url: String, offset: Long): Opened {
         val builder = Request.Builder().url(url)
         ExplorerTransfer.range(offset)?.let { builder.header("Range", it) }
-        val response = storage.newCall(builder.build()).execute()
+        val call = storage.newCall(builder.build())
+        val response = call.await()
         return Opened(
             response.code,
             response.code == 206,
             response.body.byteStream(),
             filename = ExplorerTransfer.dispositionName(response.header("Content-Disposition")),
             contentType = response.header("Content-Type"),
+            cancel = { call.cancel() },
         ) { response.close() }
     }
 

@@ -5,6 +5,11 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -104,3 +109,23 @@ suspend fun Call.await(): Response {
         })
     }
 }
+
+suspend fun <T> cancelOnStop(cancel: () -> Unit, block: suspend () -> T): T = coroutineScope {
+    val watch = launch(start = CoroutineStart.UNDISPATCHED) {
+        try {
+            awaitCancellation()
+        } finally {
+            cancel()
+        }
+    }
+    try {
+        block()
+    } catch (failed: IOException) {
+        coroutineContext.ensureActive()
+        throw failed
+    } finally {
+        watch.cancel()
+    }
+}
+
+suspend fun <T> Call.receive(read: suspend (Response) -> T): T = cancelOnStop({ cancel() }) { await().use { read(it) } }

@@ -234,7 +234,7 @@ object ExplorerAudio {
         .setSubtitle(line ?: item.subtitle)
         .build()
 
-    private fun playable(context: Context, url: String): String {
+    private suspend fun playable(context: Context, url: String): String {
         if (ExplorerPaths.absolute(url) || url.startsWith("file:")) return url
         return ExplorerDownloads.resolveSigned(context, url) ?: ExplorerPaths.resolve(ExplorerPortal.baseUrl(), url)
     }

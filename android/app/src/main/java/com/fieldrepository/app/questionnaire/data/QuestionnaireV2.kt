@@ -2,6 +2,7 @@ package com.fieldrepository.app.questionnaire.data
 
 import com.fieldrepository.app.data.Naming
 import com.fieldrepository.app.data.StorageHttp
+import com.fieldrepository.app.data.await
 import android.content.Context
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.portal.QuestionnairePortal
@@ -82,7 +83,7 @@ class QuestionnaireV2 private constructor(context: Context) {
                 .url(QuestionnairePortal.apiBaseUrl.trimEnd('/') + "/questionnaire/recordings/$recordingId/download")
                 .apply { QuestionnairePortal.token(app)?.let { header("Authorization", "Bearer $it") } }
                 .build()
-            client.newCall(request).execute().use { it.header("Location") }
+            client.newCall(request).await().use { it.header("Location") }
         }.getOrNull()
     }
 

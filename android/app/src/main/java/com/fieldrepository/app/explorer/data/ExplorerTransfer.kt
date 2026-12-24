@@ -1,5 +1,6 @@
 package com.fieldrepository.app.explorer.data
 
+import com.fieldrepository.app.data.cancelOnStop
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -16,6 +17,7 @@ class Opened(
     val filename: String? = null,
     val retryAfter: String? = null,
     val contentType: String? = null,
+    val cancel: () -> Unit = {},
     val closer: () -> Unit = {},
 )
 
@@ -54,15 +56,17 @@ object ExplorerTransfer {
                     if (!append && target.exists()) target.delete()
                     var written = if (append) offset else 0L
                     onBytes(written)
-                    FileOutputStream(target, append).use { out ->
-                        val buffer = ByteArray(CHUNK)
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val read = opened.stream.read(buffer)
-                            if (read < 0) break
-                            out.write(buffer, 0, read)
-                            written += read
-                            onBytes(written)
+                    cancelOnStop(opened.cancel) {
+                        FileOutputStream(target, append).use { out ->
+                            val buffer = ByteArray(CHUNK)
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val read = opened.stream.read(buffer)
+                                if (read < 0) break
+                                out.write(buffer, 0, read)
+                                written += read
+                                onBytes(written)
+                            }
                         }
                     }
                     return Fetched(written, opened.conversion, opened.filename, head(target), opened.contentType)

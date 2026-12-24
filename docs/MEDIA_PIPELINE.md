@@ -224,7 +224,10 @@ those parts are sent again at once on the network that is up (`StorageHttp.follo
 A change of default network while the old one is still up costs nothing: calls already running
 finish where they started, and new calls start on the new default. A network that stays up but stops
 carrying bytes is left to the 60 s stall. Every storage call is cancellable (`Call.await`): a stopped
-job or a closed screen ends the part in flight.
+job or a closed screen ends the part in flight. Model downloads, the Data screen's files and
+previews, and a take's playback link are cancelled the same way, a body read to its end included
+(`Call.receive`, `cancelOnStop`), so they stop with their job or screen instead of waiting out a
+read timeout.
 
 ### 2.5 Offline outbox
 
