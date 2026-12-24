@@ -1701,7 +1701,8 @@ TEED and NAFNet are held to PyTorch on every runtime that ships them, and the en
   - TEED gets `float32(v - mean[c])`, computed in double, with channels in B, G, R order and the means from `spec.json`'s `learned.edge` block.
   - NAFNet gets `float32(v / 255)` with channels in R, G, B order.
 - Each runner checks the SHA-256 of its input tensor (float32 little-endian, NCHW) against the reference before it compares any output.
-- designer-portal's trace-models-reference workflow (run 48893743252, 2026-12-12) loads the export builders, runs PyTorch fp32 on both inputs and writes `trace-engine/conformance/models/reference.json`. The toolchain is torch 2.15.0+cpu, onnxruntime 1.32.0, numpy 2.5.5 and Python 3.13.18. The file holds the PyTorch outputs as base64 float32 and Python onnxruntime's deviation from them. It does not re-export or republish any model.
+- designer-portal's trace-models-reference workflow (run 51639241455, 2026-12-24) loads the export builders, runs PyTorch fp32 on both inputs and writes `trace-engine/conformance/models/reference.json`. The toolchain is torch 2.16.0+cpu, onnx 1.24.0, onnxruntime 1.32.0, numpy 2.5.5 and Python 3.14.11. The file holds the PyTorch outputs as base64 float32 and Python onnxruntime's deviation from them. It does not re-export or republish any model.
+- It replaced the file run 48893743252 wrote on 2026-12-12 with torch 2.15.0+cpu on Python 3.13.18. The inputs are the same, the PyTorch outputs moved by at most 8.4e-7, and Python onnxruntime's deviation from them by at most 2.4e-7.
 - `tolerances.json` beside it holds every tolerance below, and `tiles.json` holds seven tile plans: their origins, sizes and padding, with a SHA-256 over the weights as float64. Both runners read these two files.
 
 ### Runners
