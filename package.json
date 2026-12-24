@@ -23,8 +23,8 @@
   },
   "homepage": "https://github.com/craftecosystem-ui/documentation-portal#readme",
   "dependencies": {
-    "libsodium": "^0.8.4",
-    "libsodium-wrappers": "^0.8.4",
+    "libsodium": "^0.9.0",
+    "libsodium-wrappers": "^0.9.0",
     "pg": "^8.23.1"
   }
 }

@@ -23,6 +23,30 @@ offer text colour or font choices, because the stored document format can't carr
 
 ---
 
+## Held-back dependencies
+
+Every dependency is on its newest release except these. Each says what holds it back and what would
+clear it.
+
+### The web app's `typescript` package stays on 6.0 beside TypeScript 7 — S
+
+**What is held back.** `frontend/package.json` installs two compilers. `@typescript/native` is
+`typescript` 7.1.2, the newest release, and gives `tsc`. `typescript` is `@typescript/typescript6`
+6.0.2 (TypeScript 6.0.3), which gives `require("typescript")`, the JavaScript compiler API that 7 does
+not ship, to typescript-eslint and to the specs that import `typescript`, and the `tsc6` that
+`next build` and Checks run. [CI.md](CI.md) explains the arrangement.
+
+**What holds it back.** typescript-eslint 8.77.0 and eslint-config-next 16.5.3, the newest on
+2026-12-24, both declare `typescript >=4.8.4 <6.1.0`, and when 7.0 was tried on 2026-10-09 every lint
+stopped with "typescript-eslint does not support TS 7.0".
+
+**What clears it.** A typescript-eslint release that accepts TypeScript 7 (typescript-eslint#10940),
+and an eslint-config-next that follows it. Then replace both entries with one `"typescript": "^7"`,
+move the specs that import `typescript` to the 7.x API or to another parser, delete the `tsc6` step
+from `checks.yml`, and do it in both portals in the same batch.
+
+---
+
 ## How this document is kept true
 
 | What | Check |

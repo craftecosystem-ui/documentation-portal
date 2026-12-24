@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-ARG NODE_VERSION=26.15.0
+ARG NODE_VERSION=26.15.1
 
 
 FROM node:${NODE_VERSION}-alpine3.25 AS deps
