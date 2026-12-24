@@ -2,6 +2,7 @@ name: Google sign-in on devices
 
 on:
   push:
+    branches: ["**"]
     paths:
       - "frontend/app/login/**"
       - "frontend/components/GoogleSignInButton.tsx"

@@ -3,7 +3,13 @@ name: Performance bench
 on:
   pull_request:
     paths:
-      - "backend/**"
+      - "backend/app/**"
+      - "!backend/app/scripts/**"
+      - "backend/prisma/**"
+      - "backend/requirements.lock"
+      - "backend/pyproject.toml"
+      - "backend/scripts/perf/**"
+      - "backend/scripts/generate_prisma_client.py"
       - ".github/workflows/perf-bench.yml"
   workflow_dispatch:
     inputs:

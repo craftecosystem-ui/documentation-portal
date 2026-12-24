@@ -2,6 +2,7 @@ name: Live end-to-end specs
 
 on:
   push:
+    branches: ["**"]
     paths:
       - ".github/workflows/e2e-live.yml"
       - "frontend/e2e/scan-session-join.spec.ts"
