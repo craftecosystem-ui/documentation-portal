@@ -72,9 +72,10 @@ val TERMS_CLAUSES: List<TermsClause> = listOf(
     TermsClause(
         4,
         "Identity numbers",
-        "Aadhaar and Pehchan card numbers are stored masked and are never shown in lists, exports " +
-            "or reports. Do not enter a regulated identity number anywhere other than the field " +
-            "provided for it."
+        "Only the last four digits of an Aadhaar number are kept, with a one-way code used to match " +
+            "it. Pehchan card numbers are kept in full and shown masked to their last four characters, " +
+            "except to Professors and above and the person who recorded them. Do not enter a regulated " +
+            "identity number anywhere other than the field provided for it."
     ),
     TermsClause(
         5,

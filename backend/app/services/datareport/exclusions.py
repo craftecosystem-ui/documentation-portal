@@ -116,8 +116,11 @@ def identity_view(viewer: Any, row: Any, name: str, value: Any) -> Any:
         return value
     from app.services.records import public_encode
 
-    creator = row.get("createdById") if isinstance(row, dict) else getattr(row, "createdById", None)
-    return public_encode({name: value, "createdById": creator}, viewer).get(name)
+    def field(key: str) -> Any:
+        return row.get(key) if isinstance(row, dict) else getattr(row, key, None)
+
+    shown = {name: value, "createdById": field("createdById"), "extraMetadata": field("extraMetadata")}
+    return public_encode(shown, viewer).get(name)
 
 
 def excluded(model: str, name: str | None = None) -> str | None:

@@ -146,7 +146,9 @@
   "createOnly": [
     "clientKey",
     "duplicateAcknowledged",
-    "consents"
+    "consents",
+    "fieldRepositoryArtisanId",
+    "fieldRepositoryCardInput"
   ],
   "artisanRegisteredInSession": {
     "method": "POST",

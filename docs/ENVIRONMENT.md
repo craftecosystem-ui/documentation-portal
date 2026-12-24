@@ -277,7 +277,11 @@ it. The raw Aadhaar number never leaves either server: the designer portal sends
 portal answers only for an artisan whose "Share with the Designer Portal" consent is recorded.
 Every answer is signed over the request it answers (method, path and a fresh nonce), every peer
 request is written to `CrossPortalAccessLog` (which designer-portal account asked and which artisan
-it reached, never a number), and every consent change is a revision in the artisan's history.
+it reached, never a number), and every consent change is a revision in the artisan's history. This
+server cannot see the asking designer's role, so it answers with the full Pehchan number and the
+designer portal's server masks it: only a designer-portal caller of Professor rank or above receives
+it in full, everyone else the last four characters, and the full number is fetched again when the
+record is saved there.
 
 **Nothing works until all of it is set on BOTH servers** — the flag, `CROSS_PORTAL_TOKEN` and
 `AADHAAR_FINGERPRINT_KEY` (32 characters or more, the same values on the two servers). Anything missing and every `/api/cross-portal/*`
