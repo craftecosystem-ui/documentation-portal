@@ -79,7 +79,7 @@ Command-line debug build:
 | | |
 |---|---|
 | Gradle | 9.9.4 (the wrapper; its distribution is checksum-pinned in `gradle/wrapper/gradle-wrapper.properties`) |
-| JDK that runs the build | 27 (Temurin), in CI. Gradle 9.9 runs on 17–27, Kotlin 2.5 supports Java up to 28, and AGP 9.5 sets 17 as its minimum with no maximum. 27 is not an LTS release; move to 28 when Gradle supports it |
+| JDK that runs the build | 27 (Amazon Corretto), in CI. Gradle 9.9 runs on 17–27, Kotlin 2.5 supports Java up to 28, and AGP 9.5 sets 17 as its minimum with no maximum. 27 is not an LTS release; move to 28 when Gradle supports it |
 | Android Gradle Plugin | 9.5.3, with built-in Kotlin — there is no `org.jetbrains.kotlin.android` plugin |
 | Kotlin | 2.5.0 (Compose compiler and serialization plugins at the same version) |
 | Bytecode | Java 17 for every module, the newest level Android documents |
