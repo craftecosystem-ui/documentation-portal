@@ -252,7 +252,7 @@ test.describe("@qf:X10 the streaming zip", () => {
     const outcome = await writeZip([{ path: "v.mp4", url, sizeBytes: big.length }], out.sink, hooks(fetcher).hooks);
     expect(outcome.failed).toEqual([]);
     expect(served.ranges).toEqual([`${url} bytes=${5 * 1024 * 1024}-`]);
-    expect(readZip(out.bytes())[0].data).toEqual(big);
+    expect(Buffer.compare(readZip(out.bytes())[0].data, big)).toBe(0);
   });
 
   test("a large file that cannot resume is left out of the archive, not half in it", async () => {
