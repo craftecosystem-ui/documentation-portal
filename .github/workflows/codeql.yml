@@ -49,6 +49,35 @@ jobs:
           echo "kotlin=$kotlin" >> "$GITHUB_OUTPUT"
           echo "Kotlin analysis on this pull request: $kotlin"
 
+  nightly-still-needed:
+    name: Kotlin still needs the nightly CodeQL bundle
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: android/build.gradle.kts
+          sparse-checkout-cone-mode: false
+
+      - name: Fail once a released CodeQL supports the app's Kotlin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          kotlin="$(sed -n 's/.*id("org\.jetbrains\.kotlin\.jvm") version "\([0-9.]*\)".*/\1/p' android/build.gradle.kts | head -n 1)"
+          minor="${kotlin%.*}"
+          if [ -z "$kotlin" ] || ! cli="$(gh api repos/github/codeql-cli-binaries/releases/latest --jq .tag_name)" || ! list="$(curl -fsSL "https://raw.githubusercontent.com/github/codeql/codeql-cli/${cli}/java/kotlin-extractor/versions.bzl")"; then
+            echo "::warning::Could not read the app's Kotlin version or the newest released CodeQL's Kotlin list, so this week's reminder could not run."
+            exit 0
+          fi
+          if grep -Fq "\"${minor}." <<< "$list"; then
+            echo "::error title=Move Kotlin back to the released CodeQL::CodeQL ${cli} supports Kotlin ${minor}, and android/build.gradle.kts uses ${kotlin}. Remove tools: nightly from the java-kotlin entry in .github/workflows/codeql.yml in both portals, and close D48 in DEFERRED_FOR_LAUNCH.md."
+            exit 1
+          fi
+          echo "CodeQL ${cli} supports no Kotlin ${minor} yet, so the java-kotlin analysis stays on the nightly bundle."
+
   analyze:
     name: Analyze (${{ matrix.language }})
     needs: changes
@@ -61,7 +90,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event_name == 'schedule' || needs.changes.outputs.kotlin == 'true') && '[{"language":"java-kotlin","build-mode":"manual"},{"language":"javascript-typescript","build-mode":"none"},{"language":"python","build-mode":"none"},{"language":"actions","build-mode":"none"}]' || '[{"language":"javascript-typescript","build-mode":"none"},{"language":"python","build-mode":"none"},{"language":"actions","build-mode":"none"}]') }}
+        include: ${{ fromJSON((github.event_name == 'schedule' || needs.changes.outputs.kotlin == 'true') && '[{"language":"java-kotlin","build-mode":"manual","tools":"nightly"},{"language":"javascript-typescript","build-mode":"none"},{"language":"python","build-mode":"none"},{"language":"actions","build-mode":"none"}]' || '[{"language":"javascript-typescript","build-mode":"none"},{"language":"python","build-mode":"none"},{"language":"actions","build-mode":"none"}]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,6 +140,7 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
+          tools: ${{ matrix.tools }}
           config: |
             paths-ignore:
               - .claude/skills/security-audit

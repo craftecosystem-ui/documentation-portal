@@ -141,4 +141,4 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run the bench against the committed baseline
-        run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :core-pipeline:test --tests com.offlinetracer.pipeline.BenchTest --console=plain
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :core-pipeline:test --tests com.offlinetracer.pipeline.BenchTest --rerun --console=plain

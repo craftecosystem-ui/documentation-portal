@@ -1456,7 +1456,7 @@ jobs:
           sdkmanager="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
           yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
           "$sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
-          ./gradlew :app:testDebugUnitTest --tests '*.RequestContractFixturesTest' --console=plain
+          ./gradlew :app:testDebugUnitTest --tests '*.RequestContractFixturesTest' --rerun --console=plain
           test -s app/build/request-contract/android-requests.json
 
       - name: Set up Python
