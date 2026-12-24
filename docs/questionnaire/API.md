@@ -99,12 +99,15 @@ run's report carrying `Approved-by: <owner email> <YYYY-MM-DD>`.
 ## Tests that need Postgres
 
 The v2 modules marked `needs_db` and the three script tests skip unless `QV2_TEST_DATABASE_URL` and
-`QV2_BACKFILL_DATABASE_URL` name migrated throwaway databases. CI has no database by design
-(`.github/workflows/checks.yml`), so they are run that way before every merge of this branch.
+`QV2_BACKFILL_DATABASE_URL` name migrated throwaway databases. CI sets both in the `Backend database
+tests` job of `.github/workflows/checks.yml`, which fails when one of them still skips on its gate.
 
 ## How this document is kept true
 
 The contract test fails when a route listed in `shared/questionnaire-contract.json` is not served or an
 example stops validating; the docs check (`node docs/tools/check-docs.mjs`) fails when a path named here
-stops existing. When a route is added or moved, change the contract file (with a `contractVersion`
-bump), the table above and the test in one commit.
+stops existing. When a route is added, list it in the contract file and the table above in one commit.
+`contractVersion` follows the rule inside the contract file: it goes up only when an existing response
+gains a field. A new route needs no bump. No client compares the number: `/config` reports it, the web
+holds it as a fallback and Android only reads it, so a bump changes the backend, the web, the fakes and
+the tests that pin it in both portals at once. A route a published build calls is never moved or removed.
