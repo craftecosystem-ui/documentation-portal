@@ -679,8 +679,8 @@ and its last four characters to every viewer below Professor who did not record 
 report sheets and edit history mask it by the same rule. Professor and above and the artisan's
 recorder receive it in full, which the edit form needs. No read-only screen prints it: the web record
 page and the handset's detail screen say "On file" (the handset printed the number until
-2026-12-24). The cross-portal answer carries it in full to the designer portal, only for an artisan
-who agreed to share.
+2026-12-24). The cross-portal answer carries it in full to the designer portal for any artisan who
+has not refused sharing, one never asked included.
 
 ### 4A.2 Everything else about a person
 
