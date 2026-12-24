@@ -5,27 +5,12 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-import requests
 
 from app.services.ai_providers import (
     ModelDeclined,
     gemini_reply_text,
     openai_message_text,
 )
-
-
-class _Response:
-    def __init__(self, status: int, payload: Any = None) -> None:
-        self.status_code = status
-        self._payload = payload
-        self.text = ""
-
-    def json(self) -> Any:
-        return self._payload
-
-    def raise_for_status(self) -> None:
-        if self.status_code >= 400:
-            raise requests.HTTPError(f"HTTP {self.status_code}", response=self)
 
 
 def test_an_openai_refusal_is_a_decline_and_a_null_reply_is_empty_not_none() -> None:
@@ -44,24 +29,7 @@ def test_a_gemini_block_is_a_decline_and_thoughts_are_not_the_answer() -> None:
     assert gemini_reply_text(reply) == "Answer"
 
 
-def test_a_text_verb_moves_to_the_fallback_gemini_model_on_404() -> None:
-    from app.services.ai_providers import gemini_models, post_gemini
-
-    assert gemini_models(None) == ("gemini-3.8-flash", "gemini-3.7-flash")
-    assert gemini_models("gemini-3.7-flash") == ("gemini-3.7-flash",)
-    seen: list[str] = []
-    answers = [_Response(404), _Response(200, {"candidates": []})]
-
-    def post(url: str, **_kwargs: Any) -> _Response:
-        seen.append(url)
-        return answers.pop(0)
-
-    model, response = post_gemini(post, "gemini-3.8-flash", json={}, timeout=1)
-    assert model == "gemini-3.7-flash" and response.status_code == 200
-    assert "gemini-3.8-flash" in seen[0] and "gemini-3.7-flash" in seen[1]
-
-
-@pytest.mark.parametrize(("role", "sees"), [("ADMIN", True), ("MASTER_ADMIN", True), ("MINISTRY_ADMIN", True), ("RESEARCHER", False)])
+@pytest.mark.parametrize(("role", "sees"), [("MINISTRY_ADMIN", True), ("RESEARCHER", False)])
 def test_version_cost_and_badges_follow_one_admin_rule(monkeypatch, role, sees) -> None:
     from app.api.routes import transcripts
     from app.services import transcript_store

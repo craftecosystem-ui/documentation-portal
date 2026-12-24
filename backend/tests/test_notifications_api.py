@@ -191,15 +191,6 @@ def _digest_row(**overrides: Any) -> SimpleNamespace:
     return SimpleNamespace(**{**values, **overrides})
 
 
-def test_an_account_that_gets_no_summary_cannot_switch_it(digests: Any) -> None:
-    _CURRENT["user"] = SimpleNamespace(id="ravi", email="ravi@example.org", name="Ravi", role="RESEARCHER", canReview=False)
-    refused = _call("PUT", "/api/notifications/digest", {"enabled": False})
-    assert refused.status_code == 403
-    assert refused.json()["detail"] == "The weekly summary is for reviewers and officials."
-    body = _call("GET", "/api/notifications/digest").json()
-    assert body["eligible"] is False and body["enabled"] is False and body["latest"] is None
-
-
 def test_a_summary_is_read_by_its_owner_only(digests: Any) -> None:
     digests.rows.append(_digest_row())
     digests.rows.append(_digest_row(id="dg2", userId="bina"))

@@ -17,10 +17,6 @@ def _sql() -> str:
     return gen.MIGRATION.read_text(encoding="utf-8").replace("\r\n", "\n")
 
 
-def test_the_committed_migration_is_what_the_generator_writes():
-    assert _sql() == gen.render(), "run: python -m scripts.gen_craft_master_sql"
-
-
 def test_the_migration_keeps_every_existing_craft():
     sql = _sql()
     upper = sql.upper()

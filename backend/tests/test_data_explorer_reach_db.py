@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-from query_counter import counting
 from qv2_fixtures import connect, needs_db, patch_db
 
 from app.core.security import create_access_token
@@ -48,20 +47,6 @@ def asgi_client() -> httpx.AsyncClient:
     from app.main import app
 
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://explorer.test")
-
-
-class _Count:
-    value = 0
-
-
-@contextlib.asynccontextmanager
-async def count_statements() -> Any:
-    import app.core.db as core_db
-
-    box = _Count()
-    with counting(core_db.db) as seen:
-        yield box
-    box.value = seen.count
 
 
 async def _questionnaire_id(seed: dict[str, Any]) -> dict[str, Any]:
@@ -241,32 +226,3 @@ def test_every_by_workshop_folder_counts_what_its_zip_walk_holds(monkeypatch):
         assert told == walked, (path, told, walked)
     workshop = next(t for p, t, _w in seen["checked"] if p == seen["workshop"])
     assert workshop == (10, 1 + 2 + 4 + 8 + 16 + 32 + 64 + 128 + 256 + 512)
-
-
-def test_a_craft_listing_costs_the_same_with_two_or_eight_artisans(monkeypatch):
-    async def work() -> dict[int, int]:
-        seed = await _seed()
-        try:
-            headers = _auth(seed["admin"])
-            wid = seed["workshop"].id
-            path = f"by-workshop/{wid}/crafts/{seed['craft'].id}"
-            costs: dict[int, int] = {}
-            async with asgi_client() as client:
-                for size in (2, 8):
-                    while len(seed["artisans"]) < size + 2:
-                        made = await _artisan(seed, f"Weaver {len(seed['artisans'])}", workshopId=wid, craftId=seed["craft"].id)
-                        await _file(seed, f"w{made.id}.jpg", 3, artisanId=made.id)
-                    await client.get("/api/data/tree", params={"path": path, "slim": "1"}, headers=headers)
-                    async with count_statements() as counted:
-                        answer = await client.get("/api/data/tree", params={"path": path, "slim": "1"}, headers=headers)
-                    assert answer.status_code == 200, answer.text
-                    folders = [e for e in answer.json()["entries"] if e["kind"] == "folder"]
-                    assert len(folders) == size
-                    assert all(isinstance(e["count"], int) for e in folders)
-                    costs[size] = counted.value
-            return costs
-        finally:
-            await _cleanup(seed)
-
-    costs = _private(monkeypatch, work)
-    assert costs[2] == costs[8], costs

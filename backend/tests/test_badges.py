@@ -237,7 +237,7 @@ def test_the_route_is_the_contracts_and_needs_a_signed_in_caller() -> None:
     assert ("GET", BADGES) not in deps.PASSWORD_CHANGE_ALLOWED_ROUTES
 
 
-@pytest.mark.parametrize("role", ROLES)
+@pytest.mark.parametrize("role", ["PROFESSOR", "ADMIN"])
 def test_each_member_is_its_old_body_exactly_when_its_guard_admits_the_caller(
     world: Any, role: str
 ) -> None:

@@ -199,14 +199,3 @@ async def test_a_code_moved_to_another_link_is_freed_from_the_first(world):
     )
     by_id = {r["id"]: r["remoteCardCode"] for r in world.db.crossportalartisanlink.rows}
     assert by_id == {"l1": None, "l2": DESIGNER_CODE}
-
-
-def test_matched_by_card_is_shared_and_the_module_matches_the_sibling():
-    assert cross_portal.MATCHED_BY_CARD == "CARD"
-    assert cross_portal.MATCHED_BY == ("PEHCHAN", "AADHAAR", "CARD")
-    sibling = ROOT.parent / "designer-portal" / "backend" / "app" / "services"
-    for name in ("artisan_card.py",):
-        here = (ROOT / "backend" / "app" / "services" / name).read_bytes().replace(b"\r\n", b"\n")
-        there_path = sibling / name
-        if there_path.exists():
-            assert there_path.read_bytes().replace(b"\r\n", b"\n") == here

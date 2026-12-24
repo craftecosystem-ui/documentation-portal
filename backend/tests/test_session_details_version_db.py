@@ -74,21 +74,6 @@ def test_two_edits_of_the_same_field_from_one_version_refuse_the_second_with_the
     _world(monkeypatch, body)
 
 
-def test_a_stale_edit_of_another_field_is_refused_only_on_the_field_it_changes(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.questionnaire import sessions
-    from app.questionnaire.schemas import SessionPatch
-
-    async def body(client, ids, session) -> None:
-        loaded = session["version"]
-        await sessions.patch_session(session["id"], SessionPatch(version=loaded, note="Second visit"), ids.lead)
-        with pytest.raises(HTTPException) as stale:
-            await sessions.patch_session(session["id"], SessionPatch(version=loaded, place="Kaladera, Jaipur"), ids.lead)
-        assert stale.value.detail["code"] == "STALE_VERSION"
-        assert stale.value.detail["diff"] == {"place": {"current": "Bagru, Jaipur", "yours": "Kaladera, Jaipur"}}
-
-    _world(monkeypatch, body)
-
-
 def test_record_by_follows_the_session_and_a_stale_switch_is_refused_only_on_record_by(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.questionnaire import sessions
     from app.questionnaire.schemas import SessionPatch

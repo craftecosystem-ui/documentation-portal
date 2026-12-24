@@ -104,7 +104,7 @@ parity fixture are the designer portal's files byte for byte, package line apart
 |---|---|
 | The depiction, the outline tolerance and the centroids | `backend/tests/test_coverage_shapes.py` runs `verify_shapes` from `scripts/build_boundaries.py` over the committed `district-shapes.json`; the script refuses to write a file that fails it. |
 | LGD codes and names | `backend/tests/test_lgd_register.py` (every district coded once or pending, names equal `address.py`, the sibling portal's copy identical). |
-| Resolution order | `backend/tests/test_lgd_resolve.py`. |
+| Resolution order | The designer portal's `test_lgd_resolve.py`; `backend/app/services/lgd.py` is pinned to it by `shared/backend-common.sha256`. |
 | Counts, filters, gaps, caps, no identity fields | `backend/tests/test_map_coverage.py` and `backend/tests/test_cross_portal_coverage.py`. |
 | No mapping library | the coverage block of `frontend/eslint.config.mjs`; the screen itself in `frontend/e2e/map-coverage.spec.ts`. |
 | The Android list's rows, empty state and query | `android/app/src/test/java/com/fieldrepository/app/data/CoverageSummaryTest.kt`. |

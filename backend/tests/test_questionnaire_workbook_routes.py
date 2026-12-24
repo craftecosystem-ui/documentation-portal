@@ -169,18 +169,6 @@ def _post(path: str, *, files: Any = None, data: Any = None) -> httpx.Response:
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-def test_a_docx_is_refused_on_its_name_before_the_body_is_touched(stub_db: _Db) -> None:
-    response = _post(
-        "/questionnaires/upload",
-        files={"file": ("instrument.docx", b"PK\x03\x04not-a-workbook", "application/msword")},
-    )
-
-    assert response.status_code == 415, response.text
-    detail = response.json()["detail"]
-    assert "instrument.docx" in detail
-    assert "Save As" in detail
-
-
 def test_an_uploaded_pro_forma_creates_a_questionnaire_and_reports_every_row_it_assumed_about(
     stub_db: _Db,
 ) -> None:

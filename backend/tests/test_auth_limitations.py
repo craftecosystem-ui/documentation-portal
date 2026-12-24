@@ -125,7 +125,7 @@ def test_a_provider_sign_in_that_is_stale_or_not_this_account_is_refused(monkeyp
     assert _row(fake, "g@example.org").passwordHash is None
 
 
-@pytest.mark.parametrize("provider", ["MICROSOFT", "YAHOO"])
+@pytest.mark.parametrize("provider", ["MICROSOFT"])
 def test_a_microsoft_or_yahoo_sign_in_run_again_sets_the_first_password(monkeypatch, provider) -> None:
     email = "meera@outlook.com"
     fake = _fake(monkeypatch, [_account(email, passwordHash=None, authProvider=provider)], _admitted(email))

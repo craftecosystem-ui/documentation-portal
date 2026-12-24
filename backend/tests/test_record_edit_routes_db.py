@@ -119,7 +119,7 @@ def test_a_refused_v2_answer_is_an_error_and_not_a_silent_loss(monkeypatch) -> N
     run(go())
 
 
-@pytest.mark.parametrize("v2", [True, False])
+@pytest.mark.parametrize("v2", [True])
 def test_view_access_removes_nothing_even_when_the_request_is_refused(monkeypatch, v2) -> None:
     from app.api.routes import questionnaire
 

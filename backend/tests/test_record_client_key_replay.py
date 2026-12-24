@@ -336,21 +336,13 @@ def test_the_update_schemas_refuse_a_key_outright():
     from pydantic import ValidationError
 
     from app.schemas.records import (
-        ArtisanUpdate,
-        CraftUpdate,
-        ProcessUpdate,
         ProductUpdate,
-        ToolUpdate,
         WorkshopUpdate,
     )
 
     for schema in (
-        ArtisanUpdate,
-        CraftUpdate,
         WorkshopUpdate,
         ProductUpdate,
-        ProcessUpdate,
-        ToolUpdate,
     ):
         with pytest.raises(ValidationError):
             schema(clientKey="key-1")

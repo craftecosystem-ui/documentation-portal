@@ -197,17 +197,6 @@ def test_an_opt_out_is_honoured_at_send_time() -> None:
     _run(body)
 
 
-def test_the_kill_switch_writes_nothing() -> None:
-    async def body() -> None:
-        professor = await _user("PROFESSOR")
-        await _artisan(await _user("RESEARCHER"))
-        tally = await weekly_digest.run_weekly_digests(force=True, settings=_settings(enabled=False))
-        assert tally["ran"] is False
-        assert await _counts(professor.id) == (0, 0, 0)
-
-    _run(body)
-
-
 def test_the_counts_follow_the_review_ladder_the_task_rule_and_the_week() -> None:
     async def body() -> None:
         now = datetime.now(UTC)

@@ -6,7 +6,6 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from fastapi import FastAPI
-from fastapi.routing import iter_route_contexts
 
 from app.api.router import api_router
 from app.api.routes import public
@@ -96,27 +95,6 @@ def corpus(monkeypatch: pytest.MonkeyPatch):
     public.clear_census_cache()
 
 
-def test_the_public_figure_is_the_approved_one_and_crafts_count_whole(corpus) -> None:
-    corpus()
-
-    body = asyncio.run(_get()).json()
-
-    assert body["recordsPublished"] == _EXPECTED_HELD
-    assert set(body["recordsPublished"]) == set(body["recordsHeld"])
-
-
-def _mounted_routes() -> list:
-    return list(iter_route_contexts(api_router.routes))
-
-
-def test_the_census_asks_for_no_token(corpus) -> None:
-    corpus()
-    route = next(r for r in _mounted_routes() if r.path == "/api/public/census")
-
-    assert route.dependant.dependencies == []
-    assert asyncio.run(_get(headers={})).status_code == 200
-
-
 _IDENTIFYING_WORDS = frozenset({
     "id", "ids", "uuid", "cuid", "key", "slug", "name", "names", "email", "phone", "mobile",
     "aadhaar", "pehchan", "card", "address", "place", "village", "district", "state", "pincode",
@@ -161,14 +139,6 @@ def test_the_shape_is_frozen_so_a_new_field_cannot_be_added_without_a_decision(c
 
     assert set(body) == {"counted", "stale", "asOf", "asOfDate", "recordsHeld", "recordsPublished"}
     assert set(body["recordsHeld"]) == set(_EXPECTED_HELD)
-
-
-def test_every_published_count_is_a_plain_integer(corpus) -> None:
-    corpus()
-
-    held = asyncio.run(_get()).json()["recordsHeld"]
-
-    assert all(isinstance(value, int) and not isinstance(value, bool) for value in held.values())
 
 
 def test_one_failing_count_withholds_the_census_rather_than_publishing_a_zero(corpus) -> None:

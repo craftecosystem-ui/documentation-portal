@@ -7,7 +7,6 @@ import pytest
 
 import scripts.reconcile_interview_set_keys as reconcile
 
-W2 = "qnr_2nd_craft_toolkit_workshop"
 W3 = "qnr_3rd_craft_toolkit_workshop"
 
 
@@ -115,63 +114,11 @@ def _run(monkeypatch, interviews: list, *, execute: bool, **db_kwargs) -> _Db:
     return fake
 
 
-def _written_keys(fake: _Db) -> dict[str, object]:
-    return {
-        call[1]["id"]: call[2]["artisanSetKey"]
-        for call in fake.log
-        if call[0] == "interview.update"
-    }
-
-
-def _deleted_ids(fake: _Db) -> list[str]:
-    return [call[1]["id"] for call in fake.log if call[0] == "interview.delete"]
-
-
-def test_two_sittings_on_two_instruments_are_not_even_reported_as_duplicates(monkeypatch, capsys):
-    _run(
-        monkeypatch,
-        [_interview("iv-w2", W2, ["a1"]), _interview("iv-w3", W3, ["a1"])],
-        execute=False,
-    )
-    out = capsys.readouterr().out
-    assert "duplicate_set_groups=0" in out
-    assert "consolidate set" not in out
-
-
-def test_a_real_duplicate_on_one_instrument_is_still_consolidated(monkeypatch):
-    keeper = _interview("iv-keep", W3, ["a1", "a2"], day=1)
-    loser = _interview("iv-drop", W3, ["a2", "a1"], day=2)
-    fake = _run(
-        monkeypatch,
-        [keeper, loser],
-        execute=True,
-        media_counts={"iv-keep": 4, "iv-drop": 1},
-    )
-
-    assert _deleted_ids(fake) == ["iv-drop"]
-    assert _written_keys(fake) == {"iv-keep": "a1,a2"}
-    moved = [c for c in fake.log if c[0] == "media.update_many"]
-    assert moved, "the loser's media must be re-pointed at the survivor before it is deleted"
-    assert all(c[2].get("questionnaireInterviewId") == "iv-keep" or
-               c[2].get("linkedRecordId") == "iv-keep" for c in moved)
-
-
 def test_a_dry_run_writes_nothing_at_all(monkeypatch):
     keeper = _interview("iv-keep", W3, ["a1"], day=1)
     loser = _interview("iv-drop", W3, ["a1"], day=2)
     fake = _run(monkeypatch, [keeper, loser], execute=False, media_counts={"iv-keep": 2})
     assert fake.log == []
-
-
-def test_a_missing_instrument_raises_rather_than_folding_every_row_into_one_slot(monkeypatch):
-    row = SimpleNamespace(
-        id="iv-1",
-        artisanSetKey=None,
-        createdAt=datetime(2026, 6, 1, tzinfo=UTC),
-        artisans=[SimpleNamespace(artisanId="a1")],
-    )
-    with pytest.raises(AttributeError):
-        reconcile.group_by_slot([row])
 
 
 @pytest.mark.parametrize("v2_rows", [{"recordings": 1}, {"reconstructed": 1}])

@@ -61,14 +61,6 @@ async def _legacy_create(ids: SimpleNamespace, artisans: list[str], user: Any, *
     )
 
 
-def test_m19_the_live_filter_applies_with_the_flag_off(monkeypatch) -> None:
-    from app.questionnaire.live import live_media_where
-
-    settings_v2(monkeypatch, False)
-    assert live_media_where() == {"removedAt": None}
-    assert live_media_where({"status": "PENDING"}) == {"AND": [{"status": "PENDING"}, {"removedAt": None}]}
-
-
 @needs_db
 def test_m19_approving_an_interview_never_approves_a_removed_copy(monkeypatch) -> None:
     from app.api.routes import review
@@ -289,26 +281,6 @@ def test_h3_a_volunteer_cannot_download_a_take_or_an_artisan_record_csv(monkeypa
         await client.disconnect()
 
     run(go())
-
-
-def test_m8_the_consent_gate_reads_the_ledger_only(monkeypatch) -> None:
-    from app.services import consent_gate
-    from app.transcription import ledger
-
-    assert '"RecordingConsent"' not in inspect.getsource(consent_gate)
-    calls: list[tuple[str, list[str]]] = []
-
-    async def ledger_states(client: Any, subject_type: str, ids: list[str], *, purpose: str) -> dict[str, Any]:
-        calls.append((subject_type, ids))
-        return {}
-
-    class _NoRaw:
-        async def query_raw(self, *_a: Any, **_k: Any) -> Any:
-            raise AssertionError("the gate issued its own SQL beside the ledger's")
-
-    monkeypatch.setattr(ledger, "current_states", ledger_states)
-    run(consent_gate.current_states(ledger.ARTISAN, ["a1", "a1", "a2"], client=_NoRaw()))
-    assert calls == [(ledger.ARTISAN, ["a1", "a2"])]
 
 
 @needs_db

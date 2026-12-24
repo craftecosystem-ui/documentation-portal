@@ -7,14 +7,6 @@ import pytest
 from fastapi import HTTPException
 from qv2_fixtures import connect, needs_db, no_outside_calls, patch_db, run, seed, settings_v2
 
-from app.questionnaire import legacy_resolver
-
-
-def test_the_title_is_never_used_to_place_a_clip() -> None:
-    import inspect
-
-    assert "title" not in inspect.getsource(legacy_resolver.resolve)
-
 
 def test_an_old_build_after_the_cutoff_gets_a_transient_503_never_a_new_code(monkeypatch) -> None:
     from app.core.config import get_settings

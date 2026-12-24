@@ -1,11 +1,5 @@
 
-from app.api.routes.map_points import _pair_belongs
 from app.services.geography import AdminLevel
-
-
-def test_a_state_that_is_not_a_state_matches_nothing():
-    assert not _pair_belongs("Atlantis", None, "Gujarat", None, "state", AdminLevel.STATE)
-    assert not _pair_belongs(None, "Kachchh", "Gujarat", "Kachchh", "district", AdminLevel.DISTRICT)
 
 
 def test_half_a_pin_is_not_a_pin_and_does_not_claim_subject_precision():

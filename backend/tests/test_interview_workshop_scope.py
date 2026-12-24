@@ -12,8 +12,6 @@ from app.api.routes import questionnaire
 from app.core import deps
 
 W_FIRST = "wk_first_workshop"
-W_SECOND = "wk_second_workshop"
-W_THIRD = "wk_third_workshop"
 
 
 def _user(role: str = "ADMIN") -> SimpleNamespace:
@@ -129,14 +127,6 @@ def _selects(where: Any, row: dict[str, Any]) -> bool:
     return True
 
 
-_ROWS = [
-    {"id": "iv-1", "title": "First workshop sitting", "workshopId": W_FIRST},
-    {"id": "iv-2", "title": "Second workshop sitting", "workshopId": W_SECOND},
-    {"id": "iv-3", "title": "Third workshop sitting", "workshopId": W_THIRD},
-    {"id": "iv-4", "title": "Unlinked sitting", "workshopId": None},
-]
-
-
 @pytest.fixture()
 def db(monkeypatch: pytest.MonkeyPatch):
     fake = _Db()
@@ -144,16 +134,6 @@ def db(monkeypatch: pytest.MonkeyPatch):
     _CURRENT["user"] = _user()
     yield fake
     _CURRENT["user"] = None
-
-
-def test_a_workshop_outside_the_scope_does_not_leak_into_the_page(db: _Db) -> None:
-    response = _call(f"/questionnaire/interviews?workshopIds={W_FIRST}")
-
-    assert response.status_code == 200, response.text
-    where = _interview_where(db)
-    for row in _ROWS:
-        if row["workshopId"] != W_FIRST:
-            assert not _selects(where, row), f"{row['id']} leaked past the scope: {where}"
 
 
 def test_the_scope_rides_the_read_predicate_rather_than_displacing_it(

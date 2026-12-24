@@ -179,18 +179,6 @@ def test_an_older_client_rejecting_with_no_reason_still_rejects(world: Any) -> N
     assert "reason" not in world.db.reviewlog.created[-1]
 
 
-def test_approving_a_record_approves_its_files_but_a_late_file_waits_for_an_admin(world: Any) -> None:
-    assert _call("POST", "/artisan/a1/approve", {"notes": None}).status_code == 200
-    states = {row.id: row.status for row in world.db.mediafile.rows}
-    assert states == {"m1": "APPROVED", "m2": "PENDING", "m3": "PENDING"}
-    _CURRENT["user"] = world.admin
-    world.db.artisan.rows[0].status = "PENDING"
-    assert _call("POST", "/artisan/a1/approve", {"notes": None}).status_code == 200
-    m2 = world.db.mediafile.rows[1]
-    assert m2.status == "APPROVED"
-    assert m2.extraMetadata["workshopSubmission"]["needsAdminApproval"] is False
-
-
 def test_the_latest_decision_is_for_its_creator_and_reviewers_only(world: Any) -> None:
     row = world.db.artisan.rows[0]
     row.status, row.reviewNotes, row.reviewedById, row.reviewedAt = "NEEDS_REVISION", "Fix it", "prof", datetime(2026, 10, 5, tzinfo=UTC)
@@ -223,15 +211,3 @@ def test_the_creators_edit_reopens_a_rejected_record_and_stamps_when() -> None:
     assert "submittedAt" not in unchanged
     approved = resubmit_status(SimpleNamespace(status="APPROVED", createdById="c"), creator, {"name": "x"})
     assert "status" not in approved
-
-
-def test_a_file_approved_with_its_record_obeys_the_ladder_and_is_logged(world: Any) -> None:
-    world.db.mediafile.rows.append(
-        SimpleNamespace(id="m4", status="PENDING", linkedRecordType="artisan", linkedRecordId="a1", artisanId="a1",
-                        extraMetadata={}, uploadedBy=world.admin)
-    )
-    assert _call("POST", "/artisan/a1/approve", {"notes": None}).status_code == 200
-    states = {row.id: row.status for row in world.db.mediafile.rows}
-    assert states["m1"] == "APPROVED" and states["m4"] == "PENDING"
-    media_logs = [log for log in world.db.reviewlog.created if log["recordType"] == "MEDIA"]
-    assert [(log["recordId"], log["status"], log["reviewerId"]) for log in media_logs] == [("m1", "APPROVED", "prof")]

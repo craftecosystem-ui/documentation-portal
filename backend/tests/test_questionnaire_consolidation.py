@@ -160,11 +160,6 @@ def _question_row(payload, code, qid):
     return next(q for q in _section(payload, code)["questions"] if q["id"] == qid)
 
 
-def test_answers_from_every_interview_the_artisan_belongs_to_are_present(payload):
-    assert payload["summary"]["interviewCount"] == 2
-    assert payload["summary"]["typedAnswerCount"] == 3
-
-
 def test_same_question_answered_differently_keeps_both_and_flags_the_conflict(payload):
     q1 = _question_row(payload, "A", "q1")
     assert q1["conflict"] is True

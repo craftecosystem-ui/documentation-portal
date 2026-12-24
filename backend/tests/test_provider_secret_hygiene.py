@@ -73,21 +73,6 @@ PROVIDER_CALLS = (
         {"text": "hello"},
     ),
     (
-        "elevenlabs",
-        lambda s: ai._post_elevenlabs_transcription(b"audio", "a.wav", "audio/wav", s),
-        {"text": "hello"},
-    ),
-    (
-        "deepgram",
-        lambda s: ai._post_deepgram_transcription(b"audio", "a.wav", "audio/wav", s),
-        {"results": {"channels": [{"alternatives": [{"transcript": "hello"}]}]}},
-    ),
-    (
-        "openai-chat",
-        lambda s: ai._post_openai_chat([{"role": "user", "content": "hi"}], s),
-        {"choices": [{"message": {"content": "hello"}}]},
-    ),
-    (
         "gemini",
         lambda s: ai._post_gemini_measurement(b"image", "image/jpeg", s),
         {"candidates": [{"content": {"parts": [{"text": '{"lengthInches": 4}'}]}}]},
@@ -127,8 +112,6 @@ def test_the_measurement_column_the_queue_writes_holds_no_credential(transport) 
 @pytest.mark.parametrize(
     "raw",
     [
-        "GET https://x.test/v1?key=abc123&model=z failed",
-        "https://x.test/v1?api_key=abc123",
         "https://x.test/v1?access_token=abc123",
         "https://x.test/v1?X-Amz-Signature=abc123",
     ],

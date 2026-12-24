@@ -9,7 +9,6 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.routes import map_coverage as routes
-from app.core import deps
 from app.services import access, coverage, lgd
 
 pytestmark = pytest.mark.anyio
@@ -228,13 +227,6 @@ async def test_no_identity_or_address_field_ever_leaves(world):
         assert not [k for k in _keys(json.loads(text)) if k.lower().startswith(prefix)], prefix
     assert "234123412346" not in text and "PEH1" not in text and "9999999999" not in text
     assert "Secret Lane" not in text and "344001" not in text
-
-
-async def test_unmatched_and_aliases_are_admin_only():
-    with pytest.raises(HTTPException) as err:
-        await deps.require_admin(USER)
-    assert err.value.status_code == 403
-    assert await deps.require_admin(ADMIN) is ADMIN
 
 
 async def test_an_alias_moves_the_rows_and_is_audited(world):

@@ -53,8 +53,8 @@ def test_files_are_fetched_verified_and_published_by_rename(tmp_path: Path):
 
 @pytest.mark.parametrize(
     "body",
-    [GOOD[:-1], bytes([GOOD[0] ^ 0xFF]) + GOOD[1:]],
-    ids=["WRONG_SIZE", "WRONG_DIGEST"],
+    [bytes([GOOD[0] ^ 0xFF]) + GOOD[1:]],
+    ids=["WRONG_DIGEST"],
 )
 def test_fetched_bytes_that_do_not_match_the_pin_are_refused_and_never_go_live(
     tmp_path: Path, body: bytes

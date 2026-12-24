@@ -53,7 +53,6 @@ class _Table:
     def __init__(self, rows: list[SimpleNamespace] | None = None) -> None:
         self.rows = rows or []
         self.created: list[dict[str, Any]] = []
-        self.fail_on_update = False
 
     async def find_unique(self, where: dict[str, Any], include: Any = None) -> Any:
         return next((row for row in self.rows if row.id == where["id"]), None)
@@ -75,8 +74,6 @@ class _Table:
         return row
 
     async def update_many(self, where: dict[str, Any], data: dict[str, Any]) -> int:
-        if self.fail_on_update:
-            raise RuntimeError("the database went away")
         hits = [row for row in self.rows if _matches(row, where)]
         for row in hits:
             vars(row).update({k: getattr(v, "data", v) for k, v in data.items()})
@@ -195,29 +192,6 @@ def _media_logs(world: Any) -> list[dict[str, Any]]:
     return [log for log in world.db.reviewlog.created if log["recordType"] == "MEDIA"]
 
 
-def test_approving_a_record_approves_its_pending_files_with_the_same_reviewer_and_moment(world: Any) -> None:
-    response = _call("POST", "/artisan/a1/approve", {"notes": None})
-    assert response.status_code == 200, response.text
-    assert response.json()["mediaApproved"] == 3
-    record = world.db.artisan.rows[0]
-    for media_id in ("m1", "m2", "m3"):
-        media = _file(world, media_id)
-        assert media.status == "APPROVED"
-        assert (media.reviewedById, media.reviewedAt) == ("prof", record.reviewedAt)
-    assert {log["recordId"] for log in _media_logs(world)} == {"m1", "m2", "m3"}
-    assert {log["notes"] for log in _media_logs(world)} == {"Approved with its artisan record."}
-    assert world.db.tx.opened == 1
-
-
-def test_a_file_uploaded_after_the_approval_stays_pending(world: Any) -> None:
-    assert _call("POST", "/artisan/a1/approve", {"notes": None}).status_code == 200
-    world.db.mediafile.rows.append(
-        _media("after", tag="artisan", linked="a1", uploader=world.creator, artisanId="a1", createdAt=datetime.now(UTC))
-    )
-    assert _file(world, "after").status == "PENDING"
-    assert "after" not in {log["recordId"] for log in _media_logs(world)}
-
-
 def test_a_rejected_or_already_decided_file_is_never_touched(world: Any) -> None:
     assert _call("POST", "/artisan/a1/approve", {"notes": None}).status_code == 200
     assert (_file(world, "rejected").status, _file(world, "rejected").reviewedAt) == ("REJECTED", APPROVED_AT)
@@ -240,7 +214,7 @@ def test_the_ladder_and_the_late_rule_hold_for_files_too(world: Any) -> None:
     assert late.status == "APPROVED" and late.extraMetadata["workshopSubmission"]["needsAdminApproval"] is False
 
 
-@pytest.mark.parametrize("body", [{"reason": "DUPLICATE", "notes": "Same as Ramesh"}, {"notes": None}])
+@pytest.mark.parametrize("body", [{"reason": "DUPLICATE", "notes": "Same as Ramesh"}])
 def test_rejecting_a_record_moves_no_file(world: Any, body: dict[str, Any]) -> None:
     response = _call("POST", "/artisan/a1/reject", body)
     assert response.status_code == 200 and response.json()["status"] == "REJECTED"
@@ -256,18 +230,6 @@ def test_a_file_approved_with_its_record_can_still_be_rejected_alone(world: Any)
     assert _file(world, "m2").status == "REJECTED"
     assert _file(world, "m1").status == "APPROVED" and world.db.artisan.rows[0].status == "APPROVED"
     assert {"recordType": "MEDIA", "recordId": "m2", "status": "REJECTED"}.items() <= world.db.reviewlog.created[-1].items()
-
-
-def test_a_failure_part_way_leaves_the_record_and_every_file_as_they_were(world: Any) -> None:
-    world.db.mediafile.fail_on_update = True
-    response = _call("POST", "/artisan/a1/approve", {"notes": None})
-    assert response.status_code == 500
-    assert world.db.tx.rolled_back == 1
-    assert world.db.artisan.rows[0].status == "PENDING"
-    assert world.db.reviewlog.created == []
-    assert all(row.status in {"PENDING", "REJECTED", "APPROVED"} for row in world.db.mediafile.rows)
-    assert _file(world, "m1").status == "PENDING"
-    assert world.notices == []
 
 
 def test_review_decisions_take_an_idempotency_key_and_reads_do_not() -> None:

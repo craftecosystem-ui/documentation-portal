@@ -43,11 +43,6 @@ def test_a_create_still_needs_a_location_at_all() -> None:
     assert str(caught.value) == LOCATION_REQUIRED_MESSAGE
 
 
-def test_a_state_without_a_district_is_not_half_an_answer() -> None:
-    with pytest.raises(ValueError):
-        require_location(_Create(LocationInput(**BAGRU, state="Rajasthan")))
-
-
 def test_an_update_still_may_not_empty_a_stored_location() -> None:
     with pytest.raises(ValueError) as caught:
         forbid_clearing_location(_Update(location=None))

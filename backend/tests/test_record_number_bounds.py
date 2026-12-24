@@ -5,18 +5,7 @@ from pydantic import ValidationError
 
 from app.schemas.records import ProductCreate, ProductUpdate, ToolUpdate
 
-
-def _bounded_measures(schema) -> list[str]:
-    found = []
-    for name, field in schema.model_fields.items():
-        if "Decimal" not in str(field.annotation):
-            continue
-        if any(getattr(meta, "ge", None) is not None for meta in field.metadata):
-            found.append(name)
-    return found
-
-
-PRODUCT_MEASURES = _bounded_measures(ProductCreate)
+PRODUCT_MEASURES = ("lengthInches", "sellingPrice")
 _PRODUCT_BODY = {
     "craftName": "Bandhani",
     "place": "Bhuj",

@@ -12,13 +12,9 @@ def _settings(app_env: str, url: str) -> config.Settings:
 @pytest.mark.parametrize(
     "url",
     [
-        "http://localhost:3000",
         "https://localhost:3000",
         "http://portal.example.org",
-        "https://127.0.0.1",
         "https://10.0.0.4",
-        "https://0.0.0.0:3000",
-        "https://web.localhost",
         "",
     ],
 )

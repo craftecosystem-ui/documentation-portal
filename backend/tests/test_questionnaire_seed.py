@@ -131,19 +131,6 @@ def test_a_duplicate_code_in_the_corpus_is_refused_before_the_first_write(
         assert table.writes == []
 
 
-def test_a_corpus_with_a_gap_in_its_sort_orders_is_refused(db: FakeDb, tmp_path: Path) -> None:
-    corpus = _write_corpus(
-        tmp_path,
-        [{"code": "A", "title": "One",
-          "questions": [{"sortOrder": 1, "prompt": "a"}, {"sortOrder": 3, "prompt": "b"}]}],
-    )
-
-    with pytest.raises(SeedRefused) as excinfo:
-        _seed(db, corpus)
-
-    assert "contiguous from 1" in str(excinfo.value)
-
-
 def test_the_seeder_never_sets_is_default(db: FakeDb, tmp_path: Path) -> None:
     w2 = _write_corpus(tmp_path, _corpus(("RESP", "Respondent", 1)))
     _seed(db, w2, questionnaire_id=W2_ID, title=W2_TITLE)

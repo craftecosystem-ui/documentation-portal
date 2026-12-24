@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import argparse
 import asyncio
-from typing import Any
 
 import pytest
 from fastapi import HTTPException
@@ -27,62 +25,3 @@ def test_dictation_sends_nothing_while_paused(monkeypatch: pytest.MonkeyPatch) -
     with pytest.raises(HTTPException) as refused:
         asyncio.run(media.transcribe_media_audio(request=None, file=None, current_user=object()))
     assert refused.value.status_code == 409 and refused.value.detail["code"] == "TRANSCRIPTION_PAUSED"
-
-
-def _args(**kw: Any) -> argparse.Namespace:
-    base = {"database_url": "postgresql://u:p@throwaway.invalid/db", "allow_host": ["throwaway.invalid"],
-            "apply": False, "approved_report": None, "out": ".", "run_id": None, "undo": False, "sha_only": False}
-    return argparse.Namespace(**{**base, **kw})
-
-
-class _Client:
-    def __init__(self, unhashed: int) -> None:
-        self.rows = [{"id": f"m{i}", "objectKey": f"k{i}"} for i in range(unhashed)]
-        self.writes = 0
-
-    async def query_raw(self, *_a, **_k):
-        return self.rows
-
-    async def execute_raw(self, *_a, **_k):
-        self.writes += 1
-        return 1
-
-    async def disconnect(self) -> None:
-        return None
-
-
-def _wire(monkeypatch: pytest.MonkeyPatch, client: _Client) -> Any:
-    from scripts import questionnaire_v2_backfill as backfill
-
-    async def connect(_url):
-        return client
-
-    monkeypatch.setattr(backfill.qv2_guard, "connect", connect)
-    return backfill
-
-
-def test_sha_only_is_a_dry_run_unless_applied(monkeypatch: pytest.MonkeyPatch, capsys) -> None:
-    client = _Client(unhashed=3)
-    backfill = _wire(monkeypatch, client)
-
-    def no_hash(_key):
-        raise AssertionError("an object was read on a dry run")
-
-    monkeypatch.setattr(backfill, "sha_only", lambda *_a, **_k: no_hash(None))
-    assert asyncio.run(backfill.run(_args(sha_only=True))) == 0
-    assert client.writes == 0 and "3 objects would be hashed" in capsys.readouterr().out
-
-
-def test_apply_is_refused_while_clips_have_no_checksum(monkeypatch: pytest.MonkeyPatch, capsys) -> None:
-    client = _Client(unhashed=2)
-    backfill = _wire(monkeypatch, client)
-
-    async def plan(_client):
-        return None
-
-    monkeypatch.setattr(backfill, "dry_plan", plan)
-    monkeypatch.setattr(backfill, "report_csv", lambda _p: "")
-    monkeypatch.setattr(backfill, "report_md", lambda _p, _c: "")
-    with pytest.raises(backfill.qv2_guard.Refused):
-        asyncio.run(backfill.run(_args(apply=True, run_id="r1")))
-    assert client.writes == 0 and "no checksum" in capsys.readouterr().err

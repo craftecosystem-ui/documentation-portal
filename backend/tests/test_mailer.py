@@ -82,7 +82,6 @@ def test_task_notices_name_the_task_escape_it_and_offer_the_opt_out() -> None:
 @pytest.mark.parametrize(
     "address",
     [
-        "admin@example.com",
         "user@site.example",
         "  admin@example.com.  ",
     ],

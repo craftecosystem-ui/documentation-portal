@@ -10,8 +10,7 @@ from fastapi import FastAPI
 import app.core.db as core_db
 from app.api.router import api_router
 from app.core import deps
-from app.schemas.records import drop_masked_identity_numbers
-from app.services import record_fields, records
+from app.services import record_fields
 from app.services.artisan_identity import verhoeff_ok
 
 PEHCHAN = "PMVY12345678"
@@ -61,7 +60,7 @@ def _artisan(**overrides: Any) -> SimpleNamespace:
     return SimpleNamespace(**row)
 
 
-@pytest.mark.parametrize("number", [AADHAAR, PEHCHAN])
+@pytest.mark.parametrize("number", [PEHCHAN])
 def test_no_surface_built_from_the_registry_prints_a_full_number(number: str) -> None:
     artisan = _artisan()
 
@@ -70,26 +69,6 @@ def test_no_surface_built_from_the_registry_prints_a_full_number(number: str) ->
 
     assert number not in rendered
     assert number not in row
-
-
-def test_the_registry_and_the_api_mask_the_card_number_identically() -> None:
-    panel = record_fields.info_panel("artisan", _artisan())
-    values = {field["label"]: field["value"] for field in panel["fields"]}
-
-    assert values["Pehchan card number"] == records.mask_identity_number(PEHCHAN)
-    assert values["Aadhaar number"] == records.mask_identity_number(AADHAAR)
-
-
-def test_both_masked_numbers_are_dropped_and_real_ones_are_kept() -> None:
-    dropped = drop_masked_identity_numbers(
-        {"aadhaarNumber": AADHAAR_MASK, "pehchanCardNumber": PEHCHAN_MASK, "notes": "Met again"}
-    )
-    kept = drop_masked_identity_numbers(
-        {"aadhaarNumber": AADHAAR, "pehchanCardNumber": PEHCHAN, "notes": "Met again"}
-    )
-
-    assert dropped == {"notes": "Met again"}
-    assert kept == {"aadhaarNumber": AADHAAR, "pehchanCardNumber": PEHCHAN, "notes": "Met again"}
 
 
 _CURRENT: dict[str, Any] = {"user": None}

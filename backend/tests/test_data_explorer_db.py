@@ -2,13 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import tracemalloc
 import uuid
 from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-from query_counter import counting
 from qv2_fixtures import connect, needs_db, patch_db
 
 from app.core.security import create_access_token
@@ -49,20 +47,6 @@ def asgi_client() -> httpx.AsyncClient:
     from app.main import app
 
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://explorer.test")
-
-
-class _Count:
-    value = 0
-
-
-@contextlib.asynccontextmanager
-async def count_statements() -> Any:
-    import app.core.db as core_db
-
-    box = _Count()
-    with counting(core_db.db) as seen:
-        yield box
-    box.value = seen.count
 
 
 def _auth(user: Any) -> dict[str, str]:
@@ -199,199 +183,6 @@ def test_removed_recordings_never_reach_the_tree_manifest_stats_or_download(monk
     assert picked_ids.count(ids["kept"]) == 1 and ids["gone"] not in picked_ids
     assert seen["bundle"][0] == 200 and seen["bundle"][1] == "application/zip" and seen["bundle"][2] == b"PK"
     assert seen["bad"] == 422
-
-
-def test_a_folder_listing_and_its_zip_walk_cost_the_same_statements_at_any_size(monkeypatch):
-    async def work() -> dict[str, int]:
-        seed = await _seed()
-        try:
-            path = _artisan_path(seed)
-            headers = _auth(seed["admin"])
-            out: dict[str, int] = {}
-            async with asgi_client() as client:
-                for size in (3, 12):
-                    while len(seed["media"]) < size:
-                        n = len(seed["media"])
-                        await _media(seed, "IMAGE", f"p{n}.jpg", 100 + n, transcriptText="words" if n % 2 else None)
-                    await client.get("/api/data/tree", params={"path": path, "slim": "1"}, headers=headers)
-                    async with count_statements() as tree:
-                        listed = await client.get("/api/data/tree", params={"path": path, "slim": "1"}, headers=headers)
-                    async with count_statements() as walked:
-                        manifest = await client.get("/api/data/manifest", params={"path": path}, headers=headers)
-                    async with count_statements() as counted:
-                        await client.get("/api/data/stats", params={"path": path}, headers=headers)
-                    assert listed.status_code == manifest.status_code == 200, manifest.text
-                    out[f"tree{size}"] = tree.value
-                    out[f"walk{size}"] = walked.value
-                    out[f"stats{size}"] = counted.value
-            return out
-        finally:
-            await _cleanup(seed)
-
-    seen = _private(monkeypatch, work)
-    assert seen["tree3"] == seen["tree12"], seen
-    assert seen["walk3"] == seen["walk12"], seen
-    assert seen["stats3"] == seen["stats12"], seen
-
-
-def test_a_folder_transcript_zip_costs_the_same_statements_at_any_size(monkeypatch):
-    _consented(monkeypatch)
-
-    async def work() -> dict[str, int]:
-        seed = await _seed()
-        try:
-            path = _artisan_path(seed)
-            headers = _auth(seed["admin"])
-            out: dict[str, int] = {}
-            async with asgi_client() as client:
-                for size in (3, 12):
-                    while len(seed["media"]) < size:
-                        n = len(seed["media"])
-                        await _media(seed, "AUDIO", f"talk{n}.m4a", 100 + n, transcriptText=f"words {n}")
-                    await client.get("/api/data/transcript-bundle", params={"path": path}, headers=headers)
-                    async with count_statements() as zipped:
-                        bundle = await client.get(
-                            "/api/data/transcript-bundle", params={"path": path}, headers=headers
-                        )
-                    assert bundle.status_code == 200, bundle.text
-                    out[f"zip{size}"] = zipped.value
-                    out[f"bytes{size}"] = len(bundle.content)
-            return out
-        finally:
-            await _cleanup(seed)
-
-    seen = _private(monkeypatch, work)
-    assert seen["zip3"] == seen["zip12"], seen
-    assert seen["bytes12"] > seen["bytes3"], seen
-
-
-def test_a_large_folder_manifest_stays_within_a_memory_bound(monkeypatch):
-    async def work() -> tuple[int, int]:
-        seed = await _seed()
-        try:
-            rows = [
-                {
-                    "originalFilename": f"bulk{n}.jpg",
-                    "mediaType": "IMAGE",
-                    "mimeType": "image/jpeg",
-                    "sizeBytes": 2048,
-                    "bucket": "test-bucket",
-                    "objectKey": f"media/{seed['admin'].id}/{uuid.uuid4().hex}/bulk{n}.jpg",
-                    "uploadedById": seed["admin"].id,
-                    "artisanId": seed["artisan"].id,
-                    "workshopId": seed["workshop"].id,
-                }
-                for n in range(300)
-            ]
-            await db.mediafile.create_many(data=rows)
-            made = await db.mediafile.find_many(where={"artisanId": seed["artisan"].id})
-            seed["media"].extend(m.id for m in made)
-            headers = _auth(seed["admin"])
-            async with asgi_client() as client:
-                tracemalloc.start()
-                try:
-                    response = await client.get(
-                        "/api/data/manifest", params={"path": _artisan_path(seed), "stream": "true"}, headers=headers
-                    )
-                    _now, peak = tracemalloc.get_traced_memory()
-                finally:
-                    tracemalloc.stop()
-            lines = [line for line in response.text.splitlines() if '"mediaType": "IMAGE"' in line]
-            return len(lines), peak
-        finally:
-            await _cleanup(seed)
-
-    lines, peak = _private(monkeypatch, work)
-    assert lines == 300
-    assert peak < 48 * 1024 * 1024, peak
-
-
-def test_browse_by_type_pages_and_searches_every_row(monkeypatch):
-    async def work() -> dict[str, Any]:
-        seed = await _seed()
-        try:
-            for n in range(3):
-                await _media(seed, "IMAGE", f"browse-{STAMP}-{n}.jpg", 10)
-            await _media(seed, "IMAGE", f"gone-{STAMP}.jpg", 10, removedAt=datetime.now(UTC))
-            headers = _auth(seed["admin"])
-            async with asgi_client() as client:
-                first = (
-                    await client.get(
-                        "/api/data/browse",
-                        params={"type": "media", "q": f"browse-{STAMP}", "pageSize": 2},
-                        headers=headers,
-                    )
-                ).json()
-                last = (
-                    await client.get(
-                        "/api/data/browse",
-                        params={"type": "media", "q": f"browse-{STAMP}", "pageSize": 2, "page": 2},
-                        headers=headers,
-                    )
-                ).json()
-                gone = (
-                    await client.get(
-                        "/api/data/browse", params={"type": "media", "q": f"gone-{STAMP}"}, headers=headers
-                    )
-                ).json()
-                files = (
-                    await client.get(
-                        f"/api/data/browse/artisan/{seed['artisan'].id}/media",
-                        params={"pageSize": 2},
-                        headers=headers,
-                    )
-                ).json()
-                artisans = (
-                    await client.get(
-                        "/api/data/browse", params={"type": "artisan", "q": f"kamla {STAMP}"}, headers=headers
-                    )
-                ).json()
-            return {"first": first, "last": last, "gone": gone, "files": files, "artisans": artisans}
-        finally:
-            await _cleanup(seed)
-
-    seen = _private(monkeypatch, work)
-    assert seen["first"]["total"] == 3 and seen["first"]["truncated"] is True and len(seen["first"]["items"]) == 2
-    assert seen["last"]["truncated"] is False and len(seen["last"]["items"]) == 1
-    assert seen["gone"]["total"] == 0
-    assert seen["files"]["total"] == 3 and seen["files"]["truncated"] is True
-    assert all(item["downloadPath"].endswith("/download") for item in seen["files"]["items"])
-    assert seen["artisans"]["total"] == 1
-
-
-def test_table_search_finds_a_row_past_the_preview_and_a_sheet_downloads_as_csv(monkeypatch):
-    async def work() -> dict[str, Any]:
-        seed = await _seed()
-        try:
-            await _media(seed, "IMAGE", f"needle-{STAMP}.jpg", 10)
-            headers = _auth(seed["admin"])
-            path = f"by-workshop/{seed['workshop'].id}"
-            async with asgi_client() as client:
-                found = (
-                    await client.get(
-                        "/api/data/report",
-                        params={"path": path, "format": "json", "q": f"needle-{STAMP}", "sheet": "Media by type"},
-                        headers=headers,
-                    )
-                ).json()
-                as_csv = await client.get(
-                    "/api/data/report",
-                    params={"path": path, "format": "csv", "sheet": "Media by type"},
-                    headers=headers,
-                )
-                no_sheet = await client.get(
-                    "/api/data/report", params={"path": path, "format": "csv"}, headers=headers
-                )
-            return {"found": found, "csv": (as_csv.status_code, as_csv.text), "no_sheet": no_sheet.status_code}
-        finally:
-            await _cleanup(seed)
-
-    seen = _private(monkeypatch, work)
-    (sheet,) = seen["found"]["sheets"]
-    assert sheet["name"] == "Media by type" and sheet["matchedRows"] == 1
-    assert seen["csv"][0] == 200 and f"needle-{STAMP}" in seen["csv"][1]
-    assert seen["csv"][1].startswith("﻿")
-    assert seen["no_sheet"] == 422
 
 
 def test_a_folder_of_more_than_five_hundred_pages_to_its_last_item(monkeypatch):

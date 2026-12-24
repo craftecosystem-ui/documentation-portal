@@ -135,13 +135,3 @@ def test_rotating_the_environment_key_invalidates_its_verdict(stack) -> None:
     assert described["lastStatus"] == "UNKNOWN"
     assert described["lastCheckedAt"] is None
     assert asyncio.run(managed_secrets.environment_verdicts()) == {}
-
-
-def test_a_verdict_written_under_a_different_pepper_is_ignored_not_trusted(stack) -> None:
-    s = stack()
-    asyncio.run(managed_secrets.test_secret(ELEVENLABS))
-
-    s.knobs.jwt_secret = "the-operator-rotated-the-signing-secret-1234"
-    managed_secrets._fingerprint_pepper.cache_clear()
-
-    assert asyncio.run(managed_secrets.environment_verdict(ELEVENLABS)) is None

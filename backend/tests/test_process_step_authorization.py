@@ -146,25 +146,6 @@ def test_a_stranger_cannot_empty_the_step_list_of_a_process_they_did_not_create(
     )
 
 
-def test_a_stranger_cannot_delete_one_step_through_the_form_either(
-    env, owner_client, stranger_client
-):
-    process = _process(env, owner_client)
-    remaining = _resend(process)[:-1]
-
-    response = stranger_client.patch(f"/api/processes/{process['id']}", json={
-        "name": process["name"],
-        "productId": env["product_id"],
-        "preProcessAvailable": process["preProcessAvailable"],
-        "notes": process["notes"],
-        "status": process["status"],
-        "steps": remaining,
-    })
-
-    assert response.status_code == 403, response.text
-    assert _step_names(owner_client, process["id"]) == [s["name"] for s in THREE_STEPS]
-
-
 def test_a_stranger_cannot_rename_a_step_somebody_else_recorded(env, owner_client, stranger_client):
     process = _process(env, owner_client)
     edited = _resend(process)

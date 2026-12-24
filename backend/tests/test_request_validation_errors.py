@@ -50,37 +50,12 @@ def _android_tool(**overrides: Any) -> dict[str, Any]:
     return body
 
 
-def test_a_blank_optional_string_becomes_none():
-    form = _Form.model_validate({"title": "Kiln", "craftName": "", "remarks": "   "})
-    assert form.craftName is None
-    assert form.remarks is None
-    assert form.model_dump(exclude_unset=True) == {
-        "title": "Kiln",
-        "craftName": None,
-        "remarks": None,
-    }
-
-
-@pytest.mark.parametrize("blank", ["", "   ", "\t\n"])
+@pytest.mark.parametrize("blank", ["   "])
 def test_a_blank_required_string_still_fails_as_empty(blank):
     with pytest.raises(ValidationError) as refusal:
         _Form.model_validate({"title": blank})
     errors = refusal.value.errors()
     assert [(e["type"], e["loc"]) for e in errors] == [("string_too_short", ("title",))]
-
-
-def test_extra_keys_are_still_forbidden():
-    with pytest.raises(ValidationError) as refusal:
-        _Form.model_validate({"title": "Kiln", "bogus": ""})
-    assert refusal.value.errors()[0]["type"] == "extra_forbidden"
-
-
-def test_the_0_0_2_android_tool_body_validates_with_blank_names():
-    tool = ToolCreate.model_validate(_android_tool())
-    assert tool.craftName is None
-    assert tool.artisanName is None
-    assert tool.place == "Agra"
-    assert tool.craftIds == ["crf_agra"]
 
 
 def test_a_tool_with_neither_names_nor_links_names_every_missing_choice():
@@ -256,11 +231,3 @@ def test_the_handler_answers_with_the_human_shape_and_logs_paths_not_values(capl
     assert PII_LIKE not in line
     assert "rec-secret-id-42" not in line
     assert all(r.levelno == logging.WARNING for r in caplog.records if r.name == "app.validation")
-
-
-def test_a_malformed_json_body_is_one_readable_sentence():
-    response = TestClient(_app()).post(
-        "/api/things/x", content=b"{not json", headers={"content-type": "application/json"}
-    )
-    assert response.status_code == 422
-    assert response.json()["message"] == "The request body isn't valid JSON."

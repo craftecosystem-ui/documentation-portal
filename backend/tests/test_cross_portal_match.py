@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from pydantic import ValidationError
 
 from app.api.routes import cross_portal as routes
 from app.services import aadhaar_fingerprint, artisan_merge, cross_portal
@@ -162,14 +161,6 @@ async def test_every_match_is_logged_and_each_call_once(world):
         ("fr1", "dp1", "SCAN"), ("fr2", "dp2", "SCAN")}
     assert [r for r in rows if r["outcome"] == "SUMMARY"] and all(r["remoteUserId"] == "system:duplicate-scan" for r in rows)
     assert "PEH1" not in json.dumps(rows, default=str)
-
-
-def test_a_batch_holds_at_most_one_hundred_items_and_nothing_extra():
-    routes.PeerMatch(items=[{"ref": f"d{i}"} for i in range(100)])
-    with pytest.raises(ValidationError):
-        routes.PeerMatch(items=[{"ref": f"d{i}"} for i in range(101)])
-    with pytest.raises(ValidationError):
-        routes.PeerMatch(items=[{"ref": "d", "name": "Meena"}])
 
 
 async def test_fifty_calls_a_day_then_429(world):

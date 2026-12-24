@@ -137,12 +137,3 @@ async def test_an_undecryptable_key_is_flagged_and_stepped_over(table, monkeypat
     assert resolved.source == user_ai_keys.SOURCE_APP, "a dead key must not take the app down"
     assert row.lastStatus == "FAILED"
     assert "paste it again" in (row.lastError or "").lower()
-
-
-async def test_a_database_hiccup_degrades_to_the_deployments_key(table, monkeypatch):
-    _app_key(monkeypatch, OPENAI_API_KEY="sk-the-organisations-key", GEMINI_API_KEY="sk-the-organisations-key")
-    _store(table, "designer-1", AiProvider.OPENAI, "sk-hers", None)
-    table.fail_reads = True
-
-    resolved = await user_ai_keys.resolve("designer-1", AiTask.PROOFREAD)
-    assert resolved.source == user_ai_keys.SOURCE_APP

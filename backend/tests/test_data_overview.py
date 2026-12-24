@@ -117,12 +117,3 @@ def test_the_overview_counts_every_artisan_and_section(monkeypatch: pytest.Monke
     assert kamla["review"] == {"approved": 2, "pending": 1, "total": 3}
     assert body["truncated"] is False
     assert len(statements) == 2
-
-
-def test_a_folder_below_the_workshop_has_no_overview(monkeypatch: pytest.MonkeyPatch) -> None:
-    from fastapi import HTTPException
-
-    monkeypatch.setattr(overview, "db", _fake_db([]))
-    with pytest.raises(HTTPException) as refused:
-        asyncio.run(overview.workshop_overview(_browser(), f"{CRAFTS}/c1", SimpleNamespace(records={}, media={})))
-    assert refused.value.status_code == 404

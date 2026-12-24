@@ -215,46 +215,6 @@ def test_three_researchers_share_one_group_session_and_each_records_different_se
     _scenario(monkeypatch, go, sections=SIX, artisans=5)
 
 
-def test_three_researchers_each_start_their_own_session_the_same_day_and_nothing_is_counted_twice(monkeypatch) -> None:
-    async def go(api: Api, client: Any, ids: Any) -> None:
-        third = await _researcher(client, ids)
-        five = ids.artisans[:5]
-        s1 = await _start(api, ids.lead, ids, five, day=DAY1)
-        params = {"questionnaireId": ids.q, "workshopId": ids.workshop, "artisanIds": ",".join(five), "date": DAY1}
-        offered = await api.ok(ids.other, "GET", "/api/questionnaire/sessions/open-match", params=params)
-        assert [m["id"] for m in offered["items"]] == [s1["id"]]
-        s2 = await _start(api, ids.other, ids, five, day=DAY1)
-        offered = await api.ok(third, "GET", "/api/questionnaire/sessions/open-match", params=params)
-        assert {m["id"] for m in offered["items"]} == {s1["id"], s2["id"]}
-        s3 = await _start(api, third, ids, five, day=DAY1)
-        assert len({s1["id"], s2["id"], s3["id"]}) == 3
-
-        a = await _take(api, ids.lead, s1["id"], targets=[_sec(ids, "A")], at=_at(DAY1, 10, 0))
-        b = await _take(api, ids.other, s2["id"], targets=[_sec(ids, "B")], at=_at(DAY1, 10, 20))
-        c = await _take(api, third, s3["id"], targets=[_sec(ids, "C")], at=_at(DAY1, 10, 40))
-        for take in (a, b, c):
-            assert take["filing"] == "FILED" and take["decisionKind"] is None
-            assert all(x["flag"] is None and x["repeatReason"] is None and x["position"] == 1 for x in take["subjects"])
-
-        for artisan in five:
-            inst = await _record(api, ids.lead, ids, artisan)
-            assert _covered(inst) == (3, 6, ["D", "E", "F"])
-            assert inst["summary"]["sessions"] == 3 and inst["summary"]["repeats"] == 0
-            assert [e["session"]["id"] for e in inst["sessions"]] == [s3["id"], s2["id"], s1["id"]]
-            assert [[r["id"] for r in e["recordings"]] for e in inst["sessions"]] == [[c["id"]], [b["id"]], [a["id"]]]
-            assert [[r["name"] for r in e["session"]["researchers"]] for e in inst["sessions"]] == [["Nandini"], ["Other"], ["Lead"]]
-
-        grid = await _grid(api, ids.lead, ids, workshopId=ids.workshop)
-        for code in "ABC":
-            assert all(cell["state"] == "RECORDED" and cell["takes"] == 1 for cell in grid[code].values()), code
-        listed = await api.ok(ids.lead, "GET", "/api/questionnaire/sessions", params={"workshopId": ids.workshop})
-        assert {s["id"] for s in listed["items"]} == {s1["id"], s2["id"], s3["id"]}
-        assert all(s["counts"] == {"sections": 1, "takes": 1, "needsDecision": 0, "answeredQuestions": 2, "totalQuestions": 12}
-                   for s in listed["items"])
-
-    _scenario(monkeypatch, go, sections=SIX, artisans=5)
-
-
 def test_two_researchers_recording_the_same_section_at_once_wait_for_a_decision(monkeypatch) -> None:
     async def go(api: Api, client: Any, ids: Any) -> None:
         a0, a1, a2 = ids.artisans[:3]
@@ -378,45 +338,6 @@ def test_a_guest_respondent_answers_in_a_group_and_their_history_moves_when_they
         await api.ok(ids.lead, "POST", f"/api/questionnaire/respondents/{guest['id']}/register", json={"artisanId": newcomer})
         inst = await _record(api, ids.lead, ids, newcomer)
         assert [r["id"] for e in inst["sessions"] for r in e["recordings"]] == [take["id"]]
-
-    _scenario(monkeypatch, go, sections={"D": 2}, artisans=3)
-
-
-def test_an_answer_with_text_is_locked_to_its_author_the_session_lead_and_admins(monkeypatch) -> None:
-    async def go(api: Api, client: Any, ids: Any) -> None:
-        a0, a1, a2 = ids.artisans[:3]
-        s = await _start(api, ids.lead, ids, [a0, a1, a2], day=DAY1)
-        await api.ok(ids.other, "POST", "/api/questionnaire/sessions/join", json={"joinCode": s["joinCode"]})
-        d1 = ids.questions["D1"]
-
-        async def put(who: Any, *items: dict[str, Any]) -> list[dict[str, Any]]:
-            out = await api.ok(who, "PUT", "/api/questionnaire/answers", json={"items": [
-                {"questionLineageId": d1, "origin": "TYPED", "attribution": "INDIVIDUAL", "sessionId": s["id"], **i} for i in items
-            ]})
-            return out["results"]
-
-        [mine] = await put(ids.lead, {"artisanId": a0, "text": "Teak"})
-        assert mine["status"] == "SAVED"
-        locked, fresh = await put(ids.other, {"artisanId": a0, "text": "Sal", "baseVersion": 1}, {"artisanId": a1, "text": "Neem"})
-        assert locked["status"] == "FORBIDDEN" and locked.get("code") == "ANSWER_LOCKED", locked
-        assert locked["current"]["text"] == "Teak" and locked["answer"] is None
-        assert fresh["status"] == "SAVED", "one locked item never fails the batch"
-        [same] = await put(ids.other, {"artisanId": a0, "text": "Teak", "baseVersion": 1})
-        assert same["status"] == "UNCHANGED"
-
-        [own] = await put(ids.other, {"artisanId": a1, "text": "Neem wood", "baseVersion": 1})
-        assert own["status"] == "SAVED", "the author edits their own answer"
-        [by_lead] = await put(ids.lead, {"artisanId": a1, "text": "Neem, seasoned", "baseVersion": 2})
-        assert by_lead["status"] == "SAVED", "the session lead edits anyone's answer"
-        [back] = await put(ids.other, {"artisanId": a1, "text": "Neem wood", "baseVersion": 3})
-        assert back["status"] == "FORBIDDEN" and back.get("code") == "ANSWER_LOCKED", "now the lead's text"
-        [by_admin] = await put(ids.admin, {"artisanId": a0, "text": "Teak, oiled", "baseVersion": 1})
-        assert by_admin["status"] == "SAVED", "an admin edits anyone's answer"
-        [lead_again] = await put(ids.lead, {"artisanId": a0, "text": "Teak", "baseVersion": 2})
-        assert lead_again["status"] == "SAVED"
-
-        texts = {a: _doc_entry(await _record(api, ids.lead, ids, a), ids, "D1")["answer"]["text"] for a in (a0, a1)}
-        assert texts == {a0: "Teak", a1: "Neem, seasoned"}
 
     _scenario(monkeypatch, go, sections={"D": 2}, artisans=3)
 

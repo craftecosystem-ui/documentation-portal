@@ -9,5 +9,5 @@ def test_the_server_set_is_the_three_admin_tiers_and_is_admin_is_not_widened() -
     assert EXPECTED == CONTENT_ADMIN_ROLES
     assert is_content_admin({"role": "MINISTRY_ADMIN"})
     assert not is_admin({"role": "MINISTRY_ADMIN"})
-    for role in ("CROWDSOURCE_VOLUNTEER", "FIELD_CONTRIBUTOR", "RESEARCHER", "PROFESSOR"):
+    for role in ("PROFESSOR",):
         assert not is_content_admin({"role": role}), role

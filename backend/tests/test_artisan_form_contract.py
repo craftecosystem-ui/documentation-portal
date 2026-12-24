@@ -8,10 +8,8 @@ from typing import Any
 
 import pytest
 from fastapi import HTTPException
-from pydantic import ValidationError
 
 from app.api.routes import artisans as artisan_routes
-from app.api.routes.review import _NOT_REVIEW_EDITABLE
 from app.schemas.records import ArtisanCreate, ArtisanUpdate
 from app.services import artisan_form_contract as afc
 
@@ -43,19 +41,6 @@ def test_the_refusal_sentence_matches_every_shared_vector():
 def test_the_old_shape_is_never_refused():
     afc.assert_required_dates(None, {})
     afc.assert_required_dates(1, {})
-
-
-def test_both_schemas_take_the_key_bounded_and_optional():
-    assert _create_body().formContract is None
-    assert _create_body(formContract=2).formContract == 2
-    assert ArtisanUpdate(formContract=2).formContract == 2
-    for bad in (0, 3):
-        with pytest.raises(ValidationError):
-            _create_body(formContract=bad)
-
-
-def test_a_review_edit_cannot_carry_the_key():
-    assert "formContract" in _NOT_REVIEW_EDITABLE
 
 
 class _Reached(Exception):

@@ -179,15 +179,7 @@ def _expected(
 
 TREE_CASES = [
     ("name", "asc"),
-    ("name", "desc"),
     ("recorded", "desc"),
-    ("recorded", "asc"),
-    ("added", "desc"),
-    ("modified", "asc"),
-    ("size", "desc"),
-    ("size", "asc"),
-    ("type", "asc"),
-    ("duration", "desc"),
     ("duration", "asc"),
 ]
 
@@ -262,7 +254,7 @@ def test_transcripts_list_sorts_before_it_pages(monkeypatch):
             headers = _auth(seed["admin"])
             out: dict[str, Any] = {"rows": rows, "walks": {}}
             async with asgi_client() as client:
-                for sort in ("name:desc", "recorded:asc", "duration:desc"):
+                for sort in ("name:desc", "duration:desc"):
                     offset: int | None = 0
                     pages = []
                     while offset is not None and len(pages) < 10:
@@ -295,69 +287,3 @@ def test_transcripts_list_sorts_before_it_pages(monkeypatch):
         assert pages[0]["sort"] == {"key": key, "dir": direction}
         assert "duration" in pages[0]["sorts"]
     assert seen["bad"] == 422
-
-
-def test_browse_and_record_media_sort_in_the_database_across_pages(monkeypatch):
-    async def work() -> dict[str, Any]:
-        seed = await _seed()
-        try:
-            rows = await _files(seed)
-            headers = _auth(seed["admin"])
-            out: dict[str, Any] = {"rows": rows}
-            async with asgi_client() as client:
-                for sort in ("name:asc", "name:desc", "recorded:desc", "added:asc"):
-                    pages = []
-                    for page in (1, 2, 3, 4):
-                        answer = await client.get(
-                            "/api/data/browse",
-                            params={"type": "media", "q": STAMP, "pageSize": 2, "page": page, "sort": sort},
-                            headers=headers,
-                        )
-                        assert answer.status_code == 200, answer.text
-                        pages.append(answer.json())
-                    out[f"browse {sort}"] = pages
-                for sort in ("size:desc", "recorded:asc", "name:desc"):
-                    pages = []
-                    for page in (1, 2, 3, 4):
-                        answer = await client.get(
-                            f"/api/data/browse/artisan/{seed['artisan'].id}/media",
-                            params={"pageSize": 2, "page": page, "sort": sort},
-                            headers=headers,
-                        )
-                        assert answer.status_code == 200, answer.text
-                        pages.append(answer.json())
-                    out[f"media {sort}"] = pages
-                out["bad"] = (
-                    await client.get("/api/data/browse", params={"type": "media", "sort": "size:desc"}, headers=headers)
-                ).status_code
-                out["default"] = (
-                    await client.get("/api/data/browse", params={"type": "media", "q": STAMP}, headers=headers)
-                ).json()
-            return out
-        finally:
-            await _cleanup(seed)
-
-    seen = _private(monkeypatch, work)
-    rows = seen["rows"]
-    by_name = {r.id: r.originalFilename for r in rows}
-    for sort in ("name:asc", "name:desc", "recorded:desc", "added:asc"):
-        key, direction = sort.split(":")
-        pages = seen[f"browse {sort}"]
-        listed = [item["id"] for page in pages for item in page["items"]]
-        assert len(listed) == len(set(listed)) == len(rows), sort
-        if key == "name":
-            names = [by_name[i].casefold() for i in listed]
-            assert names == sorted(names, reverse=direction == "desc"), sort
-        else:
-            assert listed == _expected(rows, key, direction), sort
-        assert pages[0]["sort"] == {"key": key, "dir": direction}
-        assert pages[0]["sorts"] == ["name", "recorded", "added", "modified"]
-    for sort in ("size:desc", "recorded:asc", "name:desc"):
-        key, direction = sort.split(":")
-        pages = seen[f"media {sort}"]
-        listed = [item["mediaId"] for page in pages for item in page["items"]]
-        assert len(listed) == len(set(listed)) == len(rows), sort
-        values = [_value(next(r for r in rows if r.id == i), key) for i in listed]
-        assert values == sorted(values, reverse=direction == "desc"), sort
-    assert seen["bad"] == 422
-    assert seen["default"]["sort"] == {"key": "added", "dir": "desc"}

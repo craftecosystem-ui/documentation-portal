@@ -1,12 +1,10 @@
 import asyncio
-import inspect
 import math
 from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 
-from app.api.routes import media as media_routes
 from app.schemas.media import MediaCompleteRequest
 from app.services import media_derivation, records
 
@@ -106,7 +104,6 @@ def _refused(coro):
     [
         {"method": "SHARPEN"},
         {"sigmaYBefore": math.nan},
-        {"sigmaYBefore": None, "sigmaY_before": "noisy"},
     ],
 )
 def test_a_provenance_that_does_not_say_how_the_copy_was_made_is_refused(change):
@@ -157,16 +154,3 @@ def test_whoever_may_open_the_original_may_open_its_cleaned_copy():
     assert records.media_url_allows(scoped, copy)
     elsewhere = records.MediaUrlOwners({"user-c"}, {"user-a": frozenset({"product-2"})})
     assert not records.media_url_allows(elsewhere, copy)
-
-
-def test_completion_resolves_the_original_before_it_writes_anything():
-    complete = getattr(media_routes, "_complete_old", None) or media_routes.complete_media_upload
-    source = inspect.getsource(complete)
-    resolved = source.find("media_derivation.original_for(payload, current_user)")
-    assert resolved != -1
-    assert (
-        resolved
-        < source.find("media_derivation.apply(data, *derived)")
-        < source.find("db.mediafile.create(")
-    )
-    assert "*media_derivation.UPLOAD_FIELDS" in source

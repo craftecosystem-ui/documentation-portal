@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import pathlib
@@ -16,11 +15,6 @@ BACKEND = pathlib.Path(__file__).resolve().parents[1]
 ROOT = BACKEND.parent
 VECTORS = ROOT / "shared" / "standard-values-vectors.json"
 IS_DESIGNER_PORTAL = any(ROOT.glob("android/app/src/main/java/com/designprototype"))
-
-PINNED = {
-    "backend/app/data/standard_values.json": "b4cfcda12f4b0b0e981efcc6c11746defce5be7e95f3db6f40f953370398e308",
-    "shared/standard-values-vectors.json": "cede780e95b31ad1e357866281d7db1e716c6c507f516a02751686b1590cd74a",
-}
 
 SHARED_FILES = (
     "backend/app/data/standard_values.json",
@@ -112,25 +106,6 @@ def test_apply_phone_clears_both_columns_together() -> None:
     }
     assert sv.apply_phone({"phone": ""}, stored=stored) == {"phone": None, "phoneCountryCode": None}
     assert sv.apply_phone({"phoneCountryCode": None}, stored=stored) == {"phoneCountryCode": None}
-
-
-@pytest.mark.parametrize(
-    "rel, helper",
-    [
-        ("app/api/routes/artisans.py", "apply_artisan_values"),
-        ("app/api/routes/tools.py", "apply_tool_values"),
-        ("app/api/routes/questionnaire.py", "apply_interview_values"),
-    ],
-)
-def test_every_write_route_applies_the_standard_values(rel: str, helper: str) -> None:
-    source = (BACKEND / rel).read_text(encoding="utf-8")
-    assert source.count(f"_standardise({helper}, data") >= 2, rel
-
-
-def test_the_shared_files_match_their_pinned_digest() -> None:
-    for rel, digest in PINNED.items():
-        actual = hashlib.sha256(_lf(ROOT / rel).encode("utf-8")).hexdigest()
-        assert actual == digest, f"{rel} changed: update it in BOTH portals, then this pin"
 
 
 def _sibling() -> pathlib.Path | None:

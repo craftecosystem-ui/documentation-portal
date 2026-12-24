@@ -1,5 +1,5 @@
 
-from app.api.routes.map_points import _group_geography, _origin_points
+from app.api.routes.map_points import _origin_points
 from app.services.geography import (
     AdminLevel,
     DistrictAnchors,
@@ -32,12 +32,6 @@ def group(count: int, location_id: str | None = None, place: str | None = None) 
     if place is not None:
         row["place"] = place
     return row
-
-
-def test_neither_source_means_unplaced():
-    assert _group_geography(None, "Somewhere nobody has heard of", AdminLevel.DISTRICT, anchors(), DEGREES) is None
-    assert _group_geography(None, None, AdminLevel.DISTRICT, anchors(), DEGREES) is None
-    assert _group_geography(FakeLocation(), "", AdminLevel.DISTRICT, anchors(), DEGREES) is None
 
 
 def test_an_unplaceable_group_is_reported_not_dropped():

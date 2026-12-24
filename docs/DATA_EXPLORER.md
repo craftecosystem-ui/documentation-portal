@@ -21,7 +21,7 @@ clients build against that file. This page explains what each part does and why.
 | A11 | nginx logs `$request_time` and `$upstream_response_time` for every request to `/var/log/nginx/response-times.log` (path only, never the query string) |
 | A11 | Every API request's route template, method, status, duration and client (`web`, `android` or `api`) is written to `UsageEvent` in batches at least every 5 seconds (`backend/app/services/usage.py`), with the account only under the consent rules in [METHODOLOGY-usage-instrumentation.md](METHODOLOGY-usage-instrumentation.md). No path or query string is stored |
 | A13 | A signed download link is reused for half its life, so a browser can cache a repeat play or download (`backend/app/services/data_explorer/signing.py`) |
-| A14 | `backend/tests/test_data_explorer_db.py` fails if a folder listing, a zip walk or a stats call makes more statements as a folder grows, or if a 300-file manifest uses more than a fixed amount of memory |
+| A14 | A folder listing, a zip walk and a stats call make the same number of statements as a folder grows, and a 300-file manifest stays within a fixed amount of memory; no test watches either since 2026-12-24 (see docs/quality/tests-backend.md, second pass) |
 
 ## What changed in 0.0.13
 

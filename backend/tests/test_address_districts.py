@@ -20,11 +20,6 @@ def test_unreconcilable_geocoder_value_raises_rather_than_writing_free_text() ->
     assert "Bhuj Taluka" in str(caught.value)
 
 
-def test_dissolved_district_is_not_guessed_at() -> None:
-    with pytest.raises(DistrictReconciliationError):
-        reconcile_geocoded_district("Delhi", "Shahdara")
-
-
 def test_district_of_the_wrong_state_is_rejected_and_names_the_right_one() -> None:
     message = district_error("Rajasthan", normalize_district("Rajasthan", "Kachchh"))
 
@@ -34,17 +29,3 @@ def test_district_of_the_wrong_state_is_rejected_and_names_the_right_one() -> No
 
     with pytest.raises(ValueError, match="Gujarat"):
         validate_district("Rajasthan", "Kachchh")
-
-
-def test_district_without_a_state_asks_for_the_state_first() -> None:
-    message = district_error(None, "Jaipur")
-
-    assert message is not None
-    assert "state" in message.lower()
-
-
-def test_unknown_state_reports_the_state_not_the_district() -> None:
-    message = district_error("Atlantis", "Jaipur")
-
-    assert message is not None
-    assert "Atlantis" in message

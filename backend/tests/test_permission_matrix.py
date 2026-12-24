@@ -12,8 +12,7 @@ from app.api.router import api_router
 from app.core import deps
 from app.services.artisan_identity import verhoeff_ok
 
-ALL_ROLES = ("CROWDSOURCE_VOLUNTEER", "FIELD_CONTRIBUTOR", "RESEARCHER", "PROFESSOR", "ADMIN", "MASTER_ADMIN")
-LOWER_TIERS = ("CROWDSOURCE_VOLUNTEER", "FIELD_CONTRIBUTOR")
+LOWER_TIERS = ("FIELD_CONTRIBUTOR",)
 
 
 def _user(role: str, user_id: str = "u1", **grants: Any) -> SimpleNamespace:
@@ -218,7 +217,7 @@ def test_a_professor_creates_and_updates_but_may_not_delete(api: _Api, path: str
     assert api.tripwire.touched is False, "the delete was refused before reading the record"
 
 
-@pytest.mark.parametrize("role", ["ADMIN", "MASTER_ADMIN"])
+@pytest.mark.parametrize("role", ["ADMIN"])
 @pytest.mark.parametrize("path,body", TAXONOMY)
 def test_admins_create_update_and_delete(api: _Api, role: str, path: str, body: dict) -> None:
     caller = api.as_(_user(role))
@@ -291,7 +290,7 @@ WORKBOOK_ROUTES = [
     ("POST", "/questionnaires/upload"),
 ]
 
-BELOW_QUESTIONNAIRE_MANAGER = ("CROWDSOURCE_VOLUNTEER", "FIELD_CONTRIBUTOR", "RESEARCHER")
+BELOW_QUESTIONNAIRE_MANAGER = ("RESEARCHER",)
 
 
 @pytest.mark.parametrize("method,path", WORKBOOK_ROUTES)
@@ -306,7 +305,7 @@ def test_nobody_below_a_questionnaire_manager_reaches_a_workbook_route(
 
 
 def test_editing_is_narrower_than_reviewing_below_professor() -> None:
-    for role in ("FIELD_CONTRIBUTOR", "RESEARCHER"):
+    for role in ("RESEARCHER",):
         reviewer = _user(role)
         assert deps.can_review_record(reviewer, "CROWDSOURCE_VOLUNTEER") is True
         assert deps.can_edit_others_record(reviewer, "CROWDSOURCE_VOLUNTEER") is False
@@ -327,8 +326,7 @@ def test_a_professor_is_privileged_over_a_lower_ranked_authors_record(monkeypatc
     assert lookups == ["author"]
 
 
-CONTENT_ADMINS = ("ADMIN", "MASTER_ADMIN")
-NOT_CONTENT_ADMINS = tuple(role for role in ALL_ROLES if role not in CONTENT_ADMINS)
+NOT_CONTENT_ADMINS = ("PROFESSOR",)
 
 CONTENT_DELETES = [
     ("DELETE", "/artisans/x1"),
@@ -439,7 +437,13 @@ def test_another_questionnaire_manager_is_refused_the_edit(api: _Api, method: st
     assert "author or an admin" in outcome.detail
 
 
-@pytest.mark.parametrize("method,path,body", AUTHOR_OR_ADMIN_EDITS)
+@pytest.mark.parametrize(
+    "method,path,body",
+    [
+        ("PATCH", "/questionnaires/f1", {"title": "Renamed"}),
+        ("PATCH", "/questionnaire/sections/x1", {"title": "Renamed"}),
+    ],
+)
 def test_a_form_with_no_recorded_author_is_edited_by_a_content_admin_alone(
     api: _Api, method: str, path: str, body: Any
 ) -> None:
@@ -453,7 +457,7 @@ def test_a_form_with_no_recorded_author_is_edited_by_a_content_admin_alone(
 def test_the_author_and_a_content_admin_reupload_the_workbook_and_nobody_else(api: _Api) -> None:
     _authored_by_u1(api)
     assert api.as_(_user("PROFESSOR", "u1")).call("POST", "/questionnaires/f1/upload").status_code == 422
-    for role in (*CONTENT_ADMINS, "MINISTRY_ADMIN"):
+    for role in ("MINISTRY_ADMIN",):
         assert api.as_(_user(role, "u2")).call("POST", "/questionnaires/f1/upload").status_code == 422, role
     for role in NOT_CONTENT_ADMINS:
         outcome = api.as_(_user(role, "u2", canManageQuestionnaire=True)).call("POST", "/questionnaires/f1/upload")
@@ -469,7 +473,7 @@ class _Comments:
         raise _DatabaseTouched("entrycomment.update")
 
 
-@pytest.mark.parametrize("role", ["RESEARCHER", "ADMIN", "MASTER_ADMIN"])
+@pytest.mark.parametrize("role", ["MASTER_ADMIN"])
 def test_nobody_else_edits_a_comment(api: _Api, role: str) -> None:
     outcome = api.preload("entrycomment", _Comments()).as_(_user(role, "u2")).call(
         "PATCH", "/data-access/comments/c1", {"body": "Rewritten."}

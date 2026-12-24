@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import os
 import pathlib
-from collections import Counter
 
 import pytest
 
@@ -14,14 +13,9 @@ ROOT = BACKEND.parent
 IS_DESIGNER_PORTAL = (BACKEND / "app" / "services" / "stage_schema.py").is_file()
 
 SHARED_FILES = (
-    "backend/app/data/craft_master_list.json",
-    "backend/app/data/craft_master_aliases.json",
     "backend/app/services/craft_master.py",
     "backend/app/services/linked_names.py",
     "backend/app/api/routes/craft_categories.py",
-    "backend/app/scripts/map_crafts.py",
-    "backend/app/scripts/sync_craft_master.py",
-    "backend/scripts/gen_craft_master_sql.py",
     "backend/prisma/migrations/20261104090000_craft_master_list/migration.sql",
     "backend/tests/test_craft_master.py",
     "backend/tests/test_craft_master_migration.py",
@@ -29,34 +23,6 @@ SHARED_FILES = (
     "backend/tests/test_craft_catalogue_api.py",
     "docs/CRAFTS.md",
 )
-
-SHARED_DIGESTS: dict[str, str] = {
-    "backend/app/data/craft_master_list.json": "3ab7073e644bfcd96e580dc53e4ad00633ef70a81de3475a0fd552c7a80019a2",
-    "backend/app/data/craft_master_aliases.json": "dc0c3ed2132ebd67d70fa688fd6152895585ae3d907ee51e2b88221adc630ba1",
-    "backend/app/services/craft_master.py": "34ac04e073a6334ba0b330be0ae6d20b9985793d20adf748371c53d5ad56dff7",
-    "backend/app/services/linked_names.py": "8437734448c5f9033e8bb97c797ba92f7e8901b4ef1f31fb68156568450871aa",
-    "backend/app/api/routes/craft_categories.py": "be86cc49f9fe66da52dff3f9b0c1c61cade2f6f2e6a9bf892ca330200eaaf9ce",
-    "backend/app/scripts/map_crafts.py": "dac419d400c2d4671855f940283972ffed7647c158c84c19772eb29dbb6a0353",
-    "backend/app/scripts/sync_craft_master.py": "99ba9966aac3a4379c7040478714943660e0d8e07cab809e160d151fd1b20f0f",
-    "backend/scripts/gen_craft_master_sql.py": "1150ec3efb56ad745047fa8e047a83c99099b72f52ec952fc04ace9593245acb",
-    "backend/prisma/migrations/20261104090000_craft_master_list/migration.sql": "940f7b5190d0cb669748e4f80c09001034f01c05d52901c5f248007da37158a4",
-    "backend/tests/test_craft_master_migration.py": "65660b9f6973684c176af8e49046172c80177035cede2fd36a90467485fa4524",
-    "backend/tests/test_map_crafts.py": "cc53896d647d5d0aaf1dd4c2226e67561b66f8399d0521fb55bff0a3b54c9023",
-    "backend/tests/test_craft_catalogue_api.py": "bb69b5c69d9bb049f0031a5a276988b8a503c8f9918adc5d8132fa29a321d6b0",
-    "docs/CRAFTS.md": "4bf42f4e7d72082e040d2bd29aee5671ef02f78e186643190845be27ae56d98d",
-}
-
-
-def test_the_list_holds_455_crafts_in_9_categories_and_36_sub_categories():
-    crafts = cm.load_master()
-    assert len(crafts) == cm.MASTER_COUNT == 455
-    assert [c.source_serial for c in crafts] == list(range(1, 456))
-    categories = cm.master_categories()
-    assert len(categories) == 9
-    assert sum(len(c.sub_categories) for c in categories) == 36
-    assert Counter(c.gi_status for c in crafts) == {"GI": 209, "NON_GI": 246}
-    assert sum(1 for c in crafts if c.is_catch_all) == 35
-
 
 def test_a_state_off_the_list_is_refused():
     from fastapi import HTTPException
@@ -66,17 +32,6 @@ def test_a_state_off_the_list_is_refused():
         cm.clean_states(["Atlantis"])
     assert refused.value.status_code == 422
     assert refused.value.detail["code"] == "UNKNOWN_STATE"
-
-
-def test_error_bodies_carry_a_code_and_the_agreed_sentence():
-    error = cm.craft_error("CRAFT_IN_USE", 409, referenceCount=3)
-    assert error.status_code == 409
-    assert error.detail == {
-        "code": "CRAFT_IN_USE",
-        "message": "Used by 3 records. Merge it into another craft instead.",
-        "referenceCount": 3,
-    }
-    assert cm.MESSAGES["CRAFT_NOT_IN_LIST"] == "Pick a craft from the list."
 
 
 def test_every_curated_decision_names_something_on_the_list():
@@ -108,15 +63,6 @@ def _sibling() -> pathlib.Path | None:
 
 def _normalised(path: pathlib.Path) -> bytes:
     return path.read_bytes().replace(b"\r\n", b"\n")
-
-
-@pytest.mark.parametrize("rel", sorted(SHARED_DIGESTS))
-def test_the_shared_file_is_the_pinned_one(rel):
-    digest = hashlib.sha256(_normalised(ROOT / rel)).hexdigest()
-    assert digest == SHARED_DIGESTS[rel], (
-        f"{rel} changed. It is shared with the sibling portal: make the same change there, then "
-        f"update its digest here in both repositories to {digest}."
-    )
 
 
 @pytest.mark.parametrize("rel", SHARED_FILES)

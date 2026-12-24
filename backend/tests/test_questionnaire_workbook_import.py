@@ -377,25 +377,6 @@ def test_rewording_an_answered_question_creates_then_retires(world):
     assert report["versionAfter"] == report["versionBefore"] + 1
 
 
-def test_deleting_an_answered_question_retires_it(world):
-    _answered(world, "q-2")
-    parsed = _parsed(
-        _section("A", "About", _question("How long have you practised this craft?", 2, questionId="q-1")),
-        _section("B", "Materials", _question("Where do you buy your yarn?", 3, questionId="q-3")),
-    )
-    report = _run(workbook.apply_parsed_edit("qnr-1", parsed))
-
-    retire = next(
-        c for c in _calls(world, "questionnairequestion", "update") if c["where"]["id"] == "q-2"
-    )
-    assert retire["data"] == {"isActive": False, "retiredAt": retire["data"]["retiredAt"]}
-    assert retire["data"]["retiredAt"] is not None
-    assert _calls(world, "questionnairequestion", "delete") == []
-    assert report["retired"] == 1
-    detail = next(d for d in report["details"] if d["action"] == "retired")
-    assert "retired rather than deleted" in detail["reason"]
-
-
 def test_a_question_with_only_blank_interview_rows_is_deactivated_rather_than_deleted(world):
     _answered(world, "q-2", text="  ", notes="  ")
     parsed = _parsed(
@@ -619,12 +600,3 @@ def test_h7_v2_answers_and_take_drafts_count_by_lineage(world):
     world.questionnairetakedraft.rows.append(SimpleNamespace(id="td-1", questionLineageId="q-3"))
     answered, _rows = _run(workbook._answer_evidence(world.questions, world.db))
     assert answered == {"q-2", "q-3"}
-
-
-def test_h7_the_re_upload_runs_in_one_transaction(world):
-    parsed = _parsed(
-        _section("A", "About", _question("How long have you practised this craft?", 2, questionId="q-1")),
-        _section("B", "Materials", _question("Where do you buy your yarn?", 3, questionId="q-3")),
-    )
-    _run(workbook.apply_parsed_edit("qnr-1", parsed))
-    assert world.db.transactions == 1

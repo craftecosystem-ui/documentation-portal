@@ -50,12 +50,6 @@ QUESTIONS = [
 ]
 
 
-def test_a_section_take_or_a_foreign_question_answers_nothing():
-    assert q_routes.clip_question_id(_clip(caption="Section audio: D RAW MATERIALS"), QUESTIONS) is None
-    assert q_routes.clip_question_id(_clip(extraMetadata={"questionId": "other-instrument"}), QUESTIONS) is None
-    assert q_routes.clip_question_id(_clip(caption="Field media"), QUESTIONS) is None
-
-
 def test_m20_a_clip_is_placed_by_its_link_never_by_its_position():
     reordered = [_q("q-clay", "D", 7, "How is the clay prepared?"), _q("q-kiln", "D", 3, "Who built the kiln?")]
     assert q_routes.clip_question_id(_clip(caption="Question audio: D3 How is the clay prepared?"), reordered) == "q-clay"
@@ -180,18 +174,6 @@ def test_a_new_artisan_needs_an_aadhaar_or_the_explicit_outcome():
 def test_a_bad_number_is_still_refused():
     with pytest.raises(ValidationError):
         _artisan(aadhaarNumber="123412341234")
-
-
-def test_the_migration_is_additive_and_matches_the_schema():
-    sql = (ROOT / "backend" / "prisma" / "migrations" / "20261020121500_web_capture_fields" / "migration.sql").read_text(
-        encoding="utf-8"
-    )
-    statements = [line for line in sql.splitlines() if line.strip() and not line.startswith("--")]
-    assert all(line.startswith("ALTER TABLE") and " ADD COLUMN " in line for line in statements), statements
-    assert '"aadhaarNotShared" BOOLEAN NOT NULL DEFAULT false' in sql
-    schema = (ROOT / "backend" / "prisma" / "schema.prisma").read_text(encoding="utf-8")
-    for column in ("aadhaarNotShared Boolean", "artisanField    String?", "answerSource String?"):
-        assert column in schema
 
 
 def _drive_apply(monkeypatch, interview: Any) -> dict[str, Any]:

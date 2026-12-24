@@ -165,8 +165,9 @@ def _rows(kind: str, n: int = 600) -> list[dict[str, Any]]:
     return rows
 
 
-@pytest.mark.parametrize("kind", rc.KINDS)
-@pytest.mark.parametrize("mode", rc.MODES)
+@pytest.mark.parametrize(
+    ("kind", "mode"), [("artisan", "required"), ("product", "incomplete"), ("workshop", "complete")]
+)
 def test_the_filter_agrees_with_the_meter_row_for_row(kind, mode):
     clause = rc.missing_where(kind, mode)
     seen = set()

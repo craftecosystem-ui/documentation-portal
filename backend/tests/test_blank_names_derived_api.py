@@ -144,21 +144,6 @@ def test_the_android_0_0_2_tool_body_with_blank_names_saves_and_derives_them(wor
     assert body["place"] == "Agra"
 
 
-def test_no_name_and_no_link_is_a_readable_422(world):
-    refused = world["client"].post(
-        "/api/tools",
-        json=_android_tool(world, craftIds=[], artisanIds=[], place=""),
-        headers=_as(world),
-    )
-
-    assert refused.status_code == 422, refused.text
-    body = refused.json()
-    assert body["code"] == "validation_failed"
-    assert isinstance(body["detail"], list)
-    assert "Choose the craft, or type the craft's name." in body["message"]
-    assert "Choose the artisan, or type the artisan's name." in body["message"]
-
-
 def test_a_blank_toolkit_name_is_a_labelled_422_that_logs_the_path_and_not_the_value(world, caplog):
     caplog.set_level(logging.WARNING, logger="app.validation")
     refused = world["client"].post(

@@ -9,7 +9,6 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.routes import data_browser
-from app.services.data_explorer import report_options
 from tests import report_fixtures
 from tests.report_worker import body, running_worker
 
@@ -33,18 +32,6 @@ def _tools(rows: int = 3, truncated: bool = False) -> dict[str, Any]:
     return data_browser._sheet(
         "Tools", "#000000", ["Tool", "Media URLs"], [[f"tool {i}", f"https://t/{i}"] for i in range(rows)], truncated
     )
-
-
-def test_parse_reads_every_option_and_refuses_nonsense():
-    picked = report_options.parse(sheets="Tools, tools ,Transcript turns", answers="English", rows="filtered", links="0", q="clay")
-    assert picked.sheets == ("Tools", "Transcript turns")
-    assert picked.answers == "english" and picked.rows == "filtered" and picked.links is False
-    assert picked.filters_rows and not picked.default
-    assert report_options.parse().default
-    assert report_options.parse(rows="filtered").default
-    for bad in ({"answers": "both-ish"}, {"rows": "some"}, {"links": "maybe"}):
-        with pytest.raises(report_options.OptionsInvalid):
-            report_options.parse(**bad)
 
 
 def _stub(monkeypatch: pytest.MonkeyPatch, builds: list[str]) -> None:

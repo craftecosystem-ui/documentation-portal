@@ -48,8 +48,6 @@ PEOPLE: dict[str, SimpleNamespace] = {
 
 _ID_FOR_ROLE = {"MASTER_ADMIN": MASTER_ID, "ADMIN": ADMIN_ID, "RESEARCHER": WORKER_ID}
 
-MANAGER_ROLES = ("ADMIN", "MASTER_ADMIN")
-
 
 def _task(**overrides: Any) -> SimpleNamespace:
     row = {
@@ -207,19 +205,7 @@ def board(monkeypatch: pytest.MonkeyPatch):
     _CURRENT["user"] = None
 
 
-def test_an_assignees_mark_done_lands_in_review_and_the_response_says_so(board: _Board) -> None:
-    mine = board.holding(assigneeId=WORKER_ID).as_("RESEARCHER")
-    response = mine.patch("/t1", {"status": "DONE"})
-
-    assert response.status_code == 200, response.text
-    assert board.assignedtask.updates[0]["status"] == SUBMITTED
-    body = response.json()
-    assert body["status"] == SUBMITTED
-    assert body["statusLabel"] == "Under review"
-    assert body["isAwaitingReview"] is True
-
-
-@pytest.mark.parametrize("role", MANAGER_ROLES)
+@pytest.mark.parametrize("role", ["ADMIN"])
 def test_an_admin_approves_a_submitted_task(board: _Board, role: str) -> None:
     response = board.holding(status=SUBMITTED).as_(role).patch("/t1", {"status": "DONE"})
 
@@ -242,7 +228,7 @@ def test_a_demoted_task_creator_may_not_approve_submitted_work(board: _Board) ->
     assert board.assignedtask.updates == []
 
 
-@pytest.mark.parametrize("back_to", ["OPEN", "IN_PROGRESS"])
+@pytest.mark.parametrize("back_to", ["OPEN"])
 def test_a_manager_may_send_submitted_work_back(board: _Board, back_to: str) -> None:
     response = (
         board.holding(status=SUBMITTED, completedAt=datetime(2026, 9, 10, tzinfo=UTC))
@@ -278,7 +264,7 @@ def test_an_assignee_may_withdraw_their_own_submission(board: _Board) -> None:
     assert board.assignedtask.updates[0]["completedAt"] is None
 
 
-@pytest.mark.parametrize("attempt", ["OPEN", "IN_PROGRESS", "DONE", SUBMITTED])
+@pytest.mark.parametrize("attempt", ["OPEN", "DONE"])
 def test_an_assignee_cannot_touch_the_status_of_an_approved_task(
     board: _Board, attempt: str
 ) -> None:

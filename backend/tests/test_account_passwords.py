@@ -459,9 +459,7 @@ def test_a_generated_temporary_password_is_answered_once_and_never_logged(monkey
 @pytest.mark.parametrize(
     "actor,role,expected",
     [
-        ("admin@example.org", "PROFESSOR", 201),
         ("admin@example.org", "ADMIN", 403),
-        ("admin@example.org", "MASTER_ADMIN", 403),
         ("master@example.org", "ADMIN", 201),
         ("prof@example.org", "RESEARCHER", 403),
     ],

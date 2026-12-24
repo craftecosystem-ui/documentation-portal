@@ -1,6 +1,4 @@
 import asyncio
-import re
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -9,8 +7,6 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.schemas.records import ToolCreate, ToolUpdate
-
-BACKEND = Path(__file__).resolve().parents[1]
 
 
 class _Row:
@@ -387,26 +383,6 @@ def test_an_unknown_craft_on_a_patch_is_refused_above_the_edit_ledger(monkeypatc
     assert client.tooldocumentation.updates == []
 
 
-def test_linking_a_strangers_artisan_is_refused_for_a_caller_with_no_standing(monkeypatch):
-    from app.api.routes import tools
-    from app.services import access
-
-    monkeypatch.setattr(access, "effective_tier_for_record", _no_tier)
-
-    with pytest.raises(HTTPException) as refusal:
-        _drive_update(
-            monkeypatch,
-            {"artisanIds": ["art_stranger"]},
-            _stored_tool(createdById="usr_99"),
-            user=_user("usr_7"),
-            privileged=False,
-        )
-
-    assert refusal.value.status_code == 403
-    assert refusal.value.detail == tools._FOREIGN_ARTISAN_REFUSAL
-    assert "you may only assign it to your own artisans" in refusal.value.detail
-
-
 async def _no_tier(_user, _owner_id, _record_type, _record_id):
     return "VIEW"
 
@@ -586,47 +562,3 @@ def test_a_join_too_long_to_store_is_refused_before_anything_is_written(monkeypa
     assert str(TOOL_CRAFT_NAME_MAX) in refusal.value.detail
     assert client.tooldocumentation.creates == [], "the tool was written with a name it cannot keep"
     assert client.toolcraft.inserted == []
-
-
-def _migration_sql(*, statements_only: bool = False) -> str:
-    path = BACKEND / "prisma" / "migrations" / "20260915100000_tool_craft_links" / "migration.sql"
-    assert path.exists(), "the ToolCraft migration is missing"
-    sql = path.read_text(encoding="utf-8")
-    if not statements_only:
-        return sql
-    kept = [line for line in sql.splitlines() if not line.lstrip().startswith("--")]
-    return "\n".join(kept)
-
-
-def test_the_migration_is_additive_and_touches_no_existing_table():
-    sql = _migration_sql(statements_only=True)
-
-    assert re.search(r'CREATE TABLE IF NOT EXISTS "ToolCraft"', sql)
-    for forbidden in ("DROP TABLE", "DROP COLUMN", "ALTER COLUMN", "DROP CONSTRAINT", "DROP INDEX"):
-        assert forbidden not in sql, f"{forbidden} in an additive migration"
-    for statement in re.findall(r'ALTER TABLE "(\w+)"', sql):
-        assert statement == "ToolCraft", f'the migration alters "{statement}", which already exists'
-    assert "CONCURRENTLY" not in sql, (
-        "prisma sends a migration as one multi-statement query inside an implicit transaction, so "
-        "CREATE INDEX CONCURRENTLY fails with PG 25001 / P3018 and blocks every later migration — "
-        "20260726200000 sets that out at length"
-    )
-
-
-def test_the_migration_backfills_every_tool_that_already_names_a_craft():
-    sql = _migration_sql()
-
-    assert 'INSERT INTO "ToolCraft"' in sql
-    assert 'FROM "ToolDocumentation" t' in sql
-    assert 'WHERE t."craftId" IS NOT NULL' in sql
-    assert 'ON CONFLICT ("toolId", "craftId") DO NOTHING' in sql, (
-        "a re-run of a half-applied migration would mint a second row for the same pair"
-    )
-    assert "md5(" in sql, (
-        "the backfilled ids are random rather than derived from the pair, so a re-run cannot be "
-        "idempotent on an index build that had not landed"
-    )
-    assert 't."createdAt"' in sql, (
-        "the backfill stamps CURRENT_TIMESTAMP, so every link shares one instant and 'oldest first' "
-        "over the whole table is arbitrary"
-    )

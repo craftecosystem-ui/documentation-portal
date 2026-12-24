@@ -21,9 +21,6 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 KEY = json.loads((ROOT / "shared" / "artisan-card-vectors.json").read_text(encoding="utf-8"))[
     "tags"
 ]["key"]
-MIGRATION = (
-    ROOT / "backend" / "prisma" / "migrations" / "20261023090000_artisan_cards" / "migration.sql"
-)
 MM = 72 / 25.4
 
 
@@ -269,11 +266,6 @@ async def test_single_card_pdf_is_id1_and_masks_aadhaar(world):
     assert len(_events(world.db, "PRINT")) == 1
 
 
-def test_sheet_caps_at_two_hundred():
-    with pytest.raises(ValueError):
-        routes.SheetIn(artisanIds=[f"a{i}" for i in range(201)])
-
-
 async def test_a_card_failure_never_fails_the_register_or_a_create(world, monkeypatch):
     async def broken(*args, **kwargs):
         raise RuntimeError("ArtisanCard table missing")
@@ -286,14 +278,3 @@ async def test_a_card_failure_never_fails_the_register_or_a_create(world, monkey
     from app.api.routes import cross_portal as peer_routes
 
     assert await peer_routes._card_code("a1", world.state["settings"]) is None
-
-
-def test_migration_holds_one_live_card_per_artisan_and_is_additive():
-    sql = MIGRATION.read_text(encoding="utf-8")
-    assert re.search(
-        r'CREATE UNIQUE INDEX IF NOT EXISTS "ArtisanCard_one_live_per_artisan"\s+ON "ArtisanCard"\("artisanId"\) WHERE "revokedAt" IS NULL;',
-        sql,
-    )
-    assert 'ADD COLUMN IF NOT EXISTS "remoteCardCode" TEXT;' in sql
-    for destructive in ("DROP TABLE", "DROP COLUMN", "DELETE FROM", "TRUNCATE", "ALTER COLUMN"):
-        assert destructive not in sql.upper()

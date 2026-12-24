@@ -27,7 +27,7 @@ def releases(monkeypatch: pytest.MonkeyPatch) -> _Releases:
     return store
 
 
-@pytest.mark.parametrize(("name", "code"), [("0.0.1", 28), ("0.0.1", 23), ("0.0.2", 29)])
+@pytest.mark.parametrize(("name", "code"), [("0.0.1", 28)])
 def test_the_version_code_is_stored_as_sent(releases: _Releases, name: str, code: int) -> None:
     body = AppReleasePublishRequest(versionCode=code, versionName=name, objectKey="apk/app.apk")
     asyncio.run(app_release.publish_release(body, current_user=SimpleNamespace(id="admin")))

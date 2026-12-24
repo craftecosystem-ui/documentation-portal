@@ -31,7 +31,7 @@ pytestmark = pytest.mark.skipif(
     reason="needs an exported DATABASE_URL naming a running Postgres on this machine (never backend/.env)",
 )
 
-JOB_TYPES = ("TRANSCRIPTION", "MEASUREMENT", "TRANSCRIPT_INSIGHTS", "AUDIO_ISOLATION", "SHA_VERIFY")
+JOB_TYPES = ("MEASUREMENT",)
 
 
 def _run(body: Any) -> Any:

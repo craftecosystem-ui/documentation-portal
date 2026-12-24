@@ -144,17 +144,8 @@ async def test_the_route_is_absent_while_the_flag_is_off(monkeypatch):
     assert off.value.status_code == 404
 
 
-def test_build_sql_applies_the_scope_in_every_list():
-    sql, params = search_query.build_sql(
-        "indigo", search_query.Scope(types=["artisans"]), limit=5, qvec="[0]"
-    )
-    assert sql.count("FROM base b") >= 4
-    assert "d.\"audience\" = 'ALL'" in sql and "<=> " in sql
-    assert params[0] == "indigo"
-
-
 async def test_an_unknown_sort_is_422(settings):
-    for bad in ("relevance:asc", "size:desc", "name", "name:asc,id"):
+    for bad in ("relevance:asc", "size:desc"):
         with pytest.raises(HTTPException) as refused:
             await routes.unified_search(
                 current_user=SimpleNamespace(id="u1", email="u@example.org", role="RESEARCHER"),

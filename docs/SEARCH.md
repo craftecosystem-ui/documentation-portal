@@ -17,7 +17,7 @@ and both clients use the legacy `GET /api/search` exactly as before (§6).
 | Android | `ui/AppSearch.kt`, `ui/AppSearchSources.kt`, `ui/RemoteRecordScreen.kt`, `data/UnifiedSearch.kt` |
 | Schema | `20261025090000_search_document` |
 | Operator script | `backend/scripts/search_reindex.py` |
-| Tests | `backend/tests/test_search_index_builders.py`, `test_search_triggers.py`, `test_search_unified.py`, `test_search_embeddings.py`, `test_cross_portal_search_peer.py`, `test_cross_portal_search_caller.py`, `test_cross_portal_shared_modules.py`; `frontend/e2e/unified-search-unit.spec.ts`, `remote-record-unit.spec.ts`; `UnifiedSearchParsingTest.kt` |
+| Tests | `backend/tests/test_search_index_builders.py`, `test_search_triggers.py`, `test_search_unified.py`, `test_search_embeddings.py`, `test_cross_portal_search_peer.py`, `test_cross_portal_search_caller.py`; `frontend/e2e/unified-search-unit.spec.ts`, `remote-record-unit.spec.ts`; `UnifiedSearchParsingTest.kt` |
 
 ---
 
@@ -227,7 +227,7 @@ items stay as they are; nothing remote is cached.
 | Text mode without the flag, key or column; no provider call | `test_search_embeddings.py` |
 | Peer admission, signing, floor, live consent, projection, log, rate limit | `test_cross_portal_search_peer.py` |
 | Remote status values, timeouts, signatures, consent drop, record 404/503 | `test_cross_portal_search_caller.py` |
-| The shared modules match the designer portal's | `test_cross_portal_shared_modules.py` with `CROSS_PORTAL_PEER_REPO` set |
+| The shared modules match the designer portal's | `shared/backend-common.sha256`: `scripts/sync_common.py --check` and `scripts/ci/peer_checkout.sh` |
 | The variables are documented | [ENVIRONMENT.md](ENVIRONMENT.md) |
 
 The database tests run only with `SEARCH_DB_TESTS=1` and a throwaway, migrated `DATABASE_URL`

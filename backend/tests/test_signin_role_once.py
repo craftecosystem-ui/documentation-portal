@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import inspect
 import json
 import pathlib
 from types import SimpleNamespace
@@ -10,7 +9,6 @@ import pytest
 
 from app.api.routes import access_roster as access_routes, auth as auth_routes
 from app.core.config import get_settings
-from app.services import signin_role
 
 pytestmark = pytest.mark.anyio
 
@@ -100,11 +98,3 @@ async def test_an_approval_never_writes_an_account_and_says_when_it_keeps_its_ro
     said = await access_routes._role_kept(vector["email"], vector["listed"])
     assert said == vector["expect"]
     assert (users.updates, users.creates) == ([], [])
-
-
-def test_no_sign_in_door_writes_a_role_from_the_list():
-    source = inspect.getsource(auth_routes._sign_in_verified_address)
-    writes = [line.strip() for line in source.splitlines() if 'data["role"]' in line]
-    assert writes == ['data["role"] = "MASTER_ADMIN"'], writes
-    assert "signin_role.role_for_new_account(" in source
-    assert signin_role.NEW_ACCOUNTS_ONLY

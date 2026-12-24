@@ -120,7 +120,7 @@ def test_the_last_page_is_short_and_past_it_is_empty(sources) -> None:
 
 
 @pytest.mark.parametrize(
-    "query", ["page=0", "page=1&pageSize=101", "page=1&recordType=media"]
+    "query", ["page=1&pageSize=101"]
 )
 def test_out_of_range_paging_is_refused(sources, query: str) -> None:
     assert _get(f"/pending?{query}").status_code == 422

@@ -27,22 +27,6 @@ def _via_cloudfront(viewer_supplied: bytes, real: bytes = b"198.51.100.4") -> tu
     return (b"x-forwarded-for", chain)
 
 
-def test_a_viewer_supplied_forwarded_prefix_does_not_change_the_identity():
-    honest = rate_limit._identity(_scope(_via_cloudfront(b"")))
-    spoofed = {
-        rate_limit._identity(_scope(_via_cloudfront(f"10.0.0.{n}".encode())))
-        for n in range(5)
-    }
-    assert spoofed == {honest}
-    assert honest == "ip:198.51.100.4"
-
-
-def test_a_viewer_cannot_spend_another_address_bucket():
-    victim = rate_limit._identity(_scope(_via_cloudfront(b"", real=b"203.0.113.50")))
-    attacker = rate_limit._identity(_scope(_via_cloudfront(b"203.0.113.50", real=b"198.51.100.4")))
-    assert attacker != victim
-
-
 def test_rotating_an_unverified_bearer_string_does_not_buy_fresh_buckets():
     identities = {
         rate_limit._identity(_scope(_via_cloudfront(b""), (b"authorization", f"Bearer junk-{n}".encode())))

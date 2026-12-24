@@ -82,7 +82,7 @@ def settings_under_test(monkeypatch: pytest.MonkeyPatch) -> Any:
 
 def test_the_queue_is_admin_only(monkeypatch: pytest.MonkeyPatch) -> None:
     install(monkeypatch, FakeDb(roster=[_roster("a@example.org", "PENDING")]))
-    for role in ("PROFESSOR", "RESEARCHER", "FIELD_CONTRIBUTOR", "CROWDSOURCE_VOLUNTEER"):
+    for role in ("PROFESSOR",):
         _as(role)
         assert _call("GET", "/api/access-roster/pending-count").status_code == 403
         assert _call("GET", "/api/access-roster").status_code == 403

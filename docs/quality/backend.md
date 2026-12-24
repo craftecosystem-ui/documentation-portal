@@ -19,7 +19,7 @@ Audit of `backend/` and `scripts/` on 2026-12-12. It was measured against the en
 Two caveats apply to these measurements:
 
 - **The CodeGraph index was not used for proof.** It follows `main`, which is 180 commits behind this base, so every "zero references" claim rests on the grep instead.
-- **No test suites ran.** pytest needs a database. The new `tests/test_env_file.py` is the exception: it needs no database and passed locally with `--noconftest`.
+- **No test suites ran.** pytest needs a database. The new `tests/test_env_file.py` is the exception: it needs no database and passed locally with `--noconftest` (deleted in the second test prune, 2026-12-24).
 
 ### Verifying each fix
 

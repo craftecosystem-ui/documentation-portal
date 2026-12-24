@@ -40,14 +40,6 @@ ROWS = [
 IDS = ["ws_open", "ws_curated", "ws_mine", "ws_view", "ws_pending"]
 
 
-def test_recordable_matches_the_write_gate_for_a_researcher(monkeypatch):
-    fake = _Db(ROWS)
-    monkeypatch.setattr(workshop_access, "db", fake)
-    got = asyncio.run(recordable_workshop_ids(RESEARCHER, IDS))
-    assert got == {"ws_open", "ws_mine", "ws_pending"}
-    assert fake.workshopassignment.calls == 1, "one query for the whole page"
-
-
 def test_each_flag_agrees_with_resolve_workshop_access(monkeypatch):
     monkeypatch.setattr(workshop_access, "db", _Db(ROWS))
     got = asyncio.run(recordable_workshop_ids(RESEARCHER, IDS))

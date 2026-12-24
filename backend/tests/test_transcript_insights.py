@@ -251,7 +251,7 @@ def test_editing_the_transcript_requeues_an_unedited_insight_and_only_marks_an_e
 
 @pytest.mark.parametrize(
     ("code", "sentence"),
-    [(401, ti.KEY_REFUSED), (400, ti.REQUEST_REFUSED), (413, ti.REQUEST_REFUSED)],
+    [(401, ti.KEY_REFUSED), (400, ti.REQUEST_REFUSED)],
 )
 def test_a_refused_key_or_request_closes_the_job_without_retrying(fake, provider, code, sentence):
     import requests

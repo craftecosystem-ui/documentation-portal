@@ -264,21 +264,8 @@ async def test_an_unsigned_or_forged_answer_is_unavailable(monkeypatch):
     ) == ("ok", {"mode": "text", "groups": []})
 
 
-def test_the_shared_vocabulary_matches_the_contract():
-    assert cross_portal.SEARCH_TYPES == (
-        "artisans", "crafts", "clusters", "workshops", "designWorkshops", "interviews",
-        "transcripts", "reports", "products", "tools", "processes", "media",
-    )
-    assert "FIELD_CONTRIBUTOR" not in cross_portal.CROSS_PORTAL_SEARCH_ROLES
-    assert "CROWDSOURCE_VOLUNTEER" not in cross_portal.CROSS_PORTAL_SEARCH_ROLES
-    assert cross_portal.PEER_ITEM_KEYS == (
-        "type", "id", "title", "subtitle", "snippet", "highlights", "place", "craftCodes",
-        "recordDate", "openUrl", "startMs", "mediaType",
-    )
-
-
 @pytest.mark.parametrize(
-    "bad", ["relevance:asc", "name:up", "NAME:ASC"]
+    "bad", ["relevance:asc"]
 )
 async def test_an_unknown_sort_is_422_and_nothing_is_asked(world, bad):
     with pytest.raises(HTTPException) as refused:

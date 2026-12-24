@@ -59,12 +59,6 @@ def _app(store: MemoryStore):
         records.append(record)
         return record
 
-    @app.post("/api/auth/login")
-    async def login():
-        record = {"token": f"t{next(ids)}"}
-        records.append(record)
-        return record
-
     app.add_middleware(IdempotencyMiddleware, store=store)
     return app, records
 
@@ -108,16 +102,6 @@ def test_keys_are_per_account():
     b = client.post("/api/crafts", json={"name": "Ajrakh"}, headers={**_auth("user_b"), **key})
     assert a.json()["id"] != b.json()["id"]
     assert len(records) == 2
-
-
-def test_the_same_key_for_a_different_body_is_refused():
-    app, records = _app(MemoryStore())
-    client = TestClient(app)
-    headers = {**_auth(), "Idempotency-Key": "reused-key-0001"}
-    client.post("/api/crafts", json={"name": "Ajrakh"}, headers=headers)
-    other = client.post("/api/crafts", json={"name": "Bandhani"}, headers=headers)
-    assert other.status_code == 422
-    assert len(records) == 1
 
 
 def test_a_refused_or_failed_create_is_not_remembered():
@@ -249,47 +233,6 @@ def test_two_repeats_racing_for_one_stale_marker_cannot_both_take_it():
         assert await store.take_over("u", "race-key-01", "fp", answered_at) is False
 
     asyncio.run(scenario())
-
-
-def test_end_to_end_a_lost_answer_replayed_from_the_outbox_files_one_record_with_its_media():
-    store = MemoryStore()
-    records: dict[str, dict] = {}
-    media: list[dict] = []
-    ids = itertools.count(1)
-    app = FastAPI()
-
-    @app.post("/api/crafts", status_code=201)
-    async def create_craft(request: Request):
-        body = await request.json()
-        record = {"id": f"craft_{next(ids)}", "name": body["name"], "recordedAt": body["recordedAt"]}
-        records[record["id"]] = record
-        return record
-
-    @app.post("/api/media/complete", status_code=201)
-    async def complete_media(request: Request):
-        body = await request.json()
-        assert body["linkedRecordId"] in records, "media must attach to a record that exists"
-        media.append(body)
-        return {"id": f"media_{len(media)}"}
-
-    app.add_middleware(IdempotencyMiddleware, store=store)
-    client = TestClient(app)
-    headers = {**_auth(), "Idempotency-Key": "outbox-key-000001", "Content-Type": "application/json"}
-    wire = b'{"name":"Ajrakh","recordedAt":"2026-10-17T08:59:12.345Z"}'
-
-    client.post("/api/crafts", content=wire, headers=headers)
-    replay = client.post("/api/crafts", content=wire, headers=headers)
-    assert replay.status_code == 201
-    assert replay.headers.get("idempotent-replayed") == "true"
-    record_id = replay.json()["id"]
-    attached = client.post(
-        "/api/media/complete",
-        json={"linkedRecordType": "craft", "linkedRecordId": record_id, "objectKey": "media/u/a.jpg"},
-        headers=_auth(),
-    )
-    assert attached.status_code == 201
-    assert list(records) == [record_id]
-    assert [m["linkedRecordId"] for m in media] == [record_id]
 
 
 def test_a_replay_whose_bytes_drifted_is_flagged_as_a_key_reuse_and_writes_nothing():

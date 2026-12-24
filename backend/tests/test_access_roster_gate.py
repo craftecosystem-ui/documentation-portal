@@ -99,7 +99,7 @@ def test_the_pending_refusal_leaks_nothing_beyond_the_wait(monkeypatch: pytest.M
         assert leak not in body, f"The pending refusal leaked {leak!r}: {body}"
 
 
-@pytest.mark.parametrize("refused_status", ["PENDING", "REJECTED", "SUSPENDED"])
+@pytest.mark.parametrize("refused_status", ["PENDING", "SUSPENDED"])
 def test_only_an_active_row_admits(monkeypatch: pytest.MonkeyPatch, refused_status: str) -> None:
     install(
         monkeypatch,

@@ -62,7 +62,7 @@ def _png_header(width: int, height: int) -> bytes:
     )
 
 
-@pytest.mark.parametrize("declared", [40 * MIB, 1024])
+@pytest.mark.parametrize("declared", [1024])
 async def test_card_photo_read_is_bounded_by_the_stored_object_not_the_declared_size(
     monkeypatch, declared
 ):

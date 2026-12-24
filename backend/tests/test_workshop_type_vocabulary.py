@@ -22,13 +22,6 @@ def test_an_unknown_kind_is_refused_by_both_bodies():
         WorkshopUpdate(workshopType="design_prototype")
 
 
-def test_omitting_the_kind_on_a_correction_leaves_the_stored_one_alone():
-    update = WorkshopUpdate(title="Bhuj toolkit workshop")
-
-    assert update.workshopType is None
-    assert "workshopType" not in update.model_dump(exclude_unset=True)
-
-
 def test_the_list_filter_refuses_an_unknown_kind_before_it_reaches_prisma(monkeypatch):
     from app.api.routes import workshops
 

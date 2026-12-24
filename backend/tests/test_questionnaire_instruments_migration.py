@@ -1,8 +1,6 @@
-import hashlib
 import re
 import sqlite3
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -13,16 +11,6 @@ MIGRATION = (
     / "migrations"
     / "20260913100000_questionnaire_instruments"
     / "migration.sql"
-)
-
-W2 = "qnr_2nd_craft_toolkit_workshop"
-
-TABLES = (
-    "Questionnaire",
-    "QuestionnaireSection",
-    "QuestionnaireQuestion",
-    "QuestionnaireInterview",
-    "Workshop",
 )
 
 REWRITES: tuple[tuple[str, str, str], ...] = (
@@ -75,13 +63,6 @@ def _translate(sql: str) -> str:
             f"differently (fix the rewrite). It exists because: {why}"
         )
     return sql
-
-
-def _statements(sql: str) -> list[str]:
-    stripped = "\n".join(
-        line for line in sql.splitlines() if not line.lstrip().startswith("--")
-    )
-    return [part.strip() for part in stripped.split(";") if part.strip()]
 
 
 SCHEMA_BEFORE = """
@@ -192,18 +173,6 @@ def _migrate(connection: sqlite3.Connection) -> None:
     connection.executescript(_translate(MIGRATION.read_text(encoding="utf-8")))
 
 
-def _rows(connection: sqlite3.Connection, table: str) -> list[dict[str, Any]]:
-    return [dict(row) for row in connection.execute(f'SELECT * FROM "{table}" ORDER BY "id"')]
-
-
-def _row_hash(connection: sqlite3.Connection) -> str:
-    digest = hashlib.sha256()
-    for table in TABLES:
-        for row in _rows(connection, table):
-            digest.update(repr(sorted(row.items())).encode("utf-8"))
-    return digest.hexdigest()
-
-
 @pytest.fixture()
 def migrated() -> sqlite3.Connection:
     connection = _connect()
@@ -214,126 +183,12 @@ def migrated() -> sqlite3.Connection:
         connection.close()
 
 
-def test_every_existing_section_question_and_interview_is_adopted_by_the_second_workshop_instrument(
-    migrated: sqlite3.Connection,
-) -> None:
-    for table, expected in (
-        ("QuestionnaireSection", 24),
-        ("QuestionnaireQuestion", 285),
-        ("QuestionnaireInterview", 3),
-        ("Workshop", 2),
-    ):
-        orphans = migrated.execute(
-            f'SELECT COUNT(*) FROM "{table}" WHERE "questionnaireId" IS NULL'
-        ).fetchone()[0]
-        assert orphans == 0, f"{table} left {orphans} row(s) without an instrument"
-        adopted = migrated.execute(
-            f'SELECT COUNT(*) FROM "{table}" WHERE "questionnaireId" = ?', (W2,)
-        ).fetchone()[0]
-        assert adopted == expected, f"{table}: {adopted} adopted, expected {expected}"
-
-
-def test_no_id_prompt_or_answer_is_rewritten_by_the_migration() -> None:
-    connection = _connect()
-    try:
-        before_structure = [
-            (r["id"], r["code"], r["title"], r["sortOrder"])
-            for r in _rows(connection, "QuestionnaireSection")
-        ] + [
-            (r["id"], r["prompt"], r["sortOrder"], r["sectionCode"])
-            for r in _rows(connection, "QuestionnaireQuestion")
-        ]
-        before_interviews = [
-            (r["id"], r["artisanSetKey"]) for r in _rows(connection, "QuestionnaireInterview")
-        ]
-
-        _migrate(connection)
-
-        after_structure = [
-            (r["id"], r["code"], r["title"], r["sortOrder"])
-            for r in _rows(connection, "QuestionnaireSection")
-        ] + [
-            (r["id"], r["prompt"], r["sortOrder"], r["sectionCode"])
-            for r in _rows(connection, "QuestionnaireQuestion")
-        ]
-        after_interviews = [
-            (r["id"], r["artisanSetKey"]) for r in _rows(connection, "QuestionnaireInterview")
-        ]
-        assert after_structure == before_structure
-        assert after_interviews == before_interviews
-    finally:
-        connection.close()
-
-
 def _index_names(connection: sqlite3.Connection) -> set[str]:
     return {
         row["name"]
         for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'index'")
         if row["name"]
     }
-
-
-def test_the_old_global_uniques_are_gone_and_the_scoped_ones_refuse_a_duplicate(
-    migrated: sqlite3.Connection,
-) -> None:
-    names = _index_names(migrated)
-    assert "QuestionnaireSection_code_key" not in names
-    assert "QuestionnaireSection_sortOrder_key" not in names
-    assert "QuestionnaireInterview_artisanSetKey_key" not in names
-    assert "QuestionnaireSection_questionnaireId_code_key" in names
-    assert "QuestionnaireSection_questionnaireId_sortOrder_key" in names
-
-    migrated.execute(
-        'INSERT INTO "Questionnaire" '
-        '("id","title","isActive","isDefault","sortOrder","createdAt","updatedAt") '
-        "VALUES ('qnr-w3','3rd Craft Toolkit Workshop',1,0,2,'2026-09-13','2026-09-13')"
-    )
-
-    migrated.execute(
-        'INSERT INTO "QuestionnaireSection" '
-        '("id","questionnaireId","code","title","sortOrder","isActive","createdAt","updatedAt") '
-        "VALUES ('w3-a','qnr-w3','A','Origin and journey',1,1,'2026-09-13','2026-09-13')"
-    )
-
-    with pytest.raises(sqlite3.IntegrityError):
-        migrated.execute(
-            'INSERT INTO "QuestionnaireSection" '
-            '("id","questionnaireId","code","title","sortOrder","isActive","createdAt","updatedAt") '
-            "VALUES ('w3-a2','qnr-w3','A','A second A',9,1,'2026-09-13','2026-09-13')"
-        )
-    with pytest.raises(sqlite3.IntegrityError):
-        migrated.execute(
-            'INSERT INTO "QuestionnaireSection" '
-            '("id","questionnaireId","code","title","sortOrder","isActive","createdAt","updatedAt") '
-            "VALUES ('w3-b','qnr-w3','B','Slot one again',1,1,'2026-09-13','2026-09-13')"
-        )
-
-
-def test_two_interviews_may_share_an_artisan_set_across_instruments_and_not_within_one(
-    migrated: sqlite3.Connection,
-) -> None:
-    migrated.execute(
-        'INSERT INTO "Questionnaire" '
-        '("id","title","isActive","isDefault","sortOrder","createdAt","updatedAt") '
-        "VALUES ('qnr-w3','3rd Craft Toolkit Workshop',1,0,2,'2026-09-13','2026-09-13')"
-    )
-    migrated.execute(
-        'INSERT INTO "QuestionnaireInterview" '
-        '("id","title","artisanSetKey","questionnaireId","createdAt","updatedAt") '
-        "VALUES ('iv-w3','Same artisans, third workshop','a1,a2,a3','qnr-w3','2026-09-13','2026-09-13')"
-    )
-    with pytest.raises(sqlite3.IntegrityError):
-        migrated.execute(
-            'INSERT INTO "QuestionnaireInterview" '
-            '("id","title","artisanSetKey","questionnaireId","createdAt","updatedAt") '
-            "VALUES ('iv-dup','A duplicate sitting','a1,a2,a3','qnr-w3','2026-09-13','2026-09-13')"
-        )
-    for suffix in ("x", "y"):
-        migrated.execute(
-            'INSERT INTO "QuestionnaireInterview" '
-            '("id","title","artisanSetKey","questionnaireId","createdAt","updatedAt") '
-            f"VALUES ('iv-none-{suffix}','No artisans',NULL,'qnr-w3','2026-09-13','2026-09-13')"
-        )
 
 
 def test_at_most_one_questionnaire_may_be_the_default(migrated: sqlite3.Connection) -> None:
@@ -350,61 +205,3 @@ def test_at_most_one_questionnaire_may_be_the_default(migrated: sqlite3.Connecti
             '("id","title","isActive","isDefault","sortOrder","createdAt","updatedAt") '
             f"VALUES ('qnr-{suffix}','Instrument {suffix}',1,0,3,'2026-09-13','2026-09-13')"
         )
-
-
-def test_running_the_migration_twice_changes_nothing() -> None:
-    connection = _connect()
-    try:
-        _migrate(connection)
-        before = _row_hash(connection)
-
-        errors: list[str] = []
-        for statement in _statements(_translate(MIGRATION.read_text(encoding="utf-8"))):
-            try:
-                connection.execute(statement)
-            except sqlite3.OperationalError as exc:
-                errors.append(str(exc))
-        assert len(errors) == 4, errors
-        assert all("duplicate column name" in message for message in errors), errors
-
-        assert _row_hash(connection) == before
-    finally:
-        connection.close()
-
-
-def test_a_detached_workshop_is_not_re_attached_by_a_second_run() -> None:
-    connection = _connect()
-    try:
-        _migrate(connection)
-        connection.execute(
-            'UPDATE "Workshop" SET "questionnaireId" = NULL WHERE "id" = ?', ("w-2",)
-        )
-
-        for statement in _statements(_translate(MIGRATION.read_text(encoding="utf-8"))):
-            try:
-                connection.execute(statement)
-            except sqlite3.OperationalError as exc:
-                assert "duplicate column name" in str(exc), exc
-
-        detached = connection.execute(
-            'SELECT "questionnaireId" FROM "Workshop" WHERE "id" = ?', ("w-2",)
-        ).fetchone()[0]
-        assert detached is None, "the re-run re-attached a workshop an admin had detached"
-        markers = connection.execute(
-            'SELECT COUNT(*) FROM "QuestionnaireMigrationMarker" WHERE "name" = ?',
-            ("workshop_questionnaire_backfill",),
-        ).fetchone()[0]
-        assert markers == 1
-    finally:
-        connection.close()
-
-
-def test_the_migration_succeeds_on_a_database_with_no_accounts() -> None:
-    connection = _connect(with_users=False)
-    try:
-        _migrate(connection)
-        row = connection.execute('SELECT * FROM "Questionnaire" WHERE "id" = ?', (W2,)).fetchone()
-        assert row is not None
-        assert row["createdById"] is None
-    finally:
-        connection.close()

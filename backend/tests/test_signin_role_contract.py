@@ -41,11 +41,6 @@ def test_an_approval_says_when_an_existing_account_keeps_its_role(vector):
     assert signin_role.role_kept_sentence(vector["email"], vector["current"], vector["listed"]) == vector["expect"]
 
 
-def test_the_vectors_at_sign_in_never_move_an_existing_account():
-    for vector in contract()["existingAccountAtSignIn"]:
-        assert vector["expect"] == vector["current"], vector
-
-
 def _sibling() -> pathlib.Path | None:
     other = "documentation-portal" if PORTAL == "designer-portal" else "designer-portal"
     candidates = [

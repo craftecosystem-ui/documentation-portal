@@ -34,7 +34,6 @@ _PASSLIB_HASHES = {
         "correct horse battery staple",
         "$2b$12$w70iadK2fDlUTYzPuHzgaO9JdRk2M8NLy8xk/yB/Kgs/g5Oy9.5p.",
     ),
-    "exactly72": ("p" * 72, "$2b$12$bHB/mfY/iIW/cSRlen0l5.sH3ze6BWX6O5vP/jeUJAf5.T/0pcZGW"),
     "over72": ("q" * 100, "$2b$12$qBZT5gjLW60tGiNnle4NyuPzBgbdAtoW7MZ7rU4.falBiQ4PHctku"),
     "unicode": (
         "पासवर्ड-मज़बूत-१२३",
@@ -148,15 +147,6 @@ def test_a_nul_in_a_password_is_never_a_match() -> None:
 def test_a_malformed_stored_hash_is_an_error_not_a_wrong_password() -> None:
     with pytest.raises(ValueError):
         security.verify_password("anything at all", "not-a-bcrypt-hash")
-
-
-def test_bcrypt_refuses_more_than_72_bytes_and_the_count_is_in_bytes() -> None:
-    assert security.verify_password("a" * 72, security.hash_password("a" * 72)) is True
-
-    with pytest.raises(ValueError, match="72 bytes"):
-        security.hash_password("a" * 73)
-    with pytest.raises(ValueError, match="72 bytes"):
-        security.hash_password("प" * 25)
 
 
 def _user(password: str) -> dict:

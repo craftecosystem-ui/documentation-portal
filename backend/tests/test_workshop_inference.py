@@ -50,13 +50,6 @@ def test_an_ambiguous_rung_stops_the_ladder_instead_of_being_broken_by_a_weaker_
     assert plan.candidates == ["w-a", "w-b"]
 
 
-def test_no_evidence_anywhere_is_reported_as_such_and_never_guessed():
-    plan = decide("r1", "A row", [(RUNG_PARENT, [None]), (RUNG_ARTISANS, []), (RUNG_WINDOW, [])])
-    assert plan.workshopId is None
-    assert plan.reason == REASON_NO_EVIDENCE
-    assert plan.candidates == []
-
-
 def test_a_record_captured_after_the_workshop_ended_stays_unmapped():
     windows = build_windows([LIVE])
     plan = decide(

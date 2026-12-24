@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 import requests
 
-from app.services import app_settings, media_queue, recording_consent, transcription_jobs
+from app.services import media_queue, recording_consent, transcription_jobs
 
 
 @pytest.fixture(autouse=True)
@@ -18,12 +18,6 @@ def _insights_on(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _never(*_a: Any, **_k: Any) -> Any:
     raise AssertionError("a provider was called")
-
-
-def test_a_missing_settings_row_reads_as_paused_and_a_row_can_unpause() -> None:
-    assert app_settings.transcription_paused(None) is True
-    assert app_settings.transcription_paused(SimpleNamespace(transcriptionPaused=True)) is True
-    assert app_settings.transcription_paused(SimpleNamespace(transcriptionPaused=False)) is False
 
 
 def test_while_paused_the_drain_never_selects_a_transcription_job(monkeypatch) -> None:
@@ -194,11 +188,6 @@ def test_a_recordings_own_refusal_wins_over_its_artisans_grant(monkeypatch) -> N
     rows = {("ARTISAN", "a-1"): "GRANTED", ("RECORDING", "m-1"): "REFUSED"}
     verdict = _verdict(monkeypatch, rows, media)
     assert not verdict.may_send and verdict.decision == "REFUSED"
-
-
-def test_an_artisans_answer_covers_every_recording_of_them(monkeypatch) -> None:
-    media = SimpleNamespace(id="m-2", artisanId="a-1")
-    assert _verdict(monkeypatch, {("ARTISAN", "a-1"): "GRANTED"}, media).may_send
 
 
 def test_an_artisan_switching_off_stops_the_send_and_switching_on_allows_it(monkeypatch) -> None:

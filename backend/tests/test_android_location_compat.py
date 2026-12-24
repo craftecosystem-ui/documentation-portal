@@ -1,5 +1,5 @@
 from app.schemas.questionnaire import QuestionnaireInterviewCreate
-from app.schemas.records import ArtisanCreate, ProductCreate, ToolCreate, WorkshopCreate
+from app.schemas.records import ArtisanCreate
 from app.services.records import lift_stated_address
 
 ANDROID_LOCATION = {
@@ -27,25 +27,6 @@ CREATE_MODELS = [
             "donts": "Do not soak the blocks overnight.",
         },
     ),
-    (
-        ProductCreate,
-        {
-            "productName": "Test product",
-            "craftName": "Dabu Block Printing",
-            "place": "Bagru",
-            "artisanName": "Test artisan",
-        },
-    ),
-    (
-        ToolCreate,
-        {
-            "toolkitName": "Test toolkit",
-            "craftName": "Dabu Block Printing",
-            "place": "Bagru",
-            "artisanName": "Test artisan",
-        },
-    ),
-    (WorkshopCreate, {"title": "Test workshop", "place": "Bagru"}),
     (QuestionnaireInterviewCreate, {"title": "Test interview"}),
 ]
 

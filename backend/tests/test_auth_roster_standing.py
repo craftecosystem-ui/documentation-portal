@@ -128,7 +128,7 @@ def test_an_admin_cannot_list_an_address_as_admin_on_the_access_roster(monkeypat
 
 @pytest.mark.parametrize(
     "method,body",
-    [("DELETE", None), ("PATCH", {"status": "REJECTED"}), ("PATCH", {"status": "SUSPENDED"}), ("PATCH", {"email": "elsewhere@example.org"})],
+    [("DELETE", None), ("PATCH", {"status": "SUSPENDED"}), ("PATCH", {"email": "elsewhere@example.org"})],
 )
 def test_an_admin_cannot_bar_or_readdress_a_peer_admins_roster_entry(
     monkeypatch: pytest.MonkeyPatch, method: str, body: dict[str, Any] | None

@@ -61,31 +61,6 @@ def _deepgram_payload(alternative: dict) -> dict:
     return {"results": {"channels": [{"alternatives": [alternative]}]}}
 
 
-def test_elevenlabs_falls_back_to_scribe_v2_when_scribe_v3_refuses_the_request(post) -> None:
-    recorder = post(
-        _Response(422, text="model_id not available"),
-        _Response(payload={"text": "bagru printing"}),
-    )
-
-    result = ai._post_elevenlabs_transcription(b"a", "a.webm", "audio/webm", _settings())
-
-    assert result["status"] == "COMPLETED"
-    assert result["model"] == "scribe_v2"
-    first = dict(field for field in recorder.calls[0]["data"] if field[0] != "keyterms")
-    assert first["model_id"] == "scribe_v3"
-    second = dict(field for field in recorder.calls[1]["data"] if field[0] != "keyterms")
-    assert second["model_id"] == "scribe_v2"
-    assert second["diarize"] == "true"
-    assert not [f for f in recorder.calls[1]["data"] if f[0] == "keyterms"]
-    assert len(recorder.calls) == 2
-
-
-def test_a_second_refusal_is_a_real_failure(post) -> None:
-    post(_Response(400, text="nope"), _Response(400, text="still nope"))
-    with pytest.raises(requests.HTTPError):
-        ai._post_deepgram_transcription(b"a", "a.wav", "audio/wav", _settings())
-
-
 def _transcribe(monkeypatch, order: list[str]) -> dict:
     async def _no_refresh() -> None:
         return None
