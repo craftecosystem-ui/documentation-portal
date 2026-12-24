@@ -1,0 +1,219 @@
+name: Ops - write the rebuilt interview summaries
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Write the summaries. Unticked prints the plan only."
+        type: boolean
+        default: false
+      limit:
+        description: "Write at most this many (0 writes all)"
+        type: string
+        default: "0"
+  push:
+    paths:
+      - backend/scripts/import_transcript_insights.py
+      - backend/scripts/import_transcript_insights.plan.json.enc
+      - backend/scripts/rehearse_transcript_insights_import.py
+      - .github/workflows/ops-import-transcript-insights.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-import-transcript-insights-${{ github.event_name }}
+  cancel-in-progress: false
+
+env:
+  PLAN: backend/scripts/import_transcript_insights.plan.json.enc
+
+jobs:
+  rehearse:
+    name: Rehearse on a seeded database
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17-trixie
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: field_repository
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      PYTHONUTF8: "1"
+      PYTHONPATH: ${{ github.workspace }}/backend
+      MEDIA_QUEUE_WORKER_ENABLED: "false"
+      DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/field_repository"
+      JWT_SECRET: "ci-rehearsal-not-a-secret-0123456789abcdef"
+      MASTER_ADMIN_EMAIL: "ci-master@example.org"
+      AWS_ACCESS_KEY_ID: "ci-placeholder"
+      AWS_SECRET_ACCESS_KEY: "ci-placeholder"
+      AWS_S3_BUCKET: "ci-placeholder"
+      ADMIN_EMAIL: "rehearsal-admin@example.org"
+      ADMIN_NAME: "Rehearsal Admin"
+      ADMIN_PASSWORD: "Rehearsal-Throwaway-2026!"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.3"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.lock
+            backend/pyproject.toml
+
+      - name: Install the backend and apply the migrations
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/venv"
+          . "$RUNNER_TEMP/venv/bin/activate"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          python -m pip install --upgrade pip
+          pip install -r requirements.lock
+          pip install --no-deps -e .
+          python -m prisma py fetch
+          python scripts/generate_prisma_client.py --schema prisma/schema.prisma
+          python -m app.prisma_cli migrate deploy --schema prisma/schema.prisma
+
+      - name: Seed eight recordings, two of them ready and six that must be left alone
+        run: |
+          set -euo pipefail
+          python -u scripts/seed_admin.py
+          python -u scripts/rehearse_transcript_insights_import.py --plan "$RUNNER_TEMP/plan.json" --uploader "$ADMIN_EMAIL"
+          openssl rand -hex 32 > "$RUNNER_TEMP/key"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$RUNNER_TEMP/key" \
+            -in "$RUNNER_TEMP/plan.json" -out "$RUNNER_TEMP/plan.json.enc"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$RUNNER_TEMP/key" \
+            -in "$RUNNER_TEMP/plan.json.enc" -out "$RUNNER_TEMP/decrypted.json"
+          cmp "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/decrypted.json"
+
+      - name: Plan, apply, plan again and apply again
+        run: |
+          set -euo pipefail
+          left="changed=1 edited=1 queued=1 consent=1 transcript_changed=1 quote_missing=1"
+          check() {
+            got=$(grep '^STATE ' "$1")
+            echo "$got"
+            [ "$got" = "STATE $2 repair=0 missing=0 no_transcript=0 no_insight=0 $left" ] || { echo "::error::expected $2"; exit 1; }
+          }
+          run() { python -u scripts/import_transcript_insights.py --plan "$RUNNER_TEMP/decrypted.json" "$@"; }
+          run | tee "$RUNNER_TEMP/first.txt"
+          check "$RUNNER_TEMP/first.txt" "write=2 done=0"
+          run --apply | tee "$RUNNER_TEMP/apply.txt"
+          grep -qx 'written=2 repaired=0 unverified=0 skipped=0' "$RUNNER_TEMP/apply.txt"
+          run | tee "$RUNNER_TEMP/second.txt"
+          check "$RUNNER_TEMP/second.txt" "write=0 done=2"
+          run --apply | tee "$RUNNER_TEMP/again.txt"
+          grep -qx 'written=0 repaired=0 unverified=0 skipped=0' "$RUNNER_TEMP/again.txt"
+          {
+            echo '### Rehearsal on a seeded database'
+            echo '```'
+            cat "$RUNNER_TEMP/first.txt" "$RUNNER_TEMP/apply.txt" "$RUNNER_TEMP/second.txt" "$RUNNER_TEMP/again.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Read the written rows back
+        run: |
+          set -euo pipefail
+          docker exec "${{ job.services.postgres.id }}" psql -U postgres -d field_repository -At -v ON_ERROR_STOP=1 -c "
+            select count(*) filter (where i.\"supersededAt\" is null and i.provider = 'rehearsal-provider'
+                                      and i.\"modelId\" = 'rehearsal-model' and i.version = 2 and i.\"editedAt\" is null
+                                      and i.\"translationStatus\" = 'COMPLETED' and i.\"translationText\" like '%sheesham%'
+                                      and jsonb_array_length(i.quotes) = 1 and i.quotes->0->>'turnId' is not null),
+                   count(*) filter (where i.version = 1 and i.\"supersededAt\" is not null and i.provider = 'earlier')
+              from \"TranscriptInsight\" i" | tee "$RUNNER_TEMP/rows.txt"
+          [ "$(cat "$RUNNER_TEMP/rows.txt")" = "2|3" ]
+
+      - name: The committed plan opens with the repository key
+        if: ${{ hashFiles('backend/scripts/import_transcript_insights.plan.json.enc') != '' }}
+        env:
+          PLAN_KEY: ${{ secrets.TRANSCRIPT_INSIGHTS_PLAN_KEY }}
+        working-directory: .
+        run: |
+          set -euo pipefail
+          [ -n "${PLAN_KEY:-}" ] || { echo "::error::TRANSCRIPT_INSIGHTS_PLAN_KEY is not set"; exit 1; }
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PLAN_KEY -in "$PLAN" \
+            | python -c "import json, sys; d = json.load(sys.stdin); print('plan opens:', len(d['insights']), 'summaries')"
+
+  import:
+    name: Write the summaries to the Field Repository
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      PYTHONUTF8: "1"
+      PYTHONPATH: ${{ github.workspace }}/backend
+      MEDIA_QUEUE_WORKER_ENABLED: "false"
+      JWT_SECRET: "ops-placeholder-not-a-secret-0123456789abcdef"
+      MASTER_ADMIN_EMAIL: "ops@example.invalid"
+      AWS_ACCESS_KEY_ID: "ops-placeholder"
+      AWS_SECRET_ACCESS_KEY: "ops-placeholder"
+      AWS_S3_BUCKET: "ops-placeholder"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.3"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.lock
+            backend/pyproject.toml
+
+      - name: Install the backend
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/venv"
+          . "$RUNNER_TEMP/venv/bin/activate"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          python -m pip install --upgrade pip
+          pip install -r requirements.lock
+          pip install --no-deps -e .
+          python -m prisma py fetch
+          python scripts/generate_prisma_client.py --schema prisma/schema.prisma
+
+      - name: Open the plan
+        env:
+          PLAN_KEY: ${{ secrets.TRANSCRIPT_INSIGHTS_PLAN_KEY }}
+        working-directory: .
+        run: |
+          set -euo pipefail
+          umask 077
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PLAN_KEY -in "$PLAN" -out "$RUNNER_TEMP/plan.json"
+
+      - name: Print the plan, and write only when asked
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          MODE: ${{ inputs.apply && '--apply' || '' }}
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          set -euo pipefail
+          [ -n "${DATABASE_URL:-}" ] || { echo "::error::the DATABASE_URL secret is not set"; exit 1; }
+          python -u scripts/import_transcript_insights.py --plan "$RUNNER_TEMP/plan.json" --limit "$LIMIT" $MODE | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$MODE" ]; then
+            python -u scripts/import_transcript_insights.py --plan "$RUNNER_TEMP/plan.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Remove the opened plan
+        if: ${{ always() }}
+        run: rm -f "$RUNNER_TEMP/plan.json"
