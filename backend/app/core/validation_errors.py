@@ -203,6 +203,11 @@ def joined_message(entries: Iterable[Mapping[str, Any]]) -> str:
     return " ".join(dict.fromkeys(str(e["msg"]) for e in entries if e.get("msg")))
 
 
+def rows_message(rows: Iterable[str], message: str) -> str:
+    named = "; ".join(row for row in rows if row)
+    return _sentence(f"{named}: {message}" if named else message)
+
+
 def validation_body(errors: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     entries = human_errors(errors)
     return {"detail": entries, "message": joined_message(entries), "code": VALIDATION_FAILED_CODE}
