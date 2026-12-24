@@ -24,7 +24,7 @@ COPY backend/requirements.lock ./requirements.lock
 RUN pip install --no-cache-dir -r requirements.lock
 
 
-FROM node:26.15.0-trixie-slim AS node
+FROM node:26.15.1-trixie-slim AS node
 
 FROM builder AS prisma
 

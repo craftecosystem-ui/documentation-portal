@@ -307,7 +307,7 @@ def fold_row(row: Any, bucket: str, aliases: lgd.AliasTable, spellings: dict[str
 
 
 async def _load(client: Any, wheres: dict[str, dict[str, Any]]) -> tuple[dict[str, list[Any]], dict, dict]:
-    reads = await gather_reads(
+    reads: list[Any] = await gather_reads(
         *(
             getattr(client, _DELEGATES[bucket]).find_many(
                 where=wheres[bucket], include=_INCLUDE[bucket], take=ROW_CAP + 1, order={"id": "asc"}

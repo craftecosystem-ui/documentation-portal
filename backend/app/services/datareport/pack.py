@@ -410,7 +410,8 @@ async def prepare(user: Any, params: PackParams, *, xlsx_builder: XlsxBuilder | 
     locale = locale_of(params)
     t = i18n.translator(locale)
     built = await (xlsx_builder or XLSX_BUILDER)(user, params)
-    xlsx, xlsx_name, ctx = (*built, None)[:3]
+    xlsx, xlsx_name, *extra = built
+    ctx = extra[0] if extra else None
     if not xlsx.startswith(XLSX_SIGNATURE):
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="The workbook could not be built.")
     browser = _browser()

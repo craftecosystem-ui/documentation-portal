@@ -370,22 +370,24 @@ authoritative — without it pip re-resolves `pyproject.toml`'s `>=` floors and 
 whatever the index offered each day while the box sat on the versions of its first install, June's,
 security advisories included; the two ran different `anthropic` majors.
 
-**Refresh it deliberately, never as a side effect of something else**, in a container, so the Python
-that resolves it is the Python that runs it everywhere (3.15 since 0.0.7; the lock's header says
-Python 3.15):
+**Refresh it deliberately, never as a side effect of something else**, resolved for the Python and
+the platform that run it everywhere (3.15 on x86-64 Linux since 0.0.7; the lock's header records
+`--python-version 3.15`). Since 2026-12-24 it is compiled with uv, which does that from any machine,
+with no container:
 
 ```bash
-docker run --rm -v "$PWD/backend:/w" -w /w python:3.15 sh -c \
-  "pip install -q pip-tools && pip-compile -q --strip-extras --extra dev \
-   --output-file requirements.lock pyproject.toml"
+cd backend
+uv pip compile pyproject.toml --extra dev --upgrade --python-version 3.15 \
+  --python-platform x86_64-unknown-linux-gnu -o requirements.lock
 ```
 
-It is the same recipe the sister repository uses, and the same two traps apply:
+It is the same recipe the sister repository uses, on the same day, so every package the two locks
+share carries the same pin, and the same two traps apply:
 
 * **`--extra dev`, and NOT `--all-extras`.** The `ai-local` extra pulls `rembg` and `onnxruntime` —
   roughly 400 MB of wheels that `backend/pyproject.toml` forbids on the API box.
-* **Do not paste the command out of the lock's own `pip-compile` header** if it ever records
-  `--no-index`: passing that for real resolves against no index at all, and the refresh fails.
+* **Do not paste the command out of the lock's own header**: it never records `--upgrade`, so it
+  reproduces a compile, not a refresh.
 
 Two things to know about the result. It is resolved for Linux: `uvloop` (from `uvicorn[standard]`)
 is in it, and uvloop does not install on Windows, so a Windows venv installs the lock without that
@@ -1341,7 +1343,7 @@ parts that are not are exactly the parts that were wrong before.
 | The deploy wait | `scripts/ci/wait_for_checks.sh`, run by `wait-for-checks` in both deploy workflows and by the `Changed areas` job of a push run, and identical in designer-portal (`peer_checkout.sh` compares it). `GATING_JOBS` in each caller must hold the same three names as `checks.yml`'s jobs (`grep -n "GATING_JOBS" .github/workflows/*.yml`). A renamed job makes both waits time out, with every poll naming the job it is still waiting for. `scripts/ci/test_wait_for_checks.sh` runs it against stubbed runs and pull requests in the Deploy scripts job. |
 | The production domain serving the new deployment | Asserted after every publish, not measured here: the deploy job reads which deployment `field-repository.vercel.app` resolves to, promotes the upload out of a rollback, and fails if production is still elsewhere (§1, the three assertions). That a rollback turns auto-assignment off is Vercel's documented behaviour, linked there; that `field-repository.vercel.app` is a project domain rather than a hand-set alias was measured on 2026-10-09 (**Project → Settings → Domains**). |
 | The action pins (§5) | `grep -nE "^\s*(- )?uses:" .github/workflows/*.yml` — every hit must read `owner/repo@<40-hex SHA> # vX.Y.Z`. To check one against its comment, or to redo one by hand: `gh api repos/<owner>/<repo>/git/ref/tags/<vX.Y.Z> --jq .object`. A `commit` object's `sha` is the pin; a `tag` object is an annotated tag, so read the commit it points at with `gh api repos/<owner>/<repo>/git/tags/<sha> --jq .object`. Only the SHA runs and only the comment gets read, so a comment that names a different release from its SHA is the bug. |
-| The backend dependency lock (§1) | `backend/requirements.lock` is generated: its header names the Python that compiled it (3.14) and the command. Re-run the command in §1 and diff — an empty diff on the same day means it is current. `grep -n "requirements.lock" .github/workflows/checks.yml .github/workflows/deploy-backend.yml backend/Dockerfile` finds every place that installs it. |
+| The backend dependency lock (§1) | `backend/requirements.lock` is generated: its header is the command, with the Python version (3.15) and the platform it was resolved for. Re-run the command in §1 and diff — an empty diff on the same day means it is current. `grep -n "requirements.lock" .github/workflows/checks.yml .github/workflows/deploy-backend.yml backend/Dockerfile` finds every place that installs it. |
 | The web app's two TypeScripts (§1) | From `frontend/`: `npx tsc --version` must print 7.x, `npx tsc6 --version` 6.x, and `node -p "require('typescript').version"` 6.x. The day typescript-eslint's peer range admits 7 (`npm view typescript-eslint peerDependencies`), the subsection's last paragraph is the removal recipe. |
 | ESLint 10 and its three out-of-range plugins (§1) | The lint step fails loudly if the shim goes (`Error while loading rule`). `npm view eslint-plugin-react peerDependencies` (and the same for eslint-plugin-import and eslint-plugin-jsx-a11y) says when the `ERESOLVE` warnings should stop. |
 | npm 12 and the install-script policy (§1) | The web job's "Install npm 12" step prints `npm --version` (12.x), and its Install step prints no `install scripts blocked` lines. From `frontend/`, with npm 12, `npm install-scripts ls` must print "No packages with unreviewed install scripts". The day the Node in `engines.node` bundles npm 12 (its release notes say so), delete the "Install npm 12" step from `checks.yml` and from `deploy-frontend.yml`. |
