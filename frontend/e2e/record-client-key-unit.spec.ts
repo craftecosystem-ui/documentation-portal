@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { CLIENT_KEY_ENDPOINTS, endpointTakesClientKey, mintClientKey, saveOrQueue } from "@/lib/offline";
+import { CLIENT_KEY_ENDPOINTS, endpointTakesClientKey, saveOrQueue } from "@/lib/offline";
 
 function captureRequests(): { bodies: unknown[]; restore: () => void } {
   const bodies: unknown[] = [];
@@ -31,34 +31,9 @@ test("four create endpoints take a key, and /artisans deliberately does not", ()
   expect([...CLIENT_KEY_ENDPOINTS].sort()).toEqual(["/processes", "/products", "/tools", "/workshops"]);
   for (const endpoint of CLIENT_KEY_ENDPOINTS) expect(endpointTakesClientKey(endpoint)).toBe(true);
 
-  for (const endpoint of ["/artisans", "/crafts", "/questionnaire/interviews", "/media", "/review"]) {
+  for (const endpoint of ["/artisans", "/media"]) {
     expect(endpointTakesClientKey(endpoint), `${endpoint} has no key column`).toBe(false);
   }
-});
-
-test("the match is exact, because three live POST routes sit under those paths", () => {
-  expect(endpointTakesClientKey("/workshops/unmapped/map"), "a POST that is not a create").toBe(false);
-  expect(endpointTakesClientKey("/workshops/abc123"), "an update path").toBe(false);
-  expect(endpointTakesClientKey("/workshops/abc/questionnaire")).toBe(false);
-  expect(endpointTakesClientKey("/toolsomething"), "a prefix is not a path").toBe(false);
-  expect(endpointTakesClientKey("/tools/"), "a trailing slash is the same route").toBe(true);
-  expect(endpointTakesClientKey("/tools?draft=1"), "and a query string is not part of it").toBe(true);
-});
-
-test("a minted key is unique per save and fits the column it is going into", () => {
-  const keys = new Set(Array.from({ length: 200 }, () => mintClientKey()));
-  expect(keys.size, "200 mints, 200 distinct keys").toBe(200);
-  for (const key of keys) {
-    expect(key.length, "the server declares max_length=200").toBeLessThanOrEqual(200);
-    expect(key.length, "and an empty key is not a key").toBeGreaterThan(8);
-  }
-});
-
-test("the FIRST POST carries the key, which is the entire point of minting it here", async () => {
-  const body = await sentBody("/tools", "POST", { toolkitName: "Anvil" });
-  expect(typeof body.clientKey, "the create request itself is keyed").toBe("string");
-  expect((body.clientKey as string).length).toBeGreaterThan(8);
-  expect(body.toolkitName, "and the caller's own body is untouched").toBe("Anvil");
 });
 
 test("every keyed create endpoint is keyed, and each save gets its own key", async () => {

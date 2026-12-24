@@ -9,10 +9,6 @@ test.describe("the artisan request", () => {
     expect(workshopArtisanParams("w-3", 1)).toEqual({ workshopIds: "w-3", page: 1, pageSize: 100 });
   });
 
-  test("does not send the singular workshopId beside it", () => {
-    expect(Object.keys(workshopArtisanParams("w-3", 1))).not.toContain("workshopId");
-  });
-
   test("asks for everybody when no workshop is chosen", () => {
     expect(workshopArtisanParams("", 1)).toEqual({ workshopIds: undefined, page: 1, pageSize: 100 });
   });

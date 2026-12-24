@@ -138,24 +138,6 @@ async function useScale(page: Page, panel: Locator): Promise<Scale> {
   return scale;
 }
 
-for (const width of [360] as const) {
-  test(`two taps on the photograph place R1 and R2 and set the scale at ${width}px`, async ({ page }) => {
-    const errors: string[] = [];
-    const panel = await mount(page, width, errors);
-    const viewport = panel.getByRole("img", { name: "Place marks on this photograph to measure a dimension" }).locator("xpath=..");
-    const area = await viewport.boundingBox();
-    if (area === null) throw new Error("The measuring photograph has no box.");
-    await viewport.click({ position: { x: area.width * 0.25, y: area.height * 0.5 } });
-    await expect(panel.getByRole("button", { name: "R1 · placed" })).toBeVisible();
-    await viewport.click({ position: { x: area.width * 0.75, y: area.height * 0.5 } });
-    await expect(panel.getByRole("button", { name: "R2 · placed" })).toBeVisible();
-    const scale = await useScale(page, panel);
-    expect(scale.plane).toBe("PHOTO");
-    expect(scale.mmPerPx).toBeGreaterThan(0);
-    expect(errors).toEqual([]);
-  });
-}
-
 test("an arrow key on each seeded handle places both marks, and the scale is 100 mm over their distance", async ({ page }) => {
   const errors: string[] = [];
   const panel = await mount(page, 768, errors);

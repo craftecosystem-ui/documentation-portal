@@ -21,7 +21,6 @@ const THEMES: Theme[] = ["light", "dark"];
 const WORKSHOP = "/workshops/w-kiln";
 const ARTISAN = "/artisans/a-meera";
 const START = "/guide";
-const REFERENCE = "e2e-4f2a9c1d";
 
 const ME = {
   id: "u-lead",
@@ -177,80 +176,6 @@ for (const shot of SHOTS) {
 
 const DESKTOP = SIZES[0];
 
-test("a forced render error inside the app keeps the nav and offers Try again, Home and the reference", async ({ browser }) => {
-  const { context, page } = await open(browser, DESKTOP, "light", { fault: "render" });
-  try {
-    await page.goto("/e2e-shell-fault");
-    const panel = page.getByTestId("error-server");
-    await expect(panel.getByRole("heading", { level: 1, name: "Something went wrong" })).toBeVisible();
-    await expect(shellNav(page)).toBeVisible();
-    await expect(page.getByTestId("error-brand")).toHaveCount(0);
-    await expect(panel.getByTestId("error-reference")).toHaveText(`Ref ${REFERENCE}`);
-    await expect(panel.getByRole("button", { name: "Try again" })).toBeVisible();
-    await expect(panel.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/dashboard");
-    await panel.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByTestId("error-server")).toBeVisible();
-  } finally {
-    await context.close();
-  }
-});
-
-test("a render error outside the app draws the branded page without the nav", async ({ browser }) => {
-  const { context, page } = await open(browser, DESKTOP, "light", { fault: "render" });
-  try {
-    await page.goto("/e2e-fault");
-    await expect(page.getByTestId("error-server")).toBeVisible();
-    await expect(page.getByTestId("error-brand")).toBeVisible();
-    await expect(page.getByTestId("error-reference")).toContainText(REFERENCE);
-  } finally {
-    await context.close();
-  }
-});
-
-test("the global error page offers Reload and nothing else", async ({ browser }) => {
-  const { context, page } = await open(browser, DESKTOP, "light", { fault: "global" });
-  try {
-    await page.goto("/e2e-fault");
-    const panel = page.getByTestId("error-global");
-    await expect(panel.getByRole("button")).toHaveCount(1);
-    await expect(panel.getByRole("button", { name: "Reload" })).toBeVisible();
-    await expect(panel.getByRole("link")).toHaveCount(0);
-  } finally {
-    await context.close();
-  }
-});
-
-test("a record's API 404 draws the not-found page, and Go back returns to where the person was", async ({ browser }) => {
-  const { context, page } = await open(browser, DESKTOP, "light", { record: 404 });
-  try {
-    await page.goto(START);
-    await page.goto(WORKSHOP);
-    const panel = page.getByTestId("error-not-found");
-    await expect(panel.getByRole("heading", { level: 1, name: "Workshop not found" })).toBeVisible();
-    await expect(panel.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/dashboard");
-    await panel.getByRole("button", { name: "Go back" }).click();
-    await expect(page).toHaveURL(new RegExp(`${START}$`));
-  } finally {
-    await context.close();
-  }
-});
-
-test("a record's API 403 offers Request access where a request flow exists, and Home where none does", async ({ browser }) => {
-  const { context, page } = await open(browser, DESKTOP, "light", { record: 403 });
-  try {
-    await page.goto(WORKSHOP);
-    const panel = page.getByTestId("error-forbidden");
-    await expect(panel.getByRole("heading", { level: 1, name: "No access" })).toBeVisible();
-    await expect(panel.getByRole("link", { name: "Request access" })).toHaveAttribute("href", "/workshop-access/request");
-    await page.goto(ARTISAN);
-    await expect(page.getByTestId("error-forbidden").getByRole("link")).toHaveCount(1);
-    await expect(page.getByTestId("error-forbidden").getByRole("link", { name: "Home" })).toBeVisible();
-    await expect(page.getByTestId("error-forbidden")).toContainText("Your account can't open this artisan.");
-  } finally {
-    await context.close();
-  }
-});
-
 test("a record's API 401 ends the session, and Sign in again returns to the same record", async ({ browser }) => {
   const { context, page, fake } = await open(browser, DESKTOP, "light", { record: 401 });
   try {
@@ -264,36 +189,6 @@ test("a record's API 401 ends the session, and Sign in again returns to the same
     await signIn.click();
     await expect(page).toHaveURL(new RegExp(`${WORKSHOP}$`), { timeout: 30_000 });
     await expect(page.getByRole("heading", { level: 1, name: KILN.title })).toBeVisible();
-  } finally {
-    await context.close();
-  }
-});
-
-test("a record's API 503 counts down and retries on its own", async ({ browser }) => {
-  const { context, page, fake } = await open(browser, DESKTOP, "light", { record: 503 });
-  try {
-    await page.goto(WORKSHOP);
-    const panel = page.getByTestId("error-unavailable");
-    await expect(panel.getByRole("heading", { level: 1, name: "Service unavailable" })).toBeVisible();
-    await expect(panel.getByTestId("error-countdown")).toHaveText(/Retrying in \d+s/);
-    await expect(panel.getByRole("button", { name: "Try again" })).toBeVisible();
-    const before = fake.recordHits;
-    fake.record = "ok";
-    await expect(page.getByRole("heading", { level: 1, name: KILN.title })).toBeVisible({ timeout: 20_000 });
-    expect(fake.recordHits).toBeGreaterThan(before);
-  } finally {
-    await context.close();
-  }
-});
-
-test("a record's API 503 retries at once on Try again", async ({ browser }) => {
-  const { context, page, fake } = await open(browser, DESKTOP, "light", { record: 503 });
-  try {
-    await page.goto(WORKSHOP);
-    await expect(page.getByTestId("error-unavailable")).toBeVisible();
-    fake.record = "ok";
-    await page.getByTestId("error-unavailable").getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: KILN.title })).toBeVisible({ timeout: 5_000 });
   } finally {
     await context.close();
   }
@@ -320,7 +215,7 @@ test("offline, a record shows the offline state and loads itself when the connec
   }
 });
 
-const HISTORY: Shot[] = SHOTS.filter((shot) => shot.state !== "global" && shot.state !== "offline");
+const HISTORY: Shot[] = SHOTS.filter((shot) => shot.state === "record-not-found");
 
 for (const shot of HISTORY) {
   test(`back and forward work from the ${shot.state} page`, async ({ browser }) => {

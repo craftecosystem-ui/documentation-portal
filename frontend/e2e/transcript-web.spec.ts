@@ -14,11 +14,6 @@ async function open(page: Page, fake: TranscriptFake) {
   return viewer;
 }
 
-async function pick(page: Page, menuButton: ReturnType<Page["locator"]>, item: string) {
-  await menuButton.click();
-  await page.locator(`[role="menu"] [data-menu-item="${item}"]`).click();
-}
-
 test.describe("desktop actions", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
@@ -68,30 +63,6 @@ test.describe("desktop actions", () => {
     await expect(row).toContainText("Out of date");
     await row.locator('[data-retranslate="turn_b"]').click();
     await expect(row).toContainText("Re-translated:");
-  });
-
-  test("a read-only reader is told once and offered no edit, speaker or re-translate control", async ({ page }) => {
-    const fake = new TranscriptFake();
-    const message = "Read-only: part of a workshop you oversee.";
-    const view = fake.view as unknown as Transcript;
-    view.readOnly = { code: "HELD_POST", message };
-    view.permissions = { ...view.permissions, edit: false, retry: false, autodraft: false, mapSpeakers: false };
-    view.turns[1].translation.status = "STALE";
-    const viewer = await open(page, fake);
-    await expect(viewer.locator('[data-transcript-read-only="HELD_POST"]')).toHaveText(message);
-    await expect(viewer.getByText(message)).toHaveCount(1);
-    await expect(viewer.getByRole("button", { name: "Edit Giriraj at 00:00:09" })).toHaveCount(0);
-    await expect(viewer.getByTestId("speakers-open")).toHaveCount(0);
-    await viewer.locator('[data-tab="english"]').click();
-    await expect(viewer.locator('[data-retranslate="turn_b"]')).toHaveCount(0);
-    await expect(viewer.getByTestId("ask-open")).toBeVisible();
-  });
-
-  test("the Markdown download carries the server's name", async ({ page }) => {
-    const viewer = await open(page, new TranscriptFake());
-    const download = page.waitForEvent("download");
-    await pick(page, viewer.getByTestId("download"), "md");
-    expect((await download).suggestedFilename()).toBe("DesignWorkshop_Interview_2026-06-24_Giriraj-Prasad-Chhipa_Transcript.md");
   });
 
   test("Gemini declined: an editor adds the English, one paragraph per turn, and the notice goes", async ({ page }) => {

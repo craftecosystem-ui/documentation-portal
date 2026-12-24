@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
@@ -8,28 +8,6 @@ import { reviewEditableFields } from "@/components/review/reviewEditFields";
 
 const ROOT = join(__dirname, "..");
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
-
-function files(dir: string): string[] {
-  const out: string[] = [];
-  for (const name of readdirSync(join(ROOT, dir))) {
-    const rel = join(dir, name);
-    if (statSync(join(ROOT, rel)).isDirectory()) out.push(...files(rel));
-    else if (/\.tsx?$/.test(name)) out.push(rel);
-  }
-  return out;
-}
-
-test("no form has a free-text craft input", () => {
-  const offenders: string[] = [];
-  for (const file of files("components/forms")) {
-    const source = read(file);
-    if (/name=["']craftName["']/.test(source) || /name=["']newCraftName["']/.test(source)) {
-      offenders.push(relative(ROOT, join(ROOT, file)));
-    }
-  }
-  expect(offenders, "a form still takes a typed craft name").toEqual([]);
-  expect(read("components/forms/ArtisanForm.tsx")).not.toContain("Or new craft name");
-});
 
 test("a review edit offers no typed craft, on the web or on Android", () => {
   for (const type of ["artisan", "workshop", "product", "tool", "process", "questionnaire", "media"]) {

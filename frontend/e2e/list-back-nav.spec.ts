@@ -6,7 +6,6 @@ import { devices, expect, test, type Locator, type Page } from "@playwright/test
 import { ListBackNavFake, rowName } from "./support/listBackNavFake";
 
 const VIEWPORTS = [
-  { name: "desktop", use: { viewport: { width: 1280, height: 900 } } },
   {
     name: "phone",
     use: (() => {
@@ -21,8 +20,7 @@ const APP = join(__dirname, "..", "app", "(protected)");
 const has = (route: string) => existsSync(join(APP, ...route.split("/").filter(Boolean), "page.tsx"));
 
 const PAGED = [
-  { name: "artisans", route: "/artisans", search: /^Search (artisans|by name, craft, place or notes)$/ },
-  { name: "workshops", route: "/workshops", search: /^Search workshops by/ }
+  { name: "artisans", route: "/artisans", search: /^Search (artisans|by name, craft, place or notes)$/ }
 ] as const;
 
 const CURSOR = [

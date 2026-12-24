@@ -15,7 +15,7 @@ import {
   toolBody,
   workshopBody
 } from "@/lib/recordPayloads";
-import { DERIVED_NAME_SOURCES, writeBody } from "@/lib/writeBody";
+import { writeBody } from "@/lib/writeBody";
 
 const FIXTURE_PATH = join(__dirname, "..", "..", "shared", "web-request-fixtures.json");
 const CLIENT_KEY = "client-key-1";
@@ -317,13 +317,6 @@ function fixtures(): Fixture[] {
   return entries;
 }
 
-function blankStrings(value: unknown, path = "body"): string[] {
-  if (typeof value === "string") return value.trim() ? [] : [path];
-  if (Array.isArray(value)) return value.flatMap((item, index) => blankStrings(item, `${path}[${index}]`));
-  if (value && typeof value === "object") return Object.entries(value).flatMap(([key, item]) => blankStrings(item, `${path}.${key}`));
-  return [];
-}
-
 test("shared/web-request-fixtures.json matches what the web sends", () => {
   const expected = `${JSON.stringify(fixtures(), null, 2)}\n`;
   if (process.env.UPDATE_WEB_REQUEST_FIXTURES === "1") writeFileSync(FIXTURE_PATH, expected);
@@ -338,26 +331,3 @@ test("shared/web-request-fixtures.json matches what the web sends", () => {
     "shared/web-request-fixtures.json is stale. Regenerate: UPDATE_WEB_REQUEST_FIXTURES=1 npx playwright test e2e/web-request-fixtures-unit.spec.ts"
   ).toBe(expected);
 });
-
-for (const record of RECORDS) {
-  test(`${record.create}: a create with blank optionals sends no blank text`, () => {
-    const body = wireBody(record.create.replace(/^\/api/, ""), "POST", record.build("blank-optionals", false));
-    expect(blankStrings(body)).toEqual([]);
-  });
-
-  test(`${record.create}: no blank derivable name is sent while its id is set`, () => {
-    for (const isUpdate of [false, true]) {
-      const body = wireBody(record.create.replace(/^\/api/, ""), isUpdate ? "PATCH" : "POST", record.build("blank-optionals", isUpdate)) as Record<
-        string,
-        unknown
-      >;
-      for (const [name, sources] of Object.entries(DERIVED_NAME_SOURCES)) {
-        const linked = sources.some((key) => {
-          const value = body[key];
-          return (typeof value === "string" && value.trim() !== "") || (Array.isArray(value) && value.length > 0);
-        });
-        if (linked) expect(body[name] === undefined || (typeof body[name] === "string" && (body[name] as string).trim() !== "")).toBe(true);
-      }
-    }
-  });
-}

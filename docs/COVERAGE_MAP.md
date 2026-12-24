@@ -19,8 +19,8 @@ may read.
 - **State borders** on top, as on the Places map.
 - A fixed caption under the map: *External boundaries of India as depicted by Survey of India.
   District boundaries are indicative.*
-- No tile server, no Google Maps, no MapTiler and no mapping library. `e2e/coverage-unit.spec.ts`
-  fails if the coverage code names one.
+- No tile server, no Google Maps, no MapTiler and no mapping library. The coverage block of
+  `frontend/eslint.config.mjs` fails the lint if the coverage code names one.
 
 The 43 districts without a polygon of their own (`services/district_lineage`) are coloured inside the
 parent they were carved from; that parent gets a dashed outline and the unit panel says
@@ -106,7 +106,7 @@ parity fixture are the designer portal's files byte for byte, package line apart
 | LGD codes and names | `backend/tests/test_lgd_register.py` (every district coded once or pending, names equal `address.py`, the sibling portal's copy identical). |
 | Resolution order | `backend/tests/test_lgd_resolve.py`. |
 | Counts, filters, gaps, caps, no identity fields | `backend/tests/test_map_coverage.py` and `backend/tests/test_cross_portal_coverage.py`. |
-| No mapping library, the caption, the switch | `frontend/e2e/coverage-unit.spec.ts`; the screen itself in `frontend/e2e/map-coverage.spec.ts`. |
+| No mapping library | the coverage block of `frontend/eslint.config.mjs`; the screen itself in `frontend/e2e/map-coverage.spec.ts`. |
 | The Android list's rows, empty state and query | `android/app/src/test/java/com/fieldrepository/app/data/CoverageSummaryTest.kt`. |
 | Android bins and fills equal the web's | `CoverageMathTest.kt` reads `android/app/src/test/resources/coverage-parity.json`, the web fixture byte for byte. |
 | Android zoom, polygons and gestures | `MapZoomTest.kt`, `DistrictShapesTest.kt` (752 districts, the manifest's joined count) and `androidTest/.../CoverageMapUiTest.kt`. |

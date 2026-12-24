@@ -4,10 +4,8 @@ import {
   MEDIA_REFRESH_BUDGET,
   presignedUrlExpired,
   refreshesSpent,
-  refreshVerdict,
   resetMediaRefreshLedger,
-  resolveFailedMediaUrl,
-  type MediaFailure
+  resolveFailedMediaUrl
 } from "@/lib/mediaUrlRefresh";
 
 const MEDIA_ID = "cm-pit-loom-photo";
@@ -24,11 +22,6 @@ function signed(stamp: string, expiresIn: number): string {
 
 const NOON = Date.UTC(2026, 8, 3, 10, 0, 0);
 
-const never = () => false;
-const always = () => true;
-const unspent = () => 0;
-const overspent = () => MEDIA_REFRESH_BUDGET;
-
 test.beforeEach(() => {
   resetMediaRefreshLedger();
 });
@@ -36,52 +29,6 @@ test.beforeEach(() => {
 test("a signature minted a minute ago is alive; one minted an hour ago is not", () => {
   expect(presignedUrlExpired(signed("20260903T095900Z", 900), NOON)).toBe(false);
   expect(presignedUrlExpired(signed("20260903T090000Z", 900), NOON)).toBe(true);
-});
-
-const FORBIDDEN: MediaFailure = { kind: "status", status: 403 };
-
-test("a 403 on a row we can name is refreshed", () => {
-  expect(
-    refreshVerdict({
-      mediaId: MEDIA_ID,
-      url: signed("20260903T090000Z", 900),
-      failure: FORBIDDEN,
-      online: true,
-      attempted: never,
-      spent: unspent
-    })
-  ).toBe("refresh");
-});
-
-test("THE INNER LOOP GUARD: the same media and the same url are refreshed exactly once", () => {
-  const url = signed("20260903T090000Z", 900);
-  const input = { mediaId: MEDIA_ID, url, failure: FORBIDDEN, online: true, spent: unspent };
-
-  expect(refreshVerdict({ ...input, attempted: never })).toBe("refresh");
-  expect(refreshVerdict({ ...input, attempted: always })).toBe("already-tried");
-});
-
-test("THE TERMINATOR: a row out of budget is refused however new the url is", () => {
-  expect(
-    refreshVerdict({
-      mediaId: MEDIA_ID,
-      url: signed("20260903T101500Z", 900),
-      failure: FORBIDDEN,
-      online: true,
-      attempted: never,
-      spent: overspent
-    })
-  ).toBe("budget-spent");
-  expect(
-    refreshVerdict({
-      mediaId: MEDIA_ID,
-      url: signed("20260903T101500Z", 900),
-      failure: { kind: "unreadable" },
-      online: true,
-      attempted: never,
-      spent: overspent
-    })
-  ).toBe("budget-spent");
 });
 
 type Call = { url: string; range: string | null };
@@ -124,22 +71,6 @@ function stubMintingNetwork() {
   }) as typeof globalThis.fetch;
   return { calls, restore: () => { globalThis.fetch = original; } };
 }
-
-test("a 403 becomes exactly one row re-read, and the fresh url is handed back", async () => {
-  const stale = signed("20260903T090000Z", 900);
-  const fresh = signed("20260903T100000Z", 900);
-  const net = stubNetwork(fresh);
-  try {
-    expect(await resolveFailedMediaUrl({ id: MEDIA_ID, url: stale })).toBe(fresh);
-
-    expect(net.calls[0].url).toBe(stale);
-    expect(net.calls[0].range).toBe("bytes=0-0");
-    expect(net.calls[1].url).toContain(`/api/media/${MEDIA_ID}`);
-    expect(net.calls).toHaveLength(2);
-  } finally {
-    net.restore();
-  }
-});
 
 test("A GENUINELY UNRENDERABLE FILE STOPS AT THE BUDGET, however many fresh urls it is handed", async () => {
   const net = stubMintingNetwork();

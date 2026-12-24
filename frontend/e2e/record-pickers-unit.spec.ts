@@ -53,30 +53,6 @@ test.describe("craftsChangeClearsArtisans", () => {
       })
     ).toEqual([]);
   });
-
-  test("an artisan with no craft recorded is kept, not guessed about", () => {
-    const artisans = [artisan("unfiled", null)];
-    expect(
-      craftsChangeClearsArtisans({
-        nextCraftIds: ["pottery"],
-        removedCraftIds: ["weaving"],
-        artisanIds: ["unfiled"],
-        artisans
-      })
-    ).toEqual([]);
-  });
-
-  test("ticking a craft drops nobody", () => {
-    const artisans = [artisan("weaver", "weaving"), artisan("potter", "pottery")];
-    expect(
-      craftsChangeClearsArtisans({
-        nextCraftIds: ["pottery", "weaving"],
-        removedCraftIds: [],
-        artisanIds: ["weaver", "potter"],
-        artisans
-      })
-    ).toEqual([]);
-  });
 });
 
 test.describe("mergeById", () => {

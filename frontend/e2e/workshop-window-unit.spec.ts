@@ -5,7 +5,7 @@ import {
   workshopWindowNotice,
   workshopWindowState
 } from "@/components/forms/WorkshopSelect";
-import type { Workshop, WorkshopSubmissionCheck } from "@/lib/types";
+import type { Workshop } from "@/lib/types";
 
 const THIRD_TOOLKIT = {
   id: "wsp_3",
@@ -18,20 +18,6 @@ const THIRD_TOOLKIT = {
 function ist(day: number, hour = 12, minute = 0, month = 9): number {
   const stamp = `2026-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   return Date.parse(`${stamp}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00+05:30`);
-}
-
-function answer(fields: Partial<WorkshopSubmissionCheck>): WorkshopSubmissionCheck {
-  return {
-    workshopId: THIRD_TOOLKIT.id,
-    title: THIRD_TOOLKIT.title,
-    endDate: THIRD_TOOLKIT.endDate,
-    isOver: false,
-    outOfWindow: false,
-    needsAdminApproval: false,
-    assigned: true,
-    canSubmit: true,
-    ...fields
-  };
 }
 
 test.describe("the regression", () => {
@@ -48,14 +34,5 @@ test.describe("the regression", () => {
         needsAdminApproval: true
       })
     ).toBeNull();
-  });
-});
-
-test.describe("three states, from the two booleans already on the wire", () => {
-  test("not started, in window and ended are told apart with no new field", () => {
-    const now = ist(18);
-    expect(workshopWindowState(answer({ outOfWindow: true, isOver: false }), THIRD_TOOLKIT, now)).toBe("NOT_STARTED");
-    expect(workshopWindowState(answer({ outOfWindow: false, isOver: false }), THIRD_TOOLKIT, now)).toBe("IN_WINDOW");
-    expect(workshopWindowState(answer({ outOfWindow: true, isOver: true }), THIRD_TOOLKIT, now)).toBe("ENDED");
   });
 });

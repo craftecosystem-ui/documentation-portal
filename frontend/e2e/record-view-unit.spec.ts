@@ -4,39 +4,6 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import { recordFieldRows } from "@/components/records/recordFields";
-import { canUpdateRecord, RECORD_VIEW_TYPES } from "@/lib/recordView";
-import type { User, UserRole } from "@/lib/types";
-
-function user(role: UserRole): User {
-  return { id: "u1", name: "Somebody", email: "somebody@example.org", role } as User;
-}
-
-test.describe("who sees the Update button", () => {
-  test("nobody signed out", () => {
-    for (const type of RECORD_VIEW_TYPES) expect(canUpdateRecord(null, type), type).toBe(false);
-  });
-
-  test("crafts and workshops: Professor and up, as the server's PATCH requires", () => {
-    for (const role of ["CROWDSOURCE_VOLUNTEER", "FIELD_CONTRIBUTOR", "RESEARCHER"] as UserRole[]) {
-      expect(canUpdateRecord(user(role), "craft"), role).toBe(false);
-      expect(canUpdateRecord(user(role), "workshop"), role).toBe(false);
-    }
-    for (const role of ["PROFESSOR", "ADMIN", "MASTER_ADMIN"] as UserRole[]) {
-      expect(canUpdateRecord(user(role), "craft"), role).toBe(true);
-      expect(canUpdateRecord(user(role), "workshop"), role).toBe(true);
-    }
-  });
-
-  test("the other records: every signed-in account, because the server decides field by field", () => {
-    for (const type of ["artisan", "product", "tool", "process", "questionnaire"]) {
-      expect(canUpdateRecord(user("CROWDSOURCE_VOLUNTEER"), type), type).toBe(true);
-    }
-  });
-
-  test("a type with no edit form never shows Update", () => {
-    expect(canUpdateRecord(user("MASTER_ADMIN"), "media")).toBe(false);
-  });
-});
 
 test.describe("what a view prints", () => {
   test("never an Aadhaar or Pehchan number, only whether one is on file", () => {

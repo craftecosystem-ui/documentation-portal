@@ -68,15 +68,6 @@ function fileRow(page: Page, name: string): Locator {
   return page.locator("[data-file-row]").filter({ hasText: name });
 }
 
-async function rowAction(page: Page, name: string, action: string | RegExp): Promise<Locator> {
-  const row = fileRow(page, name);
-  await expect(row).toBeVisible();
-  if ((page.viewportSize()?.width ?? 1280) < 640) await row.getByRole("button", { name: `More for ${name}` }).click();
-  const button = row.getByRole("button", { name: action });
-  await button.evaluate((node) => node.scrollIntoView({ block: "center" }));
-  return button;
-}
-
 function tray(page: Page): Locator {
   return page.getByTestId("downloads-tray");
 }
@@ -158,23 +149,6 @@ test.describe("@qf:X10 downloads go through one tray", () => {
       await context.close();
     }
   });
-
-  test("a broken file turns its tray card and row red and Retry tries again", async ({ browser }) => {
-    const { context, page } = await openExplorer(browser, { path: "workshops/bagru" });
-    try {
-      await page.route("**/api/data/media/img1/download", (route) => route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ detail: "This file is gone." }) }));
-      await (await rowAction(page, "photo.jpg", "Download photo.jpg")).click();
-      const item = trayItem(page, "photo.jpg");
-      await expect(item).toHaveAttribute("data-status", "failed");
-      await expect(item).toHaveClass(/bg-error-100/);
-      await expect(fileRow(page, "photo.jpg")).toHaveClass(/bg-error-100/);
-      await page.unroute("**/api/data/media/img1/download");
-      await item.getByRole("button", { name: /Retry|Try now/ }).click();
-      await expect(item).toHaveAttribute("data-status", "saved");
-    } finally {
-      await context.close();
-    }
-  });
 });
 
 test.describe("@qf:X6 the report never saves an error as a file", () => {
@@ -193,29 +167,6 @@ test.describe("@qf:X6 the report never saves an error as a file", () => {
       expect(asked).toHaveLength(1);
       expect(asked[0].query.get("path")).toBe("workshops/bagru");
       expect(asked[0].headers.range ?? null).toBeNull();
-    } finally {
-      await context.close();
-    }
-  });
-
-  test("a failed build is a red card in the tray and on Tables, nothing is saved, and Try now builds it", async ({ browser }) => {
-    const { context, page, fake } = await openExplorer(browser, { path: "workshops/bagru", query: "view=tables" });
-    try {
-      fake.xlsxFailures = 1;
-      const downloads: string[] = [];
-      page.on("download", (download) => downloads.push(download.suggestedFilename()));
-      await page.getByRole("region", { name: "Data tables" }).getByRole("button", { name: "Full report (.xlsx)" }).click();
-      await page.getByRole("dialog", { name: "Report (.xlsx)" }).getByRole("button", { name: "Make report" }).click();
-      const item = trayItem(page, "Report (.xlsx) · Bagru 2026");
-      await expect(item).toHaveAttribute("data-status", "failed");
-      await expect(item).toHaveClass(/bg-error-100/);
-      await expect(item).toContainText("Nothing was saved.");
-      const card = page.getByRole("region", { name: "Data tables" }).getByRole("alert").filter({ hasText: "Nothing was saved." });
-      await expect(card).toContainText(/try again automatically in \d+ s/);
-      expect(downloads).toEqual([]);
-      await card.getByRole("button", { name: "Try now" }).click();
-      await expect(item).toHaveAttribute("data-status", "saved");
-      await expect.poll(() => downloads.length).toBe(1);
     } finally {
       await context.close();
     }

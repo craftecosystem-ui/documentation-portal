@@ -3,19 +3,7 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import {
-  BADGES_FRESH_PATH,
-  BADGES_PATH,
-  NO_BADGES,
-  adoptBadgeOwner,
-  badgePollRunning,
-  badgesRefused,
-  badgesSnapshot,
-  patchBadges,
-  refreshBadges,
-  signedInPreferences,
-  watchBadges
-} from "@/lib/badges";
+import { NO_BADGES, adoptBadgeOwner, badgesSnapshot, refreshBadges } from "@/lib/badges";
 
 import { installSessionCookie } from "./support/fakeSessionCookie";
 
@@ -75,50 +63,6 @@ test.afterEach(() => {
   (globalThis as Record<string, unknown>).document = realDocument;
 });
 
-test("every badge and count arrives in one call, shared by everybody who asks at once", async () => {
-  const asked = serve(() => ({ status: 200, body: ANSWER }));
-  freshOwner();
-  const [a, b, c] = await Promise.all([refreshBadges(), refreshBadges(), refreshBadges()]);
-  expect(asked.filter((url) => url.endsWith(BADGES_PATH))).toHaveLength(1);
-  expect(a).toEqual(ANSWER);
-  expect(b).toBe(a);
-  expect(c).toBe(a);
-  expect(badgesSnapshot()?.openTasks).toBe(2);
-});
-
-test("a correction after the reader's own action asks past the server's cache", async () => {
-  const asked = serve(() => ({ status: 200, body: ANSWER }));
-  freshOwner();
-  await refreshBadges({ fresh: true });
-  expect(asked.some((url) => url.endsWith(BADGES_FRESH_PATH))).toBe(true);
-});
-
-test("a dead session stops the poll, and a later answer starts it again", async () => {
-  let status = 401;
-  serve(() => ({ status, body: status === 200 ? ANSWER : { detail: "Not signed in" } }));
-  freshOwner();
-  const stop = watchBadges();
-  try {
-    await refreshBadges();
-    expect(badgesRefused()).toBe(true);
-    expect(badgePollRunning()).toBe(false);
-    status = 200;
-    await refreshBadges();
-    expect(badgesRefused()).toBe(false);
-    expect(badgePollRunning()).toBe(true);
-  } finally {
-    stop();
-  }
-  expect(badgePollRunning()).toBe(false);
-});
-
-test("a failed call leaves the badges absent rather than broken", async () => {
-  serve(() => ({ status: 500, body: { detail: "boom" } }));
-  freshOwner();
-  expect(await refreshBadges()).toBeNull();
-  expect(badgesSnapshot()).toBeNull();
-});
-
 test("another account's badges are never shown to the next one", async () => {
   serve(() => ({ status: 200, body: ANSWER }));
   freshOwner();
@@ -126,23 +70,6 @@ test("another account's badges are never shown to the next one", async () => {
   expect(badgesSnapshot()).not.toBeNull();
   freshOwner();
   expect(badgesSnapshot()).toBeNull();
-});
-
-test("the notifications page can correct the unread count before the first answer", () => {
-  freshOwner();
-  patchBadges({ unreadNotifications: 7 });
-  expect(badgesSnapshot()).toEqual({ ...NO_BADGES, unreadNotifications: 7 });
-});
-
-test("the signed-in preferences come from the badge call, with the old read as the fallback", async () => {
-  const asked = serve((url) => (url.endsWith(BADGES_PATH) ? { status: 503, body: {} } : { status: 200, body: { theme: "light" } }));
-  owners += 1;
-  expect(await signedInPreferences(`user-${owners}`)).toEqual({ theme: "light" });
-  expect(asked.some((url) => url.endsWith("/preferences/me"))).toBe(true);
-  const second = serve(() => ({ status: 200, body: ANSWER }));
-  owners += 1;
-  expect(await signedInPreferences(`user-${owners}`)).toEqual(ANSWER.preferences);
-  expect(second.some((url) => url.endsWith("/preferences/me"))).toBe(false);
 });
 
 test("the store reads exactly the keys the shared badge contract names", () => {

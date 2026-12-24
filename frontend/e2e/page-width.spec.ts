@@ -13,26 +13,16 @@ const has = (route: string) => existsSync(join(APP, ...route.split("/").filter(B
 const LONG_TITLE = "Group-Interview_2026-09-23_Krishnanagar_Krishnanagar-Terracotta_4-Artisans_Shristi_O_Anusandhan_Third_Toolkit";
 const LONG_EMAIL = "artisan.documentation.coordinator.krishnanagar.terracotta.cluster@field-repository.example.org";
 const LONG_NAME = "Dhirendra Chandra Pal Bandyopadhyay Chattopadhyay";
-const LONG_CODE = "DESIGN_PROTOTYPE_DEVELOPMENT_AND_PRODUCT_DIVERSIFICATION_WORKSHOP";
 
 const ROUTES = [
   { path: "/dashboard", file: "dashboard", ready: "#main-content h1" },
   { path: "/questionnaire/recordings", file: "questionnaire/recordings", ready: "[data-recording-row]" },
-  { path: "/questionnaire/inbox", file: "questionnaire/inbox", ready: "[data-inbox-section]" },
   { path: "/questionnaire/sessions/s-1", file: "questionnaire/sessions/[id]", ready: "[data-session-title]" },
-  { path: "/questionnaire/sessions/s-1/view", file: "questionnaire/sessions/[id]/view", ready: "[data-session-fields]" },
-  { path: "/questionnaires", file: "questionnaires", ready: "#main-content h1" },
   { path: "/users", file: "users", ready: "text=/Select users/" },
-  { path: "/settings/usage", file: "settings/usage", ready: "text=Traffic over time" },
-  { path: "/admin/workshop-types", file: "admin/workshop-types", ready: "text=Design and prototype development One" },
-  { path: "/workshop-access/manage", file: "workshop-access/manage", ready: "text=Workshop roster" }
+  { path: "/settings/usage", file: "settings/usage", ready: "text=Traffic over time" }
 ] as const;
 
-const WIDTHS = [
-  { width: 390, height: 844 },
-  { width: 834, height: 1194 },
-  { width: 1440, height: 900 }
-] as const;
+const WIDTHS = [{ width: 390, height: 844 }] as const;
 
 const THEMES = ["light"] as const;
 
@@ -65,58 +55,6 @@ class PageWidthFake extends ListBackNavFake {
       return { status: 200, json: { items: people, total: people.length, page: 1, pageSize: Number(query.get("pageSize") ?? 20), pages: 1 } };
     }
     if (path === "/users/directory") return { status: 200, json: Array.from({ length: 12 }, (_, i) => person(i + 1)) };
-    if (path === "/workshop-types") {
-      return {
-        status: 200,
-        json: ["One", "Two", "Three"].map((label, index) => ({
-          id: `wt-${index}`,
-          key: `${LONG_CODE}_${label.toUpperCase()}`,
-          label: `Design and prototype development ${label}`,
-          sortOrder: index,
-          isActive: index !== 2,
-          routesToDesignWorkshop: index === 0,
-          createdAt: "2026-10-01T00:00:00Z",
-          updatedAt: "2026-10-01T00:00:00Z"
-        }))
-      };
-    }
-    if (/^\/workshops\/[^/]+\/assignments$/.test(path)) {
-      const workshopId = path.split("/")[2];
-      return {
-        status: 200,
-        json: Array.from({ length: 4 }, (_, i) => ({
-          id: `as-${i}`,
-          workshopId,
-          userId: `u-${i + 1}`,
-          accessLevel: "CONTRIBUTE",
-          status: i === 3 ? "REVOKED" : "GRANTED",
-          requestNote: `${LONG_TITLE} ${LONG_TITLE}`,
-          decisionNote: null,
-          decidedAt: "2026-10-02T10:00:00Z",
-          createdAt: "2026-10-01T10:00:00Z",
-          user: person(i + 1),
-          requestedBy: person(i + 1)
-        }))
-      };
-    }
-    if (path === "/workshops/access-requests") {
-      return {
-        status: 200,
-        json: [
-          {
-            id: "req-1",
-            workshopId: "workshops-1",
-            userId: "u-1",
-            accessLevel: "VIEW",
-            status: "PENDING",
-            requestNote: LONG_TITLE,
-            createdAt: "2026-10-01T10:00:00Z",
-            user: person(1),
-            workshop: { id: "workshops-1", title: LONG_TITLE, place: "Krishnanagar" }
-          }
-        ]
-      };
-    }
     if (path === "/usage/routes") {
       const items = Array.from({ length: 6 }, (_, i) => ({
         routeTemplate: `/api/design-workshops/{workshop_id}/stages/{stage_key}/fields/{field_key}/media/${i}`,

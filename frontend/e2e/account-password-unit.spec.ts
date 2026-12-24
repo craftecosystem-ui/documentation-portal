@@ -3,20 +3,10 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import {
-  createdSentence,
-  creatableRoles,
-  linkOffered,
-  newAccountBody,
-  passwordHasEdgeSpace,
-  rowOffers,
-  signInSummary
-} from "@/app/(protected)/users/accountAdmin";
+import { createdSentence, creatableRoles, newAccountBody } from "@/app/(protected)/users/accountAdmin";
 import { ApiError } from "@/lib/api";
 import { rosterCreateBody } from "@/lib/accessRoster";
-import { hasOwnPassword, newPasswordProblem, passwordFailureSentence } from "@/lib/passwordChange";
 import {
-  MAX_PASSWORD_LENGTH,
   asksForTwoFactorCode,
   asksToConfirmSignIn,
   existingAccountId,
@@ -54,42 +44,6 @@ test("a 401 with X-Password-Change-Required keeps the session", () => {
   const again = new ApiError(400, "sign in with Google again", null, new Headers({ "X-Confirm-Sign-In": "GOOGLE" }));
   expect(asksToConfirmSignIn(again)).toBe("GOOGLE");
   expect(asksToConfirmSignIn(ended)).toBeNull();
-});
-
-test("the change-password rules", () => {
-  expect(newPasswordProblem({ current: "old-pass-1", next: "abcdefgh", confirm: "abcdefgi" })).toBe(
-    "The two passwords do not match."
-  );
-  expect(newPasswordProblem({ current: "same-pass", next: "same-pass", confirm: "same-pass" })).toContain("different");
-  expect(newPasswordProblem({ current: "", next: "abcdefgh", confirm: "abcdefgh" })).toBeNull();
-  expect(hasOwnPassword(account({ hasPassword: false, passwordSetAt: "2026-01-01" }))).toBe(false);
-  expect(hasOwnPassword({ passwordSetAt: "2026-01-01" })).toBe(true);
-  expect(hasOwnPassword({ passwordSetAt: null })).toBe(false);
-  expect(passwordFailureSentence(new TypeError("Failed to fetch"), "x")).toContain("Couldn't connect");
-  expect(MAX_PASSWORD_LENGTH).toBe(72);
-});
-
-test("help them back in: what each account is offered", () => {
-  const view = { adminView: true, mailAvailable: true };
-  const offers = rowOffers(admin, account({ twoFactorEnabled: true }), view);
-  expect(offers).toEqual({
-    emailLink: true,
-    copyLink: true,
-    temporaryPassword: true,
-    requireChange: true,
-    signOutEverywhere: true,
-    turnOffTwoStep: true
-  });
-  expect(rowOffers(admin, account(), { adminView: true, mailAvailable: false }).emailLink).toBe(false);
-  const google = account({ authProvider: "GOOGLE", hasPassword: false });
-  expect(linkOffered(google)).toBe(false);
-  expect(rowOffers(admin, google, view)).toMatchObject({ copyLink: false, temporaryPassword: true, requireChange: false });
-  expect(rowOffers(admin, admin, view).signOutEverywhere).toBe(false);
-  expect(rowOffers(admin, account({ role: "ADMIN" }), view).temporaryPassword).toBe(false);
-  expect(rowOffers(admin, account(), { adminView: false, mailAvailable: true }).temporaryPassword).toBe(false);
-  expect(signInSummary(account({ authProvider: "GOOGLE" }))).toBe("Password and Google");
-  expect(signInSummary(google)).toBe("Google only");
-  expect(passwordHasEdgeSpace(" secret12")).toBe(true);
 });
 
 test("add a person: roles strictly below your own, and only what the chosen sign-in uses is sent", () => {
@@ -174,13 +128,6 @@ test("a first password on a two-step account asks for the authenticator code", (
   const refused = new ApiError(400, "Enter the code from your authenticator app to set a password.", undefined, new Headers({ "X-Two-Factor-Required": "1" }));
   expect(asksForTwoFactorCode(refused)).toBe(true);
   expect(asksForTwoFactorCode(new ApiError(400, "Current password is incorrect", undefined))).toBe(false);
-});
-
-test("a master admin is offered nothing on another master admin's row", () => {
-  const master = account({ id: "m1", role: "MASTER_ADMIN", email: "m1@example.org" });
-  const other = account({ id: "m2", role: "MASTER_ADMIN", email: "m2@example.org", twoFactorEnabled: true });
-  const offers = rowOffers(master, other, { adminView: true, mailAvailable: true });
-  expect(Object.values(offers).some(Boolean)).toBe(false);
 });
 
 test("the set-password App Link is verified by an assetlinks.json naming the release certificate", () => {

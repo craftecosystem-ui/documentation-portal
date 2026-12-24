@@ -73,14 +73,14 @@ turned into an eslint rule or a single script; none of them should grow.
 | --- | --- |
 | `account-password-unit.spec.ts` | no copy admits a gap (forgot-password, set-password, ChangePasswordCard, users page): owner rule, fold into one no-gap-admission lint rule; restored from origin/integration/release-fr at this pass release owner request |
 | `cookie-session-proxy-unit.spec.ts` | no client code stores, reads or sends the session token: same lint rule as DR (one per portal) |
-| `coverage-unit.spec.ts` | the coverage view never reaches a mapping library or a tile server: banned-import guard over components/map/coverage and shapeGeometry.ts (also bans <select there); convert to an eslint no-restricted-imports / no-restricted-syntax rule |
-| `craft-no-free-text-unit.spec.ts` | no form has a free-text craft input (sweep of components/forms for name="craftName"/"newCraftName"): convert to a lint rule or the shared static-guard script |
+| `coverage-unit.spec.ts` | the coverage view never reaches a mapping library or a tile server: folded on 2026-12-24 into a no-restricted-syntax rule over components/map/coverage and shapeGeometry.ts in frontend/eslint.config.mjs (its <select> ban is the form-primitives rule); the spec is gone |
+| `craft-no-free-text-unit.spec.ts` | no form has a free-text craft input: folded on 2026-12-24 into a no-restricted-syntax rule (name="craftName" / "newCraftName") over app/ and components/ in frontend/eslint.config.mjs |
 | `craft-no-free-text-unit.spec.ts` | the shared craft files match the pinned digests both portals carry: cross-portal parity, fold into one parity script |
-| `craft-shared-parity-unit.spec.ts` | CraftPicker.kt and CraftCatalogueCache.kt are the same in both apps apart from the package: fold into one cross-portal parity script |
+| `craft-shared-parity-unit.spec.ts` | CraftPicker.kt and CraftCatalogueCache.kt are the same in both apps apart from the package: deleted on 2026-12-24, both files are pinned package-normalised by shared/android-common.sha256 |
 | `data-explorer-web-imports-unit.spec.ts` | "a shared file imports only what both portals carry" (source scan of the shared tree's imports against shared/data-explorer-web-imports.json): convert to one script with the sync check later |
 | `data-explorer-web-imports-unit.spec.ts` | "the manifest describes the files on disk" and "both portals carry the same data explorer" (hash and peer parity of shared/data-explorer-web.sha256): fold into scripts/sync_data_explorer.py --check later |
 | `field-voices-unit.spec.ts` | "the control is on every page a withdrawal is made from" (FieldVoicesPanel admin gate and its mounts, read as source; only guard, no behavioural test mounts the panel): convert to one script later |
-| `form-primitives-rule-unit.spec.ts` | "no plain <select>" and "no native date input": same eslint no-restricted-syntax rule as DR |
+| `form-primitives-rule-unit.spec.ts` | "no plain <select>" and "no native date input": folded on 2026-12-24 into no-restricted-syntax in frontend/eslint.config.mjs, as in DR; the spec is gone |
 | `oidc-sign-in-unit.spec.ts` | the OIDC callback route sets no-store and no-referrer: same lint as DR (one per portal) |
 | `questionnaire-contract-unit.spec.ts` | two tests read lib/questionnaire/api.ts and lib/api.ts as text to prove every contract route and error code has a client call and the build headers are set; better as one contract script |
 | `questionnaire-library-unit.spec.ts` | @qf:B32 and @qf:A2 are carried only by tests that read the library page as text (admin-only default switch, workbook upload); replace with a library-stack case and drop them |
@@ -438,3 +438,112 @@ removed only source-text tests say how many went; the second pass's reason follo
 | `write-body-unit.spec.ts` | trimmed | 5 → 4 | 2,3 | same edit as DR (byte-identical copy): kept blank-dropping on create, explicit blanks on update, derivable names never blank |
 | `zz-map-scopes.spec.ts` | deleted | 6 → 0 | - | same as DR: non-CI map screenshots; map-coverage runs in CI |
 | `zzz-consolidated-shot.spec.ts` | deleted | 2 → 0 | - | questionnaire screenshot sweep that no workflow runs and that is not an approved fidelity board; the boards stay in fidelity-interview and fidelity-build* |
+
+## Second pass, 2026-12-24
+
+A second, brutal pass over `frontend/e2e` under the same numbered rules as above. It went after the
+browser specs that cost the most time (width, theme and route fan-outs, phone and desktop copies of one
+check), client copies of rules the server enforces, tests that read source as text, copy and display
+helpers, exhaustive loops, and specs that repeat designer-portal's byte for byte over a tree both
+portals pin (`shared/questionnaire.sha256`, `shared/transcript-web.sha256`); designer-portal keeps the
+one copy. The trace engine specs, `data-explorer-engine-unit.spec.ts`,
+`cookie-session-proxy-unit.spec.ts` and every outbox, upload, sync, queue, merge, delete, abandon and
+release-gate spec were left alone. Every `@qf:` feature still has a web carrier in one of the two
+portals (112 of 112).
+
+| | Spec files | `test(` cases |
+| --- | --- | --- |
+| Before (base of this pass) | 162 | 596 |
+| After | 148 | 494 |
+
+14 specs went whole and 40 were trimmed; 54 more were read and kept as they are.
+
+| Spec | Verdict | Tests | Rule | Reason |
+| --- | --- | --- | --- | --- |
+| `content-admin-unit.spec.ts` | deleted | 3 → 0 | - | per-tier client mirror of CONTENT_ADMIN_ROLES and the questionnaire delete/edit gates; the server rules are held by test_content_admin_parity.py::test_the_server_set_is_the_three_admin_tiers_and_is_admin_is_not_widened, ::test_the_author_or_an_admin_deletes_and_restores_the_form_and_nobody_else, ::test_the_author_or_an_admin_edits_the_form_and_another_manager_is_refused, ::test_a_form_with_no_recorded_author_is_edited_by_a_content_admin_alone (lever 2, 1); first-pass admin-comment-delete row cites it |
+| `coverage-unit.spec.ts` | deleted | 1 → 0 | 7 | same fold; its <select> check is the form-primitives rule, which covers the coverage files too |
+| `craft-shared-parity-unit.spec.ts` | deleted | 1 → 0 | - | duplicate guard: CraftPicker.kt and CraftCatalogueCache.kt are both pinned (package-normalised) by shared/android-common.sha256, checked by the Shared-file manifests job (lever 3); listed in FR docs/quality/tests.md Static guards table, which needs its row dropped |
+| `eslint-rules-run-unit.spec.ts` | deleted | 1 → 0 | - | lints a probe file to prove ESLint's own rules fire: framework behaviour; the failure it watched for (eslint-config-next dropping its ESLint 10 shim) crashes every lint loudly, as docs/CI.md says, and CI.md no longer names the spec |
+| `form-primitives-rule-unit.spec.ts` | deleted | 2 → 0 | 7 | same fold into frontend/eslint.config.mjs |
+| `questionnaire-release-gaps-unit.spec.ts` | deleted | 1 → 0 | - | byte-identical to designer-portal's copy (kept, @qf:Q3 still carried there) and every file it imports is pinned by shared/questionnaire.sha256 |
+| `questionnaire-session-redesign-unit.spec.ts` | deleted | 3 → 0 | - | byte-identical to designer-portal's copy (kept, @qf:Q1 @qf:Q4) over components/questionnaire and lib/questionnaire, pinned by shared/questionnaire.sha256 (ApiError from lib/api only builds the 409 it replays) |
+| `questionnaire-takes-in-place-unit.spec.ts` | deleted | 1 → 0 | - | byte-identical to designer-portal's copy (kept) over lib/questionnaire/takeInPlace, pinned by shared/questionnaire.sha256 |
+| `questionnaire-web-shell-unit.spec.ts` | deleted | 1 → 0 | - | byte-identical to designer-portal's copy (kept, @qf:Q1) over components/questionnaire/SessionStartSheet, pinned by shared/questionnaire.sha256 |
+| `record-danger-zone-unit.spec.ts` | deleted | 2 → 0 | - | same as DR: a one-line alias of isContentAdmin gating the delete card; deletes refused server-side by test_permission_matrix.py::test_no_role_below_the_content_admins_deletes, role set by test_content_admin_parity.py::test_the_server_set_is_the_three_admin_tiers_and_is_admin_is_not_widened |
+| `report-share-unit.spec.ts` | deleted | 1 → 0 | - | same file, synced from designer-portal |
+| `search-peer-capability-unit.spec.ts` | deleted | 1 → 0 | - | same as DR: a display decision gating the Both portals toggle, not security/data/contract |
+| `spoken-language-unit.spec.ts` | deleted | 1 → 0 | - | duplicate of designer-portal's spoken-language-unit.spec.ts (byte-identical); lib/transcript/uploadChoice.ts, its only production import, is pinned by shared/transcript-web.sha256 (lever 3) |
+| `task-progress-unit.spec.ts` | deleted | 1 → 0 | - | its one test (no offered move is SUBMITTED or CANCELLED) restates the return type: overrideTargets returns TaskOverrideTarget[], Extract<TaskStatus, OPEN\|IN_PROGRESS\|DONE> in components/tasks/types.ts, so tsc refuses either value (framework/type behaviour); who may approve or cancel is tested in backend test_task_review.py |
+| `account-password-unit.spec.ts` | trimmed | 10 → 7 | 1,3,7 | kept link-token removal from the address (1), the gated-401 and confirm-sign-in headers (1,3), the add-person body plus existing-account header (3; carries a creatableRoles mirror and created-sentence copy it cannot shed), the access-roster create body (3), the two-step header (1,3), the assetlinks/App Link check (3; its fingerprint also checked live by monitor.yml after deploy) and the no-gap-admission source guard left for the lead (static guard restored at the release owner's request, 7); dropped the change-password rules (copy sentences, a bcrypt-72 constant held by test_auth_library_swap.py::test_bcrypt_refuses_more_than_72_bytes_and_the_count_is_in_bytes), the row-offer matrix with sign-in-summary copy (test_account_passwords.py::test_the_temporary_password_door_is_closed_to_your_own_account) and the master-admin peer row (test_account_security_review.py::test_a_master_admin_cannot_reset_another_master_admin; lever 2, 4) |
+| `artisan-card-unit.spec.ts` | trimmed | 5 → 4 | 1,3 | lib/artisanCard.ts is byte-identical to DR's but not in any shared manifest, so FR keeps its own copy: kept the shared-vector contract tests (alphabet and short codes, parse, full payload with no 12-digit run; 3) and the Aadhaar last-four mask with the QR drawn as an image (1); dropped the sheetRequestBody test (a branchless object literal, lever 4) |
+| `back-control.spec.ts` | trimmed | 1 → 1 | 2 | listed 2 -> 1: same cut as DR (New artisan only) |
+| `badges-unit.spec.ts` | trimmed | 8 → 2 | 1,3 | same edit as DR (lib/badges.ts differs between the portals and is not pinned, so FR keeps its own copy): kept the account-switch privacy test (1) and the shared/badges-contract.json key check (3); dropped de-duplication, fresh-path, poll stop/restart, absent-on-500, unread patch and preferences fallback (lever 4) |
+| `craft-no-free-text-unit.spec.ts` | trimmed | 3 → 2 | 3,7 | same fold (the lint now covers all of app/ and components/, wider than the old components/forms sweep); the review-edit and shared-digest tests stay |
+| `data-explorer.spec.ts` | trimmed | 12 → 10 | 1,2,5,6 | shared copy synced from DR by scripts/sync_data_explorer.py |
+| `data-go-links-unit.spec.ts` | trimmed | 2 → 1 | 1 | same file, synced |
+| `dimension-units-unit.spec.ts` | trimmed | 7 → 7 | 2 | components/forms/dimensionUnits.ts differs between the portals and is not pinned, so FR keeps its own copy with the same trim as DR: kept the conversion table, the not-a-number cases, the column ceiling and the three propagate rules; cut the writes-nothing loop from 5 to 3 entries (dropped abc and 1e3, which the not-a-number describe already refuses; lever 1) |
+| `fidelity-build-errors.spec.ts` | trimmed | 11 → 4 | 1,5,8 | same edit as DR (identical file) |
+| `island-nav-unit.spec.ts` | trimmed | 2 → 1 | 1 | byte-identical to DR before and after (not pinned by a manifest; same edit copied): the volunteer gets no Admin group; the admin-view-off presentation test went |
+| `list-all-pages-unit.spec.ts` | trimmed | 2 → 1 | 6 | byte-identical to DR before and after (not pinned; same edit copied): every row reaches the picker; the repeated-page loop guard went |
+| `list-back-nav.spec.ts` | trimmed | 3 → 3 | 5,6 | same edit as DR (identical file): listed 8 -> 3 |
+| `markdown-remote-image-unit.spec.ts` | trimmed | 2 → 1 | 1 | byte-identical to DR before and after (not pinned; same edit copied): no remote image fetched from stored text; the http variant went |
+| `media-url-refresh-unit.spec.ts` | trimmed | 7 → 3 | 2 | byte-identical to DR before and after (not pinned; same edit copied): S3 expiry, the budget stop and the expired-url path stay; refreshVerdict internals and the repeated one-re-read test went; the same-url guard is unpinned, the budget stop bounds the loop |
+| `notifications-unit.spec.ts` | trimmed | 2 → 1 | 1 | judged on its own (differs from DR in the sample path): safeLink stays; the hand-typed route constants went (FR test_notifications_api.py::test_the_list_is_the_callers_own_newest_first_with_the_unread_count covers the routes) |
+| `page-width.spec.ts` | trimmed | 1 → 1 | 6 | same edit as DR (identical file): listed 30 (27 run) -> 5 |
+| `photo-measure-unit.spec.ts` | trimmed | 10 → 6 | 2,3 | same code as DR (differs only in import path and two titles; not pinned): the same four tests went, the same six stay |
+| `photo-scale-unit.spec.ts` | trimmed | 7 → 7 | 2 | judged on its own (different code from DR): all 7 tests stay (scale, working-pixel composition, rectification, per-photo scale memory, SVG with and without a scale); the no-scale refusal loop cut from 7 inputs to 3 boundaries (zero pixels, zero mm, NaN; lever 1) |
+| `primitives-unit.spec.ts` | trimmed | 4 → 1 | 1 | kept twoFactorView (a pending enrolment never shows two-step as on, so nobody believes an unverified setup protects them); dropped the six-digit constant and isCompleteCode table, box-by-box typing and paste extraction: input mechanics whose failure blocks the code entry loudly, and the server verifies every code |
+| `provider-reauth-unit.spec.ts` | trimmed | 4 → 2 | 1,3 | kept the re-auth callback returning to Settings in the fragment (never the sign-in page) and the carried proof (a refused code sends the server's stand-in token and never extends the proof's age); dropped the freshness timer, a client mirror of test_auth_limitations.py::test_a_provider_sign_in_that_is_stale_or_not_this_account_is_refused, and the OIDC proof fields, which are loginBody again (oidc-sign-in-unit 'the sign-in body carries the raw nonce and the verifier') |
+| `questionnaire-artisan-scope-unit.spec.ts` | trimmed | 5 → 4 | 3 | "does not send the singular workshopId beside it" went: the PLURAL-scope test's toEqual on the whole params object already refuses a workshopId key |
+| `questionnaire-fr-web.spec.ts` | trimmed | 20 → 2 | 3,5 | kept the two tests of what is FR's own (the start sheet's create body and the coverage read carrying workshopId through FR's questionnaire portal adapter); 18 went as duplicates of designer-portal's questionnaire-dr-web over the shared questionnaire components (pinned by shared/questionnaire.sha256): 11 byte-identical tests, the take-transcript test (a subset of DR's, which also holds the structure-read race), the read-view grid and answer-lock tests (identical but for marker order and the role), and the C9, E1-E6, E4, B24, C8 and B6/A17/B9 variants whose features DR's spec, DR's questionnaire-dr-web-unit or questionnaire-dr-v2-stack carry; the autodraft-hidden test went as in DR |
+| `questionnaire-session-place.spec.ts` | trimmed | 2 → 1 | 2 | workflow-named: kept the session edit saving its place and location (PATCH body); the new-session place-and-crafts test went as a byte-identical duplicate of designer-portal's copy over the shared questionnaire components; the remaining test is also identical to DR's, so the file can go whole once its checks.yml line goes |
+| `record-client-key-unit.spec.ts` | trimmed | 8 → 5 | 2,3 | kept the keyed-endpoint table (losing one would let a retried create write a duplicate row), every keyed create keyed with its own key per save, PATCH never keyed, unkeyed endpoints (incl. the POST under /workshops) never keyed through saveOrQueue, and a supplied key never overruled; dropped the exact-match helper boundaries (the prefix regression is caught by the saveOrQueue /workshops/unmapped/map case), the 200-mint randomUUID uniqueness/length check (library behaviour), and the single /tools POST already covered by the per-endpoint test; unkeyed-endpoint row list cut from 5 to 2 |
+| `record-edit-diff-unit.spec.ts` | trimmed | 9 → 7 | 1,2 | same trims as DR (recordDiff.ts identical, not pinned by a manifest): kept the edit, clear, exif, create, interview and measurement-method diffs; dropped fillsOnly/viewOnly and keepFilledFields (server: test_record_edit_access.py::test_a_contributor_changing_a_filled_field_is_still_refused_in_plain_words, ::test_view_access_to_the_workshop_refuses_even_a_blank_fill) |
+| `record-form-dictation-unit.spec.ts` | trimmed | 6 → 6 | 2,3 | same trim as DR (storedRichText.ts isPlainProse is the same; not pinned): block-kind table cut from 6 rows to align, table, image; the six storage tests stay |
+| `record-photo-measure-scale.spec.ts` | trimmed | 2 → 1 | 2 | kept the keyboard placement that pins the exact scale (100 mm over the marks' distance); the two-tap test went: it placed the same two marks by pointer and only asserted a positive scale (the maths is photo-measure-unit and photo-scale-unit) |
+| `record-photo-measure-unit.spec.ts` | trimmed | 9 → 6 | 2,3 | same trims as DR (copies stay byte-identical; recordMeasure.ts/photoMeasure.ts differ and are not pinned): kept 12 in, mm into inches, Decimal(10,2) rounding, marker travels, typed-over drops, no key when nothing accepted; dropped the pitch constants and the two refusals FR test_measurement_provenance.py also holds (::test_a_method_naming_a_column_that_is_not_a_documented_dimension_is_refused_by_name, ::test_a_method_for_a_dimension_this_request_is_not_sending_is_refused) |
+| `record-pickers-unit.spec.ts` | trimmed | 7 → 5 | 2 | kept which artisan links a craft change drops (single and multi: the other craft's artisan is unlinked, an artisan off the loaded page keeps the link) and that a narrower answer never drops the edited record's option; dropped the unfiled-artisan case (a null craftId can never be in removedCraftIds, so it cannot fail) and ticking with nothing removed (the same empty-removal branch) |
+| `record-view-unit.spec.ts` | trimmed | 6 → 2 | 1,3 | kept Aadhaar/Pehchan never printed and the shared/rich-text-vectors.json plain-text loop; dropped the four canUpdateRecord tier tests, a mirror of the PATCH gates in test_permission_matrix.py::test_a_researcher_cannot_create_or_update_a_craft_or_workshop and ::test_a_professor_creates_and_updates_but_may_not_delete |
+| `requestable-workshops-unit.spec.ts` | trimmed | 2 → 1 | 2 | same trim as DR (requestableWorkshops.ts identical, not pinned): kept the page walk, dropped the envelope decode it already exercises |
+| `review-feedback-loop-unit.spec.ts` | trimmed | 3 → 2 | 2,3 | kept the review decision request body (trimmed notes or null, reason code only when picked) and the review queue query, whose unfiltered default asks for exactly ?page=1&pageSize=20 (the same default-request standard as DR roster-filters); dropped refusalOutcome and the button labels: the server derives NEEDS_REVISION vs REJECTED from the reason (test_review_feedback_loop.py::test_a_fixable_reason_sends_the_record_back_instead_of_rejecting_it, ::test_a_final_reason_rejects_and_other_needs_words) and labels are copy |
+| `save-url-scheme-unit.spec.ts` | trimmed | 2 → 2 | 1 | kept the media-URL scheme guard at its boundaries: a mixed-case, space-led javascript: URL and a data: HTML URL never reach a clicked anchor, and an https signed URL still downloads (so the guard is not vacuous); cut the generated cases from 6 to 3 by dropping the plain javascript: and vbscript: rows (same allowlist branch) and the blob: row (a broken blob download fails loudly) (exhaustive variants); the two test( templates stay |
+| `signed-out-routes-unit.spec.ts` | trimmed | 1 → 1 | 1 | same trim as DR (session.ts identical, not pinned; copies stay byte-identical): route loops cut to the five boundary entries |
+| `task-authority-unit.spec.ts` | trimmed | 2 → 1 | 1,2 | kept that a cancelled task offers no override move (the server lets an admin write any status, so the board is the only guard); dropped the isAdmin loop over every tier (levers 1 and 2): the server refuses non-admins in test_task_authority.py::test_a_non_admin_cannot_create_a_task_at_all_so_the_lifted_ban_reaches_nobody_below_admin and ::test_a_bystander_cannot_mark_somebody_elses_task_done |
+| `transcript-web.spec.ts` | trimmed | 8 → 6 | 1,2,3 | shared copy synced from DR by scripts/sync_transcript_web.py |
+| `web-request-fixtures-unit.spec.ts` | trimmed | 3 → 1 | 3 | kept the generator and pin of shared/web-request-fixtures.json (backend test_request_dto_contract.py validates it; RECORDS, wireBody and fixtures() untouched, so the fixture content is unchanged); dropped the per-record loop of no-blank-text-on-create and no-blank-derivable-name tests (2 per record type): every fixture body is built through writeBody in wireBody, so they restate write-body-unit once per record type over bodies the pin already freezes (levers 1 and 2) |
+| `weekly-digest-unit.spec.ts` | trimmed | 2 → 1 | 1 | kept the tiles/rows test, which carries visibleLines nulling an off-site link; dropped the route-constant test: literals compared with literals, no shared file read, a wrong path is a loud 404, and the server routes are tested in backend test_notifications_api.py::test_an_account_that_gets_no_summary_cannot_switch_it and ::test_a_summary_is_read_by_its_owner_only (lever 4, trivial constants); lib/weeklyDigest.ts differs from DR's |
+| `workshop-window-unit.spec.ts` | trimmed | 2 → 1 | 6 | kept the shipped IST-midnight regression (a workshop opening today is in window at 00:05 IST, no notice); dropped the three-states test: it maps the server's outOfWindow/isOver booleans to which notice WorkshopSelect draws (submission is gated by the server's canSubmit, not this state), and the server computes those booleans in backend test_workshop_window.py (levers 2 and 4, display) |
+| `write-body-unit.spec.ts` | trimmed | 4 → 4 | 2,3 | same edit as DR (copies stay byte-identical; lib/writeBody.ts is identical but not pinned by a shared manifest, so FR keeps its own copy): method loop cut to POST/PATCH, PUT shares PATCH's branch (lever 1) |
+
+### Guards that are now lint rules
+
+`frontend/eslint.config.mjs` now holds the same three rules as designer-portal's. CI's lint step
+(`npm run lint`) lints the whole frontend, and each rule was seen to fail on a planted violation
+before its spec went (the craft-name selector was matched against its probe through esquery, the
+engine `no-restricted-syntax` runs):
+
+- a JSX `<select>` outside `components/ui/calendar.tsx`, and `type="date"`, under `app/` and
+  `components/` (was `form-primitives-rule-unit.spec.ts`);
+- any string, template or import naming maplibre, maptiler, mapbox, leaflet, googleapis or
+  tile.openstreetmap in `components/map/coverage` and `components/map/shapeGeometry.ts` (was
+  `coverage-unit.spec.ts`);
+- a `name="craftName"` or `name="newCraftName"` attribute under `app/` and `components/` (was the
+  first test of `craft-no-free-text-unit.spec.ts`, which swept only `components/forms`).
+
+The other guards in the table above stay as specs; each checks an ordering, a cross-file fact or a
+digest that a lint selector cannot express cheaply. `record-parity-fields-unit.spec.ts` was put back
+after a deletion: it is the only check that an emptied craft start date is sent as null and that 0
+months stays 0.
+
+### Files outside the specs
+
+- The data-explorer and transcript-web trees were synced from designer-portal (`report-share-unit`
+  went in both, and the sync script no longer lists it); both manifests were rewritten by the sync
+  scripts.
+- `docs/CI.md` no longer names `eslint-rules-run-unit.spec.ts`; `docs/COVERAGE_MAP.md`,
+  `docs/data-explorer/REPORT_PACK_AI_HINDI.md` and the frontend skill name the lint rules or nothing.
+
+### Coverage given up
+
+- No web spec pins `isContentAdmin` or the delete card any more; the server's
+  `test_permission_matrix.py` and `test_content_admin_parity.py` remain.

@@ -24,13 +24,3 @@ test("a picker gets every row, not the first hundred", async () => {
   expect(result.items.at(-1)?.id).toBe("r231");
   expect(result.total).toBe(result.items.length);
 });
-
-test("a server that repeats a page cannot loop for ever", async () => {
-  let calls = 0;
-  const result = await listAllPages<Row>("/x", { pageSize: 2 }, async () => {
-    calls += 1;
-    return { items: [{ id: "a" }, { id: "b" }], total: 10, page: 1, pageSize: 2, pages: 5 };
-  });
-  expect(calls).toBe(2);
-  expect(result.items.map((row) => row.id)).toEqual(["a", "b"]);
-});

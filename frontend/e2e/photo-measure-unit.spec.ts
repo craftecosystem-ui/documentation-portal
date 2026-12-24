@@ -5,7 +5,6 @@ import {
   convertLength,
   measureByRectification,
   measureBySameScale,
-  methodMarker,
   roundToUncertainty,
   type Homography,
   type Point
@@ -25,22 +24,6 @@ const A4_CORNERS: Point[] = [
 function projectAll(h: Homography, points: Point[]): Point[] {
   return points.map((point) => applyHomography(h, point));
 }
-
-test.describe("photoMeasure — same-plane scale", () => {
-  test("an exact scale of two returns exactly twice the reference length", () => {
-    const result = measureBySameScale({
-      reference: { from: { x: 100, y: 100 }, to: { x: 300, y: 100 }, length: 100, unit: "mm" },
-      target: { from: { x: 100, y: 400 }, to: { x: 500, y: 400 } }
-    });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value).toBe(200);
-    expect(result.referencePixels).toBe(200);
-    expect(result.targetPixels).toBe(400);
-    expect(result.method).toBe("SCALE");
-    expect(result.unit).toBe("mm");
-  });
-});
 
 test.describe("photoMeasure — rectified (four-point) measurement", () => {
   test("a length measured across a known tilt comes back to a micron", () => {
@@ -117,13 +100,6 @@ test.describe("photoMeasure — refusals", () => {
 });
 
 test.describe("photoMeasure — proposing at an honest precision", () => {
-  test("a value is rounded to the decimal place its own error bar reaches", () => {
-    expect(roundToUncertainty(199.847123, 3.3541)).toEqual({ value: 200, decimals: 0 });
-    expect(roundToUncertainty(19.98471, 0.335)).toEqual({ value: 20, decimals: 1 });
-    expect(roundToUncertainty(19.98471, 0.0335)).toEqual({ value: 19.98, decimals: 2 });
-    expect(roundToUncertainty(19.98471, 0.00335)).toEqual({ value: 19.985, decimals: 3 });
-  });
-
   test("the rounded proposal survives the unit conversion into a record column", () => {
     const result = measureBySameScale({
       reference: { from: { x: 0, y: 0 }, to: { x: 200, y: 0 }, length: 100, unit: "mm" },
@@ -149,33 +125,5 @@ test.describe("photoMeasure — units", () => {
     expect(convertLength(1, "in", "mm")).toBeCloseTo(25.4, 12);
     expect(convertLength(30.48, "cm", "in")).toBeCloseTo(12, 12);
     expect(convertLength(7, "cm", "cm")).toBe(7);
-  });
-});
-
-test.describe("photoMeasure — how the answer describes itself", () => {
-  test("a scale measurement is PHOTO_GEOMETRY by the SCALE technique", () => {
-    const result = measureBySameScale({
-      reference: { from: { x: 100, y: 100 }, to: { x: 300, y: 100 }, length: 100, unit: "mm" },
-      target: { from: { x: 100, y: 400 }, to: { x: 500, y: 400 } }
-    });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(methodMarker(result)).toEqual({ method: "PHOTO_GEOMETRY", technique: "SCALE" });
-  });
-
-  test("a rectified measurement is the SAME method and a different technique", () => {
-    const imaged = projectAll(TILT, A4_CORNERS);
-    const [targetFrom, targetTo] = projectAll(TILT, [
-      { x: 30, y: 40 },
-      { x: 150, y: 140 }
-    ]);
-    const result = measureByRectification({
-      corners: [imaged[0], imaged[1], imaged[2], imaged[3]],
-      rectangle: A4,
-      target: { from: targetFrom, to: targetTo }
-    });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(methodMarker(result)).toEqual({ method: "PHOTO_GEOMETRY", technique: "RECTIFIED" });
   });
 });

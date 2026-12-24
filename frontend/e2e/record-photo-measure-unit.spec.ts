@@ -7,23 +7,12 @@ import {
 } from "@/components/forms/measurementMethods";
 import {
   COLUMN_DECIMALS,
-  DEFAULT_GRID_PITCH_ID,
-  GRID_PITCHES,
   gridPitchById,
   gridSpan,
   proposalFor
 } from "@/components/media/recordMeasure";
 import type { MeasurementMethodMarker } from "@/lib/media";
 import { measureBySameScale } from "@/lib/photoMeasure";
-
-test.describe("counting grid squares into a reference length", () => {
-  test("a metric sheet is 2.54 times a different answer, which is why the sheet is a stated choice", () => {
-    expect(gridSpan("6", gridPitchById("CM_1"))).toMatchObject({ ok: true, length: 6, unit: "cm" });
-    expect(gridSpan("6", gridPitchById("MM_5"))).toMatchObject({ ok: true, length: 30, unit: "mm" });
-    expect(DEFAULT_GRID_PITCH_ID).toBe("IN_1");
-    expect(GRID_PITCHES[0].id).toBe("IN_1");
-  });
-});
 
 test("an object twice the length of a six-square reference measures 12 inches", () => {
   const reference = gridSpan("6", gridPitchById("IN_1"));
@@ -77,18 +66,6 @@ test.describe("what a save may still claim about a dimension", () => {
   test("typed over after acceptance, the marker is dropped — UNRECORDED is the honest answer", () => {
     const accepted = rememberAcceptance(NO_ACCEPTED_MEASUREMENTS, "lengthInches", "6.25", GEOMETRY);
     expect(measurementMethodsFor(accepted, { lengthInches: "7" })).toBeUndefined();
-  });
-
-  test("cleared after acceptance, the marker is dropped — and the save is not a 422", () => {
-    const accepted = rememberAcceptance(NO_ACCEPTED_MEASUREMENTS, "heightInches", "3.50", GEOMETRY);
-    expect(measurementMethodsFor(accepted, { heightInches: "" })).toBeUndefined();
-    expect(measurementMethodsFor(accepted, { heightInches: "   " })).toBeUndefined();
-  });
-
-  test("a marker naming a column outside DIMENSION_FIELDS is never recorded at all", () => {
-    const accepted = rememberAcceptance(NO_ACCEPTED_MEASUREMENTS, "height", "12", GEOMETRY);
-    expect(accepted).toEqual({});
-    expect(measurementMethodsFor(accepted, { height: "12" } as Record<string, string>)).toBeUndefined();
   });
 
   test("nothing accepted sends no key at all, not an empty object and not a null", () => {

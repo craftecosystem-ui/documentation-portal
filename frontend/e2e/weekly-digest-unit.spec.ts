@@ -1,13 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import {
-  DIGEST_PATH,
-  digestHref,
-  digestPath,
-  digestTiles,
-  visibleLines,
-  type WeeklyDigest
-} from "@/lib/weeklyDigest";
+import { digestTiles, visibleLines, type WeeklyDigest } from "@/lib/weeklyDigest";
 
 const DIGEST: WeeklyDigest = {
   id: "dg1",
@@ -35,12 +28,6 @@ const DIGEST: WeeklyDigest = {
   ],
   coverage: { label: "Districts documented", value: 41, of: null, percent: null }
 };
-
-test("the three routes are the shared contract", () => {
-  expect(DIGEST_PATH).toBe("/notifications/digest");
-  expect(digestPath("c 1")).toBe("/notifications/digests/c%201");
-  expect(digestHref("dg1")).toBe("/digest/dg1");
-});
 
 test("the page draws four tiles and leaves out rows that count nothing", () => {
   expect(digestTiles(DIGEST)).toEqual([

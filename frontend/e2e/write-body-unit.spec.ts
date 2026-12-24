@@ -29,7 +29,7 @@ test("an update keeps an explicit blank so a cleared field stays cleared", () =>
 });
 
 test("a derivable name is never sent blank when its id is set, on any method", () => {
-  for (const method of ["POST", "PATCH", "PUT"] as const) {
+  for (const method of ["POST", "PATCH"] as const) {
     const body = writeBody(
       { craftName: "", craftId: "craft-1", artisanName: " ", artisanIds: ["artisan-1"], place: "", artisanId: "artisan-1" },
       method

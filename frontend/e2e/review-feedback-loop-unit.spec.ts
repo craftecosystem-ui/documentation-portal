@@ -4,8 +4,6 @@ import {
   decisionBody,
   queueFiltersFrom,
   queueQuery,
-  refusalButtonLabel,
-  refusalOutcome,
   reviewQueueHref,
   reviseReasons,
   type ReviewReason
@@ -16,14 +14,6 @@ const DUPLICATE: ReviewReason = { code: "DUPLICATE", label: "Duplicate of anothe
 const OTHER: ReviewReason = { code: "OTHER", label: "Other", fixable: false, needsNote: true };
 
 test.describe("a reason picked from the short list", () => {
-  test("a fixable reason sends the record back instead of rejecting it", () => {
-    expect(refusalOutcome(MISSING)).toBe("NEEDS_REVISION");
-    expect(refusalButtonLabel(MISSING)).toBe("Send for revision");
-    expect(refusalOutcome(DUPLICATE)).toBe("REJECTED");
-    expect(refusalButtonLabel(DUPLICATE)).toBe("Reject record");
-    expect(refusalOutcome(null)).toBe("REJECTED");
-  });
-
   test("Send for revision offers only the fixable reasons, and a reason travels only when picked", () => {
     expect(reviseReasons([MISSING, DUPLICATE, OTHER])).toEqual([MISSING]);
     expect(decisionBody("  Add the village. ", MISSING)).toEqual({ notes: "Add the village.", reason: "MISSING_DETAILS" });

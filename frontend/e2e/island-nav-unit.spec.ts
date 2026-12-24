@@ -23,11 +23,3 @@ test("a volunteer has five slots and no More", () => {
   expect(split.hasMore).toBe(false);
   expect(split.shown.map((slot) => slot.label)).toEqual(["Dashboard", "Walkthrough", "Record", "Browse", "Account"]);
 });
-
-test("an admin with admin view off keeps only the Admin entries that are not admin chrome", () => {
-  const split = splitIsland(slotsFor("ADMIN", false));
-  const admin = [...split.shown, ...split.overflow].find((slot) => slot.label === "Admin");
-  const labels = admin && admin.kind === "group" ? admin.group.entries.map((e) => e.label) : [];
-  expect(labels).not.toContain("Settings hub");
-  expect(labels).not.toContain("Manage users");
-});

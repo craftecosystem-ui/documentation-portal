@@ -529,7 +529,7 @@ so the server and first client render agree and nothing flashes.
 - **The bar is fed from `visibleItems`**, the list the sheet draws, so it can offer nothing the
   sheet would not. Groups are `NAV_GROUPS`, an empty group is dropped before the count, and the
   current slot is the one holding the longest-base active entry's label.
-- **`e2e/island-nav-unit.spec.ts` mirrors `IslandBottomNavTest.kt` case for case.** A rule changed
+- **`e2e/island-nav-unit.spec.ts` and `IslandBottomNavTest.kt` hold the same rules.** A rule changed
   in one changes in the other, in the same release.
 - **The bar hides for the on-screen keyboard (`visualViewport` 150px short) and while search is
   open — never on scroll.** The header hides on scroll and is `inert` while hidden.
@@ -1138,14 +1138,11 @@ input, and no single-box code input — on any surface of either app, web or And
 
 #### This repo's notes
 
-**Held by tests, repo-wide.** Web `e2e/form-primitives-rule-unit.spec.ts` scans every `.tsx` under
-`app/` and `components/` and fails on a markup line that starts with `<select`, a native date input,
-`autoComplete="one-time-code"` anywhere but `OtpCodeInput`, a `? "On" : "Off"` / `: ON"` state word, or
-a `<DateField` outside `CalendarField`. Android `FormPrimitivesRuleTest` scans every `.kt` and fails on
+**Held by lint and tests, repo-wide.** `frontend/eslint.config.mjs` fails the lint on a plain `<select>`
+outside `components/ui/calendar.tsx` and on a native date input anywhere under `app/` and `components/`. Android `FormPrimitivesRuleTest` scans every `.kt` and fails on
 a bare `Switch(` outside `AppToggle.kt`, an `"On" else "Off"` / `: ON"` state word, or a
 `FieldDateField(` outside `DateTimeFields.kt`. Comment lines are skipped (they quote the old controls
-on purpose). `e2e/primitives-unit.spec.ts` and `PrimitivesTest.kt` additionally pin each converted
-surface. A checkbox used as a setting cannot be told from one choosing rows by a scan, so that half is
+on purpose). A checkbox used as a setting cannot be told from one choosing rows by a scan, so that half is
 held by review: **a checkbox chooses ROWS; a switch changes a SETTING.**
 
 | Job | Web (`components/ui/`) | Android (`ui/`) |
@@ -1241,7 +1238,7 @@ every Task-builder picker). Android's hand-rolled `DropdownMenu`/`ExposedDropdow
 - **When:** EVERY six-digit authenticator code — the sign-in challenge, two-step setup, turning
   two-step off, making new recovery codes, the first-password two-step step, a dataset-token code
   field, any admin flow, and (designer, behind its flag) the Aadhaar OTP.
-- **The rules (pinned by `e2e/primitives-unit.spec.ts` and `PrimitivesTest.kt`):**
+- **The rules:**
   1. EXACTLY six separate boxes; DIGITS ONLY — ASCII 0-9, everything else refused at the keystroke and
      stripped from whatever slips past (`onlyDigits`).
   2. Web boxes: `inputMode="numeric"`, `pattern="[0-9]*"`, the first carries
@@ -1682,7 +1679,7 @@ keyboard; inner controls keep their own clicks through `rowClickOpensRecord`), a
 `OpenableBlock`. A list remembers its search, page, funnel and scroll as a row opens and puts them
 back on Back (`useListReturn`, `lib/listReturn.ts`). The row action is labelled **Update**, never
 "Edit". A dashboard tile is one stretched link over the whole card (its primary action), with Update
-lifted above it as a separate link. `e2e/record-view-unit.spec.ts` pins all of it; Android's twin is
+lifted above it as a separate link. `e2e/record-view-unit.spec.ts` pins what is left of it after 2026-12-24 (the Update gates are the server's, `test_permission_matrix.py`); Android's twin is
 `ui/RecordOpen.kt` + `RecordOpenTest`.
 
 **Receiving side — always `useEditDeepLink` (`components/hooks/useEditDeepLink.ts`), never hand-rolled.**

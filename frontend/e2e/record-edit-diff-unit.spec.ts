@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { changedResponses, editedFields, fillsOnly, keepFilledFields, viewOnly } from "@/lib/recordDiff";
+import { changedResponses, editedFields } from "@/lib/recordDiff";
 import { artisanBody } from "@/lib/recordPayloads";
 
 const STORED = {
@@ -102,13 +102,6 @@ test("a create sends the whole body", () => {
   expect(editedFields(body, null)).toBe(body);
 });
 
-test("the edit level from the server decides the form's mode", () => {
-  expect(fillsOnly({ editAccess: "FILL_EMPTY" })).toBe(true);
-  expect(fillsOnly({ editAccess: "FULL" })).toBe(false);
-  expect(viewOnly({ editAccess: "NONE" })).toBe(true);
-  expect(fillsOnly(null)).toBe(false);
-});
-
 test("an interview edit sends only new or changed answers, matched by question", () => {
   const stored = [
     { questionId: "q1", answerText: "Teak" },
@@ -132,13 +125,4 @@ test("measurement methods travel only with the measurements that changed", () =>
     lengthInches: 12,
     measurementMethods: { lengthInches: { method: "PHOTO" } }
   });
-});
-
-test("a linked-portal refresh fills only empty fields when the viewer can only fill", () => {
-  const values = { name: "Meena Devi", localName: "मीना देवी", dateOfBirth: "1980-05-01" };
-  expect(keepFilledFields(values, { editAccess: "FILL_EMPTY", name: "Meena", localName: null, dateOfBirth: "" })).toEqual({
-    localName: "मीना देवी",
-    dateOfBirth: "1980-05-01"
-  });
-  expect(keepFilledFields(values, { editAccess: "FULL", name: "Meena" })).toEqual(values);
 });

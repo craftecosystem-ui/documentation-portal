@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import { CARD_ALPHABET, cardShortCode, parseArtisanCard } from "@/lib/artisanCard";
-import { maskedLast4, qrImageSrc, sheetRequestBody } from "@/lib/artisanCardApi";
+import { maskedLast4, qrImageSrc } from "@/lib/artisanCardApi";
 
 type Vectors = {
   alphabet: string;
@@ -47,15 +47,4 @@ test("the face masks Aadhaar to the last four, and the QR is shown as an image",
   expect(qrImageSrc('<svg xmlns="http://www.w3.org/2000/svg"/>')).toBe(
     "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E"
   );
-});
-
-test("a sheet names exactly one source, the workshop on this portal", () => {
-  expect(sheetRequestBody({ workshopId: "w1" }, "id1", true)).toEqual({
-    artisanIds: null,
-    workshopId: "w1",
-    size: "id1",
-    photo: true,
-    source: "WEB"
-  });
-  expect(sheetRequestBody({ artisanIds: ["a1", "a2"] }, "a6", false)).toMatchObject({ artisanIds: ["a1", "a2"], workshopId: null });
 });
