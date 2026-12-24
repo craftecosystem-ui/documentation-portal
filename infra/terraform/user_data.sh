@@ -98,9 +98,9 @@ mkdir -p /home/ubuntu/app/venvs
 chown -R ubuntu:ubuntu /home/ubuntu/app
 
 cpython=3.15.3
-pbs_release=20261211
-pbs_url=https://github.com/astral-sh/python-build-standalone/releases/download/20261211/cpython-3.15.3%2B20261211-x86_64-unknown-linux-gnu-install_only.tar.gz
-pbs_sha256=26f40486b03841eb86fe056e5e8d264b6f54d9ce7f6159dd50f81e37b5a7684d
+pbs_release=20261215
+pbs_url=https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz
+pbs_sha256=77d546b24ce1aa47a12680ce41ed6daab65f55777fe56de6592a1bab71dbe49f
 prefix="/opt/cpython/${cpython}+${pbs_release}"
 provenance="$(printf 'url=%s\nsha256=%s' "$pbs_url" "$pbs_sha256")"
 if [ "$(cat "$prefix/INSTALLED_FROM" 2>/dev/null)" != "$provenance" ]; then

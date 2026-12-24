@@ -4,7 +4,7 @@
 > API runs on a **t3.medium** (4 GiB since 8 Nov 2026, encrypted gp3) on **Ubuntu 26.04**, instance
 > `i-012eae3e379fbbeac`, reached with `aws ssm start-session` (no standing SSH; the deploy opens port
 > 22 for its own runner and closes it). The interpreter is **upstream CPython 3.15.3** from the pinned
-> python-build-standalone build `20261211` (3.15.2 from 0.0.7), releases are **blue/green** on ports 8000 and
+> python-build-standalone build `20261215` (3.15.2 from 0.0.7), releases are **blue/green** on ports 8000 and
 > 8001 (§13), and the release venv is built on the GitHub runner. The
 > pre-rebuild 24.04 t3.micro was stopped after the cut-over and terminated with its disk on
 > 17 Oct 2026. Sections that describe the 24.04 box, deadsnakes or Python 3.12 and 3.14 are the record
@@ -70,7 +70,7 @@ git clone <YOUR_REPO_URL> app && cd app/backend
 # python-build-standalone build (§9), NOT apt's python3.14. The last block of user_data.sh is
 # self-contained: it downloads the pin, refuses a wrong SHA-256, and unpacks into /opt/cpython.
 sed -n "/^# --- The API's interpreter/,\$p" ../infra/terraform/user_data.sh | sudo bash -euo pipefail
-/opt/cpython/3.14.8+20261009/bin/python3.14 -m venv .venv   # the directory that block printed; by hand
+/opt/cpython/3.15.3+20261215/bin/python3.15 -m venv .venv   # the directory that block printed; by hand
                                                            # a plain .venv, the deploy builds its own (§9)
 ./.venv/bin/python -m pip install -r requirements.lock && ./.venv/bin/python -m pip install --no-deps -e .
 PATH="$PWD/.venv/bin:$PATH" ./.venv/bin/python -m prisma generate
@@ -488,8 +488,8 @@ but glibc (`ldd`: libc, libm, libpthread, libdl, librt, libutil).
 
 | Path | What it is |
 |---|---|
-| `/opt/cpython/3.14.8+20261009` | The interpreter, owned by root, its standard library's bytecode compiled at install. Never changed in place: a new pin is a new directory beside it. A deploy deletes one only after a healthy restart, and only when no venv under `venvs/` or `slots/<port>/venv` runs on it. |
-| `/home/ubuntu/app/venvs/cpython-3.14.8+20261009-<16 hex>` | One venv per interpreter build and lock: the hex is the start of the lock's SHA-256. `.complete` inside it is written last (`python -VV`, then the interpreter's path); a directory without it is a build that did not finish and is rebuilt. A venv whose `bin/python` does not resolve to the pinned interpreter is refused, never reused. Owned by `ubuntu`, like everything under `/home/ubuntu/app`. |
+| `/opt/cpython/3.15.3+20261215` | The interpreter, owned by root, its standard library's bytecode compiled at install. Never changed in place: a new pin is a new directory beside it. A deploy deletes one only after a healthy restart, and only when no venv under `venvs/` or `slots/<port>/venv` runs on it. |
+| `/home/ubuntu/app/venvs/cpython-3.15.3+20261215-<16 hex>` | One venv per interpreter build and lock: the hex is the start of the lock's SHA-256. `.complete` inside it is written last (`python -VV`, then the interpreter's path); a directory without it is a build that did not finish and is rebuilt. A venv whose `bin/python` does not resolve to the pinned interpreter is refused, never reused. Owned by `ubuntu`, like everything under `/home/ubuntu/app`. |
 | `/home/ubuntu/app/slots/<port>/venv` | That port's own `cp -a` of the `venvs/` venv above, made by each release to that port, with its scripts' paths rewritten to the copy, and its own `.complete`. Since 2026-10-19 nothing is installed or generated into either: the runner built the `venvs/` one with its Prisma client, and its name carries the schema's hash (§14). |
 | `/home/ubuntu/app/backend/.venv` | A **symlink** to the live port's `slots/<port>/venv` (`/home/ubuntu/app/backend` is itself a link to the live port's tree, §13). The units run `.venv/bin/python`, so they never change when the venv does. |
 | `/home/ubuntu/app/venvs/py3.14-<16 hex>` | 24.04 box only: the venv the apt-based deploy built on the morning of 2026-10-09, on deadsnakes' `/usr/bin/python3.14`. The first deploy on the pinned interpreter switches away from it and names it in `venv-previous`, which keeps it until a later deploy moves on. |
@@ -516,7 +516,7 @@ lists none under `/usr/bin/python3.14`) and no apt-era commit will be deployed a
 `sudo rm /etc/apt/sources.list.d/deadsnakes-ubuntu-ppa-noble.sources && sudo apt-get update`, then
 purge deadsnakes' `python3.14` packages (`dpkg -l | grep 3.14` lists them).
 
-**Moving the pin** (a newer 3.14.x, or 3.15 once its blockers are gone):
+**Moving the pin** (a newer build, or a newer CPython patch):
 
 1. Take the newest python-build-standalone release that carries the version, and its `install_only`
    asset for `x86_64-unknown-linux-gnu`.
@@ -525,10 +525,11 @@ purge deadsnakes' `python3.14` packages (`dpkg -l | grep 3.14` lists them).
    `sha256sum` of a download, and `gh attestation verify <download> --repo astral-sh/python-build-standalone`,
    which checks the Sigstore-signed build provenance the project's own `release.yml` workflow attaches
    to every asset. That last one is the check that does not come from the same release page as the
-   asset: `20261009`'s asset passed it on 2026-10-09.
+   asset: `20261215`'s asset passed it on 2026-12-24.
 3. Change the four lines in `deploy-backend.yml`'s build step and at the end of
-   `infra/terraform/user_data.sh`, and `python-version` in `checks.yml`, and read the three back
-   to see they name the same build.
+   `infra/terraform/user_data.sh`, the asset id in `deploy-backend.yml`'s two fallback downloads
+   (`.assets[] | select(.name=="<asset>") | .id`), and `python-version` in `checks.yml`, and read
+   them back to see they name the same build.
 4. The next deploy installs the new build beside the old one, builds a venv on it (a new name, so the
    old venv is never reused), switches, and keeps the old venv as `venv-previous` — and with it the old
    interpreter, until a later deploy no longer needs either.
