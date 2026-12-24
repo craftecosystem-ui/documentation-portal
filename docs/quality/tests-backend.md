@@ -3057,17 +3057,23 @@ The levers:
 - A copy of a designer-portal test is deleted only when it is byte-identical and every module it reaches is the same in both portals and pinned in `shared/`. A copy whose path reaches a module this portal holds differently stays.
 - Banned kinds deleted: source-text reads, copy, mock-only, constants, framework behaviour and internal helpers.
 
-Counted with `count_tests.py`: 280 files and 1551 `def test_` before, 273 and 1358 after. Cases are the collected cases from the integration run before this pass, less the cases removed here.
+Counted with `count_tests.py`: 280 files and 1551 `def test_` before, 268 and 1330 after. Cases are the collected cases from the integration run before this pass, less the cases removed here.
 
 | | Files | Tests | Cases |
 |---|---:|---:|---:|
 | Before | 280 | 1551 | 2484 |
-| After | 273 | 1358 | 1972 |
+| After | 268 | 1330 | 1941 |
 
 Decided after review:
 
 - `test_record_update_precondition.py` keeps its two route checks: every update route takes `expectedUpdatedAt` out of the body, and asks it before the audit row is written. They read the route source, but no other test holds that order on these five routes.
 - `test_media_naming.py` stays. `naming.file_name` puts this portal's own `naming_portal.PORTAL` first in every name, and that module is not pinned, so the length fit in `test_a_long_name_keeps_its_tail_and_its_number` differs from the designer portal's.
+
+- Five copies of designer-portal tests are deleted because the designer-portal copies run the same pinned code:
+  - `test_data_explorer_memory.py` and `test_data_explorer_round5.py`. Everything they call is pinned in `shared/transcription.sha256`, and their portal-specific collaborators, `db` and `_browser`, are patched.
+  - `test_data_transcripts_paging.py`. `transcript_list` and `_folder_transcripts` are pinned route code, and `_browser`, `walk.manifest_files`, `db` and `withheld_ids` are patched.
+  - `test_data_transcripts_docx.py`. The only unpinned code on its path is `naming_portal`, through the download's file name, and none of its assertions depend on that prefix.
+  - `test_data_explorer_reach.py`. After the designer-portal cuts, its one test hands `reach.workshop_totals` a fake browser. This portal's own path, the real `data_browser` (which has no `_live`), is proved by `test_data_explorer_reach_db.py::test_every_by_workshop_folder_counts_what_its_zip_walk_holds` through `GET /api/data/tree`.
 
 Checks no test makes any more:
 
@@ -3090,12 +3096,12 @@ By area, with every deleted file and test and its reason:
 | Record writes, provenance, references and rich text | 11 | 10 | 69 | 61 | 145 | 120 |
 | Platform: idempotency, rate limits, proxies, request contract, releases and tool links | 28 | 27 | 124 | 103 | 194 | 165 |
 | AI features, dictation, transcript insights and media access | 25 | 25 | 124 | 118 | 163 | 129 |
-| Data explorer, data report routes, datasets, search and exports | 29 | 29 | 137 | 111 | 156 | 130 |
+| Data explorer, data report routes, datasets, search and exports | 29 | 24 | 137 | 83 | 156 | 99 |
 | Artisans, crafts, maps, geography and cross-portal | 37 | 34 | 163 | 139 | 326 | 271 |
 | Questionnaire | 34 | 32 | 174 | 143 | 183 | 152 |
 | Shared trees: transcription, data explorer units, field voices, questionnaire, archive | 31 | 31 | 255 | 208 | 469 | 375 |
 | Left to other lanes and the lane coordinator, or off limits this pass | 34 | 34 | 150 | 150 | 207 | 207 |
-| **Total, backend/tests** | **280** | **273** | **1551** | **1358** | **2484** | **1972** |
+| **Total, backend/tests** | **280** | **268** | **1551** | **1330** | **2484** | **1941** |
 
 ### Sign-in, passwords, two-step, providers and Aadhaar
 
@@ -3442,6 +3448,14 @@ Kept although slow:
 - `test_paid_ai_allowance_db.py::test_the_counters_live_in_the_database_and_survive_a_restart`: failing_first proof in FR too; app.core.db differs so the FR copy stays
 
 ### Data explorer, data report routes, datasets, search and exports
+
+Deleted files:
+
+- `test_data_explorer_memory.py`: FR copy of a byte-identical test of pinned transcription code (app.api.routes.data_explorer); DR copy runs (12 cases)
+- `test_data_explorer_reach.py`: byte-identical FR copy; after the DR cuts its one test hands reach.workshop_totals a fake browser and runs only code pinned in shared/transcription.sha256, and FR's own path (the real data_browser, which has no _live) is proved by test_data_explorer_reach_db.py::test_every_by_workshop_folder_counts_what_its_zip_walk_holds through GET /api/data/tree (5 cases)
+- `test_data_explorer_round5.py`: FR copy of a byte-identical test of pinned transcription code (counts.py); DR copy runs (8 cases)
+- `test_data_transcripts_docx.py`: FR copy of a byte-identical test of pinned transcription code (data_explorer route, transcript_export, transcript_pipeline, render); DR copy runs (3 cases)
+- `test_data_transcripts_paging.py`: FR copy of a byte-identical test of pinned transcription code (app.api.routes.data_explorer); DR copy runs (3 cases)
 
 Deleted tests:
 
