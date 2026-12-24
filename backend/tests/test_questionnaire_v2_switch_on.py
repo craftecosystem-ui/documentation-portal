@@ -634,6 +634,53 @@ def test_low_an_expired_intent_is_rearmed_never_closed_and_the_sweep_aborts_its_
 
 
 @needs_db
+def test_a_discarded_take_is_closed_only_by_its_uploader_or_an_admin_and_is_never_signed_or_filed_again(monkeypatch) -> None:
+    from app.questionnaire import recordings, sessions
+
+    async def go() -> None:
+        client = await connect()
+        patch_db(monkeypatch, client)
+        stubs = no_outside_calls(monkeypatch)
+        aborted = stubs["calls"]["aborted"]
+        ids = await seed(client)
+        s, _ = await sessions.create_session(session_create(ids, ids.artisans[:1]), ids.lead)
+        clip, old = f"gone-{ids.tag}", f"stale-{ids.tag}"
+        big = _presign(ids, s["id"], clip, sizeBytes=40_000_000, extension="wav", contentType="audio/wav")
+        upload = await recordings.multipart_create(big, ids.lead)
+
+        async def intent(key: str) -> dict:
+            rows = await client.query_raw('SELECT "closedAt", "multipartUploadId" FROM "MediaUploadIntent" WHERE "clientClipKey" = $1', key)
+            return rows[0]
+
+        with pytest.raises(HTTPException) as unknown:
+            await recordings.abandon(f"none-{ids.tag}", ids.lead)
+        assert unknown.value.status_code == 404
+        with pytest.raises(HTTPException) as stranger:
+            await recordings.abandon(clip, ids.prof)
+        assert stranger.value.status_code == 403
+        untouched = await intent(clip)
+        assert untouched["closedAt"] is None and untouched["multipartUploadId"] == upload["uploadId"] and aborted == []
+        assert (await recordings.abandon(clip, ids.lead))["abandoned"] is True
+        assert aborted == [(upload["objectKey"], upload["uploadId"])]
+        assert (await intent(clip))["closedAt"] is not None
+        assert (await recordings.abandon(clip, ids.admin))["abandoned"] is False and len(aborted) == 1
+        for sign in (recordings.presign, recordings.multipart_create):
+            with pytest.raises(HTTPException) as refused:
+                await sign(big, ids.lead)
+            assert refused.value.status_code == 404
+        with pytest.raises(HTTPException) as filed:
+            await recordings.complete(complete_request(upload["objectKey"], s["id"], clip=clip), ids.lead, client=client)
+        assert filed.value.status_code == 404 and "reason" not in filed.value.detail
+        await recordings.multipart_create(_presign(ids, s["id"], old, sizeBytes=40_000_000, extension="wav", contentType="audio/wav"), ids.lead)
+        await client.execute_raw("UPDATE \"MediaUploadIntent\" SET \"expiresAt\" = now() - interval '1 day' WHERE \"clientClipKey\" = $1", old)
+        assert (await recordings.abandon(old, ids.lead))["abandoned"] is False and len(aborted) == 1
+        assert (await intent(old))["closedAt"] is None
+        await client.disconnect()
+
+    run(go())
+
+
+@needs_db
 def test_low_continue_is_idempotent_and_join_checks_the_workshop_and_limits_guesses(monkeypatch) -> None:
     from app.questionnaire import sessions
     from app.questionnaire.schemas import ContinueRequest
