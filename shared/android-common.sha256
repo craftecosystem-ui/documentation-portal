@@ -24,7 +24,7 @@ a6605c256090d5e3cc35ef3c7f031ac87302882e824ed9ad2269e4bd8296817e  android/app/sr
 a48cd6d111d05be221bf851626fe2055f6b2fafb66dfe6490cb50b0c62acffb0  android/app/src/main/java/<pkg>/data/ScanDispatch.kt
 04c3932de7e76d08beaeba91ceb07437d241610146eeb78a71d909bf15b4361b  android/app/src/main/java/<pkg>/data/StagedObjects.kt
 61b237d1a395d9bbebebee9796b265e31e13528f0823c3a7db58d46886911936  android/app/src/main/java/<pkg>/data/StandardValues.kt
-5907b16c9626731621ca3bb46f6140d85d0c735acc7cb11b55a6b31838cf1686  android/app/src/main/java/<pkg>/data/StorageHttp.kt
+d201c6b09fb4f23404a688255ab3397aba86485805848b567ff74ed46e71b1b3  android/app/src/main/java/<pkg>/data/StorageHttp.kt
 a755d039e567c2de497d7a150c213e9c9b2e2ff66065c0a91e9766bb64ccf90b  android/app/src/main/java/<pkg>/data/TextFormat.kt
 fdbc3e537a52aebb930aa2d2cc89d14e78da28ba44133e3e8cf6f55fb2b46b0c  android/app/src/main/java/<pkg>/data/ToolArtisans.kt
 e143bc474a91b6c343433903da8762deca25cce713b011d234b38baab5ba7f5a  android/app/src/main/java/<pkg>/data/TranscriptInsightEditing.kt

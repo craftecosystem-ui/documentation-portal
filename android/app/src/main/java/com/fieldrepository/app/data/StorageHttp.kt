@@ -3,13 +3,18 @@ package com.fieldrepository.app.data
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
@@ -21,10 +26,10 @@ private const val STORAGE_CONNECT_SECONDS = 30L
 
 private const val STORAGE_CALLS_PER_HOST = 8
 
-object StorageHttp {
-    val client: OkHttpClient by lazy {
+object StorageHttp : Call.Factory {
+    private val base: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .dispatcher(Dispatcher().apply { maxRequestsPerHost = STORAGE_CALLS_PER_HOST })
+            .dispatcher(storageDispatcher())
             .retryOnConnectionFailure(true)
             .connectTimeout(STORAGE_CONNECT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(STORAGE_STALL_SECONDS, TimeUnit.SECONDS)
@@ -32,30 +37,57 @@ object StorageHttp {
             .build()
     }
 
+    private val bound = ConcurrentHashMap<Network, OkHttpClient>()
+
+    @Volatile
+    private var current: Network? = null
+
     private val following = AtomicBoolean(false)
+
+    override fun newCall(request: Request): Call = (current?.let(::boundTo) ?: base).newCall(request)
+
+    private fun boundTo(network: Network): OkHttpClient = bound.computeIfAbsent(network) {
+        base.newBuilder()
+            .dispatcher(storageDispatcher())
+            .connectionPool(ConnectionPool())
+            .socketFactory(network.socketFactory)
+            .dns { host -> network.getAllByName(host).toList() }
+            .build()
+    }
 
     fun followDefaultNetwork(context: Context) {
         if (!following.compareAndSet(false, true)) return
         val registered = attempt {
-            val manager = context.applicationContext.getSystemService(ConnectivityManager::class.java)
-            manager?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-                private var current: Network? = null
-
+            val manager = checkNotNull(context.applicationContext.getSystemService(ConnectivityManager::class.java))
+            current = manager.activeNetwork
+            manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    val previous = current
                     current = network
-                    if (previous != null && previous != network) restartUploads()
                 }
+
+                override fun onLost(network: Network) = lost(network)
             })
+            manager.registerNetworkCallback(
+                NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onLost(network: Network) = lost(network)
+                }
+            )
         }
         if (registered.isFailure) following.set(false)
     }
 
-    private fun restartUploads() {
-        client.dispatcher.runningCalls().filter { it.request().method == "PUT" }.forEach { it.cancel() }
-        client.connectionPool.evictAll()
+    private fun lost(network: Network) {
+        if (current == network) current = null
+        bound.remove(network)?.let { gone ->
+            gone.dispatcher.cancelAll()
+            gone.connectionPool.evictAll()
+        }
+        base.connectionPool.evictAll()
     }
 }
+
+private fun storageDispatcher() = Dispatcher().apply { maxRequestsPerHost = STORAGE_CALLS_PER_HOST }
 
 suspend fun Call.await(): Response {
     val call = this

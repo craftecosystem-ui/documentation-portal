@@ -216,15 +216,14 @@ Generous transport timeouts and `retryOnConnectionFailure(true)` for mobile data
 Storage calls use one client of their own (`StorageHttp` in `data/StorageHttp.kt`): 30 s to connect,
 then 60 s with no byte accepted or answered (`STORAGE_STALL_SECONDS`) before a part fails and is
 retried. There is no cap on a whole call: a 16 MiB part on a slow but live line can outlast any cap,
-and with parts resumable a stall costs one part at most. When the default network changes (mobile
-data to Wi-Fi), every storage upload in flight is cancelled and idle connections are dropped, so the
-part is sent again at once on the new network (`StorageHttp.followDefaultNetwork`). The price is
-the part in flight: each change of default network sends up to one part again, as much as 16 MiB,
-even when the old network could still have finished it. Cancelling only when an upload's own network
-is lost would keep that part, but the client cannot tell which network a running upload is on: it
-follows the default network, not each socket's, and a connection back in the pool stays on the
-network it was opened on. The rule stays, so an upload left on a network that is no longer the
-default never waits out the 60 s stall. Every storage call is cancellable (`Call.await`): a stopped
+and with parts resumable a stall costs one part at most. Each storage call is bound to the network
+that was the default when it started: its sockets and its name lookups go through that network, on a
+client kept for that network with a connection pool of its own (`StorageHttp.newCall`). When a
+network is lost, only the calls on it are cancelled and only its pooled connections are dropped, so
+those parts are sent again at once on the network that is up (`StorageHttp.followDefaultNetwork`).
+A change of default network while the old one is still up costs nothing: calls already running
+finish where they started, and new calls start on the new default. A network that stays up but stops
+carrying bytes is left to the 60 s stall. Every storage call is cancellable (`Call.await`): a stopped
 job or a closed screen ends the part in flight.
 
 ### 2.5 Offline outbox
@@ -544,7 +543,7 @@ claim all behave exactly as before, and the files are handed over only if the sa
 | Per-part re-presigning on expiry | **yes (new)** — see §2.3 | **yes (new)** |
 | Parallel files with a concurrency cap | **yes (new, 3)** | **yes (new, 3)** |
 | Stall watchdog instead of a flat timeout | **yes (new)** — 60 s per write or read, no call cap, see §2.4 | **yes (new)** |
-| Retry a part at once when the default network changes | **yes (new)** — see §2.4 | no |
+| Retry a part at once when the network it was sent on is lost | **yes (new)** — see §2.4 | no |
 | Safe-request retry on 502/503/504 | yes | **yes (new)** |
 | Retriable, idempotent `/complete` | server-side | **yes (new, client too)** |
 | Content checksum | **yes (new)** — see §2.8 | **yes (new)** |

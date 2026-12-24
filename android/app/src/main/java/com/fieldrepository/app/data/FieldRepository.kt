@@ -290,7 +290,7 @@ class FieldRepository(
     private val api: FieldRepositoryApi,
     private val tokenStore: TokenStore
 ) {
-    private val storageClient = StorageHttp.client
+    private val storageClient = StorageHttp
 
     private val offlineJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val completeJson = Json { ignoreUnknownKeys = true; explicitNulls = false }

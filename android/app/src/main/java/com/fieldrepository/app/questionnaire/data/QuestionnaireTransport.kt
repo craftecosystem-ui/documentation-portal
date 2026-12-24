@@ -25,7 +25,7 @@ class QuestionnaireTransport(
     private val formIdOf: suspend (String) -> String? = { it }
 ) : SessionTransport {
 
-    private val storage = StorageHttp.client
+    private val storage = StorageHttp
 
     private suspend fun <T> call(block: suspend () -> T): T = try {
         block()
