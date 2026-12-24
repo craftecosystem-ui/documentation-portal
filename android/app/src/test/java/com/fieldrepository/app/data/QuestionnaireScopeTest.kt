@@ -63,22 +63,6 @@ class QuestionnaireScopeTest {
     }
 
     @Test
-    fun `no scope sends no workshop parameter at all`() {
-        val api = api()
-        runBlocking {
-            repository(api).interviews(EVERY_WORKSHOP)
-            repository(api).interviews(emptyList())
-            repository(api).interviews(listOf("", "   "))
-        }
-
-        assertEquals(3, sent.size)
-        sent.forEach { url ->
-            assertNull("workshopIds must be absent, not empty: $url", url.queryParameter("workshopIds"))
-            assertNull("workshopId must be absent, not empty: $url", url.queryParameter("workshopId"))
-        }
-    }
-
-    @Test
     fun `the sibling lookup asks by artisan and never by workshop`() {
         runBlocking { repository(api()).interviewsForArtisan("a1") }
 

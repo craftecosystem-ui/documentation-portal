@@ -17,7 +17,7 @@ and both clients use the legacy `GET /api/search` exactly as before (§6).
 | Android | `ui/AppSearch.kt`, `ui/AppSearchSources.kt`, `ui/RemoteRecordScreen.kt`, `data/UnifiedSearch.kt` |
 | Schema | `20261025090000_search_document` |
 | Operator script | `backend/scripts/search_reindex.py` |
-| Tests | `backend/tests/test_search_index_builders.py`, `test_search_triggers.py`, `test_search_unified.py`, `test_search_embeddings.py`, `test_cross_portal_search_peer.py`, `test_cross_portal_search_caller.py`, `test_cross_portal_shared_modules.py`; `frontend/e2e/unified-search-unit.spec.ts`, `remote-record-unit.spec.ts`; `AppSearchTest.kt`, `UnifiedSearchParsingTest.kt` |
+| Tests | `backend/tests/test_search_index_builders.py`, `test_search_triggers.py`, `test_search_unified.py`, `test_search_embeddings.py`, `test_cross_portal_search_peer.py`, `test_cross_portal_search_caller.py`, `test_cross_portal_shared_modules.py`; `frontend/e2e/unified-search-unit.spec.ts`, `remote-record-unit.spec.ts`; `UnifiedSearchParsingTest.kt` |
 
 ---
 

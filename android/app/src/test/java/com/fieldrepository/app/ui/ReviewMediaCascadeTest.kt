@@ -1,9 +1,6 @@
 package com.fieldrepository.app.ui
 
-import com.fieldrepository.app.data.BulkApproveResponse
-import com.fieldrepository.app.data.PendingReviewDto
 import com.fieldrepository.app.data.QueuedReviewDecision
-import com.fieldrepository.app.data.RecordMediaReviewDto
 import com.fieldrepository.app.data.isUnanswered
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -17,17 +14,6 @@ import retrofit2.Response
 
 class ReviewMediaCascadeTest {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
-
-    @Test
-    fun `the wire carries the counts, and an older server's answer still decodes`() {
-        val row = json.decodeFromString<PendingReviewDto>("""{"recordType":"artisan","id":"a1","label":"Ramesh","pendingMediaCount":4}""")
-        assertEquals(4, row.pendingMediaCount)
-        assertEquals(0, json.decodeFromString<PendingReviewDto>("""{"recordType":"artisan","id":"a1","label":"R"}""").pendingMediaCount)
-        assertEquals(5, json.decodeFromString<BulkApproveResponse>("""{"approved":2,"mediaApproved":5}""").mediaApproved)
-        val media = json.decodeFromString<RecordMediaReviewDto>("""{"approvesWith":3,"rejectable":["m1","m2"]}""")
-        assertEquals(3, media.approvesWith)
-        assertEquals(listOf("m1", "m2"), media.rejectable)
-    }
 
     @Test
     fun `a queued decision survives the outbox's round trip`() {

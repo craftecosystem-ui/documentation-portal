@@ -524,3 +524,92 @@ Paths are under `android/core-*/src/test/java/com/offlinetracer/*/`, shown as `c
 
 - `core-export/Fixtures.kt`: Used by PngEncoderTest (image), PdfWriterTest and EpsWriterTest (document, emptyDocument); keeps core-export with tests
 - `core-models/StageSummary.kt`: Used by ModelConformanceTest
+
+## Second pass, 2026-12-24
+
+A second cut over the app tests, by the levers in the 2026-12-24 brief: client copies of rules the server enforces (role predicates, refusal wording, validation the server repeats), exhaustive variants cut to the boundary cases, decodes that only exercise `ignoreUnknownKeys` or an older server, UI state and copy, source-text reads, and a test held twice where the code under test is pinned identical in both portals by `shared/android-common.sha256`. No kept test was edited; tests and whole files were only removed, with the private helpers and imports that lost their last use. The trace engine modules were not touched.
+
+`@Test` annotations counted by `count_tests.py`, which misses an annotation that shares a line with `@QFeature`, as it did before.
+
+| Area | Files before | Tests before | Files after | Tests after |
+|---|---:|---:|---:|---:|
+| app JVM unit (src/test) | 186 | 553 | 164 | 471 |
+| app instrumented (src/androidTest) | 43 | 97 | 41 | 95 |
+
+What else this pass changed:
+
+- Duplicates of shared code: where a test here and its designer-portal twin exercise a file pinned identical in both portals, the copy with fewer cases went. Deleted here: `ManifestStreamTest`, `data/PlaceSearchParityTest` (with its fixture `src/test/resources/placeSearchParity.json`, byte-identical to designer-portal's), `data/RequestGateTest`, `data/StandardValuesParityTest` and `data/ToolScopeParityTest`. Kept here and deleted in designer-portal: `ui/DimensionUnitsTest`, `data/TranscriptInsightEditingTest` (which now alone carries H1) and `ui/SearchReachTest`. `data/ArtisanFormContractTest.kt` and `data/NamingTest.kt` stay in both portals because backend tests require both copies; `data/PasswordChangeRequiredTest`, `data/ScanDispatchTest` and `data/CoverageMathTest` stay in both because each drives this portal's own wiring or fixture.
+- Shared trees: the explorer and questionnaire files under the two "copied from designer-portal" headings below were changed in designer-portal and copied here with its `scripts/explorer_android.py --to` and `scripts/sync_questionnaire.py --to`, which rewrote both manifests.
+- `ui/PasswordSetupCopyTest.kt` also lost `answer`, a private helper no test used before this pass.
+- `docs/AI_FEATURES.md` no longer gives the path of the deleted `data/TranscriptInsightsDtoTest.kt`; `docs/SEARCH.md` no longer lists `AppSearchTest.kt`; `docs/QA_AUDIT.md` notes that `WalkthroughStepsTest` and `RecordDictationParityTest` are gone.
+- `ui/RecordSwitcherTest.kt` also lost its companion object, whose one constant only the removed web-source test used.
+- `android/app/src/main/java/com/fieldrepository/app/ui/RecordDictationFields.kt` still names `RecordDictationParityTest.WEB_ONLY_TODAY` in a string. That is production code, which this pass does not edit.
+- Feature markers: every `@QFeature` id carried by an Android test before this pass is still carried by one (77 ids across both portals). `forms/FormsLibraryTest.kt`, `forms/FormAuthoringTest.kt` and `forms/WorkbookTest.kt` keep their role cases because those carry feature markers.
+- The four source-text guards of the owner's control rules, `ui/FormPrimitivesRuleTest.kt`, `ui/StaticControlsSourceTest.kt`, `ui/StaticCheckboxSourceTest.kt` and `ui/ProgressIndicatorSourceTest.kt`, stay as four classes. Folding them saves three small classes of compile time, and the merge needs one source-root helper in place of three different ones, which cannot be compiled here.
+- Instrumented: no class of this portal's own went. The shot boards are owner-mandated, and this pass did not review them for duplicate shots; the classes named by `android-emulator.yml`, `design-fidelity.yml`, `scripts/ci/interview_device.sh` and `android/scripts/stack-proof.sh` stay whole; each package the emulator's "Run the UI test packages" step runs (`ui`, `questionnaire`, `forms`, `explorer`, `language`) still holds a test. The `transcript` package that step also runs has held no instrumented test since the first pass.
+
+### App JVM unit tests
+
+Deleted, 19 files and 44 tests:
+
+- `ManifestStreamTest.kt` (3): ManifestStream.kt is pinned identical in both portals by shared/android-common.sha256; designer-portal's data/ManifestStreamTest holds these three cases plus two.
+- `ScreenRestoreTest.kt` (2): Which screen reopens after process death is navigation state; deleted in both portals.
+- `data/PickerLookupBenchmarkTest.kt` (1): A typed term and load-more reaching the server; ServerSearchTest covers the same paging and search.
+- `data/PlaceSearchBiasTest.kt` (1): An edge variant of place-search URL building; designer-portal's PlaceSearchParityTest pins every URL against the web's fixture. Deleted in both portals.
+- `data/PlaceSearchParityTest.kt` (2): PlaceSearch.kt is pinned identical in both portals by shared/android-common.sha256 and this file was byte-identical to designer-portal's, against a byte-identical fixture; designer-portal keeps it.
+- `data/RecordEditAccessTest.kt` (2): Client copy of the server's FILL_EMPTY edit-access rule; the backend enforces and tests edit access. Deleted in both portals.
+- `data/RequestGateTest.kt` (3): RequestGate.kt is pinned identical in both portals by shared/android-common.sha256; designer-portal's RequestGateTest holds the same three cases.
+- `data/StandardValuesParityTest.kt` (3): StandardValues.kt, standard_values.json and shared/standard-values-vectors.json are identical in both portals and this file was byte-identical to designer-portal's, which keeps it.
+- `data/ToolScopeParityTest.kt` (1): ToolArtisans.kt is pinned identical in both portals and this file was byte-identical to designer-portal's, against the same shared/tool-scope-vectors.json; designer-portal keeps it.
+- `data/TranscriptInsightsDtoTest.kt` (1): One decode of a hand-written insight answer with ignoreUnknownKeys; framework behaviour. Deleted in both portals.
+- `data/WeeklyDigestPreferenceTest.kt` (1): Decode of a preference answer; trivial wire mapping. Deleted in both portals.
+- `data/WorkshopMappingCountsTest.kt` (1): One decode of a counts answer; trivial wire mapping.
+- `ui/AppSearchTest.kt` (2): Group capping and a client copy of the role menu; UI and a server-enforced rule. Deleted in both portals.
+- `ui/ContentAdminTest.kt` (1): Client copy of the server's content-admin set; the backend tests the set.
+- `ui/DataSearchRulesTest.kt` (3): Result routing and a decode tolerance; the unified search decode is UnifiedSearchParsingTest. Deleted in both portals.
+- `ui/FormAuthoringTest.kt` (7): Client copy of the server's form edit and take or session delete rules per role; the backend refuses and tests them.
+- `ui/RecordDangerZoneTest.kt` (2): Client copy of the content-admin delete gate; the backend refuses deletes and tests it. Deleted in both portals.
+- `ui/RecordDictationParityTest.kt` (7): Reads MainActivity.kt and the web's TSX forms as text to compare microphone wiring; a source-text test.
+- `ui/RecordOpenTest.kt` (1): Client copy of the manager rank the server's PATCH needs; the backend refuses and tests it.
+
+Trimmed, 32 tests from 19 files:
+
+- `data/CraftCatalogueTest.kt` (-1): a matching variant of the search happy path, as in designer-portal. Removed: `free text resolves only to exactly one craft`.
+- `data/CrossPortalHandsetTest.kt` (-1): a trivial decode; the consent and the accept body stay. Removed: `theWireShapesDecode`.
+- `data/ImageModelsTest.kt` (-2): ignoreUnknownKeys and a route constant. Removed: `theListingParsesWithUnknownFieldsIgnored`; `theRoutePathsAreBareSegmentsUnderModelArtifacts`.
+- `data/PhotoMeasureTest.kt` (-1): a resolution variant of the exact-scale case. Removed: `at real handset resolution the rectified length is still exact`.
+- `data/QuestionnaireScopeTest.kt` (-1): the empty baseline. Removed: `no scope sends no workshop parameter at all`.
+- `data/RefusalSentenceTest.kt` (-2): old-server and shape variants; the server's own sentence and the tray stay. Removed: `an old server's pydantic list names the field it refused`; `a string detail and an object detail still read as before`.
+- `ui/AccessRosterTest.kt` (-4): a client copy of the server's grant rule and refusal wording; reaching the last queue page stays. Removed: `an admin cannot offer a tier above their own`; `the master admin may mint anything, highest first`; `the pending refusal reaches the screen instead of HTTP 403 Forbidden`; `a refused person and a suspended person get different answers`.
+- `ui/AccountRecoveryCopyTest.kt` (-1): old-server compatibility. Removed: `an older server reads a provider account with no password stamp as password-less`.
+- `ui/AddPersonCopyTest.kt` (-3): a client copy of the server's rank rule for account creation, as in designer-portal. Removed: `an admin creates strictly below their own rank and never another admin`; `only the master admin is offered admin, and nobody is offered master admin`; `a professor is offered only the tiers below professor`.
+- `ui/CameraStepTest.kt` (-1): a trivial mapping; the shipped cancelled-bind regression stays. Removed: `a_failure_is_no_camera`.
+- `ui/PasswordSetupCopyTest.kt` (-1): a boolean read of a server flag. Removed: `only a true flag gates`.
+- `ui/PrimitivesTest.kt` (-3): validation the server repeats, input widget behaviour and old-server decode; the verified-code switch stays. Removed: `a code is exactly six ascii digits`; `a pasted or autofilled code fills every box and replaces a half-typed one`; `the status decodes pending and an older server reads as not pending`.
+- `ui/QuestionnaireEditRevealTest.kt` (-1): which sections open; UI, as in designer-portal. Removed: `a section the record answers is opened, and its neighbour is not`.
+- `ui/RecordProseTest.kt` (-3): a reading variant and the dictation tables; storing, reopening and the corrupt-document case stay. Removed: `only a blocks object is read as a document`; `the closed vocabularies, the calendars, the measurements and the identity numbers are excluded by name`; `recordDictates fails closed on a column nobody has classified`.
+- `ui/RecordSwitcherTest.kt` (-1): reads frontend/lib/recordEditHref.ts as text. Removed: `the web declares the same record kinds in the same order`.
+- `ui/ReviewFeedbackTest.kt` (-1): old-server decode. Removed: `the new answers decode, and an older server's answers still do`.
+- `ui/ReviewMediaCascadeTest.kt` (-1): old-server decode; the queued decision cases stay. Removed: `the wire carries the counts, and an older server's answer still decodes`.
+- `ui/TaskReviewTest.kt` (-3): button order, old-server decode and a trivial decode. Removed: `a submission offers approval first and sending back beside it`; `a server that has never heard of the review state still decodes`; `the summary card decodes from the endpoint's own shape`.
+- `ui/TranscriptionSettingsTest.kt` (-1): a trivial decode. Removed: `theServerShapeDecodes`.
+
+### Shared-tree unit tests, copied from designer-portal
+
+Deleted, 3 files and 3 tests:
+
+- `explorer/ExplorerOverviewReviewTest.kt` (1): One decode of a hand-written overview answer; trivial wire mapping.
+- `explorer/ExplorerSortTest.kt` (1): Decode of the applied sort and offered keys; X1 is still carried by ExplorerLinksTest and ExplorerScreenUiTest.
+- `questionnaire/ui/ReadViewRulesTest.kt` (1): Client copy of the server's approve gate; B27 is still carried by QuestionnaireRoutesTest.
+
+Trimmed, 3 tests from 2 files:
+
+- `explorer/ExplorerEngineTest.kt` (-2): conversion fallback variants; X11 stays on the failed-conversion case. Removed: `a conversion answered by a redirect to the stored original keeps the original's name`; `after a broken conversion the original is asked for as the original`.
+- `explorer/ExplorerPartsTest.kt` (-1): cell formatting; X6 stays on ExplorerTablesStateTest and the device tests. Removed: `table cells read as text and a csv names its sheet`.
+
+### App instrumented tests, copied from designer-portal
+
+Deleted, 2 files and 2 tests:
+
+- `explorer/ReportOptionsSheetUiTest.kt` (1): Counts and a one-tap button on the report sheet; UI. X6 stays on ExplorerScreenUiTest and ExplorerTablesStateTest. Deleted in both portals.
+- `questionnaire/ReviewScreenUiTest.kt` (1): The review screen's summary on a device; UI, and InterviewShotsTest still draws the review and carries Q6. Deleted in both portals.

@@ -1,10 +1,5 @@
 package com.fieldrepository.app.ui
 
-import com.fieldrepository.app.data.BulkApproveResponse
-import com.fieldrepository.app.data.DashboardStatsMine
-import com.fieldrepository.app.data.LatestReviewAnswerDto
-import com.fieldrepository.app.data.PendingReviewDto
-import com.fieldrepository.app.data.ReturnedListDto
 import com.fieldrepository.app.data.ReviewActionRequest
 import com.fieldrepository.app.data.ReviewReasonDto
 import kotlinx.serialization.encodeToString
@@ -16,32 +11,6 @@ import org.junit.Test
 
 class ReviewFeedbackTest {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
-
-    @Test
-    fun `the new answers decode, and an older server's answers still do`() {
-        val latest = json.decodeFromString<LatestReviewAnswerDto>(
-            """{"status":"NEEDS_REVISION","canReview":false,"needsAdminApproval":false,
-               "review":{"status":"NEEDS_REVISION","notes":"Add the village","reasonLabel":"Missing details","reviewerName":"Dr Rao"}}"""
-        )
-        assertEquals("Add the village", latest.review?.notes)
-        val mine = json.decodeFromString<ReturnedListDto>(
-            """{"items":[{"recordType":"artisan","id":"a1","label":"Ramesh","status":"REJECTED"}],"total":1,
-               "counts":{"NEEDS_REVISION":0,"REJECTED":1}}"""
-        )
-        assertEquals(1, mine.counts.rejected)
-        val row = json.decodeFromString<PendingReviewDto>(
-            """{"recordType":"artisan","id":"a1","label":"Ramesh","resubmitted":true,"previousReview":{"notes":"Fix it"}}"""
-        )
-        assertTrue(row.resubmitted)
-        assertEquals("Fix it", row.previousReview?.notes)
-        val old = json.decodeFromString<PendingReviewDto>("""{"recordType":"artisan","id":"a1","label":"Ramesh"}""")
-        assertFalse(old.resubmitted)
-        assertEquals(0, json.decodeFromString<DashboardStatsMine>("""{"totalArtisans":2}""").sentBack)
-        val bulk = json.decodeFromString<BulkApproveResponse>(
-            """{"results":[{"recordType":"artisan","id":"a1","outcome":"APPROVED"}],"approved":1,"failed":0}"""
-        )
-        assertEquals(1, bulk.approved)
-    }
 
     private val missing = ReviewReasonDto("MISSING_DETAILS", "Missing details", fixable = true)
     private val duplicate = ReviewReasonDto("DUPLICATE", "Duplicate of another record")

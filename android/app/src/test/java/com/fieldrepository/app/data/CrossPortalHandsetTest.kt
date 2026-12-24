@@ -29,16 +29,4 @@ class CrossPortalHandsetTest {
         val answers = AnswerDrafts.answersToAccept(pending, mapOf("q2" to "Edited"))
         assertEquals(listOf("As drafted", "Edited"), answers.map { it.answerText })
     }
-
-    @Test
-    fun theWireShapesDecode() {
-        val list = json.decodeFromString(
-            AnswerDraftListDto.serializer(),
-            """{"items":[{"id":"d1","questionId":"q1","sectionId":"s1","draftText":"x","status":"PENDING","provider":"anthropic"}],"transcripts":[{"id":"m1","name":"a.webm"}]}""",
-        )
-        assertEquals("q1", list.items.single().questionId)
-        val response = json.decodeFromString(InterviewResponseDto.serializer(), """{"questionId":"q1","answerOrigin":"MACHINE_SUGGESTED"}""")
-        assertEquals("MACHINE_SUGGESTED", response.answerOrigin)
-        assertNull(json.decodeFromString(InterviewResponseDto.serializer(), """{"questionId":"q1"}""").answerOrigin)
-    }
 }

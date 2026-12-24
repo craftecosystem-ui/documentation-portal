@@ -7,7 +7,6 @@ import com.fieldrepository.app.ui.richtext.RichDoc
 import com.fieldrepository.app.ui.richtext.RichSpan
 import com.fieldrepository.app.ui.richtext.richTextOpsSelfCheck
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,73 +54,11 @@ class RecordProseTest {
     }
 
     @Test
-    fun `only a blocks object is read as a document`() {
-        assertFalse(looksLikeRichDocument("{note} the warp is sized"))
-        assertFalse(looksLikeRichDocument("{\"note\": \"blocks are mentioned here\"}"))
-        assertFalse(looksLikeRichDocument("true"))
-        assertTrue(looksLikeRichDocument("{\"blocks\":[]}"))
-
-        val prose = "{note} the warp is sized"
-        assertEquals(prose, recordStoredFromDoc(recordDocFromStored(prose)))
-    }
-
-    @Test
     fun `a corrupt document is read as the text it is rather than as nothing`() {
         val truncated = "{\"blocks\": [{\"kind\": \"PARA"
         val doc = recordDocFromStored(truncated)
         assertTrue(doc.blocks.isNotEmpty())
         assertTrue(doc.blocks.first().text.contains("blocks"))
-    }
-
-    @Test
-    fun `the closed vocabularies, the calendars, the measurements and the identity numbers are excluded by name`() {
-        val mustBeExcluded = mapOf(
-            RecordFormKind.ARTISAN to listOf(
-                "dateOfBirth", "experienceYears", "phone", "email", "aadhaarNumber",
-                "pehchanCardAvailable", "pehchanCardNumber", "dos", "donts", "gender",
-                "craftId", "status",
-                "craftStartDate", "experienceMonths",
-            ),
-            RecordFormKind.PRODUCT to listOf(
-                "lengthInches", "breadthInches", "heightInches", "costOfMaking", "sellingPrice",
-                "productType", "marketDemand",
-            ),
-            RecordFormKind.TOOL to listOf(
-                "yearsInUse", "height", "width", "lengthInches", "breadthInches", "thickness",
-                "weight", "radius", "replacementCost", "maker", "traditionType",
-                "heightInches",
-            ),
-            RecordFormKind.WORKSHOP to listOf("startDate", "endDate", "date", "workshopType"),
-            RecordFormKind.PROCESS to listOf(
-                "preProcessAvailable", "artisanId", "productId", "notes", "stepType", "stepSortOrder",
-            ),
-            RecordFormKind.LOCATION to listOf(
-                "state", "district", "pincode", "latitude", "longitude", "placeName",
-                "locationAddress", "subjectLatitude", "subjectLongitude",
-            ),
-        )
-        for ((kind, columns) in mustBeExcluded) {
-            for (column in columns) {
-                assertFalse(
-                    "`$kind.$column` has gained a microphone. It is a closed vocabulary, a calendar, " +
-                        "a measurement, a price or a regulated identity number, and a recogniser " +
-                        "answers all five with words the column cannot hold",
-                    recordDictates(kind, column),
-                )
-                assertTrue(
-                    "`$kind.$column` is no longer in RECORD_NOT_DICTATED, so the argument against " +
-                        "dictating it has been deleted rather than answered",
-                    RECORD_NOT_DICTATED.getValue(kind).containsKey(column),
-                )
-            }
-        }
-    }
-
-    @Test
-    fun `recordDictates fails closed on a column nobody has classified`() {
-        assertFalse(recordDictates(RecordFormKind.PRODUCT, "colourway"))
-        assertFalse(recordDictates(RecordFormKind.ARTISAN, "localname"))
-        assertFalse(recordDictates(RecordFormKind.CRAFT, ""))
     }
 
     @Test

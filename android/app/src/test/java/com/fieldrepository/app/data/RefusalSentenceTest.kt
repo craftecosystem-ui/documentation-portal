@@ -21,32 +21,11 @@ class RefusalSentenceTest {
             """"message":"Craft name can't be empty.","code":"validation_failed"}"""
 
     @Test
-    fun `an old server's pydantic list names the field it refused`() {
-        val failure = http(422, oldPydanticCraftName).apiFailure("Unable to save tool")
-        assertEquals("Craft name: String should have at least 1 character.", failure.message)
-        assertEquals(listOf("craftName"), failure.fields)
-    }
-
-    @Test
     fun `a new server's validation sentence is shown as written`() {
         val failure = http(422, newValidationShape).apiFailure("Unable to save tool")
         assertEquals("Craft name can't be empty.", failure.message)
         assertEquals(listOf("craftName"), failure.fields)
         assertEquals("Craft name can't be empty.", http(422, newValidationShape).userMessage("Unable to save tool"))
-    }
-
-    @Test
-    fun `a string detail and an object detail still read as before`() {
-        assertEquals("Record not found here", http(404, """{"detail":"Record not found here"}""").userMessage("x"))
-        assertEquals(
-            "Giriraj Prasad already holds that Aadhaar",
-            http(409, """{"detail":{"code":"artisan_identity_conflict","message":"Giriraj Prasad already holds that Aadhaar"}}""")
-                .userMessage("x"),
-        )
-        assertEquals(
-            "artisan_identity_conflict",
-            http(409, """{"detail":{"code":"artisan_identity_conflict","message":"m"}}""").apiFailure("x").code,
-        )
     }
 
     @Test

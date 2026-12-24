@@ -97,7 +97,8 @@ real device.
 
 **What those 526 cases are and are not.** They are JVM unit tests: pure functions, request/response
 mapping, and a family of suites that read the app's own source off disk and assert about it
-(`QuestionnaireFormWiringTest`, `WalkthroughStepsTest`, `RecordDictationParityTest`). That last kind
+(`QuestionnaireFormWiringTest`, `WalkthroughStepsTest`, `RecordDictationParityTest`; the last two were
+removed in the 2026-12-13 and 2026-12-24 test prunes). That last kind
 is unusual and worth naming, because it is easy to over-read: it proves a field is passed to a
 request builder and a label is written at a call site, **not** that the screen draws, that a tap
 works, or that anything reaches a server. The gap it closes is real — a control that renders and

@@ -4,7 +4,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -41,13 +40,6 @@ class CraftCatalogueTest {
         val all = CraftCatalogueCache.search(catalogue, "")
         assertEquals(455, all.size)
         assertEquals(36, CraftCatalogueCache.group(catalogue, all).size)
-    }
-
-    @Test
-    fun `free text resolves only to exactly one craft`() {
-        assertEquals("Kutch-Ajrakh", CraftCatalogueCache.findByText(catalogue, "kutch ajrakh")?.slug)
-        assertNull(CraftCatalogueCache.findByText(catalogue, ""))
-        assertNull(CraftCatalogueCache.findByText(catalogue, "Portrait, Jammu, Jammu & Kashmir"))
     }
 
     @Test

@@ -21,24 +21,6 @@ class TranscriptionSettingsTest {
     }
 
     @Test
-    fun theServerShapeDecodes() {
-        val body = """{"paused":true,"providers":[{"id":"muse","name":"Meta Muse","enabled":false,"configured":false,"inChain":false,"pricePerHourUsd":0.6}],
-            "window":{"enabled":false,"start":"02:00","end":"05:00","timezone":"Asia/Kolkata"},"mode":"QUEUE",
-            "queue":{"QUEUED":3,"FAILED":1},"usage":[{"provider":"muse","dayMinutes":0,"daySpendUsd":0,"monthMinutes":12.5,"monthSpendUsd":0.13}],
-            "cooldowns":[{"provider":"muse","keyRef":"k","until":"2026-10-18T10:00:00Z","consecutive":2}],
-            "budgets":[{"provider":"muse","period":"MONTH","minutesCap":600,"spendCapUsd":null}],
-            "failures":[{"provider":"muse","outcome":"THROTTLED","httpStatus":429,"mediaFileId":"m","at":"2026-10-18T09:00:00Z"}]}"""
-        val state = json.decodeFromString(TranscriptionStateDto.serializer(), body)
-        assertEquals("3 queued · 1 failed", transcriptionQueueLine(state))
-        assertEquals(600, transcriptionMonthBudget(state, "muse"))
-        assertEquals("Busy", transcriptionOutcomeWords(state.failures.single().outcome))
-        assertEquals(
-            "No key · Busy until X · 12.5 min this month · \$0.13",
-            transcriptionProviderStatus(state, state.providers.single()) { "X" }
-        )
-    }
-
-    @Test
     fun switchingAProviderSendsTheWholeDisabledList() {
         assertEquals(listOf("deepgram", "muse"), transcriptionDisabledAfter(providers, "deepgram", false))
         assertEquals(emptyList<String>(), transcriptionDisabledAfter(providers, "muse", true))

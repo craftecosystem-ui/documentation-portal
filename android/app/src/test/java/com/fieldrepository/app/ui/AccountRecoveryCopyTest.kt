@@ -35,15 +35,6 @@ class AccountRecoveryCopyTest {
     }
 
     @Test
-    fun `an older server reads a provider account with no password stamp as password-less`() {
-        assertFalse(accountHasPassword(user(provider = "GOOGLE")))
-        assertFalse(accountHasPassword(user(provider = "microsoft")))
-        assertTrue(accountHasPassword(user(provider = "GOOGLE", passwordSetAt = "2026-01-01")))
-        assertTrue(accountHasPassword(user(provider = "LOCAL")))
-        assertTrue(accountHasPassword(null))
-    }
-
-    @Test
     fun `the access body carries no password keys for a provider sign-in`() {
         val provider = wire.encodeToString(AccessRosterCreateBody(email = "a@b.org"))
         assertFalse(provider.contains("password"))

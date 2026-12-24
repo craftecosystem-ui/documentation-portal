@@ -3,38 +3,12 @@ package com.fieldrepository.app.ui
 import com.fieldrepository.app.data.PasswordMode
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AddPersonCopyTest {
     private val wire = Json { ignoreUnknownKeys = true; explicitNulls = false }
-
-    @Test
-    fun `an admin creates strictly below their own rank and never another admin`() {
-        val roles = creatableRoles("ADMIN", actorIsMaster = false)
-        assertFalse("ADMIN" in roles)
-        assertFalse("MASTER_ADMIN" in roles)
-        assertTrue("PROFESSOR" in roles)
-        assertEquals("PROFESSOR", roles.first())
-        assertEquals("CROWDSOURCE_VOLUNTEER", roles.last())
-    }
-
-    @Test
-    fun `only the master admin is offered admin, and nobody is offered master admin`() {
-        val roles = creatableRoles("MASTER_ADMIN", actorIsMaster = true)
-        assertEquals("ADMIN", roles.first())
-        assertFalse("MASTER_ADMIN" in roles)
-    }
-
-    @Test
-    fun `a professor is offered only the tiers below professor`() {
-        val roles = creatableRoles("PROFESSOR", actorIsMaster = false)
-        assertFalse("PROFESSOR" in roles)
-        assertTrue(roles.all { FieldPermissions.rank(it) < FieldPermissions.rank("PROFESSOR") })
-        assertEquals(emptyList<String>(), creatableRoles("CROWDSOURCE_VOLUNTEER", actorIsMaster = false))
-    }
 
     @Test
     fun `each sign-in choice sends only its own keys`() {

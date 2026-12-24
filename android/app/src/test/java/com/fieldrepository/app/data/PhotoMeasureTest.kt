@@ -5,7 +5,6 @@ import com.fieldrepository.app.data.PhotoMeasure.convertLength
 import com.fieldrepository.app.data.PhotoMeasure.measureByRectification
 import com.fieldrepository.app.data.PhotoMeasure.measureBySameScale
 import com.fieldrepository.app.data.PhotoMeasure.roundToUncertainty
-import com.fieldrepository.app.data.PhotoMeasure.solveHomography
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -16,8 +15,6 @@ import kotlin.math.sqrt
 class PhotoMeasureTest {
 
     private val tilt = Homography(1.2, 0.15, 300.0, 0.05, 1.1, 250.0, 0.0004, 0.0002, 1.0)
-
-    private val handset = Homography(9.6, 1.2, 700.0, 0.4, 8.8, 500.0, 0.00035, 0.00018, 1.0)
 
     private val a4 = KnownRectangle(width = 210.0, height = 297.0, unit = "mm")
 
@@ -58,26 +55,6 @@ class PhotoMeasureTest {
         assertEquals(400.0, result.targetPixels, 0.0)
         assertEquals(PhotoMeasure.METHOD_SCALE, result.method)
         assertEquals("mm", result.unit)
-    }
-
-    @Test
-    fun `at real handset resolution the rectified length is still exact`() {
-        val imaged = projectAll(handset, a4Corners)
-        for (corner in imaged) {
-            assertTrue(corner.x > 0.0 && corner.x < 4000.0)
-            assertTrue(corner.y > 0.0 && corner.y < 3000.0)
-        }
-
-        val (targetFrom, targetTo) =
-            projectAll(handset, listOf(MeasurePoint(30.0, 40.0), MeasurePoint(150.0, 140.0)))
-        val result = measured(measureByRectification(imaged, a4, MeasureSegment(targetFrom, targetTo)))
-        assertCloseTo(156.20499351813308, result.value, 9)
-
-        val recovered = solveHomography(imaged, a4Corners)
-        assertNotNull(recovered)
-        val fifth = applyHomography(recovered!!, applyHomography(handset, MeasurePoint(137.5, 88.25)))
-        assertCloseTo(137.5, fifth.x, 9)
-        assertCloseTo(88.25, fifth.y, 9)
     }
 
     @Test
