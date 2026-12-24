@@ -52,7 +52,7 @@ function stampLabel(iso: string): string {
 export function mediaDuration(file: File): Promise<number | null> {
   if (typeof document === "undefined" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return Promise.resolve(null);
   return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
+    const url = URL.createObjectURL(new Blob([file], { type: file.type }));
     const media = document.createElement(file.type.startsWith("video/") ? "video" : "audio");
     const done = (value: number | null) => {
       window.clearTimeout(timer);
@@ -64,8 +64,7 @@ export function mediaDuration(file: File): Promise<number | null> {
     media.preload = "metadata";
     media.onloadedmetadata = () => done(Number.isFinite(media.duration) && media.duration > 0 ? Math.round(media.duration * 1000) : null);
     media.onerror = () => done(null);
-    if (url.startsWith("blob:")) media.src = url;
-    else done(null);
+    media.src = url;
   });
 }
 

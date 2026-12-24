@@ -140,6 +140,22 @@ jobs:
           echo "${line}" >> "$GITHUB_STEP_SUMMARY"
           echo "analysed=false" >> "$GITHUB_OUTPUT"
 
+      - name: Write an empty Kotlin result for this pull request, so its Kotlin configuration still exists
+        id: empty
+        if: matrix.language == 'java-kotlin' && steps.compile.outputs.analysed == 'false' && github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          sarif="$RUNNER_TEMP/java-kotlin-empty.sarif"
+          printf '%s\n' '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"CodeQL","rules":[]}},"results":[]}]}' > "$sarif"
+          echo "sarif=$sarif" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the empty Kotlin result
+        if: steps.empty.outputs.sarif != ''
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ steps.empty.outputs.sarif }}
+          category: /language:java-kotlin
+
       - name: Analyze
         if: matrix.language != 'java-kotlin' || steps.compile.outputs.analysed != 'false'
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
