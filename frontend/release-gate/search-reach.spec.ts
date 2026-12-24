@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, test } from "./gate";
+import { expect, type Gate, test } from "./gate";
 
 type Group = { type: string; label: string; total: number; items: { id: string }[] };
 type Scan = { word: string; groups: Group[] };
@@ -52,6 +52,24 @@ async function loadMoreUntil(page: Page, rows: Locator, total: number, clicks: n
   return used;
 }
 
+async function totalNow(gate: Gate, word: string, type: string): Promise<number> {
+  const answer = (await gate.get(`/api/search/unified?q=${encodeURIComponent(word)}&scope=local&limit=5&page=1`)) as { groups?: Group[] };
+  return answer.groups?.find((group) => group.type === type)?.total ?? 0;
+}
+
+async function loadArrivals(page: Page, rows: Locator, gate: Gate, word: string, type: string, perPage: number): Promise<{ after: number; clicks: number }> {
+  const after = await totalNow(gate, word, type);
+  const missing = after - (await rows.count());
+  if (missing <= 0) return { after, clicks: 0 };
+  const extra = Math.ceil(missing / perPage);
+  test.setTimeout(test.info().timeout + extra * CLICK_ALLOWANCE_MS);
+  return { after, clicks: await loadMoreUntil(page, rows, after, extra) };
+}
+
+function expectReached(gate: Gate, item: string, first: number, after: number, reached: number): boolean {
+  return gate.expectRow(item, first === after ? first : `${first} or ${after}`, reached, reached === first || reached === after);
+}
+
 async function search(page: Page, word: string): Promise<void> {
   await page.goto("/data");
   await page.getByRole("searchbox", { name: "Search all data" }).fill(word);
@@ -93,9 +111,10 @@ test("data search reaches the last result under All and under its busiest type",
 
   const more = page.getByTestId("search-more");
   const usedClicks = await loadMoreUntil(page, allRows, target.total, allClicks);
+  const allArrivals = await loadArrivals(page, allRows, gate, candidate!.word, target.type, allPerPage);
   await gate.shot(`all-${target.type}-complete`);
-  gate.count({ allViewClicks: usedClicks });
-  gate.expectRow(`All view for “${candidate!.word}” reaches every ${target.total} ${target.type}`, target.total, await allRows.count());
+  gate.count({ allViewClicks: usedClicks, allViewTotalAfter: allArrivals.after, allViewArrivalClicks: allArrivals.clicks });
+  expectReached(gate, `All view for “${candidate!.word}” reaches every ${target.total} ${target.type}`, target.total, allArrivals.after, await allRows.count());
   gate.expectRow(`All view offers no Show all once every ${target.type} is listed`, 0, await page.getByTestId(`search-all-${target.type}`).count());
 
   await search(page, busiestScan.word);
@@ -111,11 +130,13 @@ test("data search reaches the last result under All and under its busiest type",
   await expect.poll(() => busiestRows.count(), { timeout: 60_000 }).toBeGreaterThan(allPerPage);
   const typePerPage = await busiestRows.count();
   const showAllClicks = Math.ceil(busiest.total / typePerPage);
-  test.setTimeout(SETUP_ALLOWANCE_MS + (allClicks + showAllClicks) * CLICK_ALLOWANCE_MS);
+  test.setTimeout(SETUP_ALLOWANCE_MS + (allClicks + allArrivals.clicks + showAllClicks) * CLICK_ALLOWANCE_MS);
   gate.count({ busiestWord: busiestScan.word, busiest: busiest.type, busiestTotal: busiest.total, typePerPage, showAllClicks });
   await loadMoreUntil(page, busiestRows, busiest.total, showAllClicks);
+  const busiestArrivals = await loadArrivals(page, busiestRows, gate, busiestScan.word, busiest.type, typePerPage);
+  gate.count({ busiestTotalAfter: busiestArrivals.after, busiestArrivalClicks: busiestArrivals.clicks });
   await page.keyboard.press("End");
   await gate.shot(`${busiest.type}-last-page`);
-  gate.expectRow(`Show all reaches every ${busiest.total} ${busiest.type}`, busiest.total, await busiestRows.count());
+  expectReached(gate, `Show all reaches every ${busiest.total} ${busiest.type}`, busiest.total, busiestArrivals.after, await busiestRows.count());
   gate.expectRow(`Show all ${busiest.total} ${busiest.type} has no Show more left`, 0, await more.count());
 });
