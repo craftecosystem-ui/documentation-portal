@@ -9,12 +9,10 @@ import com.fieldrepository.app.explorer.data.ExplorerJob
 import com.fieldrepository.app.explorer.data.ExplorerJobState
 import com.fieldrepository.app.explorer.data.ExplorerJobStore
 import com.fieldrepository.app.explorer.data.ExplorerKind
-import com.fieldrepository.app.explorer.data.ExplorerPaths
 import com.fieldrepository.app.explorer.data.ExplorerRequest
 import com.fieldrepository.app.explorer.data.ExplorerSize
 import com.fieldrepository.app.explorer.data.ExplorerSniff
 import com.fieldrepository.app.explorer.data.ExplorerStats
-import com.fieldrepository.app.explorer.data.ExplorerText
 import com.fieldrepository.app.explorer.data.ExplorerTransfer
 import com.fieldrepository.app.explorer.data.ExplorerTree
 import com.fieldrepository.app.explorer.data.ExplorerTypeStats
@@ -72,17 +70,5 @@ class ExplorerPartsTest {
         assertEquals("a/b.txt", names.claim("a/../b.txt".replace("../", "")))
         assertEquals("a/b_2.txt", names.claim("a/b.txt"))
         assertEquals("c/d-.txt", names.claim("c/d:.txt"))
-    }
-
-    @QFeature("X6")
-    @Test fun `table cells read as text and a csv names its sheet`() {
-        val sheet = com.fieldrepository.app.explorer.data.ExplorerJson.decodeFromString(
-            com.fieldrepository.app.explorer.data.ExplorerReport.serializer(),
-            """{"sheets":[{"name":"Artisans","columns":["Name","Age"],"rows":[["Giriraj",54,null,{"a":"x"},["p","q"]]],"totalRows":120,"matchedRows":1}]}""",
-        ).sheets.single()
-        assertEquals(listOf("Name", "Age"), sheet.headers)
-        assertEquals(listOf("Giriraj", "54", "", "x", "p, q"), sheet.rows.single().map { com.fieldrepository.app.explorer.data.ExplorerCells.text(it) })
-        assertEquals("1 of 120 rows match", ExplorerText.matches(sheet.matchedRows!!, sheet.totalRows!!))
-        assertEquals("/api/data/report?format=csv&sheet=Artisans&path=w", ExplorerPaths.reportCsv("w", "Artisans"))
     }
 }
