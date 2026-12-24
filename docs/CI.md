@@ -87,8 +87,9 @@ head, and `compare/<that pull request's base>...<commit>` shows the base is an a
 merge ref had the same tree. Any API or `jq` failure counts as no proof, never as a pass. With a proof
 it runs `peer_checkout.sh` against `designer-portal@main`, so a lone push still stops the deploy. Each wait job checks out its own workflow's commit, never the commit it grades, so the
 script it runs has already been reviewed onto that branch (2026-12-24, after CodeQL's
-`actions/cache-poisoning/poisonable-step`); in the frontend's wait that tree is the deployed
-commit unless `main` moved on while the backend deployed, and the peer check then reads `main`. The
+`actions/cache-poisoning/poisonable-step`). When `main` has moved on while the backend deployed,
+that commit is not the one graded, so the frontend's wait reports the run superseded and publishes
+nothing; the newer commit's own run ships the frontend. The
 same script in `proof` mode runs in the `Changed areas` job of the push run, and when it finds the
 proof, `Backend tests` and the web job skip there. Without a proof it polls the push run as before; a
 skipped gating job is never a pass. The budget is 120 polls twenty seconds apart in the backend's wait
@@ -745,7 +746,7 @@ deleted; the owner decides.
 | B | Drop Design fidelity's two Android take-interview jobs, or the instrumented phone and tablet flows | both start an emulator per device for the same flow; about 23 runner-minutes |
 | C | Run `Trace models conformance` and `Questionnaire parity` in one portal only | Shared-file manifests already prove both copies identical |
 | D | Fold the unify job, `Failing-first proofs` and the real-stack job into the database shards | one `pgvector` setup instead of four |
-| E | Run CodeQL java-kotlin on its schedule only | it recompiles the app the Android build already compiles; 7 to 9 minutes per release pull request |
+| E | Run CodeQL java-kotlin on its schedule, and on a pull request only when it changes `android/**`, Kotlin under `shared/` or `codeql.yml` (2026-12-24) | it recompiles the app the Android build already compiles; 7 to 9 minutes per release pull request. Schedule-only meant a release reached `main` with Kotlin never analysed, and GitHub reported the pull request's `/language:java-kotlin` configuration missing; web-only pull requests keep the saving. CodeQL is not a required check and no deploy waits for it |
 | F | Merge `Shared-file manifests`, `Deploy scripts` and `Container and manifest packaging` into `Docs check` | each takes under 30 s of work, but each costs a runner start and a queue slot |
 | G | Find why FR's `Backend tests` and `Report workbook budget` take 17 minutes each when DR's take 4 | they are the reason the fast tier misses 10 minutes for FR backend changes. Speed them up; do not delete them |
 | H | Delete `release-0.0.4-targeted.yml` | a one-off dispatch workflow for a release that has shipped |
@@ -761,7 +762,7 @@ unless a row says otherwise. Where they disagree with §1.8 or §1.9, this secti
 | Database setup | `Failing-first proofs`, the questionnaire unify job and the real-stack job each started and migrated their own Postgres | they run inside the database shards: failing-first in shard 1, unify in shard 2, the real-stack client in the last shard, each on its own database in the shard's service. A folded group's steps stop at its first failure and never block the shard's own suite |
 | Take-interview on Android | Design fidelity's phone and tablet jobs and `Android instrumented tests`' interview jobs ran the same stack and device script | only Design fidelity's two jobs run it, one emulator session per form factor, which also checks every screen. `Android instrumented tests` has no interview part |
 | Shared code in two portals | both portals ran `Trace models conformance` and `Questionnaire parity (both portals)` | only the designer portal runs them. The field repository relies on `Shared-file manifests`, which proves its copies identical |
-| CodeQL | Kotlin was analysed on every pull request into `main` and every push to `main` | Kotlin is analysed only on the weekly schedule. JavaScript, Python and Actions are unchanged |
+| CodeQL | Kotlin was analysed on every pull request into `main` and every push to `main` | Kotlin is analysed on the weekly schedule and on pull requests that change Android or shared Kotlin (row E). The other three languages no longer fetch the ONNX Runtime AAR (10 to 14 s each), and the Kotlin job restores the `gradle-home-v2-` home read-only instead of `setup-java`'s cache |
 | `release-0.0.4-targeted.yml` | a one-off dispatch workflow for a shipped release | deleted |
 | Android build | a workflow-level `paths:` filter, so an Android-only pull request had no check that always reports | `Changed areas` decides whether to build, and `Android gate` always reports: it passes when the build passed or nothing the build reads changed |
 | Field repository `Backend tests` and `Report workbook budget` | about 17 minutes each. In run 49000087573, one test, `test_every_sheet_in_the_dialog_round_trips_alone_and_unticked[designer]`, took 817 of the 968 seconds; the same file takes 12.8 seconds in the designer portal | the placeholder `DATABASE_URL` carries `connect_timeout=1&pool_timeout=1`. The designer portal's conftest refuses a remote connection at once; the field repository's waits for the pool. The tests are unchanged |

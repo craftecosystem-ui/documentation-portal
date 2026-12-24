@@ -279,7 +279,16 @@ jobs:
           GATING_JOBS: '["Backend tests","Web typecheck, lint and unit specs","Docs check"]'
           PEER: ${{ github.repository_owner }}/designer-portal
           ATTEMPTS: "60"
-        run: bash scripts/ci/wait_for_checks.sh
+        run: |
+          set -euo pipefail
+          here="$(git rev-parse HEAD)"
+          if [ "$here" != "$SHA" ]; then
+            echo "::notice title=Superseded by a newer commit on main::main moved on from ${SHA} to ${here} while the backend deployed. That commit's own run of this pipeline ships the frontend, so this run publishes nothing."
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+            echo "### Superseded by a newer commit: nothing shipped from this run" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          bash scripts/ci/wait_for_checks.sh
 
   deploy:
     needs: [gate, wait-for-checks]

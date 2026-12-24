@@ -68,7 +68,7 @@ timeline
 ## Release push order
 
 1. Merge both release branches locally, then push both `main` branches, either first, within about ten minutes of each other. Each repository compares its shared files with the other repository, in Checks or, when the pull request run already proved the commit, in the push run's Changed areas job and in each deploy's wait: it takes the other's branch of the same name, its `main` or its newest `v*` tag, whichever has the same shared files, and waits up to ten minutes for the other `main` to catch up. The step prints the peer ref and SHA it compared. A real mismatch still fails.
-2. Each push to `main` starts `deploy-backend.yml`.
+2. Each push to `main` starts `deploy-backend.yml`, and its completion starts `deploy-frontend.yml`. If `main` moved on while the backend deployed, the frontend run for the older commit ends green with *Superseded by a newer commit on main* and its `deploy` job skipped. That is not a failure: the newer commit's own run deploys the frontend, which includes the older commit's changes.
 3. Push the `vX.Y.Z` tags straight away. `publish-android.yml` builds and signs the APK while the backend deploys. Before it signs in to the API, it waits up to 90 minutes for `deploy-backend.yml` on the tagged commit to succeed, then for `/health` to report that commit's backend as `release`, the SHA-256 that `backend/app/release.py` takes over `backend/app/**/*.py`, `prisma/schema.prisma` and the migrations. If the deploy failed or never ran, or a different backend is live, the publish stops and says why. Fix the backend, then run the publish again. A manual run with `dry_run` off goes through the same gate. A dry run reports what the gate found and carries on.
 
 ## Release gate

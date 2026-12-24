@@ -17,8 +17,42 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Kotlin changed
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      kotlin: ${{ steps.diff.outputs.kotlin }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Ask whether the pull request changes Android or shared Kotlin
+        id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if ! files="$(git diff --name-only "$BASE"...HEAD)"; then
+            echo "::warning::Could not diff against ${BASE}, so Kotlin is analysed."
+            files="android/"
+          fi
+          if grep -Eq '^(android/|shared/.*\.kts?$|\.github/workflows/codeql\.yml$)' <<< "$files"; then
+            kotlin=true
+          else
+            kotlin=false
+          fi
+          echo "kotlin=$kotlin" >> "$GITHUB_OUTPUT"
+          echo "Kotlin analysis on this pull request: $kotlin"
+
   analyze:
     name: Analyze (${{ matrix.language }})
+    needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -27,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'schedule' && '[{"language":"java-kotlin","build-mode":"manual"},{"language":"javascript-typescript","build-mode":"none"},{"language":"python","build-mode":"none"},{"language":"actions","build-mode":"none"}]' || '[{"language":"javascript-typescript","build-mode":"none"},{"language":"python","build-mode":"none"},{"language":"actions","build-mode":"none"}]') }}
+        include: ${{ fromJSON((github.event_name == 'schedule' || needs.changes.outputs.kotlin == 'true') && '[{"language":"java-kotlin","build-mode":"manual"},{"language":"javascript-typescript","build-mode":"none"},{"language":"python","build-mode":"none"},{"language":"actions","build-mode":"none"}]' || '[{"language":"javascript-typescript","build-mode":"none"},{"language":"python","build-mode":"none"},{"language":"actions","build-mode":"none"}]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,7 +72,19 @@ jobs:
         with:
           distribution: temurin
           java-version: "27"
-          cache: gradle
+          cache-jdk: true
+
+      - name: Restore the Gradle home this ref can read
+        if: matrix.language == 'java-kotlin'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-home-v2-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties', 'android/gradle.properties') }}
+          restore-keys: |
+            gradle-home-v2-${{ runner.os }}-
+            gradle-home-${{ runner.os }}-
 
       - name: Prepare the Android build
         if: matrix.language == 'java-kotlin'
@@ -51,6 +97,7 @@ jobs:
           "$sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
 
       - name: Fetch the reduced ONNX Runtime AAR and the trace test model
+        if: matrix.language == 'java-kotlin'
         working-directory: android
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_ACCESS_KEY_ID }}
