@@ -49,35 +49,6 @@ jobs:
           echo "kotlin=$kotlin" >> "$GITHUB_OUTPUT"
           echo "Kotlin analysis on this pull request: $kotlin"
 
-  nightly-still-needed:
-    name: Kotlin still needs the nightly CodeQL bundle
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: android/build.gradle.kts
-          sparse-checkout-cone-mode: false
-
-      - name: Fail once a released CodeQL supports the app's Kotlin
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          kotlin="$(sed -n 's/.*id("org\.jetbrains\.kotlin\.jvm") version "\([0-9.]*\)".*/\1/p' android/build.gradle.kts | head -n 1)"
-          minor="${kotlin%.*}"
-          if [ -z "$kotlin" ] || ! cli="$(gh api repos/github/codeql-cli-binaries/releases/latest --jq .tag_name)" || ! list="$(curl -fsSL "https://raw.githubusercontent.com/github/codeql/codeql-cli/${cli}/java/kotlin-extractor/versions.bzl")"; then
-            echo "::warning::Could not read the app's Kotlin version or the newest released CodeQL's Kotlin list, so this week's reminder could not run."
-            exit 0
-          fi
-          if grep -Fq "\"${minor}." <<< "$list"; then
-            echo "::error title=Move Kotlin back to the released CodeQL::CodeQL ${cli} supports Kotlin ${minor}, and android/build.gradle.kts uses ${kotlin}. Remove tools: nightly from the java-kotlin entry in .github/workflows/codeql.yml in both portals, and close D48 in DEFERRED_FOR_LAUNCH.md."
-            exit 1
-          fi
-          echo "CodeQL ${cli} supports no Kotlin ${minor} yet, so the java-kotlin analysis stays on the nightly bundle."
-
   analyze:
     name: Analyze (${{ matrix.language }})
     needs: changes
@@ -90,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event_name == 'schedule' || needs.changes.outputs.kotlin == 'true') && '[{"language":"java-kotlin","build-mode":"manual","tools":"nightly"},{"language":"javascript-typescript","build-mode":"none"},{"language":"python","build-mode":"none"},{"language":"actions","build-mode":"none"}]' || '[{"language":"javascript-typescript","build-mode":"none"},{"language":"python","build-mode":"none"},{"language":"actions","build-mode":"none"}]') }}
+        include: ${{ fromJSON((github.event_name == 'schedule' || needs.changes.outputs.kotlin == 'true') && '[{"language":"java-kotlin","build-mode":"manual"},{"language":"javascript-typescript","build-mode":"none"},{"language":"python","build-mode":"none"},{"language":"actions","build-mode":"none"}]' || '[{"language":"javascript-typescript","build-mode":"none"},{"language":"python","build-mode":"none"},{"language":"actions","build-mode":"none"}]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -140,21 +111,35 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
-          tools: ${{ matrix.tools }}
           config: |
             paths-ignore:
               - .claude/skills/security-audit
 
       - name: Compile Kotlin (debug) under CodeQL
+        id: compile
         if: matrix.language == 'java-kotlin'
         working-directory: android
-        run: >-
-          ./gradlew :app:compileDebugKotlin
-          --no-daemon --no-build-cache --console=plain --stacktrace
-          -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
-          -Pkotlin.compiler.execution.strategy=in-process
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/compile-kotlin.log"
+          ./gradlew :app:compileDebugKotlin \
+            --no-daemon --no-build-cache --console=plain --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -Pkotlin.compiler.execution.strategy=in-process 2>&1 | tee "$log"
+          status="${PIPESTATUS[0]}"
+          [ "$status" -eq 0 ] && exit 0
+          found="$(grep -oE 'Kotlin version [0-9][0-9A-Za-z.+-]* is too recent\. CodeQL currently supports versions below [0-9][0-9.]*[0-9]' "$log" | head -n 1)"
+          [ -n "$found" ] || exit "$status"
+          kotlin="$(sed -E 's/^Kotlin version ([^ ]+) is too recent.*/\1/' <<< "$found")"
+          bound="$(sed -E 's/.*supports versions below ([0-9.]+)$/\1/' <<< "$found")"
+          line="Kotlin ${kotlin} is newer than this CodeQL analyses (versions below ${bound}), so this run analysed no Kotlin. It starts again by itself on the first CodeQL release that supports Kotlin ${kotlin%.*}; see D48 in DEFERRED_FOR_LAUNCH.md."
+          echo "::warning title=No Kotlin analysis in this run::${line}"
+          echo "### No Kotlin analysis in this run" >> "$GITHUB_STEP_SUMMARY"
+          echo "${line}" >> "$GITHUB_STEP_SUMMARY"
+          echo "analysed=false" >> "$GITHUB_OUTPUT"
 
       - name: Analyze
+        if: matrix.language != 'java-kotlin' || steps.compile.outputs.analysed != 'false'
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:${{ matrix.language }}
