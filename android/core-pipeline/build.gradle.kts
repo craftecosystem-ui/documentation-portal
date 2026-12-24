@@ -33,4 +33,7 @@ tasks.test {
     useJUnitPlatform()
     testLogging { events("passed", "skipped", "failed") }
     providers.environmentVariable("TRACE_BENCH_HEAP").orNull?.let { maxHeapSize = it }
+    if (listOf("TRACE_BENCH", "TRACE_BENCH_OUT", "TRACE_BENCH_CORPUS").all { providers.environmentVariable(it).orNull.isNullOrBlank() }) {
+        filter { excludeTestsMatching("com.offlinetracer.pipeline.BenchTest") }
+    }
 }

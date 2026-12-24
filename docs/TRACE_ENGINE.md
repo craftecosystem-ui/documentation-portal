@@ -1436,10 +1436,16 @@ before the Android additions below.
   - Each runner also compares every run with the other engine's run in the baseline, under the
     `bench` block of `TOLERANCES.json`: nodes, paths, SVG bytes and peak bytes exactly, the scores within a
     small tolerance. A drift between the engines fails, even when neither got worse.
-  - The web gate runs with the unit specs (Checks). The Kotlin gate runs in `:core-pipeline:test`
-    (Android build). The Checks step also runs `generate.py --check` and `update_baseline.py --check`,
-    which fails when the committed baseline's two engines differ.
-  - Both portals run all of these.
+  - The gate runs on request, not on every pull request: the conformance set and the parity check are
+    the trace engine's tests, and the gate took about 350 s of each portal's CI on every run. Set
+    `TRACE_BENCH=1` to run it: `TRACE_BENCH=1 npx playwright test e2e/trace-bench-unit.spec.ts` from
+    `frontend/`, and `TRACE_BENCH=1 ./gradlew :core-pipeline:test --tests
+    com.offlinetracer.pipeline.BenchTest` from `android/`. Without it the web family and classifier
+    tests skip and `:core-pipeline:test` leaves `BenchTest` out. `update_baseline.py` and the private
+    corpus workflow set `TRACE_BENCH_OUT` or `TRACE_BENCH_CORPUS`, which run the bench as before. Run
+    the gate before committing any change to the engine. The Checks step still runs `generate.py
+    --check` and `update_baseline.py --check`, which fails when the committed baseline's two engines
+    differ.
 - **Updating the baseline.** Run `python trace-engine/bench/update_baseline.py` from designer-portal.
   It runs both runners, refuses to go on if they differ, rewrites `baseline.json`, refits the memory
   model into `spec.json` and regenerates `spec.generated.ts` and `ResourceSpec.kt`. Commit all of

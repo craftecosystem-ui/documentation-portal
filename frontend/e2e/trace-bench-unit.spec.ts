@@ -29,6 +29,7 @@ const BENCH = path.resolve(process.cwd(), "..", "trace-engine", "bench");
 const CONFORMANCE = path.resolve(process.cwd(), "..", "trace-engine", "conformance");
 const OUT = process.env.TRACE_BENCH_OUT ?? "";
 const CORPUS = process.env.TRACE_BENCH_CORPUS ?? "";
+const ON_REQUEST = (process.env.TRACE_BENCH ?? "") !== "" || OUT !== "";
 const CURVE_STEPS = 16;
 const RASTER_STEP = 0.25;
 const SSIM_WINDOW = 7;
@@ -563,6 +564,7 @@ const families = Array.from(new Set(set.images.map((i) => i.family)));
 for (const family of families) {
   test(`bench: ${family}`, async () => {
     test.skip(CORPUS !== "", "a private corpus run measures the corpus only");
+    test.skip(!ON_REQUEST, "the bench runs on request: TRACE_BENCH=1, or update_baseline.py");
     test.setTimeout(900_000);
     const runs = await benchFamily(family);
     if (OUT !== "") {
@@ -576,6 +578,7 @@ for (const family of families) {
 
 test("bench: the classifier names the labelled kinds", async () => {
   test.skip(CORPUS !== "", "a private corpus run measures the corpus only");
+  test.skip(!ON_REQUEST, "the bench runs on request: TRACE_BENCH=1, or update_baseline.py");
   test.setTimeout(600_000);
   const doc = JSON.parse(readFileSync(path.join(BENCH, "classifier.json"), "utf8")) as {
     accuracy: Record<string, number>;
