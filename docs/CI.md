@@ -769,6 +769,8 @@ Measured on release 0.0.10 (2026-12-24), in minutes. The release chain ran 94 mi
 production Android journey to the end of the release gate, and about 45 of those were waiting:
 each deploy waited for a Checks run on `main` that repeated the pull request's, and the Android
 publish waited for the backend before it started building.
+The times after a change are projections from the measured steps until the next release
+measures them.
 
 | What | Before | Change |
 |---|---|---|

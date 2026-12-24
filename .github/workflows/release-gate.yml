@@ -11,6 +11,10 @@ on:
         description: "Refuse unless deploy-backend for this commit succeeded and /health reports its backend"
         type: boolean
         default: true
+      workers:
+        description: "Browser checks run at once; 1 runs them one after another"
+        required: false
+        default: "4"
 
 permissions:
   contents: read
@@ -73,6 +77,7 @@ jobs:
           GATE_EMAIL: ${{ secrets.RELEASE_GATE_EMAIL || secrets.APP_PUBLISH_EMAIL }}
           GATE_PASSWORD: ${{ secrets.RELEASE_GATE_PASSWORD || secrets.APP_PUBLISH_PASSWORD }}
           GATE_ONLY: ${{ inputs.checks }}
+          GATE_WORKERS: ${{ inputs.workers }}
           GATE_SHA: ${{ github.sha }}
           GATE_OUT: ${{ runner.temp }}/release-gate
         run: bash scripts/release_gate/run.sh

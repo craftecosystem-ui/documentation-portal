@@ -18,7 +18,7 @@ jobs:
   changes:
     name: Changed areas
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read
@@ -58,6 +58,13 @@ jobs:
           else
             echo "proven=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: The other portal's main carries the same shared files
+        if: ${{ steps.proof.outputs.proven == 'true' }}
+        env:
+          PEER: ${{ github.repository_owner }}/designer-portal
+          BRANCH: main
+        run: bash scripts/ci/peer_checkout.sh
 
       - name: Does this change touch anything outside android/
         id: diff

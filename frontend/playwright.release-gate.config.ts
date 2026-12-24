@@ -7,7 +7,7 @@ export default defineConfig({
   timeout: 300_000,
   expect: { timeout: 30_000 },
   fullyParallel: true,
-  workers: 4,
+  workers: Number(process.env.GATE_WORKERS || 4),
   retries: 0,
   outputDir: `${OUT}/web-test-results`,
   reporter: [["list"], ["json", { outputFile: `${OUT}/web-report.json` }]],
@@ -17,5 +17,8 @@ export default defineConfig({
     trace: "retain-on-failure",
     acceptDownloads: true
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }]
+  projects: [
+    { name: "signed-in", testMatch: /signed-in\.spec\.ts$/, use: { ...devices["Desktop Chrome"] } },
+    { name: "chromium", testIgnore: /signed-in\.spec\.ts$/, dependencies: ["signed-in"], use: { ...devices["Desktop Chrome"] } }
+  ]
 });
