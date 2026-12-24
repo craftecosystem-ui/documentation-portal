@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import tracemalloc
 import warnings
 import zipfile
 from dataclasses import replace
@@ -17,7 +18,7 @@ from typing import Any
 import pytest
 
 from app.services.datareport import build, contract, writer
-from app.services.datareport.contract import Column, Link, Sheet
+from app.services.datareport.contract import ROW_KIND, Column, Link, Sheet
 from tests import report_fixtures as rf
 
 openpyxl = pytest.importorskip("openpyxl")
@@ -349,3 +350,65 @@ def test_a_production_sized_report_keeps_every_budget_and_opens_fast() -> None:
         seconds = _convert(binary, source, tmp)
         print(f"main: soffice --convert-to csv {seconds:.1f}s")
         assert seconds < CONVERT_SECONDS, seconds
+
+
+def _write_rows(path: str, count: int) -> None:
+    ctx = rf.context()
+    book = writer.ReportWriter(path, ctx)
+    columns = [
+        Column("file", "File", "link"),
+        Column("row", "Row", "text"),
+        Column("start", "Start", "duration_ms", total="sum"),
+        Column("text", "Text", "longtext"),
+        Column("status", "Status", "status"),
+        Column("size", "Size", "bytes", total="sum"),
+        Column("when", "When", "datetime"),
+        Column("id", "ID", "id", hidden=True),
+    ]
+    sheet = Sheet("big", "Big", columns, [], row_pairs=True, databar_columns=["size"])
+    state = book.begin(sheet, bundle_url=None)
+    batch: list[dict[str, Any]] = []
+    from datetime import UTC, datetime
+
+    moment = datetime(2026, 11, 5, tzinfo=UTC)
+    for i in range(count):
+        batch.append(
+            {
+                ROW_KIND: "original" if i % 2 == 0 else "translation",
+                "file": Link(f"talk-{i}.m4a", f"https://portal.example.org/data?preview=m{i}"),
+                "row": "Original" if i % 2 == 0 else "English translation",
+                "start": i * 1000,
+                "text": f"line {i} नील का रंग " * 3,
+                "status": "Translated" if i % 3 else "Translating 40%",
+                "size": i * 10,
+                "when": moment,
+                "id": f"id{i}",
+            }
+        )
+        if len(batch) >= 5000:
+            state.write_rows(batch)
+            batch = []
+    state.write_rows(batch)
+    book.end(state)
+    book.write_cover(everything_url=None, everything_files=0, everything_bytes=0, kpis=[("Rows", f"{count:,}", "")], charts=[])
+    book.write_dictionary()
+    writer.close(book)
+
+
+@pytest.mark.skipif(not PRODUCTION, reason="the production-sized budget runs in its own CI job (REPORT_PRODUCTION=1)")
+def test_a_production_sized_sheet_of_a_hundred_thousand_rows_stays_within_memory() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "big.xlsx")
+        tracemalloc.start()
+        _write_rows(path, 100_000)
+        _current, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+        assert peak < 160 * 1024 * 1024, f"peak {peak / 1e6:.0f} MB"
+        payload = Path(path).read_bytes()
+    found = rf.validate(payload)
+    assert any(t[1].endswith(str(100_000 + writer.TOP + 2)) for t in found["tables"])
+    with zipfile.ZipFile(io.BytesIO(payload)) as z:
+        big = max((z.read(n).decode() for n in z.namelist() if n.startswith("xl/worksheets/sheet")), key=len)
+    assert big.count('customHeight="1"') >= 100_000
+    assert big.count("<hyperlink ") <= writer.LINKS_PER_SHEET
+    assert "HYPERLINK(" not in big

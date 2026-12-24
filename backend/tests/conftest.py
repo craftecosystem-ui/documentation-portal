@@ -95,6 +95,13 @@ def _remote_database_refusal_stays_armed() -> None:
         _arm_remote_database_refusal()
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _cheap_password_hashes():
+    from app.core import security
+
+    security.BCRYPT_ROUNDS = 4
+
+
 @pytest.fixture(autouse=True)
 def _fresh_account_credential_budget():
     from app.scale.rate_limit import reset_account_credential_budget

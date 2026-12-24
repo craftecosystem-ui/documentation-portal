@@ -2,19 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import io
-import os
 import re
-import tempfile
-import tracemalloc
 import warnings
 import zipfile
-from pathlib import Path
 from typing import Any
 
 import pytest
 
 from app.services.datareport import build, contract, writer
-from app.services.datareport.contract import ROW_KIND, Column, Link, Sheet
 from tests import report_fixtures as rf
 
 openpyxl = pytest.importorskip("openpyxl")
@@ -123,71 +118,6 @@ def test_secrets_never_reach_the_workbook() -> None:
     words = set(re.findall(r"<t[^>]*>([^<]*)</t>", text))
     assert "Aadhaar last" not in text
     assert "secret" not in words and "1234" not in words
-
-
-def _plain_context() -> contract.ReportContext:
-    return rf.context()
-
-
-def _write_rows(path: str, count: int) -> None:
-    ctx = _plain_context()
-    book = writer.ReportWriter(path, ctx)
-    columns = [
-        Column("file", "File", "link"),
-        Column("row", "Row", "text"),
-        Column("start", "Start", "duration_ms", total="sum"),
-        Column("text", "Text", "longtext"),
-        Column("status", "Status", "status"),
-        Column("size", "Size", "bytes", total="sum"),
-        Column("when", "When", "datetime"),
-        Column("id", "ID", "id", hidden=True),
-    ]
-    sheet = Sheet("big", "Big", columns, [], row_pairs=True, databar_columns=["size"])
-    state = book.begin(sheet, bundle_url=None)
-    batch: list[dict[str, Any]] = []
-    from datetime import UTC, datetime
-
-    moment = datetime(2026, 11, 5, tzinfo=UTC)
-    for i in range(count):
-        batch.append(
-            {
-                ROW_KIND: "original" if i % 2 == 0 else "translation",
-                "file": Link(f"talk-{i}.m4a", f"https://portal.example.org/data?preview=m{i}"),
-                "row": "Original" if i % 2 == 0 else "English translation",
-                "start": i * 1000,
-                "text": f"line {i} नील का रंग " * 3,
-                "status": "Translated" if i % 3 else "Translating 40%",
-                "size": i * 10,
-                "when": moment,
-                "id": f"id{i}",
-            }
-        )
-        if len(batch) >= 5000:
-            state.write_rows(batch)
-            batch = []
-    state.write_rows(batch)
-    book.end(state)
-    book.write_cover(everything_url=None, everything_files=0, everything_bytes=0, kpis=[("Rows", f"{count:,}", "")], charts=[])
-    book.write_dictionary()
-    writer.close(book)
-
-
-def test_a_hundred_thousand_rows_stay_within_memory() -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        path = os.path.join(tmp, "big.xlsx")
-        tracemalloc.start()
-        _write_rows(path, 100_000)
-        _current, peak = tracemalloc.get_traced_memory()
-        tracemalloc.stop()
-        assert peak < 160 * 1024 * 1024, f"peak {peak / 1e6:.0f} MB"
-        payload = Path(path).read_bytes()
-    found = rf.validate(payload)
-    assert any(t[1].endswith(str(100_000 + writer.TOP + 2)) for t in found["tables"])
-    with zipfile.ZipFile(io.BytesIO(payload)) as z:
-        big = max((z.read(n).decode() for n in z.namelist() if n.startswith("xl/worksheets/sheet")), key=len)
-    assert big.count('customHeight="1"') >= 100_000
-    assert big.count("<hyperlink ") <= writer.LINKS_PER_SHEET
-    assert "HYPERLINK(" not in big
 
 
 def test_sheet_titles_are_valid_and_unique() -> None:
