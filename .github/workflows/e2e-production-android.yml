@@ -17,6 +17,7 @@ concurrency:
 
 env:
   APP_ID: com.fieldrepository.app
+  E2E_SHARDS: "6"
   PRODUCTION_HOST: d2b34i3e92al6i.cloudfront.net
 
 jobs:
@@ -85,14 +86,15 @@ jobs:
           retention-days: 1
 
   device:
-    name: Production journey on a ${{ matrix.device }}
+    name: Production journey on a ${{ matrix.device }}, part ${{ matrix.part }} of 6
     needs: build
     runs-on: ubuntu-26.04
-    timeout-minutes: 150
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         device: [phone, tablet]
+        part: [1, 2, 3, 4, 5, 6]
     env:
       E2E_APKS: ${{ github.workspace }}/e2e-apks
       E2E_OUT: ${{ github.workspace }}/e2e-out
@@ -146,7 +148,7 @@ jobs:
             -no-window -gpu swiftshader_indirect -no-boot-anim
             -no-snapshot-save -no-snapshot-load -camera-back none -camera-front none
           disable-animations: true
-          script: bash "$GITHUB_WORKSPACE/scripts/ci/e2e_production_device.sh" ${{ matrix.device }}
+          script: bash "$GITHUB_WORKSPACE/scripts/ci/e2e_production_device.sh" ${{ matrix.device }} ${{ matrix.part }}
 
       - name: Judge the run, with the account taken out of every log
         id: verdict
@@ -154,6 +156,8 @@ jobs:
         env:
           E2E_EMAIL: ${{ secrets.APP_PUBLISH_EMAIL }}
           E2E_PASSWORD: ${{ secrets.APP_PUBLISH_PASSWORD }}
+          E2E_PART: ${{ matrix.part }}
+          E2E_RESULT: ${{ runner.temp }}/e2e-result/${{ matrix.device }}-${{ matrix.part }}.json
         run: |
           rm -f "${E2E_ACCOUNT:-}"
           python3 scripts/ci/e2e_production_verdict.py "$E2E_OUT/${{ matrix.device }}"
@@ -170,7 +174,41 @@ jobs:
         if: ${{ !cancelled() && steps.verdict.outputs.redacted == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-production-android-${{ matrix.device }}
+          name: e2e-production-android-${{ matrix.device }}-${{ matrix.part }}
           path: ${{ runner.temp }}/e2e-sealed
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Keep this part's result for the verdict
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-production-android-result-${{ matrix.device }}-${{ matrix.part }}
+          path: ${{ runner.temp }}/e2e-result
+          if-no-files-found: warn
+          retention-days: 7
+
+  verdict:
+    name: Production journey verdict
+    needs: [build, device]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Fetch every part's result
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: e2e-production-android-result-*
+          path: ${{ runner.temp }}/e2e-results
+          merge-multiple: true
+
+      - name: Every part ran, passed and covered its share of the journey
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          DEVICE_RESULT: ${{ needs.device.result }}
+          RESULTS: ${{ runner.temp }}/e2e-results
+        run: python3 scripts/ci/e2e_production_verdict.py --combine "$RESULTS"

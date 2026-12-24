@@ -163,9 +163,9 @@ jobs:
           fi
           bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:testDebugUnitTest             :core-imaging:test :core-vector:test :core-pipeline:test :core-export:test :core-models:test             --console=plain
 
-      - name: Assemble the debug APK
+      - name: Assemble the debug APK and the production journey
         id: assemble
-        run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleDebug --console=plain --stacktrace
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleDebug :e2e:assembleDebug --console=plain --stacktrace
 
       - name: Name the debug APK by the convention (NAMING 2.1)
         working-directory: ${{ github.workspace }}

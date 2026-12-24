@@ -10,6 +10,7 @@ STEP = re.compile(r" I E2E\s*: (?:phase )?(.+)$")
 REQUEST = re.compile(r"--> (GET|POST|PUT|PATCH|DELETE) (https?://[^\s/]+)(/[^\s?]*)")
 QUERY = re.compile(r"(https?://[^\s?\"']+)\?[^\s\"']*")
 MIN_PASSED = 25
+SETUP = ("sign-in", "discovery")
 
 
 def redact(root: Path, email: str, password: str) -> list[str]:
@@ -85,9 +86,94 @@ def writes(root: Path, host: str) -> tuple[Counter, Counter, int]:
     return allowed, refused, reads
 
 
+def lines_of(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def seconds(ms: int) -> str:
+    return f"{ms / 1000:.0f} s"
+
+
+def combine(folder: Path) -> int:
+    devices = os.environ.get("E2E_DEVICES", "phone tablet").split()
+    shards = int(os.environ["E2E_SHARDS"])
+    failures, warnings, rows, timings = [], [], [], []
+    for job in ("BUILD", "DEVICE"):
+        result = os.environ.get(f"{job}_RESULT", "")
+        if result != "success":
+            failures.append(f"the {job.lower()} job ended {result or 'without a result'}")
+    results = {}
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        results[(data["device"], data["part"])] = data
+    for device in devices:
+        passed, planned, covered, plans = set(), {}, Counter(), set()
+        for part in range(1, shards + 1):
+            data = results.get((device, part))
+            if data is None:
+                failures.append(f"{device} part {part} of {shards} left no result: the shard was skipped, cancelled or lost its runner")
+                rows.append(f"| {device} | {part} | no result | | | | |")
+                continue
+            if data["shards"] != shards:
+                failures.append(f"{device} part {part} ran as one of {data['shards']} parts, not {shards}")
+            failures += [f"{device} part {part}: {failure}" for failure in data["failures"]]
+            passed |= set(data["passed"])
+            plans.add(tuple(sorted(item["unit"] for item in data["plan"])))
+            for item in data["plan"]:
+                planned.setdefault(item["unit"], item)
+            setup = sum(item["ms"] for item in data["ran"] if item["unit"] in SETUP)
+            units = [item for item in data["ran"] if item["unit"] not in SETUP]
+            for item in units:
+                covered[item["unit"]] += 1
+                timings.append((device, part, item["unit"], item["ms"]))
+            rows.append(
+                f"| {device} | {part} | {'passed' if not data['failures'] else 'failed'} | {len(data['passed'])} | "
+                f"{len(units)} | {seconds(sum(item['ms'] for item in units))} | {seconds(setup)} |"
+            )
+        if len(passed) < MIN_PASSED:
+            failures.append(f"{device}: only {len(passed)} screens passed across the parts; a sound run passes at least {MIN_PASSED}")
+        missing = sorted(unit for unit in planned if covered[unit] == 0)
+        if missing:
+            failures.append(f"{device}: {len(missing)} planned part(s) of the journey ran on no shard: " + ", ".join(missing))
+        if len(plans) > 1:
+            warnings.append(f"{device}: the shards did not all find the same menu and tiles ({len(plans)} different plans)")
+    lines = [
+        "## Android production end-to-end: every part",
+        "",
+        "| Device | Part | Result | Screens passed | Units | Units time | Sign-in and discovery |",
+        "|---|---|---|---|---|---|---|",
+        *rows,
+        "",
+        "| Device | Part | Unit | Time |",
+        "|---|---|---|---|",
+        *[f"| {device} | {part} | {unit} | {seconds(ms)} |" for device, part, unit, ms in sorted(timings, key=lambda row: (row[0], -row[3]))],
+    ]
+    if warnings:
+        lines += ["", "### Warnings", ""] + [f"- {warning}" for warning in warnings]
+    if failures:
+        lines += ["", "### Failures", ""] + [f"- {failure}" for failure in failures]
+    summary = "\n".join(lines) + "\n"
+    print(summary)
+    for warning in warnings:
+        print(f"::warning::{warning}")
+    for failure in failures:
+        print(f"::error::{failure}")
+    target = os.environ.get("GITHUB_STEP_SUMMARY")
+    if target:
+        with open(target, "a", encoding="utf-8") as handle:
+            handle.write(summary)
+    return 1 if failures else 0
+
+
 def main() -> int:
+    if sys.argv[1] == "--combine":
+        return combine(Path(sys.argv[2]))
     root = Path(sys.argv[1])
     device = root.name
+    part = int(os.environ.get("E2E_PART", "1"))
+    shards = int(os.environ.get("E2E_SHARDS", "1"))
     app = os.environ["APP_ID"]
     host = os.environ["PRODUCTION_HOST"]
     failures = []
@@ -112,7 +198,7 @@ def main() -> int:
     failures += [f"{step['screen']}: {step['why']}" for step in steps if step["verdict"] == "FAIL"]
     if not finished and not any(step["verdict"] == "FAIL" for step in steps):
         failures.append(f"the instrumentation did not finish cleanly ({counts})")
-    if len(passed) < MIN_PASSED:
+    if shards == 1 and len(passed) < MIN_PASSED:
         failures.append(f"only {len(passed)} screens passed; a sound run passes at least {MIN_PASSED}")
     for block in deaths(root, app):
         failures.append("the app crashed or stopped responding:\n" + block)
@@ -120,8 +206,10 @@ def main() -> int:
     if reads == 0:
         failures.append(f"the app never read from {host}")
     failures += [f"write outside the allowed list: {key} x{count}" for key, count in refused.items()]
+    plan = lines_of(root / "screens" / "plan.jsonl")
+    ran = lines_of(root / "screens" / "units.jsonl")
     lines = [
-        f"## Android production end-to-end: {device}",
+        f"## Android production end-to-end: {device}" + (f", part {part} of {shards}" if shards > 1 else ""),
         "",
         f"Instrumentation: {counts}. Steps: " + ", ".join(f"{name} {verdicts[name]}" for name in sorted(verdicts)),
         f"Screens passed: {len(passed)}. Reads from {host}: {reads}.",
@@ -139,6 +227,23 @@ def main() -> int:
         lines += ["", "### Failures", ""] + [f"- {failure.splitlines()[0]}" for failure in failures]
     summary = "\n".join(lines) + "\n"
     print(summary)
+    result = os.environ.get("E2E_RESULT")
+    if result:
+        Path(result).parent.mkdir(parents=True, exist_ok=True)
+        Path(result).write_text(
+            json.dumps(
+                {
+                    "device": device,
+                    "part": part,
+                    "shards": shards,
+                    "passed": passed,
+                    "failures": [failure.splitlines()[0] for failure in failures],
+                    "plan": plan,
+                    "ran": ran,
+                }
+            ),
+            encoding="utf-8",
+        )
     for failure in failures:
         print(f"::error::{device}: {failure.splitlines()[0]}")
         if "\n" in failure:

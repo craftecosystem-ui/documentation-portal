@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
 device="${1:?phone or tablet}"
+part="${2:-1}"
+shards="${E2E_SHARDS:-1}"
 app="${APP_ID:?}"
 tests="$app.e2e"
 apks="${E2E_APKS:?}"
@@ -67,9 +69,11 @@ adb push "$account" /data/local/tmp/e2e-account > /dev/null || stop "the account
 "$adb_bin" logcat -v threadtime > "$out/logcat-raw.txt" 2>&1 &
 streaming=$!
 
-timeout 6000 "$adb_bin" shell am instrument -w -r \
+timeout 3600 "$adb_bin" shell am instrument -w -r \
   -e class "$tests.ProductionJourney" \
   -e pass "$device" \
+  -e shard "$((part - 1))" \
+  -e shards "$shards" \
   -e featureGaps "${FEATURE_GAPS:-false}" \
   "$tests/androidx.test.runner.AndroidJUnitRunner" > "$out/instrument.txt" 2>&1
 echo "am instrument exited with $?" >> "$out/instrument.txt"

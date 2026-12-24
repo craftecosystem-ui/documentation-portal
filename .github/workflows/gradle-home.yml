@@ -86,5 +86,5 @@ jobs:
           yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
           "$sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
 
-      - name: Build the debug, device-test and release APKs
-        run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease --console=plain
+      - name: Build the debug, device-test, release and journey APKs
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :e2e:assembleDebug --console=plain

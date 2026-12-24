@@ -112,7 +112,7 @@ compiler plugins 2.5.0. The app module itself was not compiled.
 
 Pushing `quality/android` runs nothing. Two workflows prove it, through a pull request that touches
 `android/**` or a manual dispatch:
-- **"Android build"** (`.github/workflows/android-build.yml`, job `build`): the steps "Compile Kotlin (debug)" (`:app:compileDebugKotlin`), "Unit tests" (`:app:testDebugUnitTest` and the core modules) and "Assemble the debug APK".
+- **"Android build"** (`.github/workflows/android-build.yml`, job `build`): the steps "Compile Kotlin (debug)" (`:app:compileDebugKotlin`), "Unit tests" (`:app:testDebugUnitTest` and the core modules) and "Assemble the debug APK and the production journey" (`:app:assembleDebug :e2e:assembleDebug`, so a change to the journey in `android/e2e` compiles on the pull request).
 - **"Android emulator"** (`.github/workflows/android-emulator.yml`): dispatched with `device-tests` set to `com.fieldrepository.app.questionnaire.QuestionnaireSessionUiTest`, it runs the one instrumented test that opens the editor.
 
 ## How this document is kept true
