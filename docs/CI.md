@@ -764,8 +764,10 @@ Measured on release 0.0.10 (2026-12-24), in minutes. The release chain ran 94 mi
 production Android journey to the end of the release gate, and about 45 of those were waiting:
 each deploy waited for a Checks run on `main` that repeated the pull request's, and the Android
 publish waited for the backend before it started building.
-The times after a change are projections from the measured steps until the next release
-measures them.
+The pull request times after a change were measured on 2026-12-24, on DR `5fedea94` and FR
+`79494242`, as each run's wall time; the release chain times are projections from the
+measured steps until the next release measures them. On those runs a job waited up to 5.5
+minutes for a hosted runner, because the organisation's 40 hosted slots are shared.
 
 | What | Before | Change |
 |---|---|---|
@@ -773,15 +775,15 @@ measures them.
 | `Checks` on the push to `main` | 8.2 | `Backend tests` and the web job skip when that proof holds; nothing waits for them |
 | `publish-android.yml` | 21, of which 12 waiting for the backend | The publish job builds and signs while the backend deploys and waits for `/health` only before it signs in to the API. About 10 |
 | `Android build` after the deploy | 13.8 | Builds nothing when the pull request run built and linted the same commit |
-| `Android build` on a pull request | 21.6 (DR), 12.4 (FR) | `lintDebug` runs in its own job beside the build. About 13 (DR) |
+| `Android build` on a pull request | 21.6 (DR), 12.4 (FR) | `lintDebug` runs in its own job beside the build. 9.1 (DR), 9.7 (FR) |
 | Release gate | 19.3 (FR), 6.0 (DR) | The Python checks run beside the browser checks, and the browser checks four at a time. About 9 (FR) |
-| `Trace runtime APK size` | 24.8 (DR), 13.3 (FR) | Base and head build in parallel jobs; nothing builds when only the version lines of `android/app/build.gradle.kts` changed |
+| `Trace runtime APK size` | 24.8 (DR), 13.3 (FR) | Base and head build in parallel jobs; nothing builds when only the version lines of `android/app/build.gradle.kts` changed. 15.3 (DR), 12.1 (FR), with `assembleRelease` cold at 7.5 to 12 minutes a side |
 | `Performance bench` | 9.4 | Runs only for `backend/app` outside its scripts, the schema, the lock, `pyproject.toml`, the Prisma client generator and the bench |
-| `README check` | 8 to 10, twice per push | Pull requests only; on a pull request that leaves the kit alone it renders only the changed Markdown files |
+| `README check` | 8 to 10, twice per push | Pull requests only; on a pull request that leaves the kit alone it renders only the changed Markdown files. 8.7 (DR), 7.9 (FR), once per push |
 | `Google sign-in on devices`, FR `Live end-to-end specs` | ran again on every release tag | `branches: ["**"]`, so a tag push no longer starts them |
-| `Android production end-to-end` | 49.3 (DR), 45.7 (FR): one phone and one tablet job of 33 to 41 minutes | Six parts per device, balanced by estimated time, and one *Production journey verdict* job over all twelve |
+| `Android production end-to-end` | 49.3 (DR), 45.7 (FR): one phone and one tablet job of 33 to 41 minutes | Six parts per device, balanced by estimated time, and one *Production journey verdict* job over all twelve. Measured 26.6 (DR) and 21.4 (FR), with parts waiting up to 6.3 minutes for a runner; about 21 and 18 on idle runners. Each part repeats about 2 minutes of sign-in and discovery and 3 of boot and install |
 | Gradle home | `setup-java`'s exact-key cache: a changed build file meant a cold start, and `main` held none, so each new pull request started cold | `actions/cache` keyed `gradle-home-` with that prefix as the restore key, so a job restores its ref's newest home or `main`'s; `gradle-home.yml` builds every APK the pull request jobs build when the build files change on `main`, so `main` always holds one. `publish-android.yml` only restores |
-| Gradle | cold dependency and task caches, one module at a time | `org.gradle.parallel` and `org.gradle.caching` in `android/gradle.properties` |
+| Gradle | cold dependency and task caches, one module at a time | `org.gradle.parallel` and `org.gradle.caching` in `android/gradle.properties`. A cold build measured the same with them; they pay off once the Gradle home below holds a build cache |
 
 What stays as it was, on purpose:
 

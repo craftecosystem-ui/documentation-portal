@@ -395,11 +395,7 @@ internal class Probe(private val portal: Portal) {
 
     private fun openRecords(tile: String) {
         if (!home()) return
-        portal.recordsGroup?.let { group ->
-            scrollToNode { node -> group.containsMatchIn(node.desc) }?.let { if (it.desc.startsWith("Show")) tap(it) }
-        }
-        val label = scrollTo(tile)
-        val update = label?.let { nearest(snap(), it, UPDATE) }
+        val update = tileUpdate(tile)
         if (update == null) {
             note("$tile list", "SKIPPED", "no $tile tile with Update on the dashboard")
             return
@@ -449,6 +445,22 @@ internal class Probe(private val portal: Portal) {
             note("$tile record back", "FAIL", "system back from the record did not return to the $tile list", shot = capture("$tile record, back"))
         }
         backHome("$tile list")
+    }
+
+    private fun tileUpdate(tile: String): Node? {
+        val group = portal.recordsGroup
+        for (attempt in 1..3) {
+            val toggle = group?.let { pattern -> scrollToNode { pattern.containsMatchIn(it.desc) } }
+            if (group != null && toggle != null && toggle.desc.startsWith("Show")) {
+                tap(toggle)
+                waitFor(10_000) { seen -> seen.nodes.any { group.containsMatchIn(it.desc) && it.desc.startsWith("Hide") } }
+                settle(10_000)
+            }
+            val update = scrollTo(tile)?.let { nearest(snap(), it, UPDATE) }
+            if (update != null || toggle == null) return update
+            toTop(content())
+        }
+        return null
     }
 
     private fun workshopReport() {
