@@ -119,7 +119,12 @@ def identity_view(viewer: Any, row: Any, name: str, value: Any) -> Any:
     def field(key: str) -> Any:
         return row.get(key) if isinstance(row, dict) else getattr(row, key, None)
 
-    shown = {name: value, "createdById": field("createdById"), "extraMetadata": field("extraMetadata")}
+    extra = field("extraMetadata")
+    stamps = extra.get("fieldProvenance") if isinstance(extra, dict) else None
+    stamp = stamps.get(name) if isinstance(stamps, dict) else None
+    shown: dict[str, Any] = {name: value, "createdById": field("createdById")}
+    if isinstance(stamp, dict):
+        shown["extraMetadata"] = {"fieldProvenance": {name: stamp}}
     return public_encode(shown, viewer).get(name)
 
 
