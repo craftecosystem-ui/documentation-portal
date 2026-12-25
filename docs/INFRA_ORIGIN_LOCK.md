@@ -1,7 +1,6 @@
 # API origin lock: the box answers CloudFront and nothing else
 
-Done on 2026-10-17, live, with the owner's go-ahead ("do everything that is required for both the
-servers, do it now"). The sibling designer portal was locked the same way the same day.
+Done on 2026-10-17, live, with the owner's go-ahead that day. The sibling designer portal was locked the same way the same day.
 
 ## Why
 
@@ -56,9 +55,11 @@ and there is no Let's Encrypt renewal to keep alive.
 | Distribution | `E1VULEK6B74RRA` (`d2b34i3e92al6i.cloudfront.net`) |
 | VPC | `vpc-0010b4077934ea06d` |
 
-The stopped rollback box `i-06f177db5c4e3b0af` (`fieldrepo-api-2404-stopped`) shares the old group
+~~The stopped rollback box `i-06f177db5c4e3b0af` (`fieldrepo-api-2404-stopped`) shares the old group
 and therefore lost its open 80/443 too. If it is ever started again, attach the new group to it as well
-(and point the distribution's origin at it, as before).
+(and point the distribution's origin at it, as before).~~ It was terminated with its disk on
+2026-10-17 ([backend/DEPLOY_AWS.md](../backend/DEPLOY_AWS.md)); on 2026-12-26
+`aws ec2 describe-instances` no longer finds it.
 
 ## Before and after
 
@@ -162,7 +163,9 @@ Standard logs are managed in Terraform, in `infra/terraform/media_cdn.tf`: Cloud
 
 ## How this document is kept true
 
-Everything above is live AWS state as of 2026-10-17, and each claim has a one-line check:
+Everything above is live AWS state as of 2026-10-17, re-read on 2026-12-26 (the instance, both groups
+and their rules, the origin header; a direct request to port 80 gets no answer), and each claim has a
+one-line check:
 
 | Claim | Kept true by |
 |---|---|

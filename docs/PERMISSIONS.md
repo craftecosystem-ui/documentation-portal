@@ -8,9 +8,10 @@ systems that layer on top of it, and the exact state machine every record moves 
 UI, and neither is a control. Every rule below is enforced server-side, and the client copies exist
 only so a user is not offered a button that will 403.
 
-> **Docstrings quoted here are history.** Since the 0.0.10 comment strip the source carries no
+> **Docstrings quoted here are history.** Since the comment strip of 4 Nov 2026 the source carries no
 > comments or docstrings. Where this page says a function's docstring states or argues something, it
-> quotes the source at tag `v0.0.9` (`git show v0.0.9:<file>`); the rule itself is still enforced by
+> quotes the source at commit `36e579c55`, the 0.0.9 of 2 Nov 2026 before the version reset
+> (`git show 36e579c55:<file>`); the rule itself is still enforced by
 > the code and the tests each section names.
 
 Sister documents: [SECURITY.md](SECURITY.md) for how the identity behind these checks is
@@ -205,8 +206,8 @@ Several asymmetries in that table are deliberate and easy to misread:
 - **Finishing a task and approving one are two acts by two people, since 2026-09-14.** An assignee's
   "Mark done" writes `SUBMITTED`, not `DONE`; `DONE` is what a manager writes when they agree the
   work happened. The row stays on the assignee's list while it waits (`isOutstanding`) wearing the
-  label "Under review" (`statusLabel`) rather than disappearing, because the owner's "for it to not
-  pop up next time" is a statement about what happens *after* approval. Three consequences are easy
+  label "Under review" (`statusLabel`) rather than disappearing, because the owner's request that a finished task stop
+  coming back is a statement about what happens *after* approval. Three consequences are easy
   to get wrong and are pinned by `tests/test_task_review.py`:
   - **`SUBMITTED` is deliberately NOT in `LIVE_STATUSES`.** That set is what `is_overdue` reads. Put
     the review state in it and work handed in on the 1st and approved on the 12th flips to overdue on
@@ -665,6 +666,7 @@ every one of these routes is reachable by typing the URL.
 | `/admin/access-roster` | `canManageAccessRoster` | `require_admin` |
 | `/review` | `canReview` | `require_reviewer` |
 | `/data` | `canDownloadDataset` | `require_dataset_downloader` |
+| `/data/go` | `anySignedIn` — a link to one record; the record's own visibility decides | `get_current_user` and the record's own visibility (the data report's go routes) |
 | `/artisans/new`, `/products/new`, `/tools/new` | `canCreateRecords` | `require_record_creator` |
 | `/workshops/setup` | `canManageWorkshops` — the field-visit setup wizard (§4.1.1) | `workshop_setup.may_set_up` (`require_workshop_manager`'s rank) on every `/workshops/setup` route |
 | `/themes` | `canCreateRecords`: Researcher and above | `require_coder` (`services/themes/access.py`) on every route under `/themes` |
@@ -720,7 +722,7 @@ mechanical standing behind it.
 | The header badges (§2.2) | `backend/tests/test_badges.py`: for every tier, each member equals its old route's body when that route answers 200 and is `null` when it answers 403; the keys equal `shared/badges-contract.json`; `?fresh=1` bypasses the held answer, which serves only its own account. `scripts/ci/peer_checkout.sh` fails a contract that differs from the other portal's. |
 | The gate named in each matrix row | Re-derive with §6's step 1 across `backend/app/api/routes/*.py`. A route whose dependency changed but whose row did not is the failure mode this column exists to catch. |
 | The state machine (§3) | `RecordStatus` in `backend/prisma/schema.prisma` for the states; `set_review_status`, `apply_status_policy_update` and `resubmit_status` for the transitions. |
-| The late-submission gate (§3.3) | `backend/app/services/workshop_access.py` — `enforce_workshop_submission`, `stamp_workshop_submission`, `pin_pending_if_late`. The four numbered properties were each a docstring paragraph there until the 0.0.10 strip (`git show v0.0.9:backend/app/services/workshop_access.py`). |
+| The late-submission gate (§3.3) | `backend/app/services/workshop_access.py` — `enforce_workshop_submission`, `stamp_workshop_submission`, `pin_pending_if_late`. The four numbered properties were each a docstring paragraph there until the comment strip of 4 Nov 2026 (`git show 36e579c55:backend/app/services/workshop_access.py`). |
 | The route-guard table (§5) | `ROUTE_GUARDS` is a single literal array; diff it against the table. |
 
 **Review triggers** — this document needs a human read whenever any of these change:

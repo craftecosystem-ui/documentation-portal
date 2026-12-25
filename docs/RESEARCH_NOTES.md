@@ -2,8 +2,9 @@
 
 > **A snapshot of July 2026.** Everything here describes commit `a0fa3a85` and the deployment of
 > that week: a 1 GiB t3.micro on Ubuntu 24.04 and a database in another region. Production has since
-> moved (database to ap-south-1 on 13 Sep 2026; a 2 GiB t3.small on Ubuntu 26.04 on 10 Oct 2026; blue/green
-> releases on 19 Oct 2026; the Scribe v2 + Gemini transcript pipeline on 1 Nov 2026). The results are
+> moved (database to ap-south-1 on 13 Sep 2026; a 2 GiB t3.small on Ubuntu 26.04 on 10 Oct 2026, a
+> 4 GiB t3.medium since 8 Nov 2026; blue/green releases on 19 Oct 2026; the Scribe v2 + Gemini
+> transcript pipeline on 1 Nov 2026, Scribe v3 since 11 Nov 2026). The results are
 > kept as measured; [ARCHITECTURE.md](ARCHITECTURE.md) is the current system.
 
 Source material for a paper. Every claim below carries a provenance label and the method that
@@ -1106,10 +1107,10 @@ which are pre-existing data and not a schema problem.
 ### 12.1 The problem
 
 Every file was uploaded under a name the capture screen minted, and those names are codes:
-`D_SEC_GIRIRAJ_001046_010720261824.wav`, `TOOL_blocks_IMG_5_23062026104218.jpg`. They identify a file
+`D_SEC_<NAME>_001046_010720261824.wav`, `TOOL_blocks_IMG_5_23062026104218.jpg`. They identify a file
 to the app that wrote it and to nobody else. A researcher who has extracted a ZIP onto a laptop
-cannot tell from `D_SEC_GIRIRAJ` what record the clip belongs to, what part of the interview it
-covers, or which of several artisans named Giriraj spoke. **The folder carried all of that, and a
+cannot tell from `D_SEC_<NAME>` what record the clip belongs to, what part of the interview it
+covers, or which of several artisans of that name spoke. **The folder carried all of that, and a
 downloaded file has no folder.**
 
 ### 12.2 The scheme
@@ -1117,8 +1118,8 @@ downloaded file has no folder.**
 ```
 {RecordType}-{RecordName}-{Descriptor}-{ddMMyyyyHHmm}.{ext}
 
-Artisan-Giriraj-Prasad-Chhipa-Interview-Section-D-010720261824.wav
-Artisan-Rashpal-Singh-Billoria-Interview-Section-K-Answer-1-010720261728.m4a
+Artisan-<name>-Interview-Section-D-010720261824.wav
+Artisan-<name>-Interview-Section-K-Answer-1-010720261728.m4a
 Product-Bagru-Hand-Block-printing-Video-8-22062026104346.mp4
 Tool-tray-attachment-Grid-Measurement-Height-19062026101703.jpg
 Process-preparation-of-the-Bamboo-Step-4-weaving-Video-4-23062026151955.mp4

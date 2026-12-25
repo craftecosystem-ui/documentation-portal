@@ -8,8 +8,8 @@
 >   `shared/usage.sha256`. What differs
 >   between the portals lives in `backend/app/services/usage_portal.py`.
 > * **The old request logger is gone.** `usage_log.py` kept anonymous timings for 30 days, with no
->   read routes. Its rows stay in `UsageEvent`, unnamed and marked unanswered; nothing deletes them on
->   a schedule any more.
+>   read routes. Its rows stay in `UsageEvent`, unnamed and marked unanswered, until the one-year
+>   purge of §7 removes them.
 > * **Consent is asked at sign-in, on the web and on Android.** The box starts ticked; unticking it
 >   declines and the person still signs in. An account that has not answered counts as agreeing
 >   (owner decision, 2026-12-22). Withdrawal is one tap in Settings, costs nothing and deletes what
@@ -33,7 +33,7 @@ One row per API request, written after the response finished:
 | `method` | `GET`, `POST`, `PATCH`, `DELETE` | |
 | `statusCode` | what the client received | 500 when the handler crashed; 499 when the client hung up |
 | `durationMs` | whole milliseconds, server side only | see §6.1 |
-| `clientApp` | `web`, `android` or `api` | from the `X-Client-App` header; `api` means the request did not say, which until the clients send it is every row |
+| `clientApp` | `web`, `android` or `api` | from the `X-Client-App` header, which the web and Android builds from 0.0.9 send since 2026-12-22; `api` means the request did not say, as every earlier row and every older handset does |
 | `userId` | the account | NULL when nobody was signed in, and on every row from before December 2026 |
 | `consentState` | the answer the row was recorded under | `"GRANTED"`, or NULL when no account was asked |
 | `consentBasis` | how that grant was given | see §3 |

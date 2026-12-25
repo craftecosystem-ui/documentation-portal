@@ -23,6 +23,32 @@ offer text colour or font choices, because the stored document format can't carr
 
 ---
 
+## Known defects
+
+### One slow request holds up every other API call — M
+
+**What happens.** The API answers on one uvicorn worker per slot (`--workers 1`;
+`infra/terraform/user_data.sh` says why). On 25 Dec 2026, from about 06:20:50 to 06:21:05 UTC,
+while this portal's release gate opened every screen at four widths, something held that worker
+for several seconds. nginx handled 73 requests from 06:20:40 to 06:20:45 and 7 from 06:20:50 to
+06:20:55. Four Designer record views (`POST /api/cross-portal/peer/search/record`) that arrived at
+about 06:20:51 were answered 8 to 14 s later. Designer had stopped waiting after 5 s, so nginx
+logged each as a 499.
+
+**What users see.** Every request that arrives during a stall waits for it to end. Here that is a
+slow page; on the Designer portal it is "The Field Repository can't be reached right now". The
+same record views answered in under half a second on every earlier day.
+
+**What is not known.** Which request held the worker. The nginx log format has no request time
+and the app logs no slow requests, so the only evidence is the 499s and the drop in throughput.
+
+**What would find it.** A slow-request log: the path, the duration and the event-loop lag of every
+request over one second, from a middleware that times each request and a task that measures how
+late a short `asyncio.sleep` wakes. Adding `$request_time` and `$upstream_response_time` to the
+nginx log format would show the same from outside. Then move the blocking call off the event loop.
+
+---
+
 ## Held-back dependencies
 
 Every dependency is on its newest release except these. Each says what holds it back and what would

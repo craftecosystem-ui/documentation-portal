@@ -567,11 +567,11 @@ Every enum, and the thing to know about each. The list of names is generated int
 | Enum | Values | Note |
 |---|---|---|
 | `UserRole` | the six tiers | strictly ordered — see [PERMISSIONS.md](PERMISSIONS.md) |
-| `AuthProvider` | `LOCAL`, `GOOGLE` | a Google account has no password hash at all |
+| `AuthProvider` | `LOCAL`, `GOOGLE`, `MICROSOFT`, `YAHOO` | an account a Google sign-in created has no password hash at all |
 | `RecordStatus` | `DRAFT`, `PENDING`, `APPROVED`, `REJECTED`, `NEEDS_REVISION` | `NEEDS_REVISION` is the "sent back with comments" state |
 | `ReviewRecordType` | artisan, workshop, product, tool, process, questionnaire, media | processes and interviews are reviewable because the late-submission gate can pin them `PENDING` |
 | `MediaType` | image, video, audio, pdf, document, other | |
-| `MediaProcessingJobType` | `TRANSCRIPTION`, `MEASUREMENT`, `TRANSCRIPT_INSIGHTS` | insights jobs are drained only while their AI flag is on, and never load the audio |
+| `MediaProcessingJobType` | `TRANSCRIPTION`, `MEASUREMENT`, `TRANSCRIPT_INSIGHTS`, `SHA_VERIFY`, `AUDIO_ISOLATION` | insights jobs are drained only while their AI flag is on, and never load the audio; `SHA_VERIFY` checks an uploaded questionnaire take's sha256; `AUDIO_ISOLATION` runs the Voice Isolator, off unless its `AppSetting` switch is on |
 | `MediaProcessingJobStatus` | queued, processing, completed, failed, cancelled | a throttled job returns to `QUEUED` **without** spending an attempt |
 | `ProcessStepType` | `SEQUENTIAL`, `GROUP` | ordered stage versus things done together |
 | `DataAccessTier` | `DOWNLOAD` < `COMMENT` < `EDIT` | ordered; each includes the ones below |
@@ -661,8 +661,8 @@ erDiagram
 | `ArtisanMerge` | one merge, forever | `mergedId` (unique among live merges: a partial index on `undoneAt IS NULL`, so an undone pair can be merged again) → `survivorId` is the redirect: `GET /artisans/{mergedId}` answers 404 `artisan_merged` with the survivor, and every write that names a merged id lands on the survivor. `snapshot` (the deleted row, its consent and every collision row), `moves` (each re-pointed primary key) and `choices` make the merge reversible until `undoUntil` (30 days); the worker then clears `snapshot`, `moves` and `crossPortal` and stamps `snapshotPurgedAt`. |
 
 A merge re-points every row that names the deleted artisan, listed in `MERGE_REPOINT`
-(`services/artisan_merge.py`); `test_artisan_merge_registry.py` fails when a table that points at
-`Artisan` is missing from it. The newer `ArtisanSharingConsent` decision wins, and
+(`services/artisan_merge.py`). No test here holds that list to the schema since 2026-12-24, so a table
+that gains a relation to `Artisan` must be added to it by hand. The newer `ArtisanSharingConsent` decision wins, and
 `CrossPortalArtisanLink` rows move with the record. Field Repository never stores `CROSS_PORTAL`
 pairs: the designer portal asks `POST /api/cross-portal/peer/artisans/match` and keeps the answer.
 

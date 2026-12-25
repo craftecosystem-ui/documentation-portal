@@ -9,16 +9,16 @@ perform it is to push a tag.
 
 ### Releases since the version reset
 
-On 21 Oct 2026 the owner reset the version name to 0.0.1; the code kept rising. Each release is one
-batch: everything is fixed on a `release/0.0.N` branch, Checks and the emulator run are green, it is
-merged to `main` once (which deploys the backend and the web), and then the tag publishes the app.
-One deployment per platform per release.
+The version name was reset to 0.0.1 on 21 Oct 2026 and again on 9 Nov 2026, after 0.0.16; the code
+kept rising. Each release is one batch: everything is fixed on the `integration/features` branch,
+Checks and the emulator run are green, `main` is fast-forwarded to it once (which deploys the backend
+and the web), and then the tag publishes the app. One deployment per platform per release.
 
 ```mermaid
 %%{init: {"theme":"base","fontFamily":"Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif","themeVariables":{"fontSize":"15px","primaryColor":"#F2E9FE","primaryTextColor":"#1E1B2E","primaryBorderColor":"#9148D2","secondaryColor":"#FAEECD","secondaryTextColor":"#1E1B2E","secondaryBorderColor":"#CD9200","tertiaryColor":"#F3F1FA","tertiaryTextColor":"#1E1B2E","tertiaryBorderColor":"#A7A3BC","mainBkg":"#F2E9FE","nodeBorder":"#9148D2","nodeTextColor":"#1E1B2E","lineColor":"#AA69E9","textColor":"#857F9E","edgeLabelBackground":"#F9F5FF","clusterBkg":"#F9F5FF","clusterBorder":"#D6B6FB","titleColor":"#762CB1"}}}%%
 flowchart LR
-  B["release/0.0.N<br/>branches merged in"] --> C{"Checks, Android build,<br/>emulator, README check"}
-  C --> M["merge to main<br/>locally, as ankits1802"]
+  B["integration/features<br/>branches merged in"] --> C{"Checks, Android build,<br/>emulator, README check"}
+  C --> M["fast-forward main<br/>locally"]
   M --> D["deploy-backend → deploy-frontend<br/>one deploy each"]
   D --> T(["tag v0.0.N"])
   T --> P["publish-android.yml<br/>signed APK, in-app update"]
@@ -28,20 +28,22 @@ flowchart LR
 
 | Name | Code | Date | What it carried |
 |---|---:|---|---|
-| 0.0.1 | 22 | 21 Oct 2026 | the reset, carrying what had shipped as 0.0.20: the 455-craft master list, consent opt-out, maps and coverage on Android |
-| 0.0.2 | 23 | 22 Oct 2026 | query optimisation, questionnaire phases 1 and 2, author-or-admin form edits |
-| 0.0.3 | 24 | 23 Oct 2026 | one shared questionnaire engine; Questionnaire v2 on |
-| 0.0.4 | 25 | 31 Oct 2026 | the transcript pipeline: Scribe v2 turns, Gemini 3.8 Flash English, the viewer, Ask, autodraft, glossary, quote cards, the budget; recording chips and filters; AI switches pinned on |
-| 0.0.5 | 26 | 1 Nov 2026 | translation beside transcription, the Gemini billing hold, admin-only cost and model names, speaker samples, copies without timestamps, the Voice Isolator switch (off) |
-| 0.0.6 | 27 | 1 Nov 2026 | karaoke, reading mode, marks, auto-follow, transcripts in exports |
-| 0.0.7 | 28 | 1 Nov 2026 | Python 3.15.2, Node 26, AGP 9.5, Gradle 9.8.2 |
-| 0.0.8 | · | 1 Nov 2026 | backend and infrastructure only; no app was published |
-| 0.0.9 | 29 | 3 Nov 2026 | old transcripts translated, pasted English (D38); Data page reports (D39) |
-| 0.0.10 | 30 | 4 Nov 2026 | video transcription, the upload choice, admin switches, Refine, summary edits on Android, Gemini-first defaults, comment-free code |
-| 0.0.11 | 31 | 4 Nov 2026 | a tool linked to several artisans shows under every workshop they belong to; tool rows name every linked artisan |
+| 0.0.1 | 37 | 9 Nov 2026 | the second reset, after 0.0.16: forms open again, the session place and its crafts, straight ticks |
+| 0.0.2 | 38 | 11 Nov 2026 | Scribe v3 speech-to-text, decoder fallback in every player |
+| 0.0.3 | 39 | 13 Nov 2026 | recording fixes: a clip is deleted only when it is discarded, one microphone lock |
+| 0.0.4 | 40 | 13 Nov 2026 | the server's own sentence for every refusal, a spoken-language picker and re-transcribe |
+| 0.0.5 | 41 | 15 Nov 2026 | the take interview redesign, Transcribe only |
+| 0.0.6 | 42 | 15 Nov 2026 | takes play in place, No speech, contributors fill empty fields on others' records |
+| 0.0.7 | 43 | 17 Nov 2026 | whole-session takes, Change sections, phones report the recordings they hold |
+| 0.0.8 | 44 | 13 Dec 2026 | field voices for KalaVigyan; the server and web went live on 19 Nov |
+| 0.0.9 | 45 | 23 Dec 2026 | the feature programme: Ask the archive, thematic coding, field visits, screen analytics |
+| 0.0.10 | 47 | 25 Dec 2026 | uploads that resume in the outbox's own job service; first published as 46 on 24 Dec |
 
-`android/app/build.gradle.kts` holds the current pair (`appVersionName`, `appVersionCode`); the tags
-`v0.0.1` onward are the record.
+The first line, 0.0.1 (code 22, 21 Oct 2026) to 0.0.16 (code 36, 9 Nov 2026), is in
+[RELEASE.md](RELEASE.md).
+
+`android/app/build.gradle.kts` holds the current pair (`appVersionName`, `appVersionCode`); the GitHub
+releases from `v0.0.8` onward and [RELEASE.md](RELEASE.md) are the record.
 
 ---
 
@@ -138,7 +140,8 @@ reach a phone, and that stays true.
   server stores it as sent.
 - On 2026-10-21 the owner reset the NAME to 0.0.1 and every earlier tag, GitHub release, stored APK
   and release row was deleted. The CODE was not reset: 0.0.1 shipped as code `22`, above the 21 that
-  phones already had, so installed apps update in place. Never lower the code: Android will not
+  phones already had, so installed apps update in place. The name was reset again on 2026-11-09,
+  after 0.0.16, and that 0.0.1 shipped as code `37`. Never lower the code: Android will not
   install a lower code over an installed app, and the in-app update check compares codes.
 - `.github/workflows/publish-android.yml` must already be **on `main`**. A `push: tags:` workflow
   runs the file *as of the tagged commit*, unlike the `workflow_run` stages, which are read from the
@@ -179,10 +182,10 @@ reach a phone, and that stays true.
    publishes; the step summary says what happened and, on a failure, which guard stopped it and what
    to do about it.
 
-5. **Install it on a real handset and use it.** The publish run touches no device, this repository
-   runs no instrumented tests, and a green run means *built, signed and published* — never *working*.
-   (`android-emulator.yml`, run by hand, boots an emulator, but it cannot sign in, so it says nothing
-   about any signed-in screen.) Sign in, capture one record, go offline, sync. That is the check
+5. **Install it on a real handset and use it.** The publish run touches no device, and a green run
+   means *built, signed and published* — never *working*. (`android-emulator.yml`, run by hand, runs
+   instrumented tests on an emulator and saves records against a backend it starts in CI, but it never
+   signs in to production, so it says nothing about the live service.) Sign in, capture one record, go offline, sync. That is the check
    nothing in CI performs.
 
 ### Before the first release built on targetSdk 37
@@ -334,7 +337,7 @@ A **lower** code has exactly one way past: `[version-reset]` in the annotated ta
 how the numbering restarted at 0.0.x on 2026-09-14. It is a deliberate restart, not a fix: Android
 will not install a lower code over a higher one, so it costs every handset the uninstall §6
 describes, and the release is not "latest" until the higher `AppRelease` rows are removed by hand.
-The GUARD 4 step in `publish-android.yml` is the rest (its comment is at tag `v0.0.9`).
+The GUARD 4 step in `publish-android.yml` is the rest (its comment is at commit `36e579c55`, the 0.0.9 version commit of 2 Nov 2026).
 
 A 401 or 403 from `/api/app/release/latest` is called out as its own failure rather than read as
 "nothing is published yet": an auth failure produces a body with no `versionCode` in it, which a naive
@@ -627,7 +630,7 @@ so it cannot reach an automated pipeline even if somebody writes a `local.proper
 
 | What | How, and when to re-check |
 |---|---|
-| The guards | Each is a named step in `.github/workflows/publish-android.yml` whose comment block was the long-form version of §3 until the 0.0.10 comment strip (`git show v0.0.9:.github/workflows/publish-android.yml`). Diff the step names against the headings here whenever a guard is added, renamed or removed; the workflow is the authority and this page is the summary. |
+| The guards | Each is a named step in `.github/workflows/publish-android.yml` whose comment block was the long-form version of §3 until the comment strip of 4 Nov 2026 (`git show 36e579c55:.github/workflows/publish-android.yml`, the 0.0.9 version commit of 2 Nov 2026). Diff the step names against the headings here whenever a guard is added, renamed or removed; the workflow is the authority and this page is the summary. |
 | The signing arrangement | `android/app/build.gradle.kts` — the block above `signingConfigs` and the one inside `buildTypes.release`. A change to the property names, the fallback ordering or the CI refusal makes §7 wrong. |
 | The API contract | `backend/app/schemas/app_release.py` and `backend/app/api/routes/app_release.py`. `AppReleasePublishRequest` is `extra="forbid"`, so a field added or removed there changes what the workflow may send; §3's GUARD 4 and GUARD 6 both describe behaviour of `_latest_release` and `download_latest_apk`. |
 | Fingerprints and version numbers | Re-read them off artefacts, never from memory: `apksigner verify --print-certs` for a signer, `aapt2 dump badging` for a version, `curl -sSL -o - .../api/app/download \| wc -c` for a size. §0's debug fingerprint and §5's SHA-1 are the two values a reader is most likely to act on. |

@@ -8,8 +8,8 @@ already in the repository.
 Audience: whoever operates the deployment (AWS + Supabase + Vercel consoles) and whoever reviews
 changes to `backend/app/core/*` and the Android network configuration.
 
-Docstrings quoted on this page are of the source at tag `v0.0.9`: since the 0.0.10 comment strip the
-code carries none (`git show v0.0.9:<file>` reads them).
+Docstrings quoted on this page are of the source at the 0.0.9 version commit of 2 Nov 2026, `36e579c55`: since the comment strip of 4 Nov 2026 the
+code carries none (`git show 36e579c55:<file>` reads them).
 
 ---
 
@@ -811,7 +811,9 @@ plaintext, on a volume that AWS does not encrypt unless asked. **Checked on 2026
 the live box's root volume (`vol-003bc0074543fd526`, i-06f177db5c4e3b0af) is not encrypted, and EBS
 encryption by default is off in ap-south-1. The 26.04 rebuild approved that day launches with an
 encrypted gp3 root ([backend/DEPLOY_AWS.md](../backend/DEPLOY_AWS.md) §10), which closes action 1
-for the box it builds; the old box is stopped, not encrypted in place.
+for the box it builds; the old box is stopped, not encrypted in place. **Status 2026-12-26:** the old
+box is gone (terminated with its disk on 2026-10-17), the live box's 30 GB gp3 root reads
+`Encrypted: true`, and EBS encryption by default is still off in `ap-south-1`.
 
 **Actions:**
 1. **EC2 console → Volumes:** check *Encrypted*. If `Not encrypted`, snapshot → copy snapshot with

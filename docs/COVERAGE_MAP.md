@@ -71,7 +71,7 @@ All on the `/map` router (`backend/app/api/routes/map_coverage.py`, `services/co
 | `GET /map/coverage/unmatched` | admin | Every unmatched spelling, grouped, with row counts. |
 | `POST /map/coverage/aliases` | admin | Map a spelling. 409 if it is mapped, 422 if the district is not in the state. |
 | `DELETE /map/coverage/aliases/{id}` | admin | Remove a mapping. |
-| `GET /cross-portal/peer/coverage` | designer portal's server | Aggregate counts per district and documented craft codes, national and per state, for its ministry map. Off by default (`CROSS_PORTAL_COVERAGE_ENABLED`, see `docs/ENVIRONMENT.md`). |
+| `GET /cross-portal/peer/coverage` | designer portal's server | Aggregate counts per district and documented craft codes, national and per state, for its ministry map. Off by default (`CROSS_PORTAL_COVERAGE_ENABLED`, see `docs/ENVIRONMENT.md`); the deploy writes it `true` on the box, so it answers in production. |
 
 Every row is read through `record_filters.build_record_wheres`, exactly as `/map/points` reads it;
 the coverage code writes no `where` of its own and runs no raw SQL. A bucket reads at most 20,000 rows
@@ -109,5 +109,5 @@ parity fixture are the designer portal's files byte for byte, package line apart
 | No mapping library | the coverage block of `frontend/eslint.config.mjs`; the screen itself in `frontend/e2e/map-coverage.spec.ts`. |
 | The Android list's rows, empty state and query | `android/app/src/test/java/com/fieldrepository/app/data/CoverageSummaryTest.kt`. |
 | Android bins and fills equal the web's | `CoverageMathTest.kt` reads `android/app/src/test/resources/coverage-parity.json`, the web fixture byte for byte. |
-| Android zoom, polygons and gestures | `MapZoomTest.kt`, `DistrictShapesTest.kt` (752 districts, the manifest's joined count) and `androidTest/.../CoverageMapUiTest.kt`. |
+| Android polygons | `DistrictShapesTest.kt` (752 districts, the manifest's joined count). The zoom and gesture tests were removed on 2026-12-13. |
 | The shared map files equal the designer portal's | `backend/tests/test_shared_map_files.py` (set `CROSS_PORTAL_PEER_REPO`). |

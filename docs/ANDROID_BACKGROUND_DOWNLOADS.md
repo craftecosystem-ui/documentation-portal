@@ -109,7 +109,8 @@ notification shows the line being spoken.
 
 ## 4. Play Console declaration
 
-Play Console, *App content*, *Foreground service permissions*: tick **Data sync** and paste the text below.
+The app is published as a signed APK by `publish-android.yml`, not through Google Play. If it is ever
+listed there, in Play Console, *App content*, *Foreground service permissions*: tick **Data sync** and paste the text below.
 Also tick **Media playback**: the user starts an audio recording from the Data screen and it keeps playing,
 with a media notification, while they browse or lock the phone.
 
@@ -164,4 +165,4 @@ notification with Cancel, pressing Home, and the finished notification with Open
 The screen is `explorer/ui/ExplorerScreen.kt`, the download engine `explorer/data/ExplorerEngine.kt`, the
 background runner `explorer/data/ExplorerWorker.kt`, and the permissions `android/app/src/main/AndroidManifest.xml`.
 `SharedExplorerTreeTest` fails when either app's copy drifts, and the tests in section 6 pin each behaviour
-above. Change the declaration text here and in the Play Console together.
+above. Once the app is listed on Google Play, change the declaration text here and in the Play Console together.

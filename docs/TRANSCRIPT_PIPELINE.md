@@ -92,7 +92,7 @@ re-translate a turn, Ask, auto-draft, quote card).
 - Everything is behind the existing AI switch (`AI_FEATURES_ENABLED` + `AI_TRANSCRIPT_INSIGHTS_ENABLED`);
   every `/api/transcripts` route answers 404 while it is off.
 - Transcription is paused while `AppSetting.transcriptionPaused` is true (the migration adds it true).
-  The coordinator un-paused it in both portals on 1 Nov 2026, with the nightly window off, so work
+  It was un-paused in both portals on 1 Nov 2026, with the nightly window off, so work
   runs as it arrives.
 - **Budget:** `AppSetting.transcriptMonthlyBudgetUsd` (default USD 100). At 80 % the admins get one
   notice a month; at 100 % `transcriptionPaused` is set and translation jobs wait too. Spend is
@@ -191,7 +191,7 @@ and the strings come from `shared/strings/transcript.json`, so the two read alik
 | Quote card | `POST .../quote-card`: refused when a quoted artisan withdrew consent |
 | Glossary | `GET /api/transcripts/glossary`: craft terms and how often they were heard |
 | Budget | `GET` and `PUT /api/transcripts/budget`: admins only |
-| Cost and model badges | on `GET .../versions`, for Admin, Master Admin and Ministry Admin only |
+| Cost and model badges | on `GET .../versions`, for Admin and Master Admin only (`may_see_spend`; this portal has no Ministry Admin tier) |
 
 ## How this document is kept true
 

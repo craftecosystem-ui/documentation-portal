@@ -5,7 +5,7 @@ stack that runs them next to PostgreSQL 17, an S3-compatible store (Silo, the ma
 MinIO, still reached as the `minio` service) and (optionally) Redis 8.
 
 Production does **not** use any of this. The API runs from two systemd units (a blue/green pair of
-ports) on a single EC2 t3.small behind nginx behind CloudFront (`docs/ARCHITECTURE.md`), and the web app is built by
+ports) on a single EC2 t3.medium behind nginx behind CloudFront (`docs/ARCHITECTURE.md`), and the web app is built by
 Vercel's own pipeline (`docs/DEPLOYMENT_VERCEL.md`). These images exist so the whole stack can be
 brought up on one machine, and so there is a tested answer ready the day either of those two
 hosts has to change.
@@ -88,7 +88,7 @@ store being healthy says nothing about whether the bucket exists, and the first 
 
 ### The images the stack pulls, and why those
 
-Changed on 2026-10-09; `docker-compose.yml` carries the reasoning beside each image.
+Changed on 2026-10-09; the reasoning for each image is in this table (`docker-compose.yml` carries no comments).
 
 | Service | Image | Why this one |
 |---|---|---|
@@ -119,7 +119,7 @@ the API never opens a socket to Redis, never imports a Redis client, and declare
 the container. A `depends_on: redis` would have made the API's startup contingent on an optional
 component — the exact coupling the flag design exists to prevent — so there isn't one.
 
-To actually use it, set all three together (they are commented out in `.env.docker.example`):
+To actually use it, set all three together (`.env.docker.example` leaves them out):
 
 ```bash
 SCALE_CACHE_ENABLED=true
@@ -159,10 +159,10 @@ a package manager's build toolchain, or the source of the stage that produced it
 ### Backend
 
 Three stages: `builder` (pip, a C toolchain), `prisma` (adds Node.js), `runtime` (neither). The
-Python stages are `python:3.15-slim-trixie` — the minor CI and the EC2 box run (3.15.3), on Debian 13 —
-and the `prisma` stage takes `node` and `npm` from `node:26-trixie-slim`, the major the EC2 box's
+Python stages are `python:3.15.3-slim-trixie` — the release CI and the EC2 box run, on Debian 13 —
+and the `prisma` stage takes `node` and `npm` from `node:26.15.1-trixie-slim`, the major the EC2 box's
 Prisma nodeenv is pinned to. Both base tags are written out rather than passed as build `ARG`s so
-that Dependabot can see them (the Dockerfile said why until the 0.0.10 comment strip).
+that Dependabot can see them (the Dockerfile said why until the comment strip of 4 Nov 2026).
 
 The `prisma` stage is what makes the image work at all, and it is the part worth understanding
 before changing anything. `prisma-client-py` ships **no generated code** — the `prisma` package on
@@ -355,7 +355,7 @@ brought the stack up with, or `--profile full`, which stops everything.
 
 ### Matching the production memory ceiling
 
-Production is a 2 GiB box (a t3.small; 1 GiB until 10 Oct 2026), and a release briefly runs two API
+Production is a 4 GiB box (a t3.medium since 8 Nov 2026; 2 GiB from 10 Oct, 1 GiB before), and a release briefly runs two API
 ports on it. Nothing here enforces that, because an OOM kill mid-debug is a bad
 trade for a dev machine — but when you want to reproduce one:
 

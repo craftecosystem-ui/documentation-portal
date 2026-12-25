@@ -1,14 +1,13 @@
 # CDN and caching
 
 Three separate caches sit in front of this system and they are usually confused with each other.
-Most of what follows is about the first one, because it is the only one this repository configures
-and the only one that has caused an outage.
+Most of what follows is about the first one, because it is the only one that has caused an outage.
 
 | Edge | Fronts | Configured where | Caches today |
 | --- | --- | --- | --- |
 | **CloudFront** `d2b34i3e92al6i.cloudfront.net` | the **API** — EC2 nginx → uvicorn | AWS console, by hand | **nothing, and must keep caching nothing** |
 | **Vercel** | the Next.js frontend | `frontend/next.config.ts`, framework defaults | hashed assets, HTML/RSC |
-| **S3** (no CDN) | media objects, the Android APK | presigned URLs from `backend/app/services/s3.py` | nothing; every URL is signed and short-lived |
+| **CloudFront** media distribution, S3 behind it (since 2026-12-13) | media objects, the Android APK | `infra/terraform/media_cdn.tf`; signed URLs from `backend/app/services/s3.py` | objects, reachable only through a signed URL; S3 presigned URLs when `MEDIA_CDN_ENABLED` is off |
 
 CloudFront exists here for **TLS and IPv6**, not for caching. It was put in front of the API because
 Vercel serves the web app over HTTPS and a plain-HTTP origin is blocked as mixed content, and
@@ -48,7 +47,8 @@ into its own process, and the Android client learned to retry safe requests on 5
 backoff (`ApiClient.kt`; record-*creating* calls are deliberately never retried, so a 504 can never
 produce a duplicate record).
 
-**What is still not done.** Raising the origin response timeout is a console action:
+~~**What is still not done.**~~ **Done: on 2026-12-26 the distribution's origin reads a 120 s response
+timeout and a 60 s keep-alive** (`aws cloudfront get-distribution-config`). The console path, for the record:
 
 > CloudFront → Distributions → `d2b34i3e92al6i…` → **Origins** → edit the origin →
 > **Additional settings** → **Response timeout**: `30` → `60`.
@@ -59,7 +59,7 @@ produce a duplicate record).
 > 60 s is the console maximum; above that needs a service-quota increase for
 > *Origin response timeout*. If you find yourself wanting 180 s, the answer is not a bigger timeout.
 
-**Why this is still live.** From the measured baseline on an otherwise idle box:
+**Why it mattered at 30 s.** From the measured baseline on an otherwise idle box:
 
 | Endpoint | Median | Fraction of the 30 s budget |
 | --- | --- | --- |
@@ -73,8 +73,9 @@ A dashboard load already spends a third of the timeout with nobody else using th
 concurrent researchers on a burstable instance is not a hypothetical; it is a Tuesday.
 
 **The rule.** Any endpoint that can legitimately take longer than the origin timeout must not be a
-synchronous request. Large media never touches this path at all — it goes **direct to S3** through
-presigned URLs precisely so that the bytes never traverse CloudFront. Long exports and
+synchronous request. Large media never touches this path at all — it goes **direct to S3** on signed
+URLs (reads, since 2026-12-13, through the separate media distribution) precisely so that the bytes
+never traverse the API distribution. Long exports and
 transcriptions belong on the queue, with the client polling. Raising the timeout buys headroom; it
 does not make a slow synchronous endpoint safe, it just moves the cliff.
 
@@ -108,7 +109,7 @@ misleading:
 | Route | Header | Why |
 | --- | --- | --- |
 | `/health/ready` | `cache-control: no-store` | A remembered "ready" is exactly the reporting-success-while-broken failure this endpoint exists to detect. |
-| `/api/app-release/download` | `Cache-Control: no-store, max-age=0` | It is a 307 to a short-lived presigned S3 URL. Caching the *redirect* hands the next phone a signature that has already expired. |
+| `/api/app/download` | `Cache-Control: no-store, max-age=0` | It is a 307 to a short-lived presigned S3 URL. Caching the *redirect* hands the next phone a signature that has already expired. |
 
 Everything else relies on the distribution's cache policy rather than per-route headers, which is
 the right place for it: a policy applies to routes that do not exist yet, and a header only protects
@@ -116,7 +117,10 @@ the route somebody remembered.
 
 ### 3. Media objects — `private`, and never longer than the signature
 
-Media is not behind a CDN today. Every object is reached through a presigned URL:
+~~Media is not behind a CDN today.~~ Since 2026-12-13 media is served through the media distribution
+in `infra/terraform/media_cdn.tf` (`MEDIA_CDN_ENABLED` and its three companions in
+[ENVIRONMENT.md](ENVIRONMENT.md)), as CloudFront signed URLs with the same lifetimes; S3 presigned URLs
+are the fallback. Every object is reached through a signed URL:
 
 | Operation | Signature lifetime | `s3.py` |
 | --- | --- | --- |
@@ -228,11 +232,11 @@ curl -sSI https://d2b34i3e92al6i.cloudfront.net/api/settings | grep -iE 'x-cache
 curl -sSI https://d2b34i3e92al6i.cloudfront.net/api/health | grep -iE 'x-cache|age|via|x-amz-cf'
 
 # Is the origin timeout the thing biting you? Compare edge and origin for the same endpoint.
-# A 504 from the first and a slow 200 from the second is the CloudFront timeout, conclusively.
+# A 504 from the first and a slow 200 from the second, run on the box, is the CloudFront timeout.
 time curl -sS -o /dev/null -w '%{http_code} %{time_total}s\n' \
   https://d2b34i3e92al6i.cloudfront.net/api/dashboard/stats
 time curl -sS -o /dev/null -w '%{http_code} %{time_total}s\n' \
-  http://15.207.145.174/api/dashboard/stats
+  http://127.0.0.1/api/dashboard/stats
 
 # IPv6, which is half of why this distribution exists. CloudFront answers; EC2 has no AAAA.
 curl -sS -6 -o /dev/null -w '%{http_code}\n' https://d2b34i3e92al6i.cloudfront.net/health
@@ -248,6 +252,10 @@ curl -sS -6 -o /dev/null -w '%{http_code}\n' https://d2b34i3e92al6i.cloudfront.n
 ---
 
 ## If media ever goes behind a CDN
+
+It did on 2026-12-13, by the route item 3 names: CloudFront signed URLs on the media distribution in
+`infra/terraform/media_cdn.tf`, switched by `MEDIA_CDN_ENABLED`, not by `AWS_S3_PUBLIC_BASE_URL`. The
+plan below is kept as the reasoning.
 
 The hook already exists and needs no code change: `AWS_S3_PUBLIC_BASE_URL` (see
 `s3.py::public_url_for_key`) makes stored media URLs point at any base you give it. Point it at a
@@ -285,7 +293,7 @@ Three things make this an easy change rather than a risky one:
 
 | Claim class | Kept true by |
 |---|---|
-| The distribution, its behaviours and timeouts | `infra/terraform/` is the source; the console is checked against it when they differ |
+| The distribution, its behaviours and timeouts | The media distribution: `infra/terraform/media_cdn.tf`. The API distribution's configuration is not in Terraform (only its standard logs are), so `aws cloudfront get-distribution-config --id E1VULEK6B74RRA` is the check |
 | The origin lock | [INFRA_ORIGIN_LOCK.md](INFRA_ORIGIN_LOCK.md), and the deploy, which proves CloudFront still gets a 200 through after every nginx change |
 | Incidents and their causes | written once, dated, and not revised; a later change says so beside them |
 

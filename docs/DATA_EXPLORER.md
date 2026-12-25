@@ -88,7 +88,7 @@ All routes sit under `/api/data` and need dataset-download access, like the rest
 
 ## Memory
 
-The box is a t3.small with 1.9 GB. Nothing on these routes holds a whole archive, a whole folder of transcripts
+The box is a t3.medium with 4 GiB. Nothing on these routes holds a whole archive, a whole folder of transcripts
 or a whole recording in memory:
 
 - zips are written by `zipstream.StreamingZip`, which hands each file's bytes on as soon as they are

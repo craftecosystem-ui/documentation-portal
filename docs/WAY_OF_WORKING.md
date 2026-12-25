@@ -6,27 +6,29 @@ that caused it. CI enforces what it can; [CI.md](CI.md) §1.8 describes the two 
 ## 1. Only the coordinator touches shared state
 
 - Only the coordinator merges, cancels, reruns or updates a branch.
-- Agents write code on their own branch, push, and report. They never wait on a CI queue and never
-  watch runs.
+- Everyone else writes code on their own branch, pushes, and reports. Nobody else waits on a CI
+  queue or watches runs.
 - Nobody cancels a run by hand. A new push to a pull request cancels that pull request's older run;
   pushes, schedules and dispatches never cancel.
 
 Incidents: a running 37-minute bench was force-cancelled; a mass update-branch queued 446 jobs on
-2026-12-12; finisher agents spent 130 steps watching queues.
+2026-12-12; one finishing pass spent 130 steps watching queues.
 
 ## 2. One integration branch per release
 
-- Lanes merge into one `integration/release-*` branch per release.
+- Work merges into one integration branch per release: `integration/features` since 0.0.9,
+  `integration/release` for the 0.0.8 Android follow-up.
 - The full CI tier runs on that branch's release pull request into `main`. A draft pull request runs
   it too.
 - Every other pull request runs the fast tier. Add the `full-ci` label only when a change needs the
   heavy jobs before integration.
-- A release lands on `main` as a local fast-forward push of `integration/release-*`. Never use the
+- A release lands on `main` as a local fast-forward push of that integration branch. Never use the
   merge button or update-branch: both write GitHub as the committer.
 
 ## 3. Commits
 
-- Author and committer are `ankits1802 <ankits1802@gmail.com>`, set in each worktree's git config.
+- Author and committer are `ankits1802`, with the address the `Commit identity` job accepts (`WANT`
+  in `.github/workflows/checks.yml`), set in each clone's git config.
 - No trailers: no `Co-Authored-By:`, no `Signed-off-by:`, no "Generated with".
 - No code comments. Keep only functional directives.
 - Never mention AI in code, commits, pull requests or documents.
@@ -51,8 +53,8 @@ Incident: the 04:16 `node_modules` wipe.
 
 ## 6. Runners
 
-- If a tool is missing on an `iit-fast` runner, ask for it through the agent mailbox. Never add a
-  workflow workaround.
+- If a tool is missing on an `iit-fast` runner, ask for it to be installed on the runner machine
+  through its mailbox. Never add a workflow workaround.
 - Never route a deploy job, or any job that holds a production secret, to a self-hosted runner.
 
 ## 7. Generated files

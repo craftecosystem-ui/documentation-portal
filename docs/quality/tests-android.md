@@ -1,6 +1,6 @@
 # Android tests: the 2026-12-13 prune
 
-The owner's order: "delete all the useless tests right now", then "be absolutely brutal with the tests. Remove anything and everything that is not absolutely required." This file records what that did to the Android tests of documentation-portal: unit, Robolectric, instrumented and the trace engine modules.
+On 2026-12-12 the owner decided the tests should be cut hard, to those that are absolutely required. This file records what that did to the Android tests of documentation-portal: unit, Robolectric, instrumented and the trace engine modules.
 
 A test stays only if its failure would mean a user-visible bug, lost data or a security or privacy hole that no other remaining test would catch. The kept categories, numbered as in the reasons below:
 

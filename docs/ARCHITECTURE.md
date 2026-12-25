@@ -63,7 +63,8 @@ Worth drawing in full. When this section was first written (27 Jul 2026) two fac
 system's behaviour: **the database was in a different AWS region from the web box** (Supabase in
 ap-northeast-1), and **the box was a single burstable t3.micro**. Both have since changed: the
 database moved to a new Supabase project in ap-south-1, beside the box and the bucket, on 13 Sep
-2026, and the box was rebuilt as a **t3.small (2 GiB) on Ubuntu 26.04** on 10 Oct 2026, and since 19 Oct it serves from
+2026, the box was rebuilt as a **t3.small (2 GiB) on Ubuntu 26.04** on 10 Oct 2026 and resized to a
+**t3.medium (4 GiB)** on 8 Nov 2026 (`infra/terraform/main.tf`), and since 19 Oct it serves from
 two loopback ports behind nginx so a release never takes the API down. On 4 Nov 2026 `/health/ready`
 reported a 12.1 ms database round trip from the box. The diagram is today's; the measurements in
 §2.1 and §2.2 are July's, and the law they found (round trips in sequence, not rows, set the cost of
@@ -78,7 +79,7 @@ flowchart TB
   subgraph edge["AWS edge"]
     CF["CloudFront distribution<br/>d2b34i3e92al6i.cloudfront.net<br/>TLS 1.2+ · IPv4 and IPv6"]
   end
-  subgraph ec2["EC2 t3.small · ap-south-1 · 2 burstable vCPU · 2 GiB · Ubuntu 26.04"]
+  subgraph ec2["EC2 t3.medium · ap-south-1 · 2 vCPU · 4 GiB · Ubuntu 26.04"]
     NX["nginx :80<br/>X-Origin-Verify required<br/>client_max_body_size 200M"]
     UV["uvicorn on :8000 or :8001<br/>blue / green<br/><b>--workers 1</b>"]
     QW["fieldrepo-queue<br/>python -m app.worker"]
@@ -555,7 +556,7 @@ flowchart TB
   end
   subgraph aws["AWS ap-south-1"]
     CF2[CloudFront]
-    E["EC2 t3.small · Ubuntu 26.04<br/>nginx + uvicorn(1) on :8000 or :8001<br/>+ fieldrepo-queue"]
+    E["EC2 t3.medium · Ubuntu 26.04<br/>nginx + uvicorn(1) on :8000 or :8001<br/>+fieldrepo-queue"]
     S3B[(S3 media bucket)]
   end
   subgraph sb["Supabase ap-south-1"]
@@ -664,8 +665,8 @@ commit both. Portal-only behaviour lives beside the copy, not in it: for transcr
 | Every path and file reference | `node docs/tools/check-docs.mjs` resolves them; the run fails on a path that no longer exists. |
 | Counts (models, endpoints, code volume) | Not stated here. Generated into [REPO_FACTS.md](REPO_FACTS.md). |
 | §2.1 latency table | Re-measure, do not trust. `for u in /health /health/ready /api/artisans; do curl -s -o /dev/null -w "$u %{time_total}\n" https://d2b34i3e92al6i.cloudfront.net$u; done` — take a median of five and **re-date the table**. Numbers with no date are the ones that mislead. |
-| §2.2 the sequential-waves finding | [SCALABILITY.md](SCALABILITY.md) §1 and §3, and `load_relations` in `backend/app/services/records.py` (its long comment is at tag `v0.0.9`). Re-derive wave counts with the proxy method described in SCALABILITY.md §13. |
-| §2.3 one uvicorn worker | `infra/terraform/user_data.sh` — the `ExecStart` line (its comment is at tag `v0.0.9`). |
+| §2.2 the sequential-waves finding | [SCALABILITY.md](SCALABILITY.md) §1 and §3, and `load_relations` in `backend/app/services/records.py` (its long comment is at commit `36e579c55`). Re-derive wave counts with the proxy method described in SCALABILITY.md §13. |
+| §2.3 one uvicorn worker | `infra/terraform/user_data.sh` — the `ExecStart` line (its comment is at commit `36e579c55`). |
 | §4 authentication | `backend/app/core/deps.py` (`get_current_user`, `resolve_user`) and `backend/app/core/security.py`. |
 | §6 the provider chain | `backend/app/services/ai.py` (`transcription_provider_chain`, `_transcribe_sync`, `_AUTH_STATUSES`, `_DEFER_STATUSES`) and `backend/app/services/media_queue.py`. `backend/tests/test_stt_providers.py` covers the failover cases. Default order is generated into [REPO_FACTS.md](REPO_FACTS.md). |
 | §7 the offline outbox | `frontend/lib/offline.ts` and `android/app/src/main/java/com/fieldrepository/app/data/Offline.kt`. |

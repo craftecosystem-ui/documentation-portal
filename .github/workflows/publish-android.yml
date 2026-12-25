@@ -1050,12 +1050,16 @@ jobs:
               "${GITHUB_WORKFLOW}" "${GITHUB_SERVER_URL}" "${GITHUB_REPOSITORY}" "${GITHUB_RUN_ID}" "${TAG}"
           } >> "$body_file"
 
-          gh release create "$TAG" \
-            "apk/FieldRepository_Android-App_Release-Build_v${VERSION}.apk#FieldRepository_Android-App_Release-Build_v${VERSION}.apk (signed release build)" \
-            --repo "${GITHUB_REPOSITORY}" \
-            --title "Field Repository ${VERSION}" \
-            --verify-tag \
-            --notes-file "$body_file"
+          named="FieldRepository_Android-App_Release-Build_v${VERSION}.apk"
+          asset="apk/${named}#${named} (signed release build)"
+
+          if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            echo "A Release already exists for ${TAG} — updating it in place (this is the republish path)."
+            gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" --title "Field Repository ${VERSION}" --notes-file "$body_file"
+            gh release upload "$TAG" "$asset" --repo "${GITHUB_REPOSITORY}" --clobber
+          else
+            gh release create "$TAG" "$asset" --repo "${GITHUB_REPOSITORY}" --title "Field Repository ${VERSION}" --notes-file "$body_file" --verify-tag
+          fi
 
           echo "### GitHub Release" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
