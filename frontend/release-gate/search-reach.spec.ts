@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { join } from "node:path";
 
 import { expect, type Gate, test } from "./gate";
 
@@ -135,8 +136,8 @@ test("data search reaches the last result under All and under its busiest type",
   await loadMoreUntil(page, busiestRows, busiest.total, showAllClicks);
   const busiestArrivals = await loadArrivals(page, busiestRows, gate, busiestScan.word, busiest.type, typePerPage);
   gate.count({ busiestTotalAfter: busiestArrivals.after, busiestArrivalClicks: busiestArrivals.clicks });
-  await page.keyboard.press("End");
-  await gate.shot(`${busiest.type}-last-page`);
   expectReached(gate, `Show all reaches every ${busiest.total} ${busiest.type}`, busiest.total, busiestArrivals.after, await busiestRows.count());
   gate.expectRow(`Show all ${busiest.total} ${busiest.type} has no Show more left`, 0, await more.count());
+  await page.keyboard.press("End");
+  await page.screenshot({ path: join(gate.dir, `${busiest.type}-last-page.png`) });
 });
