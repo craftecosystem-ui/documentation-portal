@@ -1,7 +1,6 @@
 # Web test pruning, 2026-12-13
 
-On 2026-12-12 the owner asked whether the suite holds a lot of idiotic tests, and then ordered: "be
-absolutely brutal with the tests. Remove anything and everything that is not absolutely required."
+On 2026-12-12 the owner decided the suite should be cut hard, to the tests that are absolutely required.
 This file records what that did to documentation-portal's web specs (`frontend/e2e`): what went, what stayed and
 why, and what is left to do. designer-portal has its own copy for its own specs. Backend and Android tests
 were pruned separately and are not counted here. Every deleted test is listed with its reason in

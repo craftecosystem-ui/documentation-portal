@@ -231,37 +231,37 @@
     ]
   },
   "timeline": {
-    "label": "Releases since the version reset: 0.0.1 to 0.0.11",
+    "label": "Releases since the 9 Nov 2026 version reset: 0.0.1 the new line, 0.0.2 Scribe v3 everywhere, 0.0.5 the take interview redesign, 0.0.8 field voices for KalaVigyan, 0.0.9 the feature programme, 0.0.10 Android uploads that resume",
     "items": [
       {
-        "date": "21 Oct",
+        "date": "9 Nov",
         "title": "0.0.1",
-        "sub": "Fresh line, crafts list"
+        "sub": "The line restarts at 0.0.1"
       },
       {
-        "date": "31 Oct",
-        "title": "0.0.4",
-        "sub": "Scribe v2 + Gemini"
+        "date": "11 Nov",
+        "title": "0.0.2",
+        "sub": "Scribe v3 everywhere"
       },
       {
-        "date": "1 Nov",
-        "title": "0.0.6",
-        "sub": "Karaoke, reading mode"
+        "date": "15 Nov",
+        "title": "0.0.5",
+        "sub": "Take interview redesign"
       },
       {
-        "date": "3 Nov",
+        "date": "19 Nov",
+        "title": "0.0.8",
+        "sub": "Field voices for KalaVigyan"
+      },
+      {
+        "date": "23 Dec",
         "title": "0.0.9",
-        "sub": "Translations, Data page"
+        "sub": "Feature programme"
       },
       {
-        "date": "4 Nov",
+        "date": "24 Dec",
         "title": "0.0.10",
-        "sub": "Video, upload choice"
-      },
-      {
-        "date": "4 Nov",
-        "title": "0.0.11",
-        "sub": "Tools across workshops",
+        "sub": "Uploads that resume",
         "now": true
       }
     ]

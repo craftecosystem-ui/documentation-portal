@@ -506,13 +506,16 @@ two assertions it slipped past, and the answer belongs in this section.
 
 Audited on the current tree:
 
-- **No `app/api/**/route.ts` handlers** — nothing needs a serverless function of ours.
+- ~~**No `app/api/**/route.ts` handlers** — nothing needs a serverless function of ours.~~ **Since
+  2026-10-17 there are seven**, the session routes under `frontend/app/api/auth/*` and
+  `frontend/app/api/session/*` (§0): each reads the API's answer to set or clear the session cookie.
+  Every other `/api/*` call is a rewrite in `frontend/proxy.ts`, which Vercel forwards without a function.
 - **No server actions** (`"use server"` appears nowhere).
 - **No `fs` / `node:*` imports in application code.** The only match is
   `frontend/scripts/pw-smoke.mjs`, a Playwright smoke script that is never imported by the app and
   never bundled.
 - **No `output: "standalone"`.** That setting produces a self-hosted Node bundle and breaks the
-  Vercel build — `frontend/next.config.ts` documents why it must stay off. It is only relevant if
+  Vercel build — `frontend/next.config.ts` does not set it, and must not. It is only relevant if
   the frontend is ever moved onto the EC2 box or into a container.
 - **Fonts are local** (`frontend/fonts/*.woff2` via `next/font/local`), so builds do not depend on
   a network fetch to Google Fonts.
@@ -563,7 +566,7 @@ out of the console and into an assertion should be.
 | §3 the deploy flow | `.github/workflows/deploy-frontend.yml`. |
 | §3.1 the domain and rolling back | That `field-repository.vercel.app` is a project domain is dashboard state, measured 2026-10-09 and **UNVERIFIED** from a checkout (**Project → Settings → Domains**). What a rollback does to auto-assignment is Vercel's documented behaviour, linked in §3.1. Which deployment the domain serves is **asserted** by the workflow after every publish, which promotes its upload out of a rollback, so a wrong belief here costs a warning, not a frozen site. |
 | §4.1 CORS, §4.2 bucket CORS, §4.3 Google origins | `BACKEND_CORS_ORIGINS` is pinned by `.github/workflows/deploy-backend.yml`, which fails the deploy if the line does not land. The other two are AWS and Google console state, **UNVERIFIED from here**. §7.3 is the symptom-side check for the first. |
-| §8 what makes this Vercel-compatible | `frontend/next.config.ts`, plus the absence of route handlers and server actions. `grep -rl "use server\|export async function GET" frontend/app` returning nothing is the check, and it is the property the whole section rests on. |
+| §8 what makes this Vercel-compatible | `frontend/next.config.ts`, plus the absence of server actions and of route handlers beyond the session routes. `grep -rlE "use server|export async function (GET|POST)" frontend/app` listing only `frontend/app/api/auth/*` and `frontend/app/api/session/*` is the check, and it is the property the whole section rests on. |
 | Project settings: Root Directory, Git link, env types, Node.js Version | Dashboard state. Root Directory is **asserted** by the workflow at deploy time, and so, since 2026-10-09, is the project's name (`field-repository`, the only one this workflow publishes to). A Node.js Version that differs from `engines.node` in `frontend/package.json` is **warned about** on every deploy, and the deploy log prints the runtime `vercel build` actually stamped on the functions, which is what production runs. Git link and env types are **UNVERIFIED** here, and both have caused an incident; the env-type half is caught at deploy time instead, by the assertions in §2.2. |
 | §8's function region | `frontend/vercel.json`, in the repository. |
 

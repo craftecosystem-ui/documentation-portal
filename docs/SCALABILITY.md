@@ -2,13 +2,14 @@
 
 > **Dated analysis.** The measurements and bounds below were taken when production was a 1 GiB
 > t3.micro with its database in another region. Since 13 Sep 2026 the database sits in ap-south-1
-> beside the box, and since 10 Oct 2026 the box is a 2 GiB t3.small on Ubuntu 26.04 that releases
-> blue/green (since 19 Oct), with the API at 211 MB and the worker at 130 MB PSS
-> (measured 4 Nov 2026). Every bound written for 1 GiB still holds on 2 GiB and now leaves room for the idle
-> port a release starts; read "1 GiB" below as the design ceiling, not the box.
+> beside the box. Since 10 Oct 2026 the box runs Ubuntu 26.04 and releases blue/green (since 19 Oct);
+> it was then a 2 GiB t3.small, with the API at 211 MB and the worker at 130 MB PSS (measured 4 Nov
+> 2026), and it is a 4 GiB t3.medium since the resize approved on 8 Nov 2026 (`instance_type` in
+> `infra/terraform/main.tf`). Every bound written for 1 GiB still holds on 4 GiB and leaves room for the
+> idle port a release starts; read "1 GiB" below as the design ceiling, not the box.
 >
-> **Docstrings and comments cited below are history.** The source has carried none since the 0.0.10
-> comment strip; a docstring or comment named here is read at tag `v0.0.9` (`git show v0.0.9:<file>`).
+> **Docstrings and comments cited below are history.** The source has carried none since the comment
+> strip of 4 Nov 2026; a docstring or comment named here is read at the 0.0.9 version commit of 2 Nov 2026 (`git show 36e579c55:<file>`).
 
 What this system runs into as it grows, ranked by *when* each thing starts to hurt rather than by
 how interesting it is. Every entry carries the evidence it rests on, the scale at which it begins

@@ -1,6 +1,6 @@
 # Questionnaire v2 on Android
 
-The Android half of the questionnaire redesign (design and build plan: `C:/dev/IIT/docs/questionnaire/`). It switches on when the server's `GET /api/questionnaire/config` answers `v2Enabled: true`. Until then the old questionnaire screen is unchanged, and old builds keep working through the server's shims.
+The Android half of the questionnaire redesign (design and build plan: `C:/dev/IIT/docs/questionnaire/`). It switches on when the server's `GET /api/questionnaire/config` answers `v2Enabled: true`, which it does in production since 0.0.3 (`QUESTIONNAIRE_V2`, on by default). With it off the old questionnaire screen is unchanged, and old builds keep working through the server's shims.
 
 ## Where things are
 

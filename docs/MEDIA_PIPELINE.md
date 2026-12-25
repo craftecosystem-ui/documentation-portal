@@ -88,9 +88,10 @@ sequenceDiagram
 (`ExpiresIn` in `s3.py`). Both clients re-presign a part that 403s mid-transfer, and the web
 re-presigns per attempt for whole objects.
 
-`s3.py` also has `presign_get_url` — currently used only for APK release downloads
-(`app_release.py`), not for media reads. It is the building block the P0 fix in
-[SECURITY.md](SECURITY.md) needs, and it already exists.
+`s3.py` also has `presign_get_url` — used for APK release downloads (`app_release.py`) and, since the
+private media storage of 0.0.15, for media reads while `MEDIA_PRESIGNED_READS` is on, which is its
+default (`backend/app/services/records.py`). It was the building block of the P0 fix in
+[SECURITY.md](SECURITY.md).
 
 ---
 
@@ -656,7 +657,7 @@ at most and the next job sends only what is missing. What a lower bucket costs i
 start, not how long it may run: the upload waits for the bucket's next window, then finishes inside
 it. A phone records with the app on screen, in the active bucket, so the pass started at Save runs
 at once. A foreground service cannot be started from the background on Android 12 and later, which
-is where a job the platform starts runs, and the `dataSync` type is declared to Google Play for
+is where a job the platform starts runs, and the `dataSync` type is declared in the manifest for
 downloads a person taps ([ANDROID_BACKGROUND_DOWNLOADS.md](ANDROID_BACKGROUND_DOWNLOADS.md)). A
 user-initiated data transfer job needs Android 14, the app on screen when it is scheduled, and a
 notification for every file, and this app schedules its work with WorkManager, so it would be a

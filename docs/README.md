@@ -66,7 +66,7 @@ flowchart TD
 | [archive/ASK_THE_ARCHIVE.md](archive/ASK_THE_ARCHIVE.md) | Ask the archive: one question across many recordings, what is filtered before anything is sent, verified citations to the moment, the daily limit, saved and shared answers, the routes, and the report-section entry point |
 | [FIELD_VISIT_REPORT.md](FIELD_VISIT_REPORT.md) | The field-visit report: what it reads, who can make and download it, the daily limit, how section summaries are reused, the files and the routes |
 | [FIELD_VOICES.md](FIELD_VOICES.md) | What this portal sends KalaVigyan: full transcripts and craft images over signed peer routes, scrubbed of contact and identity data, with tombstones for deletions and withdrawals, the two switches, and how an admin withdraws an item |
-| [RELEASE.md](RELEASE.md) | Every release from 0.0.1 to 0.0.11 and what it shipped (the same page as designer-portal's), and the data steps a release takes on production after its migrations, such as mapping crafts onto the master list |
+| [RELEASE.md](RELEASE.md) | Every release of both version lines, from 0.0.1 on 21 Oct 2026 to 0.0.10 on 24 Dec 2026, and what it shipped (the same page as designer-portal's, plus the steps only this portal takes), and the data steps a release takes on production after its migrations, such as mapping crafts onto the master list |
 | [MEDIA_PIPELINE.md](MEDIA_PIPELINE.md) | Every tactic both clients use to get a photograph off a phone on a bad network without losing it |
 | [DATA_EXPLORER_WEB.md](DATA_EXPLORER_WEB.md) | The `/data` page on the web, shared by both portals: the tree-first layout, every download in one place, the worker that keeps zips going in a background tab, browser limits, resume into a folder, and the tables memory |
 | [TRACE_ENGINE.md](TRACE_ENGINE.md) | The offline trace engine both portals run: its stages, parameters, styles and materials, the spec its settings screens read, the conformance suite, and how designer-portal's copy reaches this repository |
@@ -100,7 +100,7 @@ flowchart TD
 | [SCALABILITY.md](SCALABILITY.md) | What breaks first, what it costs to fix, and the measured finding that relations — not rows — drive the latency |
 | [QA_AUDIT.md](QA_AUDIT.md) | What is tested, what is not, the open failure modes, and the regressions that were documented as working while broken |
 | [OPEN_FINDINGS.md](OPEN_FINDINGS.md) | Which features users might look for are missing, which known defects they can meet, and what closing each one takes. These are recorded here because no screen talks about them. |
-| [AI_FEATURES.md](AI_FEATURES.md) | The AI that is live (transcript summaries and the 0.0.10 model defaults: Gemini 3.8 Flash first, GPT-6 Luna and Claude Sonnet 5.5 only when selected) and the image tools that are not (background removal, layer separation, vectorisation): providers, costs, and how to turn one on |
+| [AI_FEATURES.md](AI_FEATURES.md) | The AI that is live (transcript summaries and the model defaults since 4 Nov 2026: Gemini 3.8 Flash first, GPT-6 Luna and Claude Sonnet 5.5 only when selected) and the image tools that are not (background removal, layer separation, vectorisation): providers, costs, and how to turn one on |
 | [RESEARCH_NOTES.md](RESEARCH_NOTES.md) | **A dated snapshot (July 2026).** The engineering results written for a paper: the latency law, the pooler, memory on a small box |
 | [UX_AUDIT_2026-10-16.md](UX_AUDIT_2026-10-16.md) | **Dated.** The interface audit of 16 Oct 2026 and what it found |
 | [quality/web.md](quality/web.md) | **Dated.** The code quality audit of `frontend/` of 12 Dec 2026, ranked, and what was fixed
@@ -144,7 +144,7 @@ node docs/tools/check-docs.mjs --write   # regenerate REPO_FACTS.md, then verify
 node docs/tools/check-docs.mjs --quiet   # failures only
 ```
 
-It verifies the four things about documentation that *can* be verified:
+It verifies the things about documentation that *can* be verified:
 
 | Check | Catches |
 |---|---|
@@ -158,7 +158,7 @@ It verifies the four things about documentation that *can* be verified:
 It deliberately does **not** check whether a sentence is true. Nothing can. That is what each
 document's own maintenance table is for.
 
-**Mermaid, for certainty.** The lint above is structural. The real render runs in CI since 0.0.10:
+**Mermaid, for certainty.** The lint above is structural. The real render runs in CI since 4 Nov 2026:
 `.github/workflows/readme-check.yml` extracts every mermaid block in `README.md`, `docs/**` and
 `.claude/skills/**`, renders each one with mermaid-cli on the mermaid release github.com ships, and
 fails on any that does not render. It then opens every file with a mermaid block on github.com with
@@ -183,7 +183,7 @@ Honest about its own state, since that is the standard the rest of the set is he
 
 | Gap | Status |
 |---|---|
-| `OWNED_ELSEWHERE` in `docs/tools/check-docs.mjs` still names six documents | All six have had a maintenance section since 0.0.10, so the checker no longer warns about them; the set can be emptied in the next code change, which turns any future regression into a failure. |
+| `OWNED_ELSEWHERE` in `docs/tools/check-docs.mjs` still names six documents | All six have a maintenance section now, so the checker no longer warns about them; the set can be emptied in the next code change, which turns any future regression into a failure. |
 | `SCALABILITY.md` pins 38 line numbers | They will drift. The checker reports the count so it cannot grow unnoticed. `MEDIA_PIPELINE.md` has been converted to symbol names; that is the pattern. |
 | Android has no equivalent of the role-ladder parity check | The Kotlin client's permission mirror is believed to match and is not proven to. Noted in [PERMISSIONS.md](PERMISSIONS.md). |
 | Console state — CloudFront, S3, Vercel, Google Cloud — cannot be verified from a checkout | Every such claim is marked **UNVERIFIED**. The better fix, where it is possible, is the one [CI.md §1](CI.md) took: assert it at deploy time instead of documenting it. |

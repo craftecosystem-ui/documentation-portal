@@ -89,7 +89,7 @@ downloading: `useDownloads` on the web, `ExplorerWorker` and `downloadReport` on
 | | Web | Android |
 |---|---|---|
 | Held in | memory | `filesDir/analytics/screen-events.json`, at most 1,000 events |
-| Sent | every 30 s, and with `sendBeacon` when the tab is hidden | every 60 s while open, and when the app goes to the background |
+| Sent | every 30 s or once 40 events wait, and with `sendBeacon` when the tab is hidden | every 60 s while open, and when the app goes to the background |
 | A failed send | stays queued for the next round | offline, 5xx, 408 and 429 wait for a connection in the `screen-events` WorkManager job |
 
 `POST /usage/screen-events` takes `{"client", "appVersion", "events": [{"id", "screen", "action",
@@ -144,7 +144,7 @@ out by subtraction.
 ## How this document is kept true
 
 The constants it quotes live in `backend/app/services/screen_events.py` (batch sizes, the 30-minute
-and 60-day bounds), `frontend/lib/screens/tracker.ts` (the 250 ms floor, the 30-second flush) and
+and 60-day bounds), `frontend/lib/screens/tracker.ts` (the 250 ms floor, the 30-second and 40-event flush) and
 `analytics/ScreenTracker.kt` (the queue and the 60-second flush); the rules it describes are
 enforced by `scripts/tools/screen_registry.py`, which CI runs on every push. Where this file and
 those disagree, the code is right and this file is the defect.

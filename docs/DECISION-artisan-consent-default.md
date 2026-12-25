@@ -2,14 +2,14 @@
 
 > ## OWNER DECISION, 2026-12-22
 >
-> "For both the portals, the consent box should be ticked by default for the users for the
-> analytics as well as for the artisans and their consent, and everyone's consent should be by
-> default be taken."
+> In both portals, every consent box starts ticked: the users' consent to usage analytics, and the
+> artisans' consent too. Everyone's consent is taken by default.
 >
 > This extends the 2026-10-19 rule (consent is assumed by default and can be revoked) from sending
 > recordings to every artisan and workshop consent control in both portals, on the web and on
 > Android, and to sharing an artisan with the other portal. The users' usage-analytics half is in
-> `DECISION-usage-consent-default.md` (designer portal). This page is identical in both portals.
+> `DECISION-usage-consent-default.md` (designer portal). This page is identical in both portals but
+> for the tests its last paragraph names.
 
 ## The rule
 

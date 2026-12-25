@@ -35,7 +35,7 @@ falsifies silently.
 8. **Code scanning** — `codeql.yml`.
 9. **Google sign-in on devices** — `google-signin-devices.yml`, on a push that touches the sign-in
    code, or by hand. Drives the Google button in emulated phones and tablets. Gates nothing.
-10. **The README check** — `readme-check.yml` (0.0.10), on any change to `README.md`, a Markdown file
+10. **The README check** — `readme-check.yml` (since 4 Nov 2026), on any change to `README.md`, a Markdown file
     under `docs/` or `.claude/skills/`, or the README kit. Rebuilds the kit's SVGs and fails on drift,
     checks every SVG and image reference, renders every mermaid block in mermaid-cli (on the mermaid
     release github.com ships) and the Markdown through `gh api markdown`, then opens every file with a
@@ -47,6 +47,22 @@ falsifies silently.
     when none of them has a mermaid block; a manual run checks every file. A push no longer runs it,
     because every push to the integration branch also updates its pull request, which ran the same
     check on the same tree.
+11. **Design fidelity** — `design-fidelity.yml`, on every pull request and by hand: the approved
+    boards beside the web and Android builds at board size. Gates no deploy.
+12. **The hotfix gate** — `targeted-tests.yml`, on a push to `hotfix/**` and by hand: the files in
+    `backend/tests/targeted.txt` against a database ([RELEASE.md](RELEASE.md), Hotfix deploy).
+13. **Production checks before a release** — `release-gate.yml` and `e2e-production-android.yml`, by
+    hand only: read-only checks and journeys against production ([RELEASE.md](RELEASE.md), Release gate).
+14. **Speed and size** — `gradle-home.yml` (a push to `main` that changes the Gradle build files, and
+    by hand: saves the Gradle home the pull request jobs restore, §1.11), `perf-bench.yml` (a pull
+    request that changes the backend code, schema or lock: hot endpoints before and after),
+    `perf-android.yml` (by hand: the release APK, R8 and the Baseline Profile), `trace-bench.yml` (a
+    pull request that changes the trace engine, §1.11) and `trace-runtime-apk-size.yml` (a pull request
+    that changes the APK's build or shrink rules: the release APK before and after).
+15. **Operations, by hand** — `ops-import-drive-workshops.yml`, `ops-import-transcript-insights.yml`
+    (also on a push that changes its script or plan), `ops-refine-records.yml`,
+    `ops-settle-workshop-records.yml` and `ops-share-fourth-toolkit.yml`: one-off data steps on
+    production, each a dry run unless `apply` is set ([RELEASE.md](RELEASE.md)).
 
 ```mermaid
 %%{init: {"theme":"base","fontFamily":"Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif","themeVariables":{"fontSize":"15px","primaryColor":"#F2E9FE","primaryTextColor":"#1E1B2E","primaryBorderColor":"#9148D2","secondaryColor":"#FAEECD","secondaryTextColor":"#1E1B2E","secondaryBorderColor":"#CD9200","tertiaryColor":"#F3F1FA","tertiaryTextColor":"#1E1B2E","tertiaryBorderColor":"#A7A3BC","mainBkg":"#F2E9FE","nodeBorder":"#9148D2","nodeTextColor":"#1E1B2E","lineColor":"#AA69E9","textColor":"#857F9E","edgeLabelBackground":"#F9F5FF","clusterBkg":"#F9F5FF","clusterBorder":"#D6B6FB","titleColor":"#762CB1","noteBkgColor":"#FAEECD","noteTextColor":"#1E1B2E","noteBorderColor":"#CD9200","actorBkg":"#F2E9FE","actorBorder":"#9148D2","actorTextColor":"#1E1B2E","actorLineColor":"#AA69E9","signalColor":"#AA69E9","signalTextColor":"#857F9E","labelBoxBkgColor":"#F2E9FE","labelBoxBorderColor":"#9148D2","labelTextColor":"#1E1B2E","loopTextColor":"#857F9E","activationBkgColor":"#E7D5FE","activationBorderColor":"#9148D2","sequenceNumberColor":"#FFFFFF","transitionColor":"#AA69E9","transitionLabelColor":"#857F9E","stateLabelColor":"#1E1B2E","stateBkg":"#F2E9FE","compositeBackground":"#F9F5FF","compositeTitleBackground":"#F2E9FE","attributeBackgroundColorOdd":"#FFFFFF","attributeBackgroundColorEven":"#F9F5FF","relationColor":"#AA69E9","relationLabelBackground":"#F9F5FF","relationLabelColor":"#1E1B2E"}}}%%
@@ -100,7 +116,7 @@ may wait. Both jobs need `actions: read` and `pull-requests: read`.
 |---|---|---|---|---|
 | 1 | Deploy backend to EC2 | `.github/workflows/deploy-backend.yml` | `push` to `main` | `wait-for-checks` → **the release venv built on the runner** (CPython 3.15.3 from a checksummed python-build-standalone build, the lock, the Prisma client generated from this schema, `pip check` and the app's own imports; named after interpreter, lock and schema, so a code-only release ships none, 2026-10-19) → open port 22 for this runner's /32 → the pinned CPython under `/opt/cpython` if the box lacks it → rsync into the **idle** blue/green port's tree → write and pin `.env` (database URL, CORS, origin secret, provider keys, two-step keys, proxy hops) → `backend/deploy/blue_green.sh release`: migrate through `python -m app.prisma_cli` with the live port still serving, start the idle port, wait for `/health`, reload nginx onto it, stop the old port → ask the transcript providers from the box (status codes only) → close port 22. [backend/DEPLOY_AWS.md](../backend/DEPLOY_AWS.md) has the layout and `blue_green.sh rollback`. |
 | 2 | Deploy frontend to Vercel | `.github/workflows/deploy-frontend.yml` | `workflow_run` on **1** completing | gate → `wait-for-checks` (2026-10-09) → `vercel pull` → **refuse any project but `field-repository`** → **assert the pulled env carries what the app needs** (every `NEXT_PUBLIC_*`, `[SENSITIVE]` placeholders included), and *warn* when the project's Node.js Version is not `engines.node` → `vercel build --prod` → print the Node runtime the functions were stamped with → **assert those values actually reached the bundle** → `vercel deploy --prebuilt --prod` → **prove the production domain resolves to the new deployment, and `vercel promote` it when a rollback has turned auto-assignment off** (2026-10-09) → smoke-check the alias → **assert the bundle the CDN serves is the one that was verified**, starting with which deployment it is |
-| 3 | Android build | `.github/workflows/android-build.yml` | `workflow_run` on **2** completing, plus `pull_request` filtered to `android/**` | JDK 27 → `compileDebugKotlin` → `testDebugUnitTest` plus the four core modules' `test` (ParityTest among them, since 2026-10-09) → `assembleDebug` → upload APK, with `lintDebug` (a gate since 2026-10-09) in its own job beside it since 2026-12-24. After the deploy it builds nothing when the pull request run of this workflow already built and linted the same commit (the proof `scripts/ci/wait_for_checks.sh` makes for the deploys), so the debug APK of a release is that run's `app-debug-<sha>` artifact. **Debug variants only.** Nothing it produces can install over a release build, and nothing it produces reaches a phone. |
+| 3 | Android build | `.github/workflows/android-build.yml` | `workflow_run` on **2** completing, plus `pull_request` filtered to `android/**` | JDK 27 → `compileDebugKotlin` → `testDebugUnitTest` plus the five core modules' `test` (ParityTest among them, since 2026-10-09) → `assembleDebug` → upload APK, with `lintDebug` (a gate since 2026-10-09) in its own job beside it since 2026-12-24. After the deploy it builds nothing when the pull request run of this workflow already built and linted the same commit (the proof `scripts/ci/wait_for_checks.sh` makes for the deploys), so the debug APK of a release is that run's `app-debug-<sha>` artifact. **Debug variants only.** Nothing it produces can install over a release build, and nothing it produces reaches a phone. |
 | 4 | Checks | `.github/workflows/checks.yml` | `pull_request`, `push` to `main`, manual | Independent jobs; the three that gate a deploy are the backend suite, the web typecheck/lint/unit specs and the documentation check, and the rest are listed under **The checks** below (browser specs, database tests, questionnaire parity, the deploy scripts, the comment stripper). **No `paths:` filter**; since 0.0.15 a first `Changed areas` job lets a pull request that touches only `android/` skip the database suites and the browser jobs, never the three that gate (*CI speed* below). |
 | 11 | README check | `.github/workflows/readme-check.yml` | `pull_request` touching `README.md`, `docs/**/*.md`, `.claude/skills/**` or the kit; manual | Kit assets match `kit.json`, SVG rules and an XML parse, image references and budgets, every mermaid block renders in mermaid-cli, GitHub renders the Markdown, and github.com draws every mermaid block (Playwright; errors, raw tags or entities and clipped labels fail); `github-mermaid` and `readme-preview` artifacts. |
 | 5 | Publish Android release | `.github/workflows/publish-android.yml` | `push` of a `v*` **tag**, plus a manual dry run | Builds and **signs** the release APK on the runner, proves the signer against `ANDROID_RELEASE_CERT_SHA256`, uploads it, and `POST`s `/api/app/release` so the in-app updater offers it. See [RELEASING.md](RELEASING.md). |
@@ -114,8 +130,10 @@ may wait. Both jobs need `actions: read` and `pull-requests: read`.
 DEBUG and only debug, and `publish-android.yml` is the only workflow that reaches a handset.** A
 debug-signed APK cannot install over a release-signed one and the in-app updater will not offer it;
 a release is a deliberate act with a tag behind it, a key on the runner, and a signer check. The
-currently fielded build is the exception that motivated all of this — it was signed with the Android
-**debug** key by hand, which [RELEASING.md §0](RELEASING.md) explains at length.
+build fielded before the first tagged release was the exception that motivated all of this — it was
+signed with the Android **debug** key by hand, which [RELEASING.md §0](RELEASING.md) explains at
+length; every build published since came through `publish-android.yml`, the latest `v0.0.10`
+(code 47) on 2026-12-25, whose run reached handsets but failed at its GitHub Release step.
 
 ### Why the order is a dependency, not a preference
 
@@ -242,7 +260,7 @@ not named in `GATING_JOBS`, so a deploy does not wait on them:
 | **Questionnaire parity (both portals)** | the shared manifests, the schema fragment and `shared/questionnaire-features.json`, checked against a checkout of designer-portal, and `shared/trace-engine.sha256` against designer-portal's copy (a warning while that checkout predates it) |
 | **Deploy scripts** | shellcheck, `backend/deploy/test_blue_green.sh` (the release logic against stubs), `scripts/ci/test_backup_freshness.sh` (the backup verdict against fixed clocks), `scripts/ci/test_peer_checkout.sh` (the peer checkout against a local peer that pushes late, moves on or differs) `scripts/ci/test_await_backend_release.sh` (the Android publish gate against stubbed deploy runs and `/health`) and `scripts/ci/test_wait_for_checks.sh` (the deploy wait against stubbed Checks runs and pull requests) |
 | **Shared-file manifests** | `scripts/sync_data_report.py --check`, `scripts/sync_field_voices.py --check` and `scripts/sync_trace_engine.py --check`, the same verdict a local run gives |
-| **Comment stripper** | `scripts/tools/strip_comments.py`: its self-test, a stripped copy that still parses (Python, TypeScript, shell), then `--check`, which fails when any comment is left in code (0.0.10). Since 0.0.12 a quoted heredoc that feeds a shell, such as `ssh host 'bash -s' <<'REMOTE'` or a `cat <<'REMOTE'` group piped into one, is read as shell code, so its comments are stripped and checked too, while shebangs, `shellcheck` directives, unquoted heredocs and data heredocs stay; `scripts/tools/verify_strip_workflows.py` then runs `bash -n` over every POSIX `run:` script and every such heredoc body, committed and stripped |
+| **Comment stripper** | `scripts/tools/strip_comments.py`: its self-test, a stripped copy that still parses (Python, TypeScript, shell), then `--check`, which fails when any comment is left in code (since 4 Nov 2026). Since 0.0.12 (5 Nov 2026) a quoted heredoc that feeds a shell, such as `ssh host 'bash -s' <<'REMOTE'` or a `cat <<'REMOTE'` group piped into one, is read as shell code, so its comments are stripped and checked too, while shebangs, `shellcheck` directives, unquoted heredocs and data heredocs stay; `scripts/tools/verify_strip_workflows.py` then runs `bash -n` over every POSIX `run:` script and every such heredoc body, committed and stripped |
 
 Measured on the tree the workflow landed with (2026-09-14, on a laptop — a runner will differ):
 pytest 1019 passed in 54 s, `tsc` clean, `eslint` clean, 104 unit specs in 8 s, check-docs in about a
@@ -269,9 +287,10 @@ values real, and do not add a database service container.**
 Two things this workflow does **not** do, spelled out because a green tick read as more than it is
 costs more than no tick at all:
 
-1. **It does not block a merge** until `Backend tests`, `Web typecheck, lint and unit specs` and
-   `Docs check` are named as required status checks on `main` (**Settings → Branches**). That is
-   console state; nothing in a checkout can prove it. **UNVERIFIED from here.**
+1. ~~**It does not block a merge** until `Backend tests`, `Web typecheck, lint and unit specs` and
+   `Docs check` are named as required status checks on `main` (**Settings → Branches**).~~ **It
+   blocks a merge through `Checks gate`**, which `main` requires (read 2026-12-26 with
+   `gh api repos/:owner/:repo/branches/main/protection`, beside `Design fidelity gate` and `Android gate`).
 2. ~~**It does not block a deploy.**~~ **It now blocks both deploys, and it did not used to.**
    `deploy-backend.yml` fires on its own `push: main` trigger, and one workflow cannot `needs:` a
    job in another, so on `main` the checks and the deploy start together and the deploy used to win
@@ -364,7 +383,7 @@ pip check
 ```
 
 and the Dockerfile runs the first line only (it puts `app/` on `PYTHONPATH` instead of installing
-the project; its comment said why until the 0.0.10 comment strip). `--no-deps` on the editable install keeps the lock
+the project; its comment said why until the comment strip of 4 Nov 2026). `--no-deps` on the editable install keeps the lock
 authoritative — without it pip re-resolves `pyproject.toml`'s `>=` floors and can quietly lift a pin
 — and `pip check` is what notices when those floors have outgrown the lock. Before the lock, CI took
 whatever the index offered each day while the box sat on the versions of its first install, June's,
@@ -528,10 +547,11 @@ read Kotlin sources under `android/` (contract and parity tests). Pushes to `mai
 `workflow_dispatch`, and pull requests from a `release/*` branch always run everything. If the diff
 cannot be computed, everything runs.
 
-There is no branch protection on `main` (read 2026-11-08:
+~~There is no branch protection on `main` (read 2026-11-08:
 `gh api repos/craftecosystem-ui/documentation-portal/branches/main/protection` answers 404, and the
-repository has no rulesets), so a skipped job cannot leave a required check pending. If protection is
-added, require only the three gating jobs, which never skip.
+repository has no rulesets).~~ On 2026-12-26 the same call shows `main` protected, requiring exactly
+`Checks gate`, `Design fidelity gate` and `Android gate` (not strict). Those gates never skip, so a
+skipped job cannot leave a required check pending.
 
 **Shards.** `Backend database tests` is a two-way matrix. `scripts/ci/pytest_shard.py` lists every
 `test_*.py` and `*_test.py` under `backend/tests` as pytest would collect them, sorts the paths, and
@@ -671,11 +691,11 @@ Every fallback to GitHub's runners is unchanged.
 **Commit identity.** On a pull request, this job checks out with full history and lists every
 commit in `pull_request.base.sha..pull_request.head.sha`. It never uses `HEAD`, which is GitHub's
 synthetic merge commit. On any other event it passes with nothing to check. It fails if a
-commit's author or committer email is not `ankits1802@gmail.com`, or if its message carries a
+commit's author or committer email is not the job's `WANT` address in `.github/workflows/checks.yml`, or if its message carries a
 trailer: any git trailer, `Co-authored-by:`, `Signed-off-by:`, or a line beginning
 "Generated with". GitHub's merge and update-branch commits fail too, because GitHub is their
 committer. The job names each commit and why, and prints the `git rebase -r` that resets the
-author. Only the coordinator runs it.
+author. Only whoever integrates the branch runs it.
 
 **Conflict markers.** This job fails when any tracked file has a line matching
 `^(<<<<<<<|>>>>>>>|=======$)`.
@@ -877,6 +897,26 @@ change, once Adoptium has published its findings.
 | `VERCEL_PROJECT_ID` | frontend | `prj_EzXN8hhGKpMciFBrZRdxpcgUUzN0`. Also at Vercel → Project `field-repository` → Settings → General → **Project ID**, or `frontend/.vercel/project.json` (`projectId`). An identifier, not a credential. |
 | `SUPABASE_DATABASE_URL` *or* `DATABASE_URL` | keep-alive cron | The Supabase Postgres connection string (Supabase → Project → Connect). Pre-existing; unrelated to deploys. |
 
+**Every secret a workflow names**, read from `.github/workflows/` on 2026-12-26 (names only; the
+table above says where the deploy chain's own come from):
+
+| Workflow | Secrets it reads |
+|---|---|
+| `deploy-backend.yml` | `EC2_HOST`, `EC2_SSH_KEY`, `EC2_SSH_HOST_KEYS`, `BACKEND_ENV`, `DATABASE_URL`, `DEPLOY_SG_ID`, `DEPLOY_SG_AWS_ACCESS_KEY_ID`, `DEPLOY_SG_AWS_SECRET_ACCESS_KEY`, `ORIGIN_VERIFY_SECRET`, `WEB_PROXY_SECRET`, `TWO_FACTOR_ENCRYPTION_KEY`, `TWO_FACTOR_ENCRYPTION_PREVIOUS_KEYS`, `AADHAAR_FINGERPRINT_KEY`, `ARTISAN_CARD_KEY`, `CROSS_PORTAL_TOKEN`, `ELEVENLABS_API_KEY`, `GEMINI_API_KEY`, `MEDIA_CDN_PRIVATE_KEY`, `MICROSOFT_CLIENT_SECRET`, `YAHOO_CLIENT_SECRET`, `CLIENT_REFUSALS_WEBHOOK`, `MODEL_ARTIFACTS_READ_AWS_*` |
+| `deploy-frontend.yml` | `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` |
+| `publish-android.yml` | `ANDROID_RELEASE_KEYSTORE_BASE64`, `ANDROID_RELEASE_KEYSTORE_PASSWORD`, `ANDROID_RELEASE_KEY_ALIAS`, `ANDROID_RELEASE_KEY_PASSWORD`, `ANDROID_RELEASE_CERT_SHA256`, `APP_PUBLISH_EMAIL`, `APP_PUBLISH_PASSWORD`, `MODEL_ARTIFACTS_READ_AWS_*` |
+| `backup-db.yml` | `DATABASE_URL`, `AWS_BACKUP_ACCESS_KEY_ID`, `AWS_BACKUP_SECRET_ACCESS_KEY` |
+| `keep-supabase-active.yml` | `SUPABASE_DATABASE_URL` or `DATABASE_URL` |
+| `monitor.yml` | `ANDROID_RELEASE_CERT_SHA256` |
+| `release-gate.yml` | `RELEASE_GATE_EMAIL`, `RELEASE_GATE_PASSWORD`, `APP_PUBLISH_EMAIL`, `APP_PUBLISH_PASSWORD`, `RELEASE_EVIDENCE_KEY` |
+| `e2e-production-android.yml` | `APP_PUBLISH_EMAIL`, `APP_PUBLISH_PASSWORD`, `RELEASE_EVIDENCE_KEY`, `MODEL_ARTIFACTS_READ_AWS_*` |
+| `ops-import-drive-workshops.yml` | `DRIVE_API_KEY`, `DRIVE_SA_JSON`, `DRIVE_IMPORT_KEY`, `APP_PUBLISH_EMAIL`, `APP_PUBLISH_PASSWORD` |
+| `ops-import-transcript-insights.yml` | `DATABASE_URL`, `TRANSCRIPT_INSIGHTS_PLAN_KEY` |
+| `ops-refine-records.yml` | `REFINE_PLAN_KEY`, `APP_PUBLISH_EMAIL`, `APP_PUBLISH_PASSWORD` |
+| `ops-settle-workshop-records.yml`, `ops-share-fourth-toolkit.yml` | `APP_PUBLISH_EMAIL`, `APP_PUBLISH_PASSWORD` |
+| `checks.yml`, `design-fidelity.yml`, `android-emulator.yml` | `GH_RUNNER_ADMIN_PAT`, `MODEL_ARTIFACTS_READ_AWS_*` |
+| every other Android, CodeQL and trace workflow | `MODEL_ARTIFACTS_READ_AWS_*` |
+
 `GITHUB_TOKEN` is **not** something you create — GitHub injects it per run. ~~Stage 2 uses it only to
 download stage 1's change-detection artifact.~~ Stage 2 no longer downloads that artifact (2026-09-20).
 It uses the token, with `permissions: actions: read`, to ask whether the run that published what is
@@ -914,11 +954,13 @@ because `android-build.yml` chains on completion, not success.
 > one at **Settings → Secrets and variables → Actions**, or `gh secret list`. Do not restate it here
 > — the value of this paragraph is the *mechanism*, and the inventory belongs in the console.
 
-**`android-build.yml` needs no secrets at all** and still does not: it produces a debug-signed APK,
-and debug signing uses the auto-generated debug keystore. **`checks.yml` needs no secrets either** —
-its backend job exports obviously-fake placeholders instead, for the reason given in *The checks*
-above, and a secret in a workflow that runs on every pull request would be a secret exposed to every
-pull request.
+**`android-build.yml` holds no signing secret**: it produces a debug-signed APK, and debug signing
+uses the auto-generated debug keystore. The one secret it reads is `MODEL_ARTIFACTS_READ_AWS_*`, a
+read-only key for the reduced ONNX Runtime AAR and the trace test model. **`checks.yml` reads no deploy
+or database secret** — its backend job exports obviously-fake placeholders instead, for the reason
+given in *The checks* above, and a deploy secret in a workflow that runs on every pull request would be
+exposed to every pull request. The two it reads are `GH_RUNNER_ADMIN_PAT`, for the runner picker, and
+the same read-only model-artifacts key.
 
 What has changed is that **the release key is now in CI**, in exactly one workflow. `publish-android.yml`
 reads `ANDROID_RELEASE_KEYSTORE_BASE64`, `ANDROID_RELEASE_KEYSTORE_PASSWORD`,
@@ -930,10 +972,10 @@ release path is a failure, never a skip**, which is the lesson §2's Vercel para
 written from. [RELEASING.md](RELEASING.md) is the document for all of it: what each secret is, how
 the key was generated, who holds it, and what to do when one needs rotating.
 
-> **UNVERIFIED, and expected-for-now:** as of 2026-09-14 the five `ANDROID_RELEASE_*` values had been
-> created and `APP_PUBLISH_EMAIL` / `APP_PUBLISH_PASSWORD` had **not**. So the first tagged release
-> will stop at that preflight, red, naming those two — which is the designed behaviour and not a
-> fault. The account `APP_PUBLISH_EMAIL` names must be a **master admin**, because
+> **Set since:** the five `ANDROID_RELEASE_*` values were created by 2026-09-14,
+> `APP_PUBLISH_EMAIL` / `APP_PUBLISH_PASSWORD` after it, and the latest tagged publish, `v0.0.10` on
+> 2026-12-25, passed that preflight. The account `APP_PUBLISH_EMAIL` names must be a
+> **master admin**, because
 > `POST /api/app/release` is `Depends(require_master_admin)`
 > (`backend/app/api/routes/app_release.py`). As always with secrets: read the real inventory at
 > **Settings → Secrets and variables → Actions** or with `gh secret list`, never from this table.
@@ -1030,8 +1072,9 @@ because a `.env` that is quietly pointed at a real database is a much worse way 
 > to `main`. What follows is what is *still* true. A row leaves this list when a workflow gains the
 > step — so re-read it against the workflow files, never against memory.
 
-- **The checks run, but nothing is required yet.** Branch protection has to name the three job names
-  before a red Checks run can block a merge (§3.5). **UNVERIFIED from a checkout** — console state.
+- ~~**The checks run, but nothing is required yet.** Branch protection has to name the three job names
+  before a red Checks run can block a merge (§3.5).~~ **Required, read 2026-12-26:** `main` requires
+  `Checks gate`, `Design fidelity gate` and `Android gate`.
 - ~~**The checks do not gate the deploy, and on `main` they lose the race.**~~ **BUILT, in both
   stages.** The `wait-for-checks` job this bullet asked for polls the Checks run for the exact SHA
   being shipped and refuses to hand over until the three jobs are green. `deploy-backend.yml`'s copy
@@ -1070,7 +1113,7 @@ because a `.env` that is quietly pointed at a real database is a much worse way 
   v7.0.2, download-artifact v8.0.2, ssh-agent v0.10.0 — and every job to `runs-on: ubuntu-26.04`.
   Dependabot now also watches npm, pip, gradle, docker, docker-compose and terraform (monthly,
   minor and patch grouped). **Deliberately still unpinned:** the Vercel CLI, which
-  `deploy-frontend.yml` installs as `vercel@latest` (its comment said why until the 0.0.10 comment strip). How to check a pin, or
+  `deploy-frontend.yml` installs as `vercel@latest` (its comment said why until the comment strip of 4 Nov 2026). How to check a pin, or
   redo one by hand, is in *How this document is kept true*.
 
 **Two runner images, split by purpose (2026-12-12).** Every job names its image, never `ubuntu-latest`,
@@ -1341,7 +1384,7 @@ pointed at the `/api` form is measuring a 404, not the service.
 
 ## 7. Invariants the workflow files used to explain in comments
 
-The workflows carry no comments since 0.0.10. These are the reasons that were written in them and
+The workflows carry no comments since 4 Nov 2026. These are the reasons that were written in them and
 that a change must not undo. Each names the file it governs.
 
 | Rule | Why | File |
@@ -1367,12 +1410,12 @@ that a change must not undo. Each names the file it governs.
 
 ## How this document is kept true
 
-Everything here describes eight YAML files, so almost all of it is mechanically checkable — and the
+Everything here describes the YAML files under `.github/workflows/` (twenty-seven on 2026-12-26), so almost all of it is mechanically checkable — and the
 parts that are not are exactly the parts that were wrong before.
 
 | Claim class | Kept true by |
 |---|---|
-| The eight workflows, their triggers and their step order | `.github/workflows/*.yml`. `grep -n "^name:\|^on:\|    - name:" .github/workflows/deploy-frontend.yml` renders the shape of a workflow in one command. The §1 table is a *list*, not a count, for the same reason the workflow headers are: a new file falsifies a count silently. |
+| The workflows, their triggers and their step order | `.github/workflows/*.yml`. `grep -n "^name:\|^on:\|    - name:" .github/workflows/deploy-frontend.yml` renders the shape of a workflow in one command. The §1 table is a *list*, not a count, for the same reason the workflow headers are: a new file falsifies a count silently. |
 | The secrets **table** (names and purposes) | `grep -ho 'secrets\.[A-Z_]*' .github/workflows/*.yml \| sort -u` lists every secret the workflows read. Anything in that output missing from §2 is undocumented. |
 | Which secrets **exist** | **Not checkable from a checkout, and deliberately not stated.** `gh secret list`, or the Actions settings page. A previous version asserted an inventory here and it went stale within days. |
 | The three job names in §1 and §3.5 | `grep -n "    name:" .github/workflows/checks.yml`. These are the strings branch protection matches; if they stop agreeing with this document, the required checks are silently matching nothing. |
@@ -1390,7 +1433,7 @@ parts that are not are exactly the parts that were wrong before.
 | npm 12 and the install-script policy (§1) | The web job's "Install npm 12" step prints `npm --version` (12.x), and its Install step prints no `install scripts blocked` lines. From `frontend/`, with npm 12, `npm install-scripts ls` must print "No packages with unreviewed install scripts". The day the Node in `engines.node` bundles npm 12 (its release notes say so), delete the "Install npm 12" step from `checks.yml` and from `deploy-frontend.yml`. |
 | The runner images | `grep -n "runs-on" .github/workflows/*.yml`: no job names `ubuntu-latest`. Backend and database tests, request-body validation, `targeted-tests.yml`, Deploy scripts, every Design fidelity job except `Changed areas` and backup-db's `pg_dump to S3` name `ubuntu-26.04`; every other job names `ubuntu-24.04` (since 2026-12-12). The jobs a picker routes read `fromJSON(needs.<picker>.outputs.routes)`, which names `iit-fast` only for the jobs given one of the owner's idle runners; everything else falls back to the job's hosted image. Delete `EMULATOR_RUNNER` and every job runs hosted. |
 | The interpreter CI tests and the box runs (§1, §3) | No test since 2026-12-12; by hand: `python-version` in `checks.yml` must be the CPython version `deploy-backend.yml` and `infra/terraform/user_data.sh` pin, and those two must pin the same python-build-standalone asset and SHA-256, verified before it is unpacked, with its standard library byte-compiled before the build takes its name. Where each pin came from, and how to move it: [backend/DEPLOY_AWS.md](../backend/DEPLOY_AWS.md) §9. |
-| Branch protection: whether the checks are required | **UNVERIFIED from here** — console state, and the single most load-bearing unverifiable claim on this page. Nothing in `.github/` can assert it. **Settings → Branches**, or `gh api repos/:owner/:repo/branches/main/protection`. |
+| Branch protection: whether the checks are required | **UNVERIFIED from here** — console state, and the single most load-bearing unverifiable claim on this page. Nothing in `.github/` can assert it. **Settings → Branches**, or `gh api repos/:owner/:repo/branches/main/protection`; on 2026-12-26 it required `Checks gate`, `Design fidelity gate` and `Android gate`. |
 | Everything about cutting a release | [RELEASING.md](RELEASING.md), which owns it. This document states only where `publish-android.yml` sits in the pipeline and which secrets it reads; if the two disagree about anything else, RELEASING.md wins. |
 
 **Review triggers:** any change under `.github/workflows/`, `frontend/vercel.json`, or

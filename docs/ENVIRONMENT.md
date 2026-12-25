@@ -158,7 +158,7 @@ Emitted by `app.main.SecurityHeadersMiddleware`. Defaults are correct for local 
 | `YAHOO_CLIENT_ID` | No | unset | No | Client ID (Consumer Key) of the Yahoo app. With `YAHOO_CLIENT_SECRET` it turns Yahoo sign-in on. Same value as `NEXT_PUBLIC_YAHOO_CLIENT_ID` and Android's `yahooClientId`. |
 | `YAHOO_CLIENT_SECRET` | With the above | unset | **Yes** | Client Secret (Consumer Secret) of that app. Yahoo's token endpoint accepts nothing but a secret, which is why the code is redeemed here and never on a phone or in a browser. |
 | `MASTER_ADMIN_EMAIL` | **Yes** | — | No | Google account permanently at `MASTER_ADMIN` (rank 60). The app will not start without it. |
-| `MASTER_ADMIN_NAME` | No | `Ankit Kumar` | No | Display name for that account. |
+| `MASTER_ADMIN_NAME` | No | a fixed display name in `backend/app/core/config.py` | No | Display name for that account. |
 | `ACCESS_ROSTER_ENFORCED` | No | `true` | No | **A kill switch, never a feature flag.** The sign-in gate refuses everybody not on the access roster. If the roster's back-fill ever missed somebody in production, `false` plus a restart restores the behaviour from before the gate while an admin repairs the roster. Off means any verified Google address on earth gets an account and a token. |
 | `ACCESS_ROSTER_MAX_PENDING` | No | `2000` | No | Ceiling on PENDING roster rows. A pending row is written by an unauthenticated caller who proved a mailbox, so the queue is bounded: at the cap new addresses are refused with the same sentence as everyone else and nothing is stored, while addresses already on the roster keep working. |
 | `DEFAULT_SIGNUP_ROLE` | No | `CROWDSOURCE_VOLUNTEER` | No | Tier given to brand-new self-registered Google accounts on the six-tier ladder. Set `RESEARCHER` to restore the old open-signup behaviour. |
@@ -181,7 +181,7 @@ uploads still succeed — transcripts and grid measurements simply stay empty.
 | `AI_TEXT_PROVIDER` | No | `GEMINI` | No | Which deployment key runs the text jobs (proofread, expand, summarise, translate, captions, refine, answer drafts, transcript summaries): `GEMINI` (3.8 Flash, falling back to 3.7 Flash on a 404), `OPENAI` or `ANTHROPIC`. A person's own key still runs their own choice. Transcription keeps its own provider order. |
 | `GEMINI_API_KEY` | No | unset | **Yes** | The deployment's Gemini key: transcript translation and insights, Ask, autodraft, quote cards, refine, the text verbs and grid measurement. Written into the release `.env` by the pin in `deploy-backend.yml`, never by hand. |
 | `GEMINI_API_KEYS` | No | `""` | **Yes** | Any number of comma- or newline-separated keys; the worker rotates and fails over across them. Combined with `GEMINI_API_KEY` and de-duplicated. |
-| `GEMINI_MEASUREMENT_MODEL` | No | `gemini-3.5-flash-lite` | No | Grid measurement (0.0.15, owner's choice for now). A configured model that answers 404 falls back to `gemini-3.7-flash`. A box that sets it keeps its own value. |
+| `GEMINI_MEASUREMENT_MODEL` | No | `gemini-3.5-flash-lite` | No | Grid measurement (0.0.15, the owner's choice; still the default on 2026-12-26). A configured model that answers 404 falls back to `gemini-3.7-flash`. A box that sets it keeps its own value. |
 | `META_MODEL_API_KEY` | No | unset | **Yes** | Meta Muse Voice Transcribe, the fourth speech-to-text provider. Ships disabled (`AppSetting.sttProvidersDisabled` holds `muse`) until its processing location is accepted. |
 | `MUSE_STT_MODEL` | No | `muse-voice-transcribe-1.0` | No | |
 | `NEXT_PUBLIC_MAPTILER_API_KEY` | No | unset | No | Read by the backend only so one `.env` can feed both apps; the browser gets it from the frontend build. |
@@ -443,7 +443,8 @@ grep -rhoP "process\.env\.[A-Z_0-9]+" frontend/app frontend/components frontend/
   frontend/next.config.ts | sort -u
 ```
 
-As of 2026-07-27 that returns exactly those three plus `NODE_ENV` (in `next.config.ts`). The
+On 2026-12-26 that returns those six, `NODE_ENV`, and the build stamp: `NEXT_PUBLIC_APP_VERSION` and
+`NEXT_PUBLIC_BUILD_NUMBER` (`lib/api.ts`; `next.config.ts` fills the second from `GITHUB_RUN_NUMBER`). The
 Playwright scripts additionally read three `PW_*` variables from the shell, but they are never
 bundled.
 
@@ -531,6 +532,12 @@ Set at **Settings → Secrets and variables → Actions**. Never in a file.
 | `SUPABASE_KEEPALIVE_NO_REWRITE` | same | No | No | `"true"` disables that `:5432 → :6543` rewrite. Only for a non-Supabase database. |
 | `SUPABASE_DB_SSL` | same | No | No | `"false"` disables TLS for the keep-alive connection; any other value keeps SSL on. |
 
+On 2026-12-26 the repository held 37 secrets (names read through the GitHub API). The ones this
+table leaves out — the backup keys, the release signing and publish keys, the release-gate and
+evidence keys, the import and refine plan keys, the model-artifact keys, the runner PAT and the
+deploy's runtime keys — are listed per workflow in [CI.md](CI.md) §2; a runtime key's meaning is its
+row in the backend tables above.
+
 The `NEXT_PUBLIC_*` values are deliberately **not** in this table. They live in the Vercel project
 and `vercel pull` fetches them into the runner at build time, so the Environment Variables screen
 stays their single source of truth and nobody has to keep the same value correct in two places.
@@ -590,7 +597,7 @@ reference under `frontend/`, or a new workflow secret.
 
 **Known unverified:** every value stated as a *production* value — the bucket name, the region, the
 CloudFront hostname, the Vercel org and project ids — is recorded from a deployment, not read from
-code. The CloudFront host answered `/health` and `/health/ready` on 2026-11-04; the rest are correct
+code. The CloudFront host answered `/health` and `/health/ready` on 2026-12-26; the rest are correct
 as of 2026-07-27 to the extent the deployment has not changed under them.
 
 ## Cross-portal search and identity are ON in production (since 5 Nov 2026)
