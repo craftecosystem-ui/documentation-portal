@@ -4,8 +4,6 @@ adb="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb"
 out="${STACK_OUT:?}"
 seed="${STACK_SEED:?}"
 mkdir -p "$out"
-bash "${GITHUB_WORKSPACE:?}/scripts/ci/android_settle.sh" || exit 1
-"$adb" logcat -G 16M || true
 token=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["token"])' "$seed")
 craft=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["craftId"])' "$seed")
 artisans=$(python3 -c 'import json,sys; print(",".join(json.load(open(sys.argv[1]))["artisanIds"]))' "$seed")
@@ -24,7 +22,4 @@ cat "$out/stack-test.txt"
 "$adb" logcat -d -s ToolStackProof:I > "$out/stack-proof-logcat.txt" 2>&1 || true
 echo "--- requests and answers seen on the device ---"
 cat "$out/stack-proof-logcat.txt"
-if ! grep -q "^OK (" "$out/stack-test.txt"; then
-  "$adb" logcat -d -b all -v threadtime > "$out/logcat-all.txt" 2>&1 || true
-  exit 1
-fi
+grep -q "^OK (" "$out/stack-test.txt"

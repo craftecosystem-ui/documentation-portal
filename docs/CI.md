@@ -553,12 +553,16 @@ suite took 300 s of a 6-minute job.
 Every test and check runs in exactly one part. The artifacts carry the part as a suffix:
 `android-emulator-smoke-<api>-<target>-<part>`.
 
-Since 2026-12-25 every emulator job, the stack job included, runs `scripts/ci/android_settle.sh`
-before it installs anything: it waits until `system_server` has kept one pid and the package service
-has answered for 60 seconds. The API 37.2 image restarted `system_server` shortly after first boot on
-GitHub's runners, and installs in that window failed with `Can't find service: package`. When an
-instrumented run or the smoke fails, the job keeps the whole logcat (`adb logcat -d -b all`) as
-`logcat-all.txt` beside its other results.
+Since 2026-12-25 every emulator job, the stack job included, boots the emulator with
+`scripts/ci/android_emulator.sh` rather than `reactivecircus/android-emulator-runner`. The API 37.2
+image restarted `system_server` shortly after first boot on GitHub's runners: installs in that
+window failed with `Can't find service: package`, and the action's own `input keyevent 82` right
+after boot failed with `Broken pipe` before the stack proof began. The script creates the AVD,
+starts the emulator, runs `scripts/ci/android_settle.sh`, which waits until `system_server` has kept
+one pid and the package service has answered for 60 seconds and keeps the logcat and dropbox entries
+of any restart it sees, then turns animations off and runs the job's commands. When those fail, it
+keeps the whole logcat (`adb logcat -d -b all`) as `emulator/logcat-all.txt` beside the job's other
+results.
 
 **Failing-first proofs.** `backend/tests/failing_first.json` is a JSON array, sorted by `id`, of
 `{"id", "tests", "revert", "to"}` entries. `tests` are pytest node ids relative to `backend/`.
