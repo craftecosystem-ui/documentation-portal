@@ -13,10 +13,21 @@ export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
 mkdir -p "$out" "$ANDROID_AVD_HOME"
 
 yes | "$tools/sdkmanager" --licenses > /dev/null 2>&1 || true
+current="$(sed -n 's/^Pkg.Revision=//p' "$sdk/cmdline-tools/latest/source.properties" 2> /dev/null || true)"
+if [ -z "$current" ] || [ "${current%%.*}" -lt 23 ]; then
+  "$tools/sdkmanager" "cmdline-tools;24.0" > /dev/null || exit 1
+  rm -rf "${sdk:?}/cmdline-tools/latest"
+  mv "${sdk:?}/cmdline-tools/24.0" "${sdk:?}/cmdline-tools/latest"
+  echo "Replaced cmdline-tools ${current:-unknown} with $(sed -n 's/^Pkg.Revision=//p' "$sdk/cmdline-tools/latest/source.properties")"
+fi
 "$tools/sdkmanager" --install platform-tools emulator "platforms;android-$api" "$image" --channel=0 > /dev/null || exit 1
 echo no | "$tools/avdmanager" create avd --force -n test --package "$image" --device "${EMULATOR_PROFILE:-pixel_7}" > /dev/null || exit 1
 printf 'hw.cpu.ncore=%s\nhw.ramSize=%s\ndisk.dataPartition.size=%s\n' \
   "${EMULATOR_CORES:-4}" "${EMULATOR_RAM:-6144M}" "${EMULATOR_DISK:-8G}" >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+if ! grep -qFx "target=android-$api" "$ANDROID_AVD_HOME/test.ini"; then
+  echo "::error::The AVD was created for $(grep '^target=' "$ANDROID_AVD_HOME/test.ini"), not android-$api"
+  exit 1
+fi
 
 read -r -a options <<< "${EMULATOR_OPTIONS:--no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save -no-snapshot-load}"
 "$sdk/emulator/emulator" -port 5554 -avd test "${options[@]}" > "$out/emulator.log" 2>&1 &

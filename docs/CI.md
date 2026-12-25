@@ -564,6 +564,14 @@ of any restart it sees, then turns animations off and runs the job's commands. W
 keeps the whole logcat (`adb logcat -d -b all`) as `emulator/logcat-all.txt` beside the job's other
 results.
 
+The logcat the settle step kept on 2026-12-25 (run 51701051397) named the cause of the restarts:
+SurfaceFlinger aborting on `Assertion failed: !rcEnc->featureInfo()->hasReadColorBufferDma` every
+20 seconds or so. That is the failure the Design Repository met on 2026-10-09: the runner image's
+SDK command-line tools were older than 23.0, whose avdmanager writes `target=android-0` for a
+minor-versioned image such as `android-37.2`, so the emulator booted without the graphics features
+Android 17 needs. The script replaces command-line tools older than 23.0 with 24.0 before it creates
+the AVD, and refuses an AVD whose `target=` is not the API level asked for.
+
 **Failing-first proofs.** `backend/tests/failing_first.json` is a JSON array, sorted by `id`, of
 `{"id", "tests", "revert", "to"}` entries. `tests` are pytest node ids relative to `backend/`.
 `revert` are paths relative to the repository root, and must not include the test files.
