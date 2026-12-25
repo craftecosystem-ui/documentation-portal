@@ -45,6 +45,7 @@ install_apk() {
 }
 
 wait_for_boot || stop "the emulator did not finish booting"
+bash "$(dirname "${BASH_SOURCE[0]}")/android_settle.sh" || stop "system_server did not stay up after boot"
 adb shell settings put global hide_error_dialogs 1 || true
 adb shell settings put secure autofill_service null || true
 adb shell settings put secure show_ime_with_hard_keyboard 0 || true

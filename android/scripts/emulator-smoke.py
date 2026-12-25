@@ -532,8 +532,8 @@ def main():
     facts["navigation_mode"] = sh("settings get secure navigation_mode", check=False).strip()
     save("device.json", json.dumps(facts, indent=2))
     log(f"device: {facts}")
-    adb("logcat", "-c", check=False)
-    adb("logcat", "-b", "crash", "-c", check=False)
+    adb("logcat", "-G", "16M", check=False)
+    adb("logcat", "-b", "all", "-c", check=False)
     sh("input keyevent KEYCODE_WAKEUP", check=False)
     sh("wm dismiss-keyguard", check=False)
     sh("settings put system accelerometer_rotation 0", check=False)
@@ -614,6 +614,8 @@ def main():
 def finish():
     save("logcat.txt", adb("logcat", "-d", check=False, timeout=120))
     failed = [r for r in results if r[1] == "FAIL"]
+    if failed:
+        save("logcat-all.txt", adb("logcat", "-d", "-b", "all", "-v", "threadtime", check=False, timeout=180))
     lines = ["| check | result | detail |", "|---|---|---|"]
     lines += [f"| {n} | {s} | {d.replace('|', '/')} |" for n, s, d in results]
     save("summary.md", "\n".join(lines) + "\n")

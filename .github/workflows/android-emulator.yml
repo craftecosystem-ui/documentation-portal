@@ -170,7 +170,9 @@ jobs:
             -no-snapshot-save -no-snapshot-load -camera-back none -camera-front none
           disable-animations: true
           working-directory: android
-          script: ./gradlew :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.class="$DEVICE_TESTS"
+          script: |
+            bash "$GITHUB_WORKSPACE/scripts/ci/android_settle.sh"
+            ./gradlew :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.class="$DEVICE_TESTS" || { mkdir -p app/build/outputs/androidTest-results && "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" logcat -d -b all -v threadtime > app/build/outputs/androidTest-results/logcat-all.txt; exit 1; }
 
       - name: Upload the test reports
         if: ${{ always() }}
@@ -318,7 +320,8 @@ jobs:
           disable-animations: true
           working-directory: android
           script: |
-            ./gradlew :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.class=com.fieldrepository.app.TopBarScanDeviceTest,com.fieldrepository.app.TopBarScanRealLookupDeviceTest,com.fieldrepository.app.DataMessageActivityTest,com.fieldrepository.app.explorer.ExplorerRealRetrofitTest
+            bash "$GITHUB_WORKSPACE/scripts/ci/android_settle.sh"
+            ./gradlew :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.class=com.fieldrepository.app.TopBarScanDeviceTest,com.fieldrepository.app.TopBarScanRealLookupDeviceTest,com.fieldrepository.app.DataMessageActivityTest,com.fieldrepository.app.explorer.ExplorerRealRetrofitTest || { mkdir -p "$SMOKE_OUT" && "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" logcat -d -b all -v threadtime > "$SMOKE_OUT/logcat-all.txt"; exit 1; }
             python3 scripts/emulator-smoke.py
 
       - name: Run the UI test packages on the emulator
@@ -342,13 +345,14 @@ jobs:
           working-directory: android
           script: |
             mkdir -p "$SMOKE_OUT"
+            bash "$GITHUB_WORKSPACE/scripts/ci/android_settle.sh"
             "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" install -r -t "$RUNNER_TEMP/app-debug.apk"
             "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" install -r -t "$RUNNER_TEMP/app-debug-androidTest.apk"
-            "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" shell am instrument -w -e package com.fieldrepository.app.ui com.fieldrepository.app.test/androidx.test.runner.AndroidJUnitRunner > "$SMOKE_OUT/ui-test.txt" 2>&1; cat "$SMOKE_OUT/ui-test.txt"; grep -q "^OK (" "$SMOKE_OUT/ui-test.txt"
-            "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" shell am instrument -w -e package com.fieldrepository.app.questionnaire com.fieldrepository.app.test/androidx.test.runner.AndroidJUnitRunner > "$SMOKE_OUT/questionnaire-ui-test.txt" 2>&1; cat "$SMOKE_OUT/questionnaire-ui-test.txt"; grep -q "^OK (" "$SMOKE_OUT/questionnaire-ui-test.txt"
-            "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" shell am instrument -w -e package com.fieldrepository.app.forms com.fieldrepository.app.test/androidx.test.runner.AndroidJUnitRunner > "$SMOKE_OUT/forms-ui-test.txt" 2>&1; cat "$SMOKE_OUT/forms-ui-test.txt"; grep -q "^OK (" "$SMOKE_OUT/forms-ui-test.txt"
-            "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" shell am instrument -w -e package com.fieldrepository.app.explorer com.fieldrepository.app.test/androidx.test.runner.AndroidJUnitRunner > "$SMOKE_OUT/explorer-ui-test.txt" 2>&1; cat "$SMOKE_OUT/explorer-ui-test.txt"; grep -q "^OK (" "$SMOKE_OUT/explorer-ui-test.txt"
-            "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" shell am instrument -w -e package com.fieldrepository.app.language com.fieldrepository.app.test/androidx.test.runner.AndroidJUnitRunner > "$SMOKE_OUT/language-ui-test.txt" 2>&1; cat "$SMOKE_OUT/language-ui-test.txt"; grep -q "^OK (" "$SMOKE_OUT/language-ui-test.txt"
+            "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" shell am instrument -w -e package com.fieldrepository.app.ui com.fieldrepository.app.test/androidx.test.runner.AndroidJUnitRunner > "$SMOKE_OUT/ui-test.txt" 2>&1; cat "$SMOKE_OUT/ui-test.txt"; grep -q "^OK (" "$SMOKE_OUT/ui-test.txt" || { mkdir -p "$SMOKE_OUT" && "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" logcat -d -b all -v threadtime > "$SMOKE_OUT/logcat-all.txt"; exit 1; }
+            "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" shell am instrument -w -e package com.fieldrepository.app.questionnaire com.fieldrepository.app.test/androidx.test.runner.AndroidJUnitRunner > "$SMOKE_OUT/questionnaire-ui-test.txt" 2>&1; cat "$SMOKE_OUT/questionnaire-ui-test.txt"; grep -q "^OK (" "$SMOKE_OUT/questionnaire-ui-test.txt" || { mkdir -p "$SMOKE_OUT" && "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" logcat -d -b all -v threadtime > "$SMOKE_OUT/logcat-all.txt"; exit 1; }
+            "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" shell am instrument -w -e package com.fieldrepository.app.forms com.fieldrepository.app.test/androidx.test.runner.AndroidJUnitRunner > "$SMOKE_OUT/forms-ui-test.txt" 2>&1; cat "$SMOKE_OUT/forms-ui-test.txt"; grep -q "^OK (" "$SMOKE_OUT/forms-ui-test.txt" || { mkdir -p "$SMOKE_OUT" && "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" logcat -d -b all -v threadtime > "$SMOKE_OUT/logcat-all.txt"; exit 1; }
+            "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" shell am instrument -w -e package com.fieldrepository.app.explorer com.fieldrepository.app.test/androidx.test.runner.AndroidJUnitRunner > "$SMOKE_OUT/explorer-ui-test.txt" 2>&1; cat "$SMOKE_OUT/explorer-ui-test.txt"; grep -q "^OK (" "$SMOKE_OUT/explorer-ui-test.txt" || { mkdir -p "$SMOKE_OUT" && "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" logcat -d -b all -v threadtime > "$SMOKE_OUT/logcat-all.txt"; exit 1; }
+            "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" shell am instrument -w -e package com.fieldrepository.app.language com.fieldrepository.app.test/androidx.test.runner.AndroidJUnitRunner > "$SMOKE_OUT/language-ui-test.txt" 2>&1; cat "$SMOKE_OUT/language-ui-test.txt"; grep -q "^OK (" "$SMOKE_OUT/language-ui-test.txt" || { mkdir -p "$SMOKE_OUT" && "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb" logcat -d -b all -v threadtime > "$SMOKE_OUT/logcat-all.txt"; exit 1; }
 
       - name: Upload the smoke results
         if: ${{ always() }}
