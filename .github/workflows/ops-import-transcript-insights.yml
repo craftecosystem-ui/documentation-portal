@@ -154,7 +154,7 @@ jobs:
     name: Write the summaries to the Field Repository
     if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 300
     defaults:
       run:
         working-directory: backend
@@ -209,9 +209,50 @@ jobs:
         run: |
           set -euo pipefail
           [ -n "${DATABASE_URL:-}" ] || { echo "::error::the DATABASE_URL secret is not set"; exit 1; }
-          python -u scripts/import_transcript_insights.py --plan "$RUNNER_TEMP/plan.json" --limit "$LIMIT" $MODE | tee -a "$GITHUB_STEP_SUMMARY"
+          cat > "$RUNNER_TEMP/progress.py" <<'PY'
+          import asyncio
+          import importlib.util
+          import sys
+          import time
+
+          started = time.monotonic()
+
+
+          def stamp(message):
+              print(f"[{time.monotonic() - started:7.1f}s] {message}", file=sys.stderr, flush=True)
+
+
+          spec = importlib.util.spec_from_file_location("import_transcript_insights", "scripts/import_transcript_insights.py")
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          stamp("script loaded")
+          connect = module.connect_db
+          classify = module.classify
+          checked = [0]
+
+
+          async def timed_connect():
+              stamp("connecting")
+              await connect()
+              stamp("connected")
+
+
+          async def counted_classify(entry, plan):
+              began = time.monotonic()
+              verdict = await classify(entry, plan)
+              checked[0] += 1
+              if checked[0] <= 3 or checked[0] % 25 == 0:
+                  stamp(f"checked {checked[0]}, the last in {time.monotonic() - began:.1f}s")
+              return verdict
+
+
+          module.connect_db = timed_connect
+          module.classify = counted_classify
+          sys.exit(asyncio.run(module.main(sys.argv[1:])))
+          PY
+          python -u "$RUNNER_TEMP/progress.py" --plan "$RUNNER_TEMP/plan.json" --limit "$LIMIT" $MODE | tee -a "$GITHUB_STEP_SUMMARY"
           if [ -n "$MODE" ]; then
-            python -u scripts/import_transcript_insights.py --plan "$RUNNER_TEMP/plan.json" | tee -a "$GITHUB_STEP_SUMMARY"
+            python -u "$RUNNER_TEMP/progress.py" --plan "$RUNNER_TEMP/plan.json" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Remove the opened plan
