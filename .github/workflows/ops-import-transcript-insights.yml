@@ -14,7 +14,7 @@ on:
   push:
     paths:
       - backend/scripts/import_transcript_insights.py
-      - backend/scripts/import_transcript_insights.plan.json.enc
+      - ops/transcript-insights/plan.json.enc
       - backend/scripts/rehearse_transcript_insights_import.py
       - .github/workflows/ops-import-transcript-insights.yml
 
@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  PLAN: backend/scripts/import_transcript_insights.plan.json.enc
+  PLAN: ops/transcript-insights/plan.json.enc
 
 jobs:
   rehearse:
@@ -140,7 +140,7 @@ jobs:
           [ "$(cat "$RUNNER_TEMP/rows.txt")" = "2|3" ]
 
       - name: The committed plan opens with the repository key
-        if: ${{ hashFiles('backend/scripts/import_transcript_insights.plan.json.enc') != '' }}
+        if: ${{ hashFiles('ops/transcript-insights/plan.json.enc') != '' }}
         env:
           PLAN_KEY: ${{ secrets.TRANSCRIPT_INSIGHTS_PLAN_KEY }}
         working-directory: .
