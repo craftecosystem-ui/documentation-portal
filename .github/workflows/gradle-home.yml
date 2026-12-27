@@ -89,7 +89,10 @@ jobs:
           "$sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
 
       - name: Build the debug, device-test, release and journey APKs
-        run: bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :e2e:assembleDebug --console=plain
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleDebug :app:assembleDebugAndroidTest :e2e:assembleDebug --console=plain
+          bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleRelease --console=plain
 
       - name: Run the unit tests, so the home holds their dependencies too
         continue-on-error: true
