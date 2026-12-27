@@ -1101,7 +1101,7 @@ class FieldRepository(
         dir.listFiles()?.forEach { val _ = attempt { it.delete() } }
         val out = File(dir, "field-repository-v$versionCode.apk")
         val request = Request.Builder().url(url).get().build()
-        storageClient.newCall(request).await().use { response ->
+        storageClient.newCall(request).receive { response ->
             if (!response.isSuccessful) throw IllegalStateException("The update didn't download. Try again.")
             response.body.byteStream().use { input -> FileOutputStream(out).use { output -> input.copyTo(output, 64 * 1024) } }
         }
@@ -1412,9 +1412,7 @@ class FieldRepository(
         val total = ManifestStream.count(response.headers()[ManifestStream.TOTAL_HEADER])
         val truncated = ManifestStream.flag(response.headers()[ManifestStream.TRUNCATED_HEADER])
         try {
-            body.byteStream().use { input ->
-                FileOutputStream(spool).use { out -> input.copyTo(out) }
-            }
+            response.saveBodyTo(spool)
             var unreadable = 0
             spool.reader(Charsets.UTF_8).use { reader ->
                 val lines = ManifestLines(reader, ApiClient.json, deserializer)
@@ -1479,13 +1477,13 @@ class FieldRepository(
         if (!response.isSuccessful) throw IllegalStateException(
             errorBodyDetail(response.errorBody()?.string()) ?: "The report didn't download. Try again."
         )
-        val body = response.body() ?: throw IllegalStateException("The report didn't download. Try again.")
+        val _ = response.body() ?: throw IllegalStateException("The report didn't download. Try again.")
         val name = Naming.exportFilename(
             "Dataset", "Report", "xlsx", withTime = true,
             subject = path.substringAfterLast('/').blankToNull() ?: "All Records",
         )
         val tmp = File(context.cacheDir, name)
-        body.byteStream().use { input -> FileOutputStream(tmp).use { out -> input.copyTo(out) } }
+        response.saveBodyTo(tmp)
         val location = persistFileToDownloads(context, tmp, name, XLSX_MIME)
         tmp.delete()
         trackAction(ScreenAction.EXPORT)
@@ -1550,7 +1548,7 @@ class FieldRepository(
             val response = api.downloadDataMedia(mediaId, "mp4")
             val body = response.body()
             if (!response.isSuccessful || body == null) return@attempt false
-            body.byteStream().use { it.copyTo(sink) }
+            response.copyBodyTo(sink)
             true
         }.getOrDefault(false)
 
@@ -1560,10 +1558,10 @@ class FieldRepository(
             val response = api.apiPath(url)
             val body = response.body()
             if (!response.isSuccessful || body == null) throw IllegalStateException("The download didn't finish. Try again.")
-            body.byteStream().use { it.copyTo(sink) }
+            response.copyBodyTo(sink)
             return
         }
-        storageClient.newCall(Request.Builder().url(url).build()).await().use { resp ->
+        storageClient.newCall(Request.Builder().url(url).build()).receive { resp ->
             if (!resp.isSuccessful) throw IllegalStateException("The download didn't finish. Try again.")
             resp.body.byteStream().copyTo(sink)
         }
@@ -1577,10 +1575,10 @@ class FieldRepository(
     ): String = withContext(Dispatchers.IO) {
         val response = api.downloadDataMedia(mediaId, format?.blankToNull())
         if (!response.isSuccessful) throw IllegalStateException("The download didn't finish. Try again.")
-        val body = response.body() ?: throw IllegalStateException("The download didn't finish. Try again.")
+        val _ = response.body() ?: throw IllegalStateException("The download didn't finish. Try again.")
         val name = filename.blankToNull()?.replace(Regex("[^A-Za-z0-9._-]+"), "_") ?: mediaId
         val tmp = File(context.cacheDir, name)
-        body.byteStream().use { input -> FileOutputStream(tmp).use { out -> input.copyTo(out) } }
+        response.saveBodyTo(tmp)
         val mime = response.headers()["Content-Type"]?.substringBefore(';')?.trim().blankToNull()
             ?: "application/octet-stream"
         val location = persistFileToDownloads(context, tmp, name, mime)

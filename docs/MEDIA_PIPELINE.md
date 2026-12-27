@@ -251,7 +251,10 @@ carrying bytes is left to the 60 s stall. Every storage call is cancellable (`Ca
 job or a closed screen ends the part in flight. Model downloads, the Data screen's files and
 previews, and a take's playback link are cancelled the same way, a body read to its end included
 (`Call.receive`, `cancelOnStop`), so they stop with their job or screen instead of waiting out a
-read timeout.
+read timeout. A download that streams through our own API is reached the same way: every API request
+carries the call that sent it (`issuingCallInterceptor` in `data/ApiBodies.kt`), and `saveBodyTo`,
+`copyBodyTo` and `bodyBytes` cancel that call when the job or screen stops. A take's playback link
+has 15 s to connect and 30 s in all.
 
 ### 2.5 Offline outbox
 

@@ -25,6 +25,7 @@ import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QContinueRequest
 import com.fieldrepository.app.questionnaire.data.QProposal
 import com.fieldrepository.app.questionnaire.data.QSession
+import com.fieldrepository.app.questionnaire.data.SessionUnit
 import com.fieldrepository.app.questionnaire.data.QSessionCreate
 import com.fieldrepository.app.questionnaire.data.QSessionDetail
 import com.fieldrepository.app.questionnaire.data.QSessionLocation

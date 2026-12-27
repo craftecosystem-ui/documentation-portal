@@ -5,6 +5,7 @@ import com.fieldrepository.app.data.ApiClient
 import com.fieldrepository.app.data.Naming
 import com.fieldrepository.app.data.TokenStore
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.data.copyBodyTo
 import com.fieldrepository.app.data.errorBodyObject
 import com.fieldrepository.app.data.serverRefusalSentence
 import com.fieldrepository.app.data.statusSentence
@@ -70,7 +71,7 @@ object ThemesExport {
         withContext(Dispatchers.IO) {
             val output = ExplorerSaver.open(context.applicationContext, name, mimeOf(format))
             try {
-                body.byteStream().use { input -> input.copyTo(output.stream) }
+                response.copyBodyTo(output.stream)
                 output.finish()
             } catch (failure: Throwable) {
                 output.abort()

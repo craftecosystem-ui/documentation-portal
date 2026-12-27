@@ -76,14 +76,23 @@ class QuestionnaireV2 private constructor(context: Context) {
         return next
     }
 
+    private val playbackLinks by lazy {
+        okhttp3.OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(PLAYBACK_LINK_CONNECT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
+            .callTimeout(PLAYBACK_LINK_CALL_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
+            .addInterceptor(clientAppInterceptor())
+            .build()
+    }
+
     suspend fun playbackUrl(recordingId: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         attempt {
-            val client = okhttp3.OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).addInterceptor(clientAppInterceptor()).build()
             val request = okhttp3.Request.Builder()
                 .url(QuestionnairePortal.apiBaseUrl.trimEnd('/') + "/questionnaire/recordings/$recordingId/download")
                 .apply { QuestionnairePortal.token(app)?.let { header("Authorization", "Bearer $it") } }
                 .build()
-            client.newCall(request).await().use { it.header("Location") }
+            playbackLinks.newCall(request).await().use { it.header("Location") }
         }.getOrNull()
     }
 
@@ -288,6 +297,9 @@ class QuestionnaireV2 private constructor(context: Context) {
     }
 
     companion object {
+        private const val PLAYBACK_LINK_CONNECT_SECONDS = 15L
+        private const val PLAYBACK_LINK_CALL_SECONDS = 30L
+
         @Volatile private var instance: QuestionnaireV2? = null
         fun get(context: Context): QuestionnaireV2 =
             instance ?: synchronized(this) { instance ?: QuestionnaireV2(context).also { instance = it } }

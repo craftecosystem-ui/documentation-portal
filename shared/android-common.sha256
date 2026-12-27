@@ -1,5 +1,6 @@
 2aae6848f1e74972b7b3d91cfea27f2cb0cb915ae9c23e01f5cfdd3cd001ad3e  android/app/src/main/assets/district-centres.json
 e5d752da8fcf3693a2dd270e3b701c96f14f25efb8de7d892d2e81a9af18cf4f  android/app/src/main/java/<pkg>/ScreenTokens.kt
+c8b5874c93db941e814e49ec3942beacfca58f925723050a985c1b8d0dee14e7  android/app/src/main/java/<pkg>/data/ApiBodies.kt
 609a1402b43689bdb8a5004749f7641de1730ee19e778a6aa9d2a2289a5c0b8f  android/app/src/main/java/<pkg>/data/AppScope.kt
 aa41b7cac8432c5fcdcd4737c85d92dd9af60e5635e29c1f23b84a2bf99fd527  android/app/src/main/java/<pkg>/data/ArtisanFormContract.kt
 7d9a6981a5802400394f0a1f0791812ef9a3de909aeb9a6fe9367e84da707af8  android/app/src/main/java/<pkg>/data/Attempt.kt
