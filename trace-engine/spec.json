@@ -1,6 +1,6 @@
 {
   "format": "trace-engine-spec@1",
-  "engineVersion": "1.8.1",
+  "engineVersion": "1.9.0",
   "stages": ["orient", "perspective", "downscale", "noise", "matte", "crop", "chroma", "grayscale", "deblock", "denoise", "flatten", "contrast", "edge", "binarise", "morphology", "blobs", "skeleton", "prune", "bridge", "distance", "vectorise", "style", "assemble"],
   "enums": {
     "AutoMode": [
@@ -107,6 +107,16 @@
       {
         "value": "GUO_HALL",
         "label": "Guo–Hall"
+      }
+    ],
+    "TextureMode": [
+      {
+        "value": "AUTO",
+        "label": "Auto"
+      },
+      {
+        "value": "OFF",
+        "label": "Off"
       }
     ],
     "VectorModeParam": [
@@ -1090,6 +1100,19 @@
       "uiMin": 0,
       "uiMax": 32,
       "step": 1
+    },
+    {
+      "key": "cleanup.surfaceTexture",
+      "group": "cleanup",
+      "name": "surfaceTexture",
+      "type": "enum",
+      "enum": "TextureMode",
+      "default": "OFF",
+      "label": "Ignore surface texture",
+      "help": "Auto leaves out wood grain, weave and stone marks when other lines are clearly stronger. Faint drawn lines can go too, so compare the two. Off traces every line.",
+      "uiGroup": "Cleanup",
+      "control": "choice",
+      "tier": "advanced"
     },
     {
       "key": "cleanup.fillHolesUpTo",
@@ -2101,7 +2124,19 @@
     "traceSmoothRangeBase": 0.05,
     "traceSmoothRangePerStrength": 0.0875,
     "traceSmoothFlatSpacePerStrength": 1.5,
-    "traceSmoothFlatRangePerStrength": 0.0
+    "traceSmoothFlatRangePerStrength": 0.0,
+    "textureBlurSigma": 1.0,
+    "textureFloor": 1e-10,
+    "textureReach": 4,
+    "textureReachMax": 64,
+    "textureWindow": 6,
+    "textureBins": 64,
+    "textureMinPixels": 32,
+    "textureStub": 8,
+    "textureMaxRun": 60,
+    "textureLongRun": 200,
+    "textureMinOctaves": 1.17,
+    "textureMinValley": 0.2
   },
   "resources": {
     "decode": {
@@ -2218,6 +2253,7 @@
           "on": 5
         },
         "prune": {
+          "texture": 18,
           "on": 5
         },
         "bridge": {
@@ -2233,7 +2269,7 @@
       }
     },
     "memoryModel": {
-      "fittedOn": "33 conformance fixtures x 6 edge engines, upper envelope",
+      "fittedOn": "35 conformance fixtures x 6 edge engines, upper envelope",
       "perSourcePixel": 4,
       "perProxyPixel": 44,
       "perWorkingPixel": {

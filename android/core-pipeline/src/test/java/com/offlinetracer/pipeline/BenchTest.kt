@@ -118,7 +118,7 @@ class BenchTest {
             buildJsonObject { put("error", failure(e)) }
         }
         val runs = LinkedHashMap<String, JsonElement>()
-        for ((presetId, params) in chosen) {
+        for ((presetId, params) in chosen.flatMap { listOf(it, ignoringTexture(it)) }) {
             runs[presetId] = try {
                 val stages = ArrayList<String>()
                 val a = traceOnce(photo, params, stages)
@@ -126,8 +126,10 @@ class BenchTest {
                 val traceScale = min(1.0, params.preprocess.workingLongEdge.toDouble() / max(photo.width, photo.height))
                 var stability: JsonElement = JsonNull
                 var perturbedError: JsonElement = JsonNull
+                var perturbedLeftOut: JsonElement = JsonNull
                 try {
                     val b = traceOnce(perturbed, params)
+                    perturbedLeftOut = JsonPrimitive(linesLeftOut(b.result))
                     stability = JsonPrimitive(fScore(rasterise(b.result.document, traceScale), rasterise(a.result.document, traceScale)))
                 } catch (e: Throwable) {
                     perturbedError = JsonPrimitive(failure(e))
@@ -137,6 +139,8 @@ class BenchTest {
                 buildJsonObject {
                     put("stability", stability)
                     put("perturbedError", perturbedError)
+                    put("leftOut", linesLeftOut(a.result))
+                    put("perturbedLeftOut", perturbedLeftOut)
                     put("svgSha256", MessageDigest.getInstance("SHA-256").digest(svg).joinToString("") { "%02x".format(it) })
                     put("stageHashes", JsonArray(stages.map { JsonPrimitive(it) }))
                     put("totalMillis", a.result.totalMillis)
@@ -156,6 +160,14 @@ class BenchTest {
             put("runs", JsonObject(runs))
         }
     }
+
+    private fun ignoringTexture(preset: Pair<String, TraceParams>): Pair<String, TraceParams> {
+        val (id, params) = preset
+        return "$id:ignore-texture" to params.copy(cleanup = params.cleanup.copy(surfaceTexture = TextureMode.AUTO))
+    }
+
+    private fun linesLeftOut(result: TraceResult): Int =
+        result.notes.firstOrNull { it.startsWith("Left out ") }?.split(" ")?.get(2)?.toInt() ?: 0
 
     private fun failure(e: Throwable): String = "${e.javaClass.simpleName}: ${e.message}"
 

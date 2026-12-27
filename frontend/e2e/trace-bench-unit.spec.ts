@@ -15,7 +15,7 @@ import * as Noise from "@/lib/trace/engine/noise";
 import { fill as fillPaths } from "@/lib/trace/engine/raster";
 import { run, type StageOutput, type TraceResult } from "@/lib/trace/engine/pipeline";
 import { workingPixelsFor } from "@/lib/trace/engine/resources";
-import { DenoiseMode, EdgeEngine, LEARNED, VectorModeParam } from "@/lib/trace/engine/spec.generated";
+import { DenoiseMode, EdgeEngine, LEARNED, TextureMode, VectorModeParam } from "@/lib/trace/engine/spec.generated";
 import * as Styles from "@/lib/trace/engine/styles";
 import * as Subjects from "@/lib/trace/engine/subjects";
 import { write as writeSvg } from "@/lib/trace/engine/svgWriter";
@@ -659,6 +659,15 @@ function writeRgba(dir: string, name: string, image: RgbaImage): void {
   writeFileSync(path.join(dir, name), deflateSync(Buffer.concat([header("TRC1", image.width, image.height), body]), { level: 1 }));
 }
 
+function ignoringTexture(preset: Preset): Preset {
+  return { id: `${preset.id}:ignore-texture`, params: withOverrides(preset.params, { cleanup: { surfaceTexture: TextureMode.AUTO } }) };
+}
+
+function linesLeftOut(result: TraceResult): number {
+  const note = result.notes.find((n) => n.startsWith("Left out "));
+  return note === undefined ? 0 : Number(note.split(" ")[2]);
+}
+
 async function corpusTrace(entry: CorpusEntry): Promise<Run> {
   const photo = readImage(path.join(CORPUS, entry.input));
   const perturbed = readImage(path.join(CORPUS, entry.perturbed));
@@ -678,7 +687,7 @@ async function corpusTrace(entry: CorpusEntry): Promise<Run> {
     classifier = { error: failure(err) };
   }
   const runs: Record<string, Run> = {};
-  for (const preset of chosen) {
+  for (const preset of chosen.flatMap((p) => [p, ignoringTexture(p)])) {
     try {
       const stages: string[] = [];
       const a = await traceOnce(photo, preset.params, stages);
@@ -686,8 +695,10 @@ async function corpusTrace(entry: CorpusEntry): Promise<Run> {
       const traceScale = Math.min(1, preset.params.preprocess.workingLongEdge / Math.max(photo.width, photo.height));
       let stability: number | null = null;
       let perturbedError: string | null = null;
+      let perturbedLeftOut: number | null = null;
       try {
         const b = await traceOnce(perturbed, preset.params);
+        perturbedLeftOut = linesLeftOut(b.result);
         stability = fScore(rasterise(b.result.document, traceScale), rasterise(a.result.document, traceScale));
       } catch (err) {
         perturbedError = failure(err);
@@ -696,6 +707,8 @@ async function corpusTrace(entry: CorpusEntry): Promise<Run> {
       runs[preset.id] = {
         stability,
         perturbedError,
+        leftOut: linesLeftOut(a.result),
+        perturbedLeftOut,
         svgSha256: createHash("sha256").update(writeSvg(a.result.document), "utf8").digest("hex"),
         stageHashes: stages,
         totalMillis: a.result.totalMillis,

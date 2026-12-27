@@ -1,7 +1,7 @@
 package com.offlinetracer.imaging
 
 object NoiseSpec {
-    const val ENGINE_VERSION = "1.8.1"
+    const val ENGINE_VERSION = "1.9.0"
     const val EDGE_PERCENTILE = 0.9
     const val GRADIENT_BINS = 2048
     const val NONE_BELOW = 1.5
@@ -54,4 +54,16 @@ object NoiseSpec {
     const val TRACE_SMOOTH_RANGE_PER_STRENGTH = 0.0875
     const val TRACE_SMOOTH_FLAT_SPACE_PER_STRENGTH = 1.5
     const val TRACE_SMOOTH_FLAT_RANGE_PER_STRENGTH = 0.0
+    const val TEXTURE_BLUR_SIGMA = 1.0
+    const val TEXTURE_FLOOR = 1e-10
+    const val TEXTURE_REACH = 4
+    const val TEXTURE_REACH_MAX = 64
+    const val TEXTURE_WINDOW = 6
+    const val TEXTURE_BINS = 64
+    const val TEXTURE_MIN_PIXELS = 32
+    const val TEXTURE_STUB = 8
+    const val TEXTURE_MAX_RUN = 60
+    const val TEXTURE_LONG_RUN = 200
+    const val TEXTURE_MIN_OCTAVES = 1.17
+    const val TEXTURE_MIN_VALLEY = 0.2
 }

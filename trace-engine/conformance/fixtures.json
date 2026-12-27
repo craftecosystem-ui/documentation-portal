@@ -221,6 +221,57 @@
       }
     },
     {
+      "id": "texture-wood-ignored",
+      "description": "The sketch over wood grain with Ignore surface texture on Auto, which leaves out the grain and says how many lines.",
+      "covers": [
+        "texture",
+        "surface texture"
+      ],
+      "width": 256,
+      "height": 256,
+      "input": "inputs/texture-wood-ignored.rgba.z",
+      "truth": "inputs/texture-wood-ignored.truth.z",
+      "inputSha256": "c6340fefef766c62925043000e2572ebd10348e1e2a23f0ec3aa362c308b51af",
+      "truthSha256": "c925e569d515e606e4b2a91669e84af471b39da2cc060ebe2f2849fe27cc73ab",
+      "style": "clean-line",
+      "subject": null,
+      "overrides": {
+        "cleanup": {
+          "surfaceTexture": "AUTO"
+        }
+      }
+    },
+    {
+      "id": "matte-texture-kept",
+      "description": "The flat-colour shapes on a card with Ignore surface texture on Auto: the pale triangle is faint but long and clean, so every line is kept.",
+      "covers": [
+        "surface texture",
+        "matte"
+      ],
+      "width": 320,
+      "height": 240,
+      "input": "inputs/matte-texture-kept.rgba.z",
+      "truth": "inputs/matte-texture-kept.truth.z",
+      "inputSha256": "998f017895e1844f00a3779c3742dbc5ac8dbe082da21636cd33f8b9556afb68",
+      "truthSha256": "a23267f2768705d6705fab455efa6c4a58c42bc4d31194ff731c0b71a4ca0eab",
+      "style": "clean-line",
+      "subject": null,
+      "overrides": {
+        "matte": {
+          "mode": "BORDER_FLOOD",
+          "tolerance": 0.2
+        },
+        "auto": {
+          "mode": "APPLY",
+          "allowCrop": true,
+          "minConfidence": 0.99
+        },
+        "cleanup": {
+          "surfaceTexture": "AUTO"
+        }
+      }
+    },
+    {
       "id": "gradient-sketch",
       "description": "The sketch over a left-to-right paper gradient, traced with Laplacian of Gaussian.",
       "covers": [

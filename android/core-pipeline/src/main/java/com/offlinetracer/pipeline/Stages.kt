@@ -24,6 +24,7 @@ import com.offlinetracer.imaging.Px
 import com.offlinetracer.imaging.Resample
 import com.offlinetracer.imaging.RgbaImage
 import com.offlinetracer.imaging.SeShape
+import com.offlinetracer.imaging.Texture
 import com.offlinetracer.imaging.Thinning
 import com.offlinetracer.imaging.Threshold
 import com.offlinetracer.vector.BezierFit
@@ -581,6 +582,18 @@ internal object StageOps {
 
     fun thin(mask: Mask, p: CleanupParams): Mask =
         if (p.thinning == ThinningMode.GUO_HALL) Thinning.guoHall(mask) else Thinning.zhangSuen(mask)
+
+    fun tracesCentrelines(p: TraceParams): Boolean =
+        p.cleanup.skeletonize && p.output.vectorMode == VectorModeParam.CENTERLINE
+
+    fun ignoresTexture(p: TraceParams): Boolean =
+        p.cleanup.surfaceTexture == TextureMode.AUTO && tracesCentrelines(p)
+
+    fun dropTexture(skeleton: Mask, ink: Mask, gray: GrayF, notes: MutableList<String>): Mask {
+        val outcome = Texture.separate(skeleton, ink, gray)
+        if (outcome.dropped > 0) notes.add(Texture.describe(outcome.dropped))
+        return outcome.mask
+    }
 
     fun prune(mask: Mask, p: CleanupParams): Mask =
         if (p.pruneSpurs > 0) Thinning.pruneSpurs(mask, p.pruneSpurs) else mask

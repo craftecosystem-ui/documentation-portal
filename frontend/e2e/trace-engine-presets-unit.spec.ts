@@ -14,6 +14,7 @@ import {
   LightingMode,
   Limits,
   MatteMode,
+  TextureMode,
   ThinningMode,
   VectorModeParam,
   XDOG_EPSILON_DEFAULT,
@@ -74,6 +75,7 @@ function snapshot(): unknown {
       EdgeEngine: Object.values(EdgeEngine),
       LightingMode: Object.values(LightingMode),
       MatteMode: Object.values(MatteMode),
+      TextureMode: Object.values(TextureMode),
       ThinningMode: Object.values(ThinningMode),
       VectorModeParam: Object.values(VectorModeParam)
     },

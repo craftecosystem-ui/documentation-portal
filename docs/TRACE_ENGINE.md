@@ -33,7 +33,7 @@ the web and `Stages.ALL` in Kotlin both list them, and so do the progress tables
 | 11 | morphology | close, open, fill small holes | mask |
 | 12 | blobs | drop small blobs, isolated pixels, border-touching shapes, keep the largest | mask |
 | 13 | skeleton | thin to centrelines (centreline mode) | mask |
-| 14 | prune | remove spurs (centreline mode) | mask |
+| 14 | prune | leave out surface texture when asked, then remove spurs (centreline mode) | mask |
 | 15 | bridge | join facing stroke ends; in outline mode, close region outlines | mask |
 | 16 | distance | distance transform of the blob stage's mask, when widths are modulated | grey or nothing |
 | 17 | vectorise | trace, simplify and fit paths; width-modulated strokes become filled ribbons | shapes |
@@ -138,6 +138,7 @@ already holds them as `Int`.
 | | skeletonize | bool | true | |
 | | thinning | ZHANG_SUEN, GUO_HALL | ZHANG_SUEN | |
 | | pruneSpurs | int | 4 | 0–256 |
+| | surfaceTexture | AUTO, OFF | OFF | |
 | | fillHolesUpTo | int | 0 | 0–67,108,864 |
 | | keepLargest | int | 0 | 0–65,536 |
 | | removeBorderTouching | bool | false | |
@@ -252,7 +253,7 @@ What the spec holds:
 
 ### What both settings screens show
 
-Both screens are built from the spec's surfaced fields, so they list the same 69 settings with the same
+Both screens are built from the spec's surfaced fields, so they list the same 70 settings with the same
 labels, hints, groups and slider ranges, and offer the same choices. The web builds its table in
 `traceParamTable.ts`; Android builds its controls in `DwSketchTraceParams.kt`. The groups are Source,
 Sharpening, Edges, Cleanup, Output, Export and Auto-detect.
@@ -1153,6 +1154,54 @@ The classifier picks the same kind and subject on all 40 photos. Its reported co
 
 The bench runs Clean photo with even lighting off, so it does not exercise the lighting gain. The gain's cross-engine identity rests on `expected/clean-photo.json`.
 
+## Engine 1.9.0: Ignore surface texture (2026-12-28)
+
+On wood, cloth and stone the engine traces the grain as well as the drawing. `cleanup.surfaceTexture` ("Ignore surface texture", enum `TextureMode`: Auto, Off) leaves the grain out. **It is off by default**, and with it off every trace is byte for byte what 1.8.1 gave.
+
+**The rule** (`texture.ts`, `Texture.kt`; it runs at the start of the prune stage, on the skeleton):
+1. It runs only on Auto, in centreline mode with "Reduce ink to centrelines" on, and only when the classifier says TEXTURED, SMOOTH_OBJECT or PHOTOGRAPH. Line art and flat graphics are never touched.
+2. Each skeleton pixel gets the largest squared Scharr gradient of the processed grey (blurred at sigma 1) within 4 px. Where that disk lies wholly inside the ink the reach doubles, up to 64 px, so a thick stroke is judged by its own edge; a stroke thicker than that is always kept.
+3. Each pixel takes the median of those values over the skeleton within 6 steps.
+4. The values are split in two by Otsu's method over 64 logarithmic bins. The filter acts only when the classes lie at least 1.17 octaves of squared gradient apart (a ratio of 1.5) and the smoothed histogram dips by at least a fifth between them.
+5. The faint class must look like grain: short and branching. If it averages more than 60 px per line end or junction, everything is kept. A single faint piece with 200 px or more per end or junction is kept in any case.
+6. Where a dropped line touched a kept one, the stub left behind is removed up to 8 px, starting only from the cut.
+
+When lines are left out the engine notes how many, and that Off traces every line. The logarithm is the bit pattern of the 32-bit float, which is the same integer in both languages, so no `log` is called. The filter reads the processed grey that the working set already holds; its scratch is 18 bytes a pixel and never sets the peak on the bench.
+
+**The bench with Auto on every run** (400 runs, both engines equal; the committed baseline is with Off):
+
+| Family | Fidelity Off | Auto | Stability Off | Auto | Nodes Off | Auto |
+|---|---|---|---|---|---|---|
+| lines | 0.8912 | 0.8912 | 0.9595 | 0.9595 | 141 | 141 |
+| motifs | 0.8922 | 0.8922 | 0.9124 | 0.9124 | 141 | 141 |
+| textures | 0.5164 | 0.8842 | 0.9064 | 0.9260 | 391 | 159 |
+
+**Drawn scenes** (dark ink; the thresholds were chosen on the first set, the second was drawn differently and not tuned on; vector output, 2 px):
+
+| Set | Acted | F Off | F Auto | Recall Off | Auto | Recall of the faint lines Off | Auto |
+|---|---|---|---|---|---|---|---|
+| Tuned on (fine grain, weave, stone, cracks) | 10 of 12 | 0.390 | 0.841 | 0.968 | 0.903 | 0.968 | 0.296 |
+| Not tuned on (brushed, pores, twill, marble, adze, jute) | 15 of 36 | 0.630 | 0.795 | 0.964 | 0.957 | 0.971 | 0.872 |
+
+With light ink the default edge engine finds few of the drawn lines in the first place. Auto then changes little on average, and one scene (light ink on jute) falls from F 0.372 to 0.285.
+
+**Why it is off by default.** A line drawn as faintly as the grain is dropped with it, and the engine cannot tell when that happens. Of the strokes the filter dropped in the drawn scenes, taken over all 48 dark-ink scenes, bringing back those of 60 px or more would return 59% of the lost drawing and 61% of the grain: only 3% of what returns is drawing. So Auto cannot step aside by itself, and choosing it is left to the person who can see both results.
+
+**Real photographs.**
+- *23 museum photographs* (The Cleveland Museum of Art, CC0; lab branch, since removed): under the default style Auto acts on 8 and leaves 15 unchanged. On the 8, stability between a photo and its twin rises from 0.923 to 0.974 on average and on every one of them, and 71% of the nodes stay. The filter never acted on a photo and not on its twin. Under the suggested subject it acts on 5, stability there goes from 0.924 to 0.966, and one photo flips: the filter acts on the twin only, and stability falls from 0.888 to 0.773.
+- What goes is mostly studio backdrop, loose weave, wood marks and stains; carving and motifs stay. **Real detail also goes on some**: the shaded side of a painted basket and the edge of a glass; a thin red border on an embroidered collar; and, on a pattachitra outside the museum set, a handwritten note at the edge and part of a thin inner border.
+
+**Outline and colour mode.** Outline mode has no skeleton, and dropping part of a region's edge would open the shape. Colour mode has no line stages. The setting does nothing in either, and both settings screens say so.
+
+**Measured and not taken:**
+- *The grey from before contrast.* It separates no better and would hold one more buffer.
+- *Otsu's separability as the guard.* It acts on photographs of carving where the faint class is real relief, and misses half-strength ink. The dip between the two peaks does neither.
+- *A Strong option that skips the guard.* It gains nothing on the drawn scenes and removes real carving from some photographs.
+- *Bringing back faint pieces by length, by straightness, or by touching strong lines at both ends.* None of them raised F on the drawn scenes.
+- *Deciding a whole stroke at once by its median.* No gain.
+
+**Fixtures.** `texture-wood-ignored` (the filter acts) and `matte-texture-kept` (a pale triangle, faint but long and clean, which an earlier rule removed).
+
 ## True-scale export (2.4, 2026-12-12)
 
 A trace can be written at its real size when the photo it came from was measured. `trueScale.ts` and `TrueScale.kt` hold the rule; the writers take one number, `mmPerPx`, in millimetres per working pixel.
@@ -1491,10 +1540,10 @@ bucket, the prefix (default `trace-bench/v1/`) and the region.
    are dropped. It writes the photo at full resolution, a perturbed twin (brightness x1.03, then a JPEG
    re-encode at quality 90, 4:2:0) and a 512 px centre crop at native resolution.
 3. The Kotlin engine (`BenchTest`) and the web engine (`trace-bench-unit.spec.ts`, four shards) trace
-   every photo and its twin under the default style and every subject preset. Per image hash and preset
+   every photo and its twin under the default style and the suggested subject, each with Ignore surface texture off and on Auto. Per image hash and preset
    they record stability (edge F-score, 2 px at the working resolution, between the two traces), time
    per stage, peak working set, nodes, paths, SVG bytes, the SHA-256 of the SVG, a hash of every stage's
-   output, and the classifier's kind and suggested subject. Failures are recorded per image hash, not thrown.
+   output, how many lines were left out as surface texture, and the classifier's kind and suggested subject. Failures are recorded per image hash, not thrown.
 4. The web shards also run Clean photo on each crop twice: the classical denoiser, and NAFNet (fp16,
    tiles 256/32, onnxruntime-web) followed by Clean photo with its own denoiser off, as the learned
    path ships. They record the engine's noise estimate before and after, edge retention (Sobel energy
@@ -1510,6 +1559,7 @@ No step prints a file name, and nothing is committed. The corpus itself is popul
 
 ## Still open
 
+- **Faint drawing on a textured surface.** With Ignore surface texture on Auto, a line drawn as faintly as the grain is dropped with the grain (recall of such lines 0.97 to 0.30 on the scenes the filter was tuned on). Nothing measured so far tells the two apart, so the setting is off by default (see "Engine 1.9.0").
 - **Classifier accuracy.** 40 of 43 training items and 16 of 17 held-out items (see "Quality tuning"). The labelled set has no ordinary photographs, so the photograph class is untested.
 - **SSIM on `lines-jpeg-30`.** 0.9668 against Phase 0's 0.9859. The JPEG ringing sits beside the strokes, where the noise estimator skips pixels, so it reads 1.3 and Auto leaves the image alone; neither blockiness (1.17) nor a band beside the edges separates it from clean line art, and the quantisation lattice cannot be read from the pixels of line art on white paper (see "Engine 1.7.2"). The JPEG's own quantisation tables would settle it, but they would have to travel from the web and Android decoders to the engine as decode metadata, and only for a decode that was neither resized nor rotated. (`texture-gauss-20`, the other variant, reads 0.9031 since 1.7.2.)
 - **Edges under heavy smoothing.** Under wood carving and stone carving the traced motif edges still sit 0.46 and 0.57 px inside the drawn shapes on the clean motif (0.88 px under wood carving at sigma 10), and noisy motifs under jewellery, which has no denoise, 0.80 px; every other subject is within 0.32 px clean (see "Edges on the true edge").

@@ -21,6 +21,9 @@ enum class MatteMode { NONE, BORDER_FLOOD, SALIENCY, SUBJECT }
 enum class ThinningMode { ZHANG_SUEN, GUO_HALL }
 
 @Serializable
+enum class TextureMode { AUTO, OFF }
+
+@Serializable
 enum class VectorModeParam { CENTERLINE, OUTLINE, COLOUR_REGIONS }
 
 @Serializable
@@ -201,6 +204,7 @@ data class CleanupParams(
     val skeletonize: Boolean = true,
     val thinning: ThinningMode = ThinningMode.ZHANG_SUEN,
     val pruneSpurs: Int = 4,
+    val surfaceTexture: TextureMode = TextureMode.OFF,
     val fillHolesUpTo: Int = 0,
     val keepLargest: Int = 0,
     val removeBorderTouching: Boolean = false,
@@ -216,6 +220,7 @@ data class CleanupParams(
             skeletonize = skeletonize,
             thinning = thinning,
             pruneSpurs = Limits.i(pruneSpurs, 0, 256),
+            surfaceTexture = surfaceTexture,
             fillHolesUpTo = Limits.i(fillHolesUpTo, 0, 67108864),
             keepLargest = Limits.i(keepLargest, 0, 65536),
             removeBorderTouching = removeBorderTouching,
@@ -332,6 +337,7 @@ internal fun TraceParams.withLeaves(leaves: Map<String, Any?>): TraceParams {
             "cleanup.skeletonize" -> p.copy(cleanup = p.cleanup.copy(skeletonize = v as Boolean))
             "cleanup.thinning" -> p.copy(cleanup = p.cleanup.copy(thinning = ThinningMode.valueOf(v as String)))
             "cleanup.pruneSpurs" -> p.copy(cleanup = p.cleanup.copy(pruneSpurs = (v as Number).toInt()))
+            "cleanup.surfaceTexture" -> p.copy(cleanup = p.cleanup.copy(surfaceTexture = TextureMode.valueOf(v as String)))
             "cleanup.fillHolesUpTo" -> p.copy(cleanup = p.cleanup.copy(fillHolesUpTo = (v as Number).toInt()))
             "cleanup.keepLargest" -> p.copy(cleanup = p.cleanup.copy(keepLargest = (v as Number).toInt()))
             "cleanup.removeBorderTouching" -> p.copy(cleanup = p.cleanup.copy(removeBorderTouching = v as Boolean))
@@ -411,6 +417,7 @@ object Spec {
         "EdgeEngine" to listOf(SpecOption("CANNY", "Canny (straight geometric edges)", true), SpecOption("XDOG", "XDoG (drawn look, tunable hardness)", true), SpecOption("FDOG", "Flow (long coherent strokes)", true), SpecOption("ADAPTIVE", "Adaptive threshold (already line art)", true), SpecOption("LOG", "Laplacian (thinnest, most delicate)", true), SpecOption("MODEL", "Learned (motifs; weaker on texture)", false)),
         "MatteMode" to listOf(SpecOption("NONE", "None", true), SpecOption("BORDER_FLOOD", "Flood from the border", true), SpecOption("SALIENCY", "Keep the salient subject", true), SpecOption("SUBJECT", "Separate the subject (set by a material)", false)),
         "ThinningMode" to listOf(SpecOption("ZHANG_SUEN", "Zhang–Suen", true), SpecOption("GUO_HALL", "Guo–Hall", true)),
+        "TextureMode" to listOf(SpecOption("AUTO", "Auto", true), SpecOption("OFF", "Off", true)),
         "VectorModeParam" to listOf(SpecOption("CENTERLINE", "Centreline (one stroke, one path)", true), SpecOption("OUTLINE", "Outline (one region, one closed path)", true), SpecOption("COLOUR_REGIONS", "Colour regions (flat fills with shared borders)", true)),
         "ColourCount" to listOf(SpecOption("AUTO", "Auto", true), SpecOption("K2", "2 colours", true), SpecOption("K3", "3 colours", true), SpecOption("K4", "4 colours", true), SpecOption("K5", "5 colours", true), SpecOption("K6", "6 colours", true), SpecOption("K7", "7 colours", true), SpecOption("K8", "8 colours", true), SpecOption("K9", "9 colours", true), SpecOption("K10", "10 colours", true), SpecOption("K11", "11 colours", true), SpecOption("K12", "12 colours", true), SpecOption("K13", "13 colours", true), SpecOption("K14", "14 colours", true), SpecOption("K15", "15 colours", true), SpecOption("K16", "16 colours", true)),
     )
@@ -1384,6 +1391,24 @@ object Spec {
             uiMin = 0.0,
             uiMax = 32.0,
             step = 1.0,
+            scale = null,
+            whenOn = null,
+            hiddenReason = null,
+        ),
+        SpecField(
+            key = "cleanup.surfaceTexture",
+            type = "enum",
+            enumName = "TextureMode",
+            min = null,
+            max = null,
+            control = "choice",
+            label = "Ignore surface texture",
+            help = "Auto leaves out wood grain, weave and stone marks when other lines are clearly stronger. Faint drawn lines can go too, so compare the two. Off traces every line.",
+            uiGroup = "Cleanup",
+            tier = "advanced",
+            uiMin = null,
+            uiMax = null,
+            step = null,
             scale = null,
             whenOn = null,
             hiddenReason = null,

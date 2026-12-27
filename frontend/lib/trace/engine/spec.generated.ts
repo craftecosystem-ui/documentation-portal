@@ -39,6 +39,11 @@ export enum ThinningMode {
   GUO_HALL = 'GUO_HALL',
 }
 
+export enum TextureMode {
+  AUTO = 'AUTO',
+  OFF = 'OFF',
+}
+
 export enum VectorModeParam {
   CENTERLINE = 'CENTERLINE',
   OUTLINE = 'OUTLINE',
@@ -64,7 +69,7 @@ export enum ColourCount {
   K16 = 'K16',
 }
 
-export const ENUM_TABLES: Readonly<Record<string, Readonly<Record<string, string>>>> = { AutoMode, DenoiseMode, LightingMode, EdgeEngine, MatteMode, ThinningMode, VectorModeParam, ColourCount };
+export const ENUM_TABLES: Readonly<Record<string, Readonly<Record<string, string>>>> = { AutoMode, DenoiseMode, LightingMode, EdgeEngine, MatteMode, ThinningMode, TextureMode, VectorModeParam, ColourCount };
 
 export interface SpecOption {
   readonly value: string;
@@ -197,6 +202,18 @@ export const ENUM_OPTIONS: Readonly<Record<string, readonly SpecOption[]>> = {
     {
       "value": "GUO_HALL",
       "label": "Guo–Hall",
+      "selectable": true,
+    },
+  ],
+  "TextureMode": [
+    {
+      "value": "AUTO",
+      "label": "Auto",
+      "selectable": true,
+    },
+    {
+      "value": "OFF",
+      "label": "Off",
       "selectable": true,
     },
   ],
@@ -1205,6 +1222,19 @@ export const SPEC_FIELDS: readonly SpecField[] = [
     "uiMin": 0,
     "uiMax": 32,
     "step": 1,
+  },
+  {
+    "key": "cleanup.surfaceTexture",
+    "group": "cleanup",
+    "name": "surfaceTexture",
+    "type": "enum",
+    "enum": "TextureMode",
+    "default": "OFF",
+    "label": "Ignore surface texture",
+    "help": "Auto leaves out wood grain, weave and stone marks when other lines are clearly stronger. Faint drawn lines can go too, so compare the two. Off traces every line.",
+    "uiGroup": "Cleanup",
+    "control": "choice",
+    "tier": "advanced",
   },
   {
     "key": "cleanup.fillHolesUpTo",
@@ -2282,6 +2312,7 @@ export const RESOURCES = {
         "on": 5,
       },
       "prune": {
+        "texture": 18,
         "on": 5,
       },
       "bridge": {
@@ -2297,7 +2328,7 @@ export const RESOURCES = {
     },
   },
   "memoryModel": {
-    "fittedOn": "33 conformance fixtures x 6 edge engines, upper envelope",
+    "fittedOn": "35 conformance fixtures x 6 edge engines, upper envelope",
     "perSourcePixel": 4,
     "perProxyPixel": 44,
     "perWorkingPixel": {
@@ -2374,6 +2405,18 @@ export const NOISE = {
   "traceSmoothRangePerStrength": 0.0875,
   "traceSmoothFlatSpacePerStrength": 1.5,
   "traceSmoothFlatRangePerStrength": 0,
+  "textureBlurSigma": 1,
+  "textureFloor": 1e-10,
+  "textureReach": 4,
+  "textureReachMax": 64,
+  "textureWindow": 6,
+  "textureBins": 64,
+  "textureMinPixels": 32,
+  "textureStub": 8,
+  "textureMaxRun": 60,
+  "textureLongRun": 200,
+  "textureMinOctaves": 1.17,
+  "textureMinValley": 0.2,
 } as const;
 
 export const COLOUR = {
@@ -2427,4 +2470,4 @@ export const LEARNED = {
   },
 } as const;
 
-export const ENGINE_VERSION = "1.8.1";
+export const ENGINE_VERSION = "1.9.0";

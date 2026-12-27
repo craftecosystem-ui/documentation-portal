@@ -96,6 +96,7 @@ export {
   LightingMode,
   Limits,
   MatteMode,
+  TextureMode,
   ThinningMode,
   VectorModeParam,
   defaultCleanupParams,

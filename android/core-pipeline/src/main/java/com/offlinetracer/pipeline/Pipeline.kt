@@ -5,6 +5,7 @@ import com.offlinetracer.imaging.GrayF
 import com.offlinetracer.imaging.Mask
 import com.offlinetracer.imaging.Noise
 import com.offlinetracer.imaging.RgbaImage
+import com.offlinetracer.imaging.Texture
 import com.offlinetracer.vector.Vectorize
 import com.offlinetracer.vector.BezierFit
 import com.offlinetracer.vector.ColourRegions
@@ -119,7 +120,7 @@ object Pipeline {
             val reported = classify || requested.auto.mode == AutoMode.APPLY
             val smoothed = requested.output.vectorMode != VectorModeParam.COLOUR_REGIONS &&
                 Noise.traceSmoothingRuns(requested.preprocess.denoise.name, requested.preprocess.denoiseStrength)
-            if (reported || smoothed) measured = Classify.profile(src)
+            if (reported || smoothed || StageOps.ignoresTexture(requested)) measured = Classify.profile(src)
             if (reported) profile = measured
             StageOps.orient(src, requested.preprocess)
         }
@@ -232,12 +233,14 @@ object Pipeline {
                 )
             }
 
-            val skeletonise = p.output.vectorMode == VectorModeParam.CENTERLINE && p.cleanup.skeletonize
+            val skeletonise = StageOps.tracesCentrelines(p)
             val thinned = stage(Stages.SKELETON, variant = { if (it !== filtered) "on" else "off" }) {
                 if (skeletonise) StageOps.thin(filtered, cleanupParams) else filtered
             }
-            val pruned = stage(Stages.PRUNE, variant = { if (it !== thinned) "on" else "off" }) {
-                if (skeletonise) StageOps.prune(thinned, cleanupParams) else thinned
+            val dropTexture = StageOps.ignoresTexture(p) && Texture.filters(measured?.kind?.name)
+            val pruned = stage(Stages.PRUNE, variant = { if (dropTexture) "texture" else if (it !== thinned) "on" else "off" }) {
+                val lines = if (dropTexture) StageOps.dropTexture(thinned, filtered, processedGray, notes) else thinned
+                if (skeletonise) StageOps.prune(lines, cleanupParams) else lines
             }
             val bridged = stage(Stages.BRIDGE, variant = { if (it !== pruned) "on" else "off" }) {
                 StageOps.bridge(pruned, cleanupParams, notes, cancel, skeletonise)

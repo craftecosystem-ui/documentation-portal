@@ -180,7 +180,7 @@ function degreeOf(d: Uint8Array, w: number, h: number, x: number, y: number): nu
   return deg;
 }
 
-function crossingOf(d: Uint8Array, w: number, h: number, x: number, y: number): number {
+export function crossingOf(d: Uint8Array, w: number, h: number, x: number, y: number): number {
   let a = 0;
   let prev = 0;
   {
@@ -232,7 +232,7 @@ function soleNeighbour(d: Uint8Array, w: number, h: number, x: number, y: number
   return n === 1 ? found : -1;
 }
 
-export function pruneSpurs(skeleton: Mask, minBranchLength: number, maxRounds = 10): Mask {
+export function pruneSpurs(skeleton: Mask, minBranchLength: number, maxRounds = 10, starts?: Mask): Mask {
   const w = skeleton.width;
   const h = skeleton.height;
   const d = skeleton.data.slice();
@@ -247,7 +247,7 @@ export function pruneSpurs(skeleton: Mask, minBranchLength: number, maxRounds = 
     toDelete.fill(0);
     let removedAny = false;
     for (let start = 0; start < d.length; start++) {
-      if (d[start] === 0) continue;
+      if (d[start] === 0 || (starts !== undefined && starts.data[start] === 0)) continue;
       const sy = (start / w) | 0;
       const sx = start - sy * w;
       if (degreeOf(d, w, h, sx, sy) !== 1) continue;

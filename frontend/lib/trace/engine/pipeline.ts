@@ -23,6 +23,7 @@ import {
   EdgeEngine,
   LightingMode,
   MatteMode,
+  TextureMode,
   ThinningMode,
   TraceParams,
   TraceParamsInput,
@@ -43,6 +44,7 @@ import {
 } from './path';
 import * as Resample from './resample';
 import { WorkingSet, proxyPixels, scratchBytes, type FramePixels } from './resources';
+import * as Texture from './texture';
 import * as Thinning from './thinning';
 import * as Threshold from './threshold';
 import * as Vectorize from './vectorize';
@@ -268,6 +270,14 @@ function quadEdge(quad: Float32Array, a: number, b: number): number {
   return DetMath.hypot(quad[b * 2] - quad[a * 2], quad[b * 2 + 1] - quad[a * 2 + 1]);
 }
 
+function tracesCentrelines(p: TraceParams): boolean {
+  return p.cleanup.skeletonize && p.output.vectorMode === VectorModeParam.CENTERLINE;
+}
+
+function ignoresTexture(p: TraceParams): boolean {
+  return p.cleanup.surfaceTexture === TextureMode.AUTO && tracesCentrelines(p);
+}
+
 export async function run(
   src: RgbaImage,
   params: TraceParams | TraceParamsInput,
@@ -287,7 +297,7 @@ export async function run(
   const smoothed =
     requested.output.vectorMode !== VectorModeParam.COLOUR_REGIONS &&
     Noise.traceSmoothingRuns(requested.preprocess.denoise, requested.preprocess.denoiseStrength);
-  const measuredProfile = reported || smoothed ? profileSource(src) : null;
+  const measuredProfile = reported || smoothed || ignoresTexture(requested) ? profileSource(src) : null;
   const sourceProfile = reported ? measuredProfile : null;
   const decision = autoDecide(sourceProfile, requested);
   for (const note of decision.notes) ctx.note(note);
@@ -550,6 +560,7 @@ export async function run(
         q,
         widthScale,
         measuredProfile?.kind !== 'TEXTURED',
+        ignoresTexture(p) && Texture.filters(measuredProfile?.kind ?? null),
         Noise.effectiveMinBlobArea(p.cleanup.minBlobArea, scaledLongEdge, 0),
       );
 
@@ -650,6 +661,7 @@ async function traceLines(
   q: TraceParams,
   widthScale: number,
   placeEdges: boolean,
+  dropTexture: boolean,
   dustFloor: number,
 ): Promise<TracedShapes> {
   await ctx.begin(STAGE_EDGE);
@@ -715,7 +727,7 @@ async function traceLines(
   ctx.end(STAGE_BLOBS, mask, mask !== beforeBlobs ? 'on' : 'off');
 
   const outlineMode = p.output.vectorMode === VectorModeParam.OUTLINE;
-  const skeletonize = q.cleanup.skeletonize && !outlineMode;
+  const skeletonize = tracesCentrelines(q);
 
   await ctx.begin(STAGE_SKELETON);
   const beforeSkeleton = mask;
@@ -729,8 +741,13 @@ async function traceLines(
 
   await ctx.begin(STAGE_PRUNE);
   const beforePrune = mask;
+  if (dropTexture) {
+    const separated = Texture.separate(mask, beforeSkeleton, processedGray);
+    mask = separated.mask;
+    if (separated.dropped > 0) ctx.note(Texture.describe(separated.dropped));
+  }
   if (skeletonize && q.cleanup.pruneSpurs > 0) mask = Thinning.pruneSpurs(mask, q.cleanup.pruneSpurs);
-  ctx.end(STAGE_PRUNE, mask, mask !== beforePrune ? 'on' : 'off');
+  ctx.end(STAGE_PRUNE, mask, dropTexture ? 'texture' : mask !== beforePrune ? 'on' : 'off');
 
   await ctx.begin(STAGE_BRIDGE);
   const beforeBridge = mask;

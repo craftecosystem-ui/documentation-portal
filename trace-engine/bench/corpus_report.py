@@ -93,6 +93,25 @@ def by_kind(rows):
     return dict(sorted(groups.items(), key=lambda kv: (kv[0] == KINDS_ALL, kv[0])))
 
 
+def texture_effect(runs, preset):
+    pairs = [(r[f"{preset}:ignore-texture"], r[preset]) for r in runs if preset in r and f"{preset}:ignore-texture" in r]
+    pairs = [(on, off) for on, off in pairs if "error" not in on and "error" not in off]
+    acted = [(on, off) for on, off in pairs if on["leftOut"] > 0]
+    flips = sum((on["leftOut"] > 0) != (on["perturbedLeftOut"] > 0) for on, _ in pairs if on["perturbedLeftOut"] is not None)
+    stable = [(on["stability"], off["stability"]) for on, off in acted if on["stability"] is not None and off["stability"] is not None]
+    return {
+        "runs": len(pairs),
+        "acted": len(acted),
+        "twinFlips": flips,
+        "stabilityOn": summary([on for on, _ in stable]),
+        "stabilityOff": summary([off for _, off in stable]),
+        "stabilityBetter": sum(on > off for on, off in stable),
+        "stabilityWorse": sum(on < off for on, off in stable),
+        "nodesKept": summary([on["nodes"] / off["nodes"] for on, off in acted if off["nodes"]]),
+        "pathsKept": summary([on["paths"] / off["paths"] for on, off in acted if off["paths"]]),
+    }
+
+
 def trace_aggregates(rows):
     out = {}
     for kind, group in by_kind(rows).items():
@@ -104,6 +123,11 @@ def trace_aggregates(rows):
                 key: summary([run.get(key) for run in runs])
                 for key in ("stability", "totalMillis", "peakBytes", "nodes", "paths", "svgBytes")
             }
+        texture = {
+            preset: texture_effect([r["runs"] for r in group], preset)
+            for preset in presets
+            if f"{preset}:ignore-texture" in presets
+        }
         default = [r["runs"]["default"] for r in group if "error" not in r["runs"].get("default", {"error": 1})]
         stages = sorted({s for run in default for s in run.get("stageMillis", {})}, key=lambda s: -statistics.fmean([run["stageMillis"].get(s, 0) for run in default]))
         out[kind] = {
@@ -111,6 +135,7 @@ def trace_aggregates(rows):
             "classifierKind": dict(Counter(str(r["classifier"].get("kind", "error")) for r in group).most_common()),
             "classifierSubject": dict(Counter(str(r["classifier"].get("subject", "error")) for r in group).most_common()),
             "presets": per_preset,
+            "texture": texture,
             "stageMillisDefault": {s: summary([run["stageMillis"].get(s) for run in default]) for s in stages},
             "stagePeakBytesDefault": {s: summary([run["stagePeakBytes"].get(s) for run in default]) for s in stages},
         }
@@ -238,6 +263,13 @@ def markdown(report):
                     f"| {kind} | {preset} | {p['stability']['n']} | {fmt(p['stability']['mean'])} | {fmt(p['stability']['median'])} | {fmt(p['stability']['min'])} | "
                     f"{fmt(p['totalMillis']['median'], 0)} | {fmt(p['totalMillis']['max'], 0)} | {fmt((p['peakBytes']['median'] or 0) / 1e6, 0)} | {fmt((p['peakBytes']['max'] or 0) / 1e6, 0)} | "
                     f"{fmt(p['nodes']['median'], 0)} | {fmt(p['paths']['median'], 0)} | {fmt((p['svgBytes']['median'] or 0) / 1e3, 0)} |"
+                )
+        lines += ["", f"Ignore surface texture on Auto ({engine}; stability, nodes and paths over the photos where it acts):", "", "| kind | preset | photos | acted | twin flips | stability on | stability off | better | worse | nodes kept | paths kept |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+        for kind, k in agg.items():
+            for preset, t in k["texture"].items():
+                lines.append(
+                    f"| {kind} | {preset} | {t['runs']} | {t['acted']} | {t['twinFlips']} | {fmt(t['stabilityOn']['mean'])} | {fmt(t['stabilityOff']['mean'])} | "
+                    f"{t['stabilityBetter']} | {t['stabilityWorse']} | {fmt(t['nodesKept']['median'])} | {fmt(t['pathsKept']['median'])} |"
                 )
         lines += ["", f"Classifier ({engine}):", ""]
         for kind, k in agg.items():

@@ -55,6 +55,8 @@ COLOUR_INTS = ("maxLongEdge", "bilateralRadius", "rangeTableScale", "sampleStrid
 NOISE_INTS = (
     "gradientBins", "strongMedianRadius", "deblockGrid", "cleanBandRows", "cleanJpegQuality", "cleanBytesPerPixel",
     "chromaDownscale", "chromaRadiusMin", "flattenDownscale", "flattenRadiusMin", "flattenBins", "flattenSurfaceIterations", "flattenSurfaceMinCells",
+    "textureReach", "textureReachMax", "textureWindow", "textureBins", "textureMinPixels", "textureStub",
+    "textureMaxRun", "textureLongRun",
 )
 CLASSIFIER_INTS = ("proxyLongEdge", "orientationBins", "flatGraphicMaxColours", "textureRadius")
 SOURCE_KINDS = ("UNKNOWN", "LINE_ART", "FLAT_GRAPHIC", "TEXTURED", "SMOOTH_OBJECT", "PHOTOGRAPH")
@@ -248,6 +250,8 @@ def validate_noise(spec):
         fail("noise.flattenPolarityLow, flattenPolarityMedian and flattenPolarityHigh must rise inside (0, 1)")
     if noise["flattenRadiusDivisor"] <= 0 or noise["flattenTarget"] > 255:
         fail("noise.flattenRadiusDivisor must be positive and noise.flattenTarget at most 255")
+    if noise["textureBins"] < 2 or not 0 < noise["textureMinValley"] < 1:
+        fail("noise.textureBins must be at least 2 and noise.textureMinValley in (0, 1)")
 
 
 def validate_learned(spec):

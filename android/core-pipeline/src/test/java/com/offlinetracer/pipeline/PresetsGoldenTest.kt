@@ -94,6 +94,7 @@ class PresetsGoldenTest {
         assertEquals(names("EdgeEngine"), EdgeEngine.entries.map { it.name })
         assertEquals(names("LightingMode"), LightingMode.entries.map { it.name })
         assertEquals(names("MatteMode"), MatteMode.entries.map { it.name })
+        assertEquals(names("TextureMode"), TextureMode.entries.map { it.name })
         assertEquals(names("ThinningMode"), ThinningMode.entries.map { it.name })
         assertEquals(names("VectorModeParam"), VectorModeParam.entries.map { it.name })
         assertEquals(names("ColourCount"), ColourCount.entries.map { it.name })

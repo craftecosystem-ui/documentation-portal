@@ -12,6 +12,7 @@ import {
   LightingMode,
   MatteMode,
   SPEC_FIELDS,
+  TextureMode,
   ThinningMode,
   VectorModeParam,
   XDOG_EPSILON_DEFAULT,
@@ -30,6 +31,7 @@ export {
   Limits,
   LightingMode,
   MatteMode,
+  TextureMode,
   ThinningMode,
   VectorModeParam,
   XDOG_EPSILON_DEFAULT,
@@ -144,6 +146,7 @@ export interface CleanupParams {
   readonly skeletonize: boolean;
   readonly thinning: ThinningMode;
   readonly pruneSpurs: number;
+  readonly surfaceTexture: TextureMode;
   readonly fillHolesUpTo: number;
   readonly keepLargest: number;
   readonly removeBorderTouching: boolean;
