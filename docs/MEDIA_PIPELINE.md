@@ -170,7 +170,8 @@ A pre-upload that gives up, offline after its retries or stopped, keeps what it 
 multipart's upload id and the parts already landed stay with the file's uri (`StagedObjects.park`)
 until the form is saved or the file is dropped. A retry from the tile, a save while online
 (`uploadResolved`) and a save that queues the record (`queueOfflineEntry`) all go on from those
-parts, and a save that fails again leaves them parked for the queue. Removing the file or clearing
+parts, and a save that fails again leaves them parked for the queue. A save that had no pre-upload to
+take over parks its own parts the same way, so the next save or the queue goes on from them. Removing the file or clearing
 the attachments aborts the multipart (`FieldRepository.kt` → `dropPreupload`). The parts are held in memory
 only: the form's attachments do not outlive the process either, and the sweep (§2.7) aborts
 whatever a dead process left open.
