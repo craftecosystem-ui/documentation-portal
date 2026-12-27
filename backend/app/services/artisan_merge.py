@@ -470,6 +470,9 @@ async def plan_moves(
     moves["revisions"] = [row.id for row in children["revisions"]]
     moves["reviewLogs"] = [row.id for row in children["reviewLogs"]]
     moves["cards"] = [row.id for row in children["cards"]]
+    replaced = [row.id for row in children["cards"] if row.revokedAt is None]
+    survivor_card = await db.artisancard.find_first(where={"artisanId": survivor_id, "revokedAt": None}) if replaced else None
+    moves["cardsRevoked"] = replaced if survivor_card is not None else []
 
     scope_rows = children["scopeItems"]
     survivor_scope = (
@@ -703,6 +706,8 @@ async def _repoint(table: Any, ids: list[str], column: str, *, frm: str, to: str
     return int(await table.update_many(where={"id": {"in": ids}, column: frm}, data={column: to}) or 0)
 
 
+CARD_MERGED_REASON = "MERGED"
+
 _LINK_TABLES = {
     "workshopArtisan": "workshopartisan",
     "toolArtisan": "toolartisan",
@@ -789,7 +794,12 @@ async def merge_artisans(keep_id: str, merge_id: str, picks: dict[str, str] | No
     await _repoint(db.entrycomment, moves["comments"], "recordId", frm=merge_id, to=keep_id)
     await _repoint(db.recordrevision, moves["revisions"], "recordId", frm=merge_id, to=keep_id)
     await _repoint(db.reviewlog, moves["reviewLogs"], "recordId", frm=merge_id, to=keep_id)
-    await _repoint(db.artisancard, moves.get("cards") or [], "artisanId", frm=merge_id, to=keep_id)
+    if moves["cardsRevoked"]:
+        await db.artisancard.update_many(
+            where={"id": {"in": moves["cardsRevoked"]}, "artisanId": merge_id, "revokedAt": None},
+            data={"revokedAt": now, "revokedById": get_value(user, "id"), "revokedReason": CARD_MERGED_REASON},
+        )
+    await _repoint(db.artisancard, moves["cards"], "artisanId", frm=merge_id, to=keep_id)
     scope = moves["scopeItems"]
     if scope["folded"]:
         await db.dataaccessscopeitem.delete_many(where={"id": {"in": [snap["id"] for snap in scope["folded"]]}})
@@ -899,6 +909,19 @@ async def _recreate(table: Any, snaps: list[dict[str, Any]]) -> int:
     return made
 
 
+async def _restore_cards(moves: dict[str, Any], *, survivor_id: str, merged_id: str) -> None:
+    await _repoint(db.artisancard, moves.get("cards") or [], "artisanId", frm=survivor_id, to=merged_id)
+    revoked = moves.get("cardsRevoked") or []
+    if not revoked:
+        return
+    if await db.artisancard.find_first(where={"artisanId": merged_id, "revokedAt": None}) is not None:
+        return
+    await db.artisancard.update_many(
+        where={"id": {"in": revoked}, "artisanId": merged_id, "revokedReason": CARD_MERGED_REASON},
+        data={"revokedAt": None, "revokedById": None, "revokedReason": None},
+    )
+
+
 async def undo_merge(merge_id: str, user: Any) -> dict[str, Any]:
     record = await db.artisanmerge.find_unique(where={"id": merge_id})
     if record is None:
@@ -997,7 +1020,7 @@ async def undo_merge(merge_id: str, user: Any) -> dict[str, Any]:
     await _repoint(db.entrycomment, moves.get("comments") or [], "recordId", frm=survivor_id, to=merged_id)
     await _repoint(db.recordrevision, moves.get("revisions") or [], "recordId", frm=survivor_id, to=merged_id)
     await _repoint(db.reviewlog, moves.get("reviewLogs") or [], "recordId", frm=survivor_id, to=merged_id)
-    await _repoint(db.artisancard, moves.get("cards") or [], "artisanId", frm=survivor_id, to=merged_id)
+    await _restore_cards(moves, survivor_id=survivor_id, merged_id=merged_id)
     scope = moves.get("scopeItems") or {}
     await _repoint(db.dataaccessscopeitem, scope.get("moved") or [], "recordId", frm=survivor_id, to=merged_id)
     await _recreate(db.dataaccessscopeitem, scope.get("folded") or [])
@@ -1041,6 +1064,9 @@ async def undo_merge(merge_id: str, user: Any) -> dict[str, Any]:
         },
     )
     forget_redirects()
+    from app.services import artisan_card_store
+
+    await artisan_card_store.issue_after_create([merged_id, survivor_id], user_id=get_value(user, "id"))
     return merge_summary(done or record, now=now)
 
 

@@ -2403,7 +2403,7 @@ def _parse_or_422(content: bytes, filename: str | None) -> ParsedQuestionnaire:
 
 @instruments_router.get("/pro-forma")
 async def download_pro_forma(_: Any = Depends(require_questionnaire_manager)) -> Response:
-    return _xlsx_response(build_pro_forma(), PRO_FORMA_FILENAME)
+    return _xlsx_response(await asyncio.to_thread(build_pro_forma), PRO_FORMA_FILENAME)
 
 
 @instruments_router.get("/{questionnaire_id}/xlsx")
@@ -2414,7 +2414,7 @@ async def download_questionnaire_workbook(
     if payload is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
     return _xlsx_response(
-        build_questionnaire_workbook(**payload), download_filename(payload["title"])
+        await asyncio.to_thread(build_questionnaire_workbook, **payload), download_filename(payload["title"])
     )
 
 
@@ -2426,7 +2426,7 @@ async def download_question_set(
     if payload is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
     return _xlsx_response(
-        build_question_set_workbook(**payload), question_set_filename(payload["title"])
+        await asyncio.to_thread(build_question_set_workbook, **payload), question_set_filename(payload["title"])
     )
 
 

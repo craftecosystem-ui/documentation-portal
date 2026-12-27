@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -490,7 +491,7 @@ async def _corpus(questionnaire_id: str, status_filter: str | None, kind: str, f
     rows, fields = (data["recordings"], corpus.RECORDING_FIELDS) if kind == "recordings" else (data["answers"], corpus.ANSWER_FIELDS)
     media_type = "application/x-ndjson" if fmt == "jsonl" else "text/csv"
     return Response(
-        corpus.render(rows, fields, fmt), media_type=f"{media_type}; charset=utf-8",
+        await asyncio.to_thread(corpus.render, rows, fields, fmt), media_type=f"{media_type}; charset=utf-8",
         headers={"Content-Disposition": content_disposition(names[kind if kind == "recordings" else "answers"])},
     )
 

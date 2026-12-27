@@ -39,13 +39,26 @@ logged each as a 499.
 slow page; on the Designer portal it is "The Field Repository can't be reached right now". The
 same record views answered in under half a second on every earlier day.
 
-**What is not known.** Which request held the worker. The nginx log format has no request time
-and the app logs no slow requests, so the only evidence is the 499s and the drop in throughput.
+**What is not known.** Which request held the worker. The nginx log format has no request time and the
+app logged no slow requests then, so the only evidence is the 499s and the drop in throughput.
 
-**What would find it.** A slow-request log: the path, the duration and the event-loop lag of every
-request over one second, from a middleware that times each request and a task that measures how
-late a short `asyncio.sleep` wakes. Adding `$request_time` and `$upstream_response_time` to the
-nginx log format would show the same from outside. Then move the blocking call off the event loop.
+**What 0.0.11 changed.** Blocking work found in request handlers moved to threads: the Data page
+report's sheets, search, preview and JSON, and the heap trim after each report; password hashing and
+checks; questionnaire, question-set and theme workbooks; transcript downloads and copies; the corpus
+export; upload signing. The Data page report built every sheet of the
+repository on the event loop, which makes it one candidate; nothing proves it was that request.
+
+**How to find the next one.** `backend/app/services/slow_requests.py` writes two warnings to the API's
+journal, with route templates and durations only (no path values, query, account or address):
+
+- `slow request: GET /api/data/report 200 answered in 3412 ms; event loop held up to 2100 ms`, for a
+  request that took a second or more to start its answer. A large second number means it waited behind,
+  or was, the request that held the loop; a small one means it waited on the database or a service.
+- `event loop held for 2100 ms; in flight: ...`, when the loop was held for a second or more.
+
+The request that held the loop is the slow one whose held time is close to its own duration and that
+started first. Close this entry when a release gate runs with no `event loop held` line.
+
 
 ---
 

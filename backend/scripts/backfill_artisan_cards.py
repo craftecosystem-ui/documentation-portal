@@ -1,6 +1,6 @@
 """Issue an artisan card to every artisan who has no live one. Dry run by default.
 
-Cards are also issued lazily (on the first card read, register page or print), so this script is
+Cards are also issued at creation and when one person's card is opened or printed, so this script is
 what makes every row carry a card from the day the release goes out: the Android register caches
 card codes, and a phone can only match a scanned card it has already been told about.
 

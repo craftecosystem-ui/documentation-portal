@@ -127,6 +127,14 @@ export async function signInAs(context: BrowserContext, who: Who = "lead") {
   ]);
 }
 
+export async function holdDay(page: Page): Promise<string> {
+  await page.clock.setFixedTime(new Date());
+  return page.evaluate(() => {
+    const now = new Date();
+    return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+  });
+}
+
 export type SessionOptions = {
   artisans?: string[];
   guests?: string[];
@@ -268,8 +276,8 @@ export async function typeAnswers(session: Session, answers: Record<string, stri
 
 export const E1_TYPED = "Rough cutting takes about four days, then shaping with the chisel";
 
-export async function boardSession(options: { recordBy?: RecordBy } = {}): Promise<Session> {
-  const session = await createSession({ artisans: [MEERA], recordBy: options.recordBy ?? "SECTION" });
+export async function boardSession(options: { recordBy?: RecordBy; date?: string } = {}): Promise<Session> {
+  const session = await createSession({ artisans: [MEERA], recordBy: options.recordBy ?? "SECTION", date: options.date });
   await uploadTake(session, { sectionId: section("A") });
   await uploadTake(session, { sectionId: section("B") });
   await typeAnswers(session, {

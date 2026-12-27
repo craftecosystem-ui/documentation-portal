@@ -8,6 +8,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useAdminView } from "@/components/AdminViewProvider";
 import { FieldDialog } from "@/components/dialogs/FieldDialog";
 import { locationChanged, placeFromLocation, SessionPlaceField, sessionLocationFromForm } from "@/components/questionnaire/SessionPlaceField";
+import { deleteSessionAfterDiscards } from "@/components/questionnaire/useSessionQueue";
 import { SpokenLanguagePicker, type SpokenLanguageChoice } from "@/components/transcript/SpokenLanguagePicker";
 import { AnchoredPopover } from "@/components/ui/AnchoredPopover";
 import { SearchableMultiSelect, SearchableSelect } from "@/components/ui/SearchableSelect";
@@ -301,7 +302,7 @@ export function SessionActions({
               className="field-button field-danger"
               data-confirm-delete
               disabled={busy}
-              onClick={() => void run(() => questionnaireApi.deleteSession(session.id), () => router.push("/questionnaire"))}
+              onClick={() => void run(() => deleteSessionAfterDiscards(session.id), () => router.push("/questionnaire"))}
             >
               {qs("delete")}
             </button>

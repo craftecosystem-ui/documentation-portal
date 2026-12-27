@@ -13,6 +13,7 @@ import { ButtonRow } from "@/components/ui/ButtonRow";
 import { CalendarField } from "@/components/ui/CalendarField";
 import { LIST_PAGE_CEILING } from "@/components/data/cappedList";
 import { readInbox } from "@/components/questionnaire/useInboxCount";
+import { deleteSessionAfterDiscards } from "@/components/questionnaire/useSessionQueue";
 import { SearchableMultiSelect, SearchableSelect } from "@/components/ui/SearchableSelect";
 import { ApiError, listResource } from "@/lib/api";
 import { questionnaireApi, type Recording, type Session, type SessionDetail } from "@/lib/questionnaire/api";
@@ -517,7 +518,7 @@ function RowActions({
       const r = row as unknown as InboxEmptySession;
       const removeEmptySession = async () => {
         if (!(await confirm(deleteConfirm("Delete this empty session?", "This can’t be undone.")))) return;
-        await run(rowKey, () => questionnaireApi.deleteSession(r.sessionId));
+        await run(rowKey, () => deleteSessionAfterDiscards(r.sessionId));
       };
       return (
         <ButtonRow size="sm" align="end" className="max-sm:w-full">

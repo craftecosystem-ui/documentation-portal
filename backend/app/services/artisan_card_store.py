@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import HTTPException, status
 
+from app.core.config import get_settings
+from app.core.db import db
 from app.services import aadhaar_fingerprint, artisan_card
+
+logger = logging.getLogger(__name__)
 
 ACTION_ISSUE = "ISSUE"
 ACTION_REISSUE = "REISSUE"
@@ -206,6 +211,16 @@ async def ensure_cards(
             client, artisan_id, settings=settings, user_id=user_id
         )
     return found
+
+
+async def issue_after_create(artisan_ids: list[str], *, user_id: str | None) -> None:
+    settings = get_settings()
+    if not artisan_ids or not artisan_card.active(settings):
+        return
+    try:
+        await ensure_cards(db, artisan_ids, settings=settings, user_id=user_id)
+    except Exception:
+        logger.warning("artisan cards: %s not issued yet", len(artisan_ids), exc_info=True)
 
 
 async def assert_under_miss_limit(client: Any, settings: Any, user_id: str | None) -> None:

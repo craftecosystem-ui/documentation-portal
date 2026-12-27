@@ -243,7 +243,7 @@ async def presign_media_upload(
     _assert_uploadable(payload.mimeType, payload.sizeBytes, settings)
     object_key = make_object_key(current_user.id, payload.filename)
     return {
-        "uploadUrl": presign_put_url(object_key, payload.mimeType, payload.sizeBytes),
+        "uploadUrl": await asyncio.to_thread(presign_put_url, object_key, payload.mimeType, payload.sizeBytes),
         "method": "PUT",
         "objectKey": object_key,
         "bucket": settings.aws_s3_bucket,

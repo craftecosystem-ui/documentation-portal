@@ -11,6 +11,7 @@ const WORDS = ["audio", "craft", "artisan", "workshop", "weaving", "indigo", "pr
 const ALL_VIEW_CLICK_BUDGET = 40;
 const SETUP_ALLOWANCE_MS = 120_000;
 const CLICK_ALLOWANCE_MS = 5_000;
+const ARRIVAL_ROUNDS = 3;
 
 function groupRows(page: Page, type: string): Locator {
   return page.getByTestId(`search-group-${type}`).locator(":scope > ul > li");
@@ -59,16 +60,23 @@ async function totalNow(gate: Gate, word: string, type: string): Promise<number>
 }
 
 async function loadArrivals(page: Page, rows: Locator, gate: Gate, word: string, type: string, perPage: number): Promise<{ after: number; clicks: number }> {
-  const after = await totalNow(gate, word, type);
-  const missing = after - (await rows.count());
-  if (missing <= 0) return { after, clicks: 0 };
-  const extra = Math.ceil(missing / perPage);
-  test.setTimeout(test.info().timeout + extra * CLICK_ALLOWANCE_MS);
-  return { after, clicks: await loadMoreUntil(page, rows, after, extra) };
+  let after = await totalNow(gate, word, type);
+  let clicks = 0;
+  for (let round = 0; round < ARRIVAL_ROUNDS && after > (await rows.count()); round += 1) {
+    const extra = Math.ceil((after - (await rows.count())) / perPage);
+    test.setTimeout(test.info().timeout + extra * CLICK_ALLOWANCE_MS);
+    const used = await loadMoreUntil(page, rows, after, extra);
+    clicks += used;
+    after = await totalNow(gate, word, type);
+    if (used === 0) break;
+  }
+  return { after, clicks };
 }
 
 function expectReached(gate: Gate, item: string, first: number, after: number, reached: number): boolean {
-  return gate.expectRow(item, first === after ? first : `${first} or ${after}`, reached, reached === first || reached === after);
+  const least = Math.min(first, after);
+  const most = Math.max(first, after);
+  return gate.expectRow(item, least === most ? first : `${least} to ${most}`, reached, reached >= least && reached <= most);
 }
 
 async function search(page: Page, word: string): Promise<void> {

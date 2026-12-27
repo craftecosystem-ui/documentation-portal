@@ -26,8 +26,9 @@ def _group_totals(response: dict) -> dict[str, int]:
 
 
 def _expect_reached(gate: Gate, item: str, first: int, last: int, reached: int) -> None:
-    expected = first if first == last else f"{first} or {last}"
-    gate.expect(item, expected, reached, ok=reached in (first, last))
+    least, most = min(first, last), max(first, last)
+    expected = first if least == most else f"{least} to {most}"
+    gate.expect(item, expected, reached, ok=least <= reached <= most)
 
 
 def _busiest_word(gate: Gate) -> tuple[str, dict]:

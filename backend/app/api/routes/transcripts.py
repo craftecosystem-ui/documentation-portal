@@ -274,7 +274,7 @@ async def copy(media_id: str, body: CopyBody, user: Any = Depends(get_current_us
     except pipeline.PipelineRefused as exc:
         raise _refused(exc) from None
     if body.turnIds is None:
-        return {"text": render.copy_all(doc, body.track)}
+        return {"text": await asyncio.to_thread(render.copy_all, doc, body.track)}
     known = {t.id for t in doc.turns}
     if any(tid not in known for tid in body.turnIds):
         raise _error("TURN_UNKNOWN", "That turn isn't in this transcript.", status.HTTP_404_NOT_FOUND)
@@ -317,13 +317,13 @@ async def download(
     if format in {"srt", "vtt"} and track == "both":
         track = "original"
     if format == "md":
-        content: bytes = render.copy_all(doc, track, timestamps=timestamps).encode("utf-8")
+        content: bytes = (await asyncio.to_thread(render.copy_all, doc, track, timestamps=timestamps)).encode("utf-8")
     elif format == "docx":
-        content = render.docx(doc, track, timestamps=timestamps)
+        content = await asyncio.to_thread(render.docx, doc, track, timestamps=timestamps)
     elif format == "srt":
-        content = render.srt(doc, track).encode("utf-8")
+        content = (await asyncio.to_thread(render.srt, doc, track)).encode("utf-8")
     else:
-        content = render.vtt(doc, track).encode("utf-8")
+        content = (await asyncio.to_thread(render.vtt, doc, track)).encode("utf-8")
     name = pipeline.download_name(media, context, format, track)
     return Response(
         content=content,

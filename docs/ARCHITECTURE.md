@@ -180,6 +180,12 @@ HTTP and never share the supervisor.
 
 ---
 
+One worker means one event loop, so a request that computes on the loop holds up every other one.
+Workbooks, PDFs, transcript files, password hashing, S3 calls and the Data page report run in threads.
+`backend/app/services/slow_requests.py` logs a warning for each request that takes a second or more to
+start its answer and for each time the loop is held for a second or more: route templates, status and
+durations only, never a path value, a query, an account or an address.
+
 ## 3. Backend module flow
 
 ```mermaid

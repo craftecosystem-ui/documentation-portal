@@ -17,6 +17,7 @@ from app.schemas.workshop_setup import (
     WorkshopSetupIn,
 )
 from app.services import (
+    artisan_card_store,
     email_outbox,
     mailer,
     notifications,
@@ -419,6 +420,8 @@ async def complete(workshop: dict[str, Any], payload: WorkshopSetupIn, user: Any
         questionnaire_id = await _ensure_questionnaire(tx, workshop_id, payload.questionnaire, user)
         roster = await _ensure_roster(tx, workshop_id, payload.roster, user)
         placeholder_id = await _ensure_placeholder(tx, workshop, payload.placeholder, payload.craftIds, user)
+    if placeholder_id is not None:
+        await artisan_card_store.issue_after_create([placeholder_id], user_id=_user_id(user))
     announced = already = 0
     if payload.announce is not None:
         announced, already = await announce(workshop, payload.announce, user)

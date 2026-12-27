@@ -3508,7 +3508,7 @@ async def _queued(work: Any) -> Any:
         try:
             return await work()
         finally:
-            _trim_heap()
+            await asyncio.to_thread(_trim_heap)
 
 
 def _preview(
@@ -3541,6 +3541,12 @@ def _preview(
     return out
 
 
+def _shown_sheets(sheets: list[dict[str, Any]], q: str | None, offset: int) -> list[dict[str, Any]]:
+    shown = report_tools.search(sheets, q, offset=offset) if q else _preview(sheets, set(), offset)
+    report_tools.cap_prose(shown)
+    return shown
+
+
 @functools.cache
 def _malloc_trim() -> Any:
     if not sys.platform.startswith("linux"):
@@ -3566,7 +3572,7 @@ async def _report_material(norm: str, scope: Scope, sees_spend: bool) -> dict[st
     await transcript_export.withhold_refused(records["media"])
     transcribed = [str(m.id) for m in records["media"] if transcript_export.has_text(m)]
     texts = await transcript_export.transcript_texts(transcribed)
-    sheets = _report_sheets(records, texts)
+    sheets = await asyncio.to_thread(_report_sheets, records, texts)
     del texts
     sheets += await transcript_export.report_sheets(
         transcribed,
@@ -3646,7 +3652,7 @@ async def _build_report(
         if not sheets:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such sheet")
     if fmt == "csv":
-        chosen = _rendered(sheets[:1])[0]
+        chosen = (await asyncio.to_thread(_rendered, sheets[:1]))[0]
         del sheets, material
         csv_name = naming.export_filename(
             "Dataset",
@@ -3660,13 +3666,9 @@ async def _build_report(
             headers={"Content-Disposition": _content_disposition(csv_name)},
         )
     if fmt == "json":
-        shown = (
-            report_tools.search(sheets, q, offset=offset)
-            if searching
-            else _preview(sheets, set(), offset)
-        )
-        report_tools.cap_prose(shown)
-        return JSONResponse(
+        shown = await asyncio.to_thread(_shown_sheets, sheets, q if searching else None, offset)
+        return await asyncio.to_thread(
+            JSONResponse,
             {
                 "sheets": shown,
                 "query": q if searching else None,
