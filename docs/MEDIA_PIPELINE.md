@@ -120,16 +120,21 @@ queue. The abandon is its own outbox step (`ABANDON` on Android, `abandon` on th
 only the clip key. It is sent straight away when the phone or browser is online and on a later pass
 when it is not, and it never holds up or undoes the discard. Only a 404, 409, 410 or 422 settles the
 step as well as a success does. Anything else, a 401 or 403 from an expired sign-in included, leaves
-it waiting, and it is sent again on a pass after the person signs back in. A take whose session never
+it waiting, and it is sent again on a pass after the person signs back in. On Android a 401 or 403 is
+also kept on the waiting step (`DiscardRefused`, `SessionUnit.refusedDiscards`): the tray lists it as
+"A take you discarded" with the reason and Send again, and without Discard, because dropping the step
+would leave the server's intent open. A take whose session never
 reached the server has no intent, so nothing is sent for it.
 
 A session that still has a take, answers or the finish waiting on the phone or in the browser is not
 merged or deleted from there. The menu entry stays, opens one line, "Send this session's takes and
 answers first, then merge." (or "then delete."), and offers Open uploads, which also starts a send.
-A waiting abandon does not hold the session. The tray never shows it, so holding the session for it
-would ask for a send over an empty tray, and it carries only the clip key, so a later pass sends it
-whether the session was merged, deleted or neither (`hasUnsent` in
-`frontend/lib/questionnaire/queue.ts` on the web). The device keeps the queue for the session until
+A waiting abandon does not hold a merge: the merge moves the intent to the target session, and the
+step carries only the clip key, so a later pass sends it whether the session was merged, deleted or
+neither (`hasUnsent` in `frontend/lib/questionnaire/queue.ts` on the web). The server does refuse to
+delete a session whose intent is open, so on Android a refused abandon holds the delete and the
+prompt names it; when takes or answers also wait, the merge and delete prompts name it beside them.
+The web tray does not show it. The device keeps the queue for the session until
 every step is sent, and only then drops it after a merge or a delete. The waiting steps are not
 moved to the target session: queued answers can carry the source session's id in their bodies, and
 the other steps (guests, participants, takes, the finish) were queued against the source session's
@@ -165,7 +170,8 @@ A pre-upload that gives up, offline after its retries or stopped, keeps what it 
 multipart's upload id and the parts already landed stay with the file's uri (`StagedObjects.park`)
 until the form is saved or the file is dropped. A retry from the tile, a save while online
 (`uploadResolved`) and a save that queues the record (`queueOfflineEntry`) all go on from those
-parts, and a save that fails again leaves them parked for the queue. Removing the file or clearing
+parts, and a save that fails again leaves them parked for the queue. A save that had no pre-upload to
+take over parks its own parts the same way, so the next save or the queue goes on from them. Removing the file or clearing
 the attachments aborts the multipart (`FieldRepository.kt` → `dropPreupload`). The parts are held in memory
 only: the form's attachments do not outlive the process either, and the sweep (§2.7) aborts
 whatever a dead process left open.
@@ -185,7 +191,12 @@ whatever a dead process left open.
 `MULTIPART_THRESHOLD = 16 MiB` (`FieldRepository.kt`). At or under it, one streamed PUT; above it,
 `create` -> `presign-parts` -> per-part PUT -> `complete`, and S3 stitches the parts into a single
 object so the stored file is still whole (`uploadBytesToS3`, `uploadMultipart`). The server sets the
-part size, 16 MiB (`MULTIPART_PART_SIZE` in `backend/app/api/routes/media.py`).
+largest part, 16 MiB (`MULTIPART_PART_SIZE` in `backend/app/api/routes/media.py`). A new record upload
+cuts smaller parts than that, because a part cannot be resumed in its middle: 5 MiB, the smallest S3
+takes, up to 640 MiB, then a 128th of the file until it reaches the server's size (`partSizeFor` in
+`data/PartUploads.kt`). An upload already begun keeps the part size it was saved with. Interview
+clips keep the 8 MiB the server's intent names, because the server gives that size back to a phone
+that lost its own state.
 
 - **A queued file resumes where it stopped.** The part loop has one home, `data/PartUploads.kt`
   (`sendResumableParts`, `sendMissingParts`), called by the record outbox and by the interview-clip
@@ -226,19 +237,25 @@ Generous transport timeouts and `retryOnConnectionFailure(true)` for mobile data
 
 Storage calls use one client of their own (`StorageHttp` in `data/StorageHttp.kt`): 30 s to connect,
 then 60 s with no byte accepted or answered (`STORAGE_STALL_SECONDS`) before a part fails and is
-retried. There is no cap on a whole call: a 16 MiB part on a slow but live line can outlast any cap,
+retried. There is no cap on a whole call: a large part on a slow but live line can outlast any cap,
 and with parts resumable a stall costs one part at most. Each storage call is bound to the network
 that was the default when it started: its sockets and its name lookups go through that network, on a
 client kept for that network with a connection pool of its own (`StorageHttp.newCall`). When a
-network is lost, only the calls on it are cancelled and only its pooled connections are dropped, so
-those parts are sent again at once on the network that is up (`StorageHttp.followDefaultNetwork`).
-A change of default network while the old one is still up costs nothing: calls already running
-finish where they started, and new calls start on the new default. A network that stays up but stops
+network is lost, only the calls on it are cancelled and only its pooled connections are dropped
+(`StorageHttp.followDefaultNetwork`). Every upload goes through `StorageHttp.send`: when its network
+stops being the default, the part or single PUT that failed with it is sent again as soon as a new
+default is up (5 s at most), up to three times, without spending one of the part's three attempts,
+for record files and interview clips alike. When the default moves from a metered network to an
+unmetered one, a send less than half done is stopped and started again there; one further along
+finishes where it is, and the next part starts on the new default. Downloads are never moved. A network that stays up but stops
 carrying bytes is left to the 60 s stall. Every storage call is cancellable (`Call.await`): a stopped
 job or a closed screen ends the part in flight. Model downloads, the Data screen's files and
 previews, and a take's playback link are cancelled the same way, a body read to its end included
 (`Call.receive`, `cancelOnStop`), so they stop with their job or screen instead of waiting out a
-read timeout.
+read timeout. A download that streams through our own API is reached the same way: every API request
+carries the call that sent it (`issuingCallInterceptor` in `data/ApiBodies.kt`), and `saveBodyTo`,
+`copyBodyTo` and `bodyBytes` cancel that call when the job or screen stops. A take's playback link
+has 15 s to connect and 30 s in all.
 
 ### 2.5 Offline outbox
 

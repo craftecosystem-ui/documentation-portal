@@ -1,6 +1,8 @@
 package com.fieldrepository.app.explorer.data
 
 import com.fieldrepository.app.data.await
+import com.fieldrepository.app.data.cancelCall
+import com.fieldrepository.app.data.saveBodyTo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +20,6 @@ import okhttp3.Request
 import okhttp3.ResponseBody
 import retrofit2.Response
 import java.io.File
-import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -333,7 +334,7 @@ class ExplorerEngine(
             truncated = truncated || response.headers()[TRUNCATED_HEADER]?.trim().equals("true", ignoreCase = true)
             announced += response.headers()[TOTAL_HEADER]?.trim()?.toIntOrNull() ?: 0
             val file = File(work, "manifest-$index.json")
-            body.use { b -> b.byteStream().use { input -> FileOutputStream(file).use { input.copyTo(it, 64 * 1024) } } }
+            response.saveBodyTo(file)
             if (!ndjson) {
                 val parsed = runCatching { json.decodeFromString(ExplorerManifest.serializer(), file.readText()) }.getOrNull()
                 truncated = truncated || parsed?.truncated == true
@@ -455,6 +456,7 @@ class ExplorerEngine(
             conversion = response.headers()[CONVERSION_HEADER] ?: response.raw().priorResponse?.header(CONVERSION_HEADER),
             filename = ExplorerTransfer.dispositionName(response.headers()["Content-Disposition"]),
             contentType = response.headers()["Content-Type"] ?: body.contentType()?.toString(),
+            cancel = { response.cancelCall() },
         ) { body.close() }
     }
 

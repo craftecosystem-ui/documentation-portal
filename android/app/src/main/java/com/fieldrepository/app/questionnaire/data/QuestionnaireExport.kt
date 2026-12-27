@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.data.bodyBytes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -25,7 +26,7 @@ object QuestionnaireExport {
         val response = api.artisanRecordCsv(artisanId, questionnaireId)
         if (!response.isSuccessful) throw retrofit2.HttpException(response)
         val name = dispositionFileName(response.headers()["Content-Disposition"]) ?: throw IllegalStateException("The server sent no file name.")
-        val bytes = withContext(Dispatchers.IO) { response.body()?.bytes() } ?: throw IllegalStateException("The download didn't finish.")
+        val bytes = withContext(Dispatchers.IO) { response.bodyBytes() }
         return withContext(Dispatchers.IO) { saveToDownloads(context, bytes, name, "text/csv") }
     }
 

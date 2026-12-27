@@ -80,7 +80,7 @@ written back as it lands, so an interrupted pass resumes rather than repeats. Ea
 uploaded the moment `/media/complete` answers (`markMediaUploaded`), not after its batch, so a kill
 mid-batch does not send the files that already landed again.
 
-**Large files resume.** A file over 16 MiB goes up in 16 MiB parts, and the queued item keeps the
+**Large files resume.** A file over 16 MiB goes up in parts of 5 to 16 MiB, and the queued item keeps the
 upload id and every part that landed (`PendingMedia.upload`, `OutboxPartResume.kt`). The next pass
 sends only the missing parts. It starts again from the first byte only when storage no longer holds
 the upload, when the file changed, or after `complete` failed three times

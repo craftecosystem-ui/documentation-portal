@@ -1,5 +1,6 @@
 2aae6848f1e74972b7b3d91cfea27f2cb0cb915ae9c23e01f5cfdd3cd001ad3e  android/app/src/main/assets/district-centres.json
 e5d752da8fcf3693a2dd270e3b701c96f14f25efb8de7d892d2e81a9af18cf4f  android/app/src/main/java/<pkg>/ScreenTokens.kt
+c8b5874c93db941e814e49ec3942beacfca58f925723050a985c1b8d0dee14e7  android/app/src/main/java/<pkg>/data/ApiBodies.kt
 609a1402b43689bdb8a5004749f7641de1730ee19e778a6aa9d2a2289a5c0b8f  android/app/src/main/java/<pkg>/data/AppScope.kt
 aa41b7cac8432c5fcdcd4737c85d92dd9af60e5635e29c1f23b84a2bf99fd527  android/app/src/main/java/<pkg>/data/ArtisanFormContract.kt
 7d9a6981a5802400394f0a1f0791812ef9a3de909aeb9a6fe9367e84da707af8  android/app/src/main/java/<pkg>/data/Attempt.kt
@@ -16,7 +17,7 @@ a2b733682572c8d47d68727e0023b693283a88141e07b9082e4737a7cfcbceea  android/app/sr
 c5bd87d3d8289525310d5ec31d54a856c854807ce9ae8b2f7a1c51fe05a3438d  android/app/src/main/java/<pkg>/data/Naming.kt
 7e4e5bdb8abc1dc87574717c417da85d75d70ceb17d530bffe46ff3f82c802e2  android/app/src/main/java/<pkg>/data/OidcAuthClient.kt
 6491fb8edf8932bb405366f946ea08dddb09dbe5d720053bafdc4ad9eff5f940  android/app/src/main/java/<pkg>/data/OutboxPartResume.kt
-44147866a33a2b40ea080ebda01618efbf56964dea80106c3f80230a9798f189  android/app/src/main/java/<pkg>/data/PartUploads.kt
+9e81ffa75fac34d9add1605c56c5407d4f2cf92da233dfce7d0a934f89cf10db  android/app/src/main/java/<pkg>/data/PartUploads.kt
 78eb4db00881cd7e04557b30fef74491ec9b7c36886a739be4460d0f96743e64  android/app/src/main/java/<pkg>/data/PasswordChangeRequired.kt
 8128b891321a911f0727b0e10c57bf26be1480626be0fd35705c56a0fe233dac  android/app/src/main/java/<pkg>/data/PlaceSearch.kt
 fced8c6866b4df2b2a6c63eda0ecc2c79f539e1903cee26815b8da921f92ed54  android/app/src/main/java/<pkg>/data/RecordEditAccess.kt
@@ -24,7 +25,7 @@ a6605c256090d5e3cc35ef3c7f031ac87302882e824ed9ad2269e4bd8296817e  android/app/sr
 a48cd6d111d05be221bf851626fe2055f6b2fafb66dfe6490cb50b0c62acffb0  android/app/src/main/java/<pkg>/data/ScanDispatch.kt
 dbf1ff437cac66dcd9b37076f7a1407c45d63fa3821751a19993c02b508de984  android/app/src/main/java/<pkg>/data/StagedObjects.kt
 61b237d1a395d9bbebebee9796b265e31e13528f0823c3a7db58d46886911936  android/app/src/main/java/<pkg>/data/StandardValues.kt
-70f9f250f18e61cc3644266b216a7bd81c988e942cd5e108a8578a0481194e4c  android/app/src/main/java/<pkg>/data/StorageHttp.kt
+ca80ac071c15f74876637ada80cbec9bb867a312c8627e2b9b16c82e8f69cb99  android/app/src/main/java/<pkg>/data/StorageHttp.kt
 a755d039e567c2de497d7a150c213e9c9b2e2ff66065c0a91e9766bb64ccf90b  android/app/src/main/java/<pkg>/data/TextFormat.kt
 fdbc3e537a52aebb930aa2d2cc89d14e78da28ba44133e3e8cf6f55fb2b46b0c  android/app/src/main/java/<pkg>/data/ToolArtisans.kt
 e143bc474a91b6c343433903da8762deca25cce713b011d234b38baab5ba7f5a  android/app/src/main/java/<pkg>/data/TranscriptInsightEditing.kt

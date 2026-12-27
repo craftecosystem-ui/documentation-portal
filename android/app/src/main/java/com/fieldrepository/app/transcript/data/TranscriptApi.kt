@@ -1,6 +1,8 @@
 package com.fieldrepository.app.transcript.data
 
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.data.bodyBytes
+import com.fieldrepository.app.data.saveBodyTo
 import kotlinx.serialization.json.Json
 import okhttp3.ResponseBody
 import retrofit2.HttpException
@@ -167,7 +169,7 @@ class RetrofitTranscriptBackend(private val api: TranscriptApi) : TranscriptBack
         val response = api.download(mediaId, format, track.wire, if (timestamps) null else false)
         val body = response.body()
         if (!response.isSuccessful || body == null) throw HttpException(response)
-        return DownloadedFile(contentDispositionName(response.headers()["Content-Disposition"]), body.use { it.bytes() })
+        return DownloadedFile(contentDispositionName(response.headers()["Content-Disposition"]), response.bodyBytes())
     }
     override suspend fun ask(mediaId: String, question: String) = api.ask(mediaId, AskBody(question))
     override suspend fun autodraft(mediaId: String) = api.autodraft(mediaId)
@@ -185,7 +187,7 @@ class RetrofitTranscriptBackend(private val api: TranscriptApi) : TranscriptBack
         val response = api.dataTranscriptsFile(kind, fmt, filters)
         val body = response.body()
         if (!response.isSuccessful || body == null) throw HttpException(response)
-        body.use { b -> b.byteStream().use { input -> sink.outputStream().use { input.copyTo(it) } } }
+        response.saveBodyTo(sink)
         return contentDispositionName(response.headers()["Content-Disposition"])
     }
 }

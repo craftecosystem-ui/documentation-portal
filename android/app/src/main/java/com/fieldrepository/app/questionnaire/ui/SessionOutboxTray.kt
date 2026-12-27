@@ -45,7 +45,7 @@ internal fun OutboxTray(
                 } else {
                     Text(row.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted)
                     PromptButtons(listOfNotNull(
-                        PromptButton(QuestionnaireCopy.s("tray.discard")) { onDiscard(row) },
+                        if (row.discard) PromptButton(QuestionnaireCopy.s("tray.discard")) { onDiscard(row) } else null,
                         if (row.sendAgain) PromptButton(QuestionnaireCopy.s("tray.sendAgain"), primary = true) { onSendAgain(row) } else null,
                         if (row.edit) PromptButton(QuestionnaireCopy.s("tray.edit"), primary = true) { onEdit(row) } else null
                     ))
