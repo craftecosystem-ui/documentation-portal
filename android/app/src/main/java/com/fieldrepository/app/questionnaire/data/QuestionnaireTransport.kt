@@ -65,6 +65,8 @@ class QuestionnaireTransport(
         val response = api.abandonUpload(QUploadAbandon(clientClipKey))
         val code = response.code()
         if (response.isSuccessful || (code in ABANDON_SETTLED && !(code == 404 && v2SwitchedOff()))) return
+        if (code == 401) throw DiscardRefused(QuestionnaireCopy.s("tray.discardedSignIn"))
+        if (code == 403) throw DiscardRefused(httpRefusalSentence(code, attempt { response.errorBody()?.string() }.getOrNull(), QuestionnaireCopy.s("tray.discardedSignIn")))
         throw IOException(httpRefusalSentence(code, null, "Try again in a moment."))
     }
     override suspend fun presign(body: QPresignRequest): QPresignResponse = call { api.presign(body) }

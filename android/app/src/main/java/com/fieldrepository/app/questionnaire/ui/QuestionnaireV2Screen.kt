@@ -372,7 +372,7 @@ fun QuestionnaireHome(
         totals = result?.totals
         localOpen = localAll.size
         offline = result?.offline == true
-        unsent = units.filter { it.failedSteps.isNotEmpty() }.map { it.clientKey }
+        unsent = units.filter { it.failedSteps.isNotEmpty() || it.refusedDiscards.isNotEmpty() }.map { it.clientKey }
         loading = false
         if (status == SessionStatus.FINISHED) {
             inboxCount = attempt { v2.api.inbox().counts.total }.getOrDefault(0)

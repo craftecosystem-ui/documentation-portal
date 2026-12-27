@@ -56,6 +56,13 @@ class OutboxFixTrayTest {
         outbox.discardStep("c-1", stuck.id)
         assertTrue(outbox.unit("c-1")!!.failedSteps.isEmpty())
         assertFalse(file.exists())
+        val signedOut = object : SessionTransport by server {
+            override suspend fun abandonUpload(clientClipKey: String): Unit = throw DiscardRefused("Sign in again")
+        }
+        outbox.sync(signedOut, "u1")
+        val waiting = outbox.unit("c-1")!!
+        assertEquals("Sign in again", OutboxTrayModel.rows(waiting, { "Giriraj" }, { it }).single().reason)
+        assertFalse("a discard the server refused does not hold a merge", waiting.hasUnsent)
         outbox.sync(server, "u1")
         assertTrue("the server is told the take was discarded", "abandon:k2" in server.calls)
     }

@@ -272,7 +272,7 @@ fun MergeSessionDialog(
     v2: QuestionnaireV2,
     sessionId: String,
     questionnaireId: String,
-    waiting: Boolean,
+    unit: SessionUnit?,
     onOpenUploads: () -> Unit,
     onDismiss: () -> Unit,
     onMerge: (QSession) -> Unit
@@ -282,10 +282,10 @@ fun MergeSessionDialog(
     LaunchedEffect(sessionId) {
         options = attempt { v2.everySession(questionnaireId).filter { it.id != sessionId } }.getOrDefault(emptyList())
     }
-    if (waiting) {
+    if (unit?.hasUnsent == true) {
         QuestionnairePrompt(
             title = QuestionnaireCopy.s("session.merge"),
-            body = QuestionnaireCopy.s("session.mergeSendFirst"),
+            body = sendFirstSentence("session.mergeSendFirst", unit),
             buttons = listOf(
                 PromptButton(QuestionnaireCopy.s("session.cancel"), onClick = onDismiss),
                 PromptButton(QuestionnaireCopy.t("openUploads"), primary = true, onClick = onOpenUploads)

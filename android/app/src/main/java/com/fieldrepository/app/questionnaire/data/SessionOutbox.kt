@@ -101,7 +101,9 @@ data class SessionStep(
     val failureCode: String? = null,
     val conflicts: List<QAnswerResult> = emptyList(),
     val respondentLocalIds: List<String> = emptyList()
-)
+) {
+    val isRefusedDiscard: Boolean get() = kind == StepKind.ABANDON && state != StepState.DONE && failure != null
+}
 
 @Serializable
 data class SessionUnit(
@@ -129,6 +131,7 @@ data class SessionUnit(
     val failedSteps: List<SessionStep> get() = steps.filter { it.state == StepState.FAILED }
     val isDone: Boolean get() = steps.all { it.state == StepState.DONE }
     val hasUnsent: Boolean get() = steps.any { it.state != StepState.DONE && it.kind != StepKind.ABANDON }
+    val refusedDiscards: List<SessionStep> get() = steps.filter { it.isRefusedDiscard }
     val isFinished: Boolean get() = isDone && steps.any { it.kind == StepKind.FINISH && it.state == StepState.DONE }
 
     private fun rank(kind: String) = when (kind) {
@@ -227,6 +230,8 @@ interface SessionTransport {
 class PermanentStepFailure(message: String, val code: String? = null) : Exception(message)
 
 class SignedUrlExpired(message: String) : IOException(message)
+
+class DiscardRefused(message: String) : IOException(message)
 
 class UploadMissing(message: String) : IOException(message) {
     companion object { const val REASON = "UPLOAD_MISSING" }
@@ -739,7 +744,7 @@ class SessionOutbox(
                 }
                 StepKind.ABANDON -> {
                     transport.abandonUpload(outboxJson.decodeFromString(QUploadAbandon.serializer(), step.bodyJson!!).clientClipKey)
-                    updateStep(clientKey, stepId) { it.copy(state = StepState.DONE) }
+                    updateStep(clientKey, stepId) { it.copy(state = StepState.DONE, failure = null) }
                 }
                 else -> return false
             }
@@ -751,6 +756,9 @@ class SessionOutbox(
                     failure = refused.message, failureCode = refused.code, attempts = it.attempts + 1
                 )
             }
+            false
+        } catch (refused: DiscardRefused) {
+            updateStep(clientKey, stepId) { it.copy(failure = refused.message, attempts = it.attempts + 1) }
             false
         } catch (transient: IOException) {
             updateStep(clientKey, stepId) { it.copy(attempts = it.attempts + 1) }

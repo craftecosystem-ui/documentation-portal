@@ -31,7 +31,8 @@ data class TrayRow(
     val sendAgain: Boolean = true,
     val files: Int = 0,
     val choice: Boolean = false,
-    val edit: Boolean = false
+    val edit: Boolean = false,
+    val discard: Boolean = true
 )
 
 internal fun SessionStep.isConflict(): Boolean =
@@ -42,7 +43,7 @@ internal fun recordByLabel(wire: String?): String =
 
 object OutboxTrayModel {
     fun rows(unit: SessionUnit, nameOf: (String) -> String, codeOf: (String) -> String): List<TrayRow> =
-        unit.ordered().filter { it.state == StepState.FAILED }.flatMap { step -> rowsOf(unit, step, nameOf, codeOf) }
+        unit.ordered().filter { it.state == StepState.FAILED || it.isRefusedDiscard }.flatMap { step -> rowsOf(unit, step, nameOf, codeOf) }
 
     private fun rowsOf(unit: SessionUnit, step: SessionStep, nameOf: (String) -> String, codeOf: (String) -> String): List<TrayRow> {
         val reason = step.failure?.takeIf { it.isNotBlank() && it != "CONFLICT" } ?: QuestionnaireCopy.s("upload.waiting")
@@ -83,6 +84,7 @@ object OutboxTrayModel {
             StepKind.PARTICIPANT -> listOf(
                 TrayRow(step.id, step.kind, listOfNotNull(QuestionnaireCopy.s("tray.participant"), step.participant?.artisanId?.let { QuestionnaireCopy.firstName(nameOf(unit.resolve(it))) }?.ifBlank { null }).joinToString(" · "), reason)
             )
+            StepKind.ABANDON -> listOf(TrayRow(step.id, step.kind, QuestionnaireCopy.s("tray.discarded"), reason, discard = false))
             else -> listOf(TrayRow(step.id, step.kind, QuestionnaireCopy.s("tray.finish"), reason))
         }
     }
@@ -96,6 +98,9 @@ object OutboxTrayModel {
 enum class SaveTone { SAVED, ON_PHONE, UPLOADING, WAITING, FAILED, CONFLICT }
 
 data class SavePillState(val tone: SaveTone, val text: String, val percent: Int = 0, val failedSteps: List<String> = emptyList())
+
+fun sendFirstSentence(key: String, unit: SessionUnit?): String =
+    listOfNotNull(QuestionnaireCopy.s(key), QuestionnaireCopy.s("session.discardWaiting").takeIf { unit?.refusedDiscards?.isNotEmpty() == true }).joinToString(" ")
 
 object SavePillModel {
     fun of(unit: SessionUnit?): SavePillState {
@@ -111,6 +116,7 @@ object SavePillModel {
             else SavePillState(SaveTone.UPLOADING, QuestionnaireCopy.takesUploadingPercent(uploading.size, percent), percent)
         }
         if (unit.steps.any { it.state == StepState.PENDING && it.kind != StepKind.ABANDON }) return SavePillState(SaveTone.ON_PHONE, QuestionnaireCopy.t("savedOnThisPhone"))
+        if (unit.refusedDiscards.isNotEmpty()) return SavePillState(SaveTone.WAITING, QuestionnaireCopy.s("upload.waiting"))
         return SavePillState(SaveTone.SAVED, QuestionnaireCopy.t("saved"))
     }
 }

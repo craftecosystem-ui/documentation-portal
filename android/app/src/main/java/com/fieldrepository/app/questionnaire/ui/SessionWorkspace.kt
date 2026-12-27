@@ -1252,7 +1252,7 @@ fun SessionWorkspace(
     if (merging && serverSessionId != null) {
         MergeSessionDialog(
             v2, serverSessionId, unit?.questionnaireId ?: detail?.questionnaire?.id.orEmpty(),
-            waiting = unit?.hasUnsent == true,
+            unit = unit,
             onOpenUploads = { merging = false; trayOpen = true; v2.requestSync() },
             onDismiss = { merging = false }
         ) { target ->
@@ -1265,10 +1265,11 @@ fun SessionWorkspace(
             }
         }
     }
-    if (deleting && serverSessionId != null && unit?.hasUnsent == true) {
+    val discardsWaiting = unit?.refusedDiscards?.isNotEmpty() == true
+    if (deleting && serverSessionId != null && (unit?.hasUnsent == true || discardsWaiting)) {
         QuestionnairePrompt(
             title = QuestionnaireCopy.s("session.deleteTitle"),
-            body = QuestionnaireCopy.s("session.deleteSendFirst"),
+            body = if (unit?.hasUnsent == true) sendFirstSentence("session.deleteSendFirst", unit) else QuestionnaireCopy.s("session.deleteDiscardFirst"),
             buttons = listOf(
                 PromptButton(QuestionnaireCopy.s("session.cancel")) { deleting = false },
                 PromptButton(QuestionnaireCopy.t("openUploads"), primary = true) { deleting = false; trayOpen = true; v2.requestSync() }
