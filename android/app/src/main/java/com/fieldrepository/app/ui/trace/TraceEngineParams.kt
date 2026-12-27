@@ -171,7 +171,7 @@ private fun traceCleanupOf(base: CleanupParams, p: TraceLeaves) = CleanupParams(
         ThinningMode.entries,
     ),
     pruneSpurs = p.int("cleanup.pruneSpurs", base.pruneSpurs),
-    surfaceTexture = p.pick("cleanup.surfaceTexture", base.surfaceTexture, TextureMode.AUTO, TextureMode.entries),
+    surfaceTexture = p.pick("cleanup.surfaceTexture", base.surfaceTexture, TextureMode.OFF, TextureMode.entries),
     fillHolesUpTo = p.int("cleanup.fillHolesUpTo", base.fillHolesUpTo),
     keepLargest = p.int("cleanup.keepLargest", base.keepLargest),
     removeBorderTouching = p.flag("cleanup.removeBorderTouching", base.removeBorderTouching),

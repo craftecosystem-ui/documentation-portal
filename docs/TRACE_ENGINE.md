@@ -303,7 +303,7 @@ Never edit a generated file by hand; the next run overwrites it and `--check` fa
   are compared with a relative tolerance of 1e-5.
 - To regenerate it after a deliberate change, edit the spec and run the generator. The web spec still
   checks that the web engine produces exactly what the golden holds.
-- The conformance suite (below) replays 17 generated fixtures and 14 subject-preset cases through
+- The conformance suite (below) replays every generated fixture and subject-preset case through
   both engines, stage by stage, under one tolerance contract.
 - designer-portal's pixel-level parity harness (`e2e/trace-parity-unit.spec.ts` with the reference records
   in `e2e/fixtures/trace-parity/`, both under its `frontend`) is unchanged, apart from the manifest it fingerprints.
@@ -1188,7 +1188,7 @@ With light ink the default edge engine finds few of the drawn lines in the first
 **Why it is off by default.** A line drawn as faintly as the grain is dropped with it, and the engine cannot tell when that happens. Of the strokes the filter dropped in the drawn scenes, taken over all 48 dark-ink scenes, bringing back those of 60 px or more would return 59% of the lost drawing and 61% of the grain: only 3% of what returns is drawing. So Auto cannot step aside by itself, and choosing it is left to the person who can see both results.
 
 **Real photographs.**
-- *40 craft photographs* (private bench, run 52152894273, each photo and its slightly changed twin). Under the default style Auto acts on 8. On those, stability rises from 0.916 to 0.960 on average, on 7 of the 8, and 48% of the nodes stay; over all 40 it goes from 0.934 to 0.943. Under the suggested subject it acts on 9 (0.910 to 0.958) and over all 40 stability goes from 0.932 to 0.937. Two photos flip, the filter acting on only one of photo and twin; the worse one, under the suggested subject, falls from 0.924 to 0.696. The two engines are byte-identical on all 160 runs. The peak working set does not change.
+- *40 craft photographs* (private bench, run 52152894273 at 7d402977, each photo and its slightly changed twin; Auto was still the default there, so its `default` rows are Auto and its `:every-line` rows are Off, and the filter has not changed since). Under the default style Auto acts on 8. On those, stability rises from 0.916 to 0.960 on average, on 7 of the 8, and a median 48% of the nodes stay. Nobody can look at these photographs from the bench, so whether real lines went with the other half is not known; over all 40 it goes from 0.934 to 0.943. Under the suggested subject it acts on 9 and, on one more, on the twin only: over those 10 stability goes from 0.912 to 0.932, and over all 40 stability goes from 0.932 to 0.937. Two photos flip, the filter acting on only one of photo and twin; the worse one, under the suggested subject, falls from 0.924 to 0.696. The two engines are byte-identical on all 160 runs. The peak working set does not change.
 - *23 museum photographs* (The Cleveland Museum of Art, CC0; lab branch, since removed): under the default style Auto acts on 8 and leaves 15 unchanged. On the 8, stability between a photo and its twin rises from 0.923 to 0.974 on average and on every one of them, and 71% of the nodes stay. The filter never acted on a photo and not on its twin. Under the suggested subject it acts on 5, stability there goes from 0.924 to 0.966, and one photo flips: the filter acts on the twin only, and stability falls from 0.888 to 0.773.
 - What goes is mostly studio backdrop, loose weave, wood marks and stains; carving and motifs stay. **Real detail also goes on some**: the shaded side of a painted basket and the edge of a glass; a thin red border on an embroidered collar; and, on a pattachitra outside the museum set, a handwritten note at the edge and part of a thin inner border.
 
@@ -1415,7 +1415,7 @@ Both pipelines count the large buffers that each stage holds at once, using one 
   `StageResult.peakBytes` records it for every stage and `TraceResult.peakBytes` records the largest.
 
 This is a model of the canonical pipeline, not a heap measurement. It is deterministic, and the
-conformance runners compare `peakBytes` exactly, stage by stage, on all 17 fixtures. To make the two
+conformance runners compare `peakBytes` exactly, stage by stage, on every fixture. To make the two
 languages hold the same buffers, one change was needed: the web bridge stage now keeps its input mask
 when bridging adds no pixel, as Kotlin already did. No output changed.
 
@@ -1439,7 +1439,7 @@ source scaled to `workingLongEdge`) and the edge engine:
 | perWorkingPixel | CANNY 40, ADAPTIVE 40, LOG 40, XDOG 40, FDOG 56, MODEL 56 | every other stage |
 | margin | 1.5 | allowance for the runtime above the logical bytes |
 
-The fit is the upper envelope over a sweep of 17 conformance fixtures by 6 edge engines (102 runs):
+The fit is the upper envelope over a sweep of 35 conformance fixtures by 6 edge engines (210 runs):
 for each engine, the largest `(stagePeak - 4 x S) / W` over every stage except orient, rounded up. So
 every fixture's accounted peak is at or below the model before the margin. MODEL falls back to FDOG
 when no model is installed, so it carries FDOG's figure. The sweep is stored in `baseline.json`

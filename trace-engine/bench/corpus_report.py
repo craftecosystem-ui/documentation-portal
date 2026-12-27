@@ -98,7 +98,8 @@ def texture_effect(runs, preset):
     pairs = [(on, off) for on, off in pairs if "error" not in on and "error" not in off]
     acted = [(on, off) for on, off in pairs if on["leftOut"] > 0]
     flips = sum((on["leftOut"] > 0) != (on["perturbedLeftOut"] > 0) for on, _ in pairs if on["perturbedLeftOut"] is not None)
-    stable = [(on["stability"], off["stability"]) for on, off in acted if on["stability"] is not None and off["stability"] is not None]
+    either = [(on, off) for on, off in pairs if on["leftOut"] or on["perturbedLeftOut"]]
+    stable = [(on["stability"], off["stability"]) for on, off in either if on["stability"] is not None and off["stability"] is not None]
     return {
         "runs": len(pairs),
         "acted": len(acted),
@@ -264,7 +265,7 @@ def markdown(report):
                     f"{fmt(p['totalMillis']['median'], 0)} | {fmt(p['totalMillis']['max'], 0)} | {fmt((p['peakBytes']['median'] or 0) / 1e6, 0)} | {fmt((p['peakBytes']['max'] or 0) / 1e6, 0)} | "
                     f"{fmt(p['nodes']['median'], 0)} | {fmt(p['paths']['median'], 0)} | {fmt((p['svgBytes']['median'] or 0) / 1e3, 0)} |"
                 )
-        lines += ["", f"Ignore surface texture on Auto ({engine}; stability, nodes and paths over the photos where it acts):", "", "| kind | preset | photos | acted | twin flips | stability on | stability off | better | worse | nodes kept | paths kept |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+        lines += ["", f"Ignore surface texture on Auto ({engine}; nodes and paths over the photos where it acts, stability also where it acts on the twin only):", "", "| kind | preset | photos | acted | twin flips | stability on | stability off | better | worse | nodes kept | paths kept |", "|---|---|---|---|---|---|---|---|---|---|---|"]
         for kind, k in agg.items():
             for preset, t in k["texture"].items():
                 lines.append(
