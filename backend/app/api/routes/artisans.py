@@ -344,19 +344,17 @@ async def list_artisans(
         relations=RELATIONS,
     )
     encoded = await completeness_module.attach("artisan", public_encode(items, current_user), client=db)
-    await _attach_cards(encoded, current_user)
+    await _attach_cards(encoded)
     return page_payload(encoded, total, page, page_size)
 
 
-async def _attach_cards(encoded: list[dict[str, Any]], current_user: Any) -> None:
+async def _attach_cards(encoded: list[dict[str, Any]]) -> None:
     settings = get_settings()
     if not encoded or not artisan_card.active(settings):
         return
     ids = [row["id"] for row in encoded if isinstance(row, dict) and row.get("id")]
     try:
-        cards = await artisan_card_store.ensure_cards(
-            db, ids, settings=settings, user_id=getattr(current_user, "id", None)
-        )
+        cards = await artisan_card_store.live_cards(db, ids)
         links = await db.crossportalartisanlink.find_many(
             where={"artisanId": {"in": ids}, "remoteCardCode": {"not": None}}
         )
@@ -428,14 +426,7 @@ async def create_artisan(
             )
         except Exception:
             logger.exception("storing duplicate pairs at create failed")
-    settings = get_settings()
-    if artisan_card.active(settings):
-        try:
-            await artisan_card_store.ensure_card(
-                db, created.id, settings=settings, user_id=current_user.id
-            )
-        except Exception:
-            logger.warning("artisan create: card not issued yet", exc_info=True)
+    await artisan_card_store.issue_after_create([created.id], user_id=current_user.id)
     return await completeness_module.attach("artisan", public_encode(created, current_user), client=db)
 
 

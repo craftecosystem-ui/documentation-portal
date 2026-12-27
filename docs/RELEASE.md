@@ -86,7 +86,7 @@ Run the two portals' gates one after the other, never both at once: start the se
 How to add a check, the same in both repositories:
 
 - A Python check is `scripts/release_gate/checks/<name>.py` with `def run(gate)`. `gate` is `scripts/release_gate/gate.py`. Use `gate.sign_in()`, `gate.get(path)` and `gate.get_json(path)` to read, `gate.count(name=value)` for counts, `gate.expect(item, expected, actual)` for one table row (it passes when they are equal; pass `ok=` for any other rule), and `gate.save(file, bytes)` for a file such as a downloaded xlsx. An exception fails the check and its message is kept.
-- Production keeps changing while the gate runs: researchers upload during it. A check that pages a live list to its last record reads the list's total again once paging stops, with the same request that gave the first total, and passes when the count it reached equals either read (`checks/search_reach.py`). It accepts no range and no other count.
+- Production keeps changing while the gate runs: researchers upload during it. A check that pages a live list to its last record reads the list's total again once paging stops, with the same request that gave the first total, and passes when the count it reached lies between the two reads, ends included (`checks/search_reach.py`): a record that arrives while the check runs may or may not be on the last page it loads. The browser check (`release-gate/search-reach.spec.ts`) also loads what arrived, up to three times. When the two reads agree, only that exact count passes.
 - A browser check is `frontend/release-gate/<name>.spec.ts`. It imports `{ test, expect }` from `./gate` and uses the `gate` fixture, which signs the page in. Use `gate.shot(name)` for a full-page screenshot, `gate.count({...})`, `gate.expectRow(item, expected, actual)` and `gate.get(path)` for an authorised API read. `baseURL` is the production web app.
 - Each check writes `<GATE_OUT>/<check>/result.json` holding `{check, kind, ok, error, blocked, counts, rows}`, with its screenshots and files beside it. `summary.md` and `summary.json` collect them, and the summary also goes to the run page.
 - A browser check meets the usage-recording prompt the way a person does. Before each browser check the fixture reads the account, and when an answer is owed it opens the dashboard and presses Agree and continue, the default. That is the one `POST /api/usage/consent` in `read_only_posts.txt`, and its result is the `usageConsent` count.
@@ -95,6 +95,17 @@ How to add a check, the same in both repositories:
 - Read-only is enforced, not trusted. A `PUT`, `PATCH` or `DELETE` is refused before it is sent, and so is any `POST` to the API or to a web `/api/` path that `scripts/release_gate/read_only_posts.txt` does not list. A refused request fails the check and names the call. List a `POST` there, with the reason on its line, only when it changes nothing users can see.
 - Environment: `GATE_API`, `GATE_WEB`, `GATE_PORTAL`, `GATE_SHA`, `GATE_OUT`, `GATE_EMAIL` and `GATE_PASSWORD`. The account comes from `RELEASE_GATE_EMAIL` and `RELEASE_GATE_PASSWORD`, falling back to the publishing account.
 - The harness files are byte-identical in both repositories, and Checks compares them. The checks under `checks/` and `release-gate/` may differ per portal, except `release-gate/search-reach.spec.ts`, which Checks compares too.
+
+## Artisan cards for people already recorded (both portals, with 0.0.11)
+
+From 0.0.11 the artisan list no longer issues cards while it is being read. Anyone recorded earlier whose name no list has shown yet has no card until someone opens it. Run once on each box after the release is live, from `backend/` with the release's `.env`:
+
+```
+python -m scripts.backfill_artisan_cards            # counts only
+python -m scripts.backfill_artisan_cards --apply    # issues the missing cards
+```
+
+It is safe to repeat, prints counts only, and stops nothing if skipped: `card` is then `null` in the list, and opening the person's card issues it.
 
 ## Hotfix deploy (targeted tests)
 

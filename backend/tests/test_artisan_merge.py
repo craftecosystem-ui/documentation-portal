@@ -449,3 +449,14 @@ def test_a_printed_card_follows_the_person_and_goes_back_on_undo(db: _Db) -> Non
     assert _row(db, "artisancard", "card1").artisanId == "keep"
     assert _call("POST", f"/artisans/merge/{merge_id}/undo").status_code == 200
     assert _row(db, "artisancard", "card1").artisanId == "dup"
+
+
+def test_merging_two_people_who_both_hold_a_card_leaves_one_live_card_until_undo(db: _Db) -> None:
+    _seed(db, "artisancard", {"id": "card1", "artisanId": "dup", "code": "F7K2M9Q4XZ", "revokedAt": None})
+    _seed(db, "artisancard", {"id": "card2", "artisanId": "keep", "code": "A3B4C5D6E7", "revokedAt": None})
+    merge_id = _merge().json()["id"]
+    live = [row.id for row in db.artisancard.rows if row.artisanId == "keep" and row.revokedAt is None]
+    assert live == ["card2"]
+    assert _call("POST", f"/artisans/merge/{merge_id}/undo").status_code == 200
+    assert _row(db, "artisancard", "card1").artisanId == "dup"
+    assert _row(db, "artisancard", "card1").revokedAt is None

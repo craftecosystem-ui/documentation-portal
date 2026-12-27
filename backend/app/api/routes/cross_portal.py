@@ -194,13 +194,11 @@ async def _card_code(artisan_id: str, settings: Any) -> str | None:
     if not artisan_card.active(settings):
         return None
     try:
-        card, _ = await artisan_card_store.ensure_card(
-            db, artisan_id, settings=settings, user_id=None, source="PEER"
-        )
+        card = await artisan_card_store.live_card(db, artisan_id)
     except Exception:
         logger.warning("cross-portal: card code left off this answer", exc_info=True)
         return None
-    return card.code
+    return card.code if card is not None else None
 
 
 async def _hold_remote_card_code(link_id: str | None, code: str | None) -> None:

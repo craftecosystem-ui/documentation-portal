@@ -270,10 +270,13 @@ async def test_a_card_failure_never_fails_the_register_or_a_create(world, monkey
     async def broken(*args, **kwargs):
         raise RuntimeError("ArtisanCard table missing")
 
+    monkeypatch.setattr(store, "get_settings", lambda: world.state["settings"])
     monkeypatch.setattr(store, "ensure_cards", broken)
-    monkeypatch.setattr(store, "ensure_card", broken)
+    monkeypatch.setattr(store, "live_cards", broken)
+    monkeypatch.setattr(store, "live_card", broken)
+    await store.issue_after_create(["a1"], user_id="u1")
     rows = [{"id": "a1", "name": "Artisan 1"}]
-    await artisan_routes._attach_cards(rows, USER)
+    await artisan_routes._attach_cards(rows)
     assert rows == [{"id": "a1", "name": "Artisan 1"}]
     from app.api.routes import cross_portal as peer_routes
 

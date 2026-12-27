@@ -702,8 +702,13 @@ way a designer card (issuer `D`) opens an artisan here; this server never calls 
 The card's cluster line is derived, not stored: `Location.village`, then `Location.district`, then
 `Artisan.place`. The face carries the name, local name, craft, cluster, the photo (the artisan's first
 image, switchable per print) and `aadhaarLast4` as `XXXX XXXX 9012` — never the fingerprint, phone,
-address, date of birth or Pehchan number. Cards are issued by `backend/scripts/backfill_artisan_cards.py`
-at deploy (dry run by default, `--apply` to write, idempotent) and lazily on first read.
+address, date of birth or Pehchan number. A card is issued when an artisan is
+created, added as a workshop placeholder or restored by undoing a merge (`issue_after_create` in
+`backend/app/services/artisan_card_store.py`); `backend/scripts/backfill_artisan_cards.py` (dry run by
+default, `--apply` to write, idempotent) issues any that are missing. `GET /artisans` and the peer
+lookups only read: an artisan without a card carries `card: null` (`cardCode: null` to the peer), and
+opening that artisan's card (`GET /artisans/{id}/card` or the PDF) issues it. When both people in a
+merge hold a live card, the merged person's card is revoked as `MERGED`; undo makes it live again.
 
 ## Data explorer memory — added 2026-11-05
 
