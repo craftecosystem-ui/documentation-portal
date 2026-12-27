@@ -26,6 +26,7 @@ import {
   sendStepAgain,
   sendWithoutConflicts,
   sessionUnitKey,
+  settleAbandons,
   stampOwner,
   storageTransport,
   unitsOwnedBy,
@@ -225,6 +226,12 @@ export async function settleHeld(act: "claim" | "discard", which: keyof HeldUnit
   await refresh();
   retryDelay = null;
   void drainQueue();
+}
+
+export async function deleteSessionAfterDiscards(sessionId: string) {
+  const units = await drainableUnits(getStore(), owner);
+  await settleAbandons(units, sessionId, questionnaireApi, getStore()).finally(refresh);
+  await questionnaireApi.deleteSession(sessionId);
 }
 
 export function onRecordingLanded(listener: (r: Recording) => void) {

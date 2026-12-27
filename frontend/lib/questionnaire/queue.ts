@@ -614,6 +614,50 @@ async function uploadClip(
   await store.deleteBlob(step.blobKey);
 }
 
+async function sendAbandons(
+  unit: SessionUnit,
+  api: Pick<QueueApi, "abandonUpload">,
+  persist: (step: Step) => Promise<void>
+): Promise<unknown[]> {
+  const failures: unknown[] = [];
+  for (const step of unit.steps) {
+    if (step.kind !== "abandon" || step.status !== "PENDING") continue;
+    try {
+      await api.abandonUpload(step.clientClipKey);
+    } catch (error) {
+      if (!(error instanceof ApiError && ABANDON_SETTLED.has(error.status))) {
+        failures.push(error);
+        continue;
+      }
+    }
+    step.status = "DONE";
+    await persist(step);
+  }
+  return failures;
+}
+
+export async function settleAbandons(
+  units: SessionUnit[],
+  sessionId: string,
+  api: Pick<QueueApi, "abandonUpload">,
+  store: QueueStore
+): Promise<void> {
+  for (const stored of units) {
+    if (stored.sessionId !== sessionId) continue;
+    const unit = structuredClone(stored);
+    const touched = new Set<string>();
+    const failures = await sendAbandons(unit, api, async (step) => {
+      touched.add(stepKey(step));
+      await mutateUnit(store, unit.id, (current) => {
+        if (!current) return null;
+        const merged = mergeRunner(current, unit, touched);
+        return merged.steps.every((s) => s.status === "DONE") ? null : merged;
+      });
+    });
+    if (failures.length) throw failures[0];
+  }
+}
+
 export async function runUnit(
   unit: SessionUnit,
   api: QueueApi,
@@ -645,17 +689,7 @@ export async function runUnit(
       }
     }
   }
-  for (const step of unit.steps) {
-    if (step.kind !== "abandon" || step.status !== "PENDING") continue;
-    try {
-      await api.abandonUpload(step.clientClipKey);
-      step.status = "DONE";
-    } catch (error) {
-      if (!(error instanceof ApiError && ABANDON_SETTLED.has(error.status))) continue;
-      step.status = "DONE";
-    }
-    await persist(step);
-  }
+  await sendAbandons(unit, api, persist);
 
   if (!unit.sessionId) return unit;
   const sessionId = unit.sessionId;
