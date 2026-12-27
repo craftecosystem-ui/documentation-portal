@@ -5,6 +5,7 @@ import { holdFromPayload } from "@/lib/duplicates";
 import { setSpokenLanguages, spokenLanguagesOf, transcribeFlags } from "@/lib/transcript/uploadChoice";
 import { writeBody } from "@/lib/writeBody";
 import { countNoun } from "@/lib/format";
+import { forgetKeptUploads, handOverKeptUpload, keptUploadFor } from "@/lib/keptUploads";
 import { editedFields } from "@/lib/recordDiff";
 import type { DerivationPayload } from "@/lib/types";
 import type { PartResume, PartUpload } from "@/lib/partUploads";
@@ -236,6 +237,7 @@ let outboxSessionUserId: string | null = null;
 
 export function setOutboxSessionUser(userId: string | null): void {
   if (outboxSessionUserId === userId) return;
+  if (outboxSessionUserId !== null) forgetKeptUploads();
   outboxSessionUserId = userId;
   publish();
 }
@@ -279,19 +281,55 @@ export async function refreshOutbox(): Promise<OutboxEntry[]> {
   return cache;
 }
 
+function withKeptUploads(
+  batch: OutboxMediaBatch,
+  linkedRecordId: string | null | undefined,
+  taken: Set<string>
+): OutboxMediaBatch {
+  const link = { linkedRecordType: batch.linkedRecordType, linkedRecordId };
+  const uploads = batch.files.map((file, index) => batch.uploads?.[index] ?? keptUploadFor(file, link));
+  const distinct = uploads.map((upload) => {
+    if (!upload || taken.has(upload.objectKey)) return null;
+    taken.add(upload.objectKey);
+    return upload;
+  });
+  return distinct.some(Boolean) ? { ...batch, uploads: distinct } : batch;
+}
+
+async function handOverKeptUploads(media: OutboxMediaBatch[]): Promise<void> {
+  const handed: string[] = [];
+  for (const batch of media) {
+    batch.uploads?.forEach((upload, index) => {
+      if (!upload) return;
+      handOverKeptUpload(batch.files[index], upload);
+      handed.push(upload.objectKey);
+    });
+  }
+  if (!handed.length) return;
+  await import("@/lib/media").then(
+    ({ forgetStagedObject }) => handed.forEach(forgetStagedObject),
+    () => undefined
+  );
+}
+
 export async function queueOffline(
   entry: Omit<OutboxEntry, "id" | "createdAt" | "attempts" | "failure" | "ownerUserId">
 ): Promise<void> {
+  const taken = new Set<string>();
+  const media = (entry.media ?? [])
+    .map(withTranscribeFlags)
+    .map((batch) => withKeptUploads(batch, batch.linkedRecordId ?? entry.createdId, taken));
   await tx("readwrite", (store) =>
     store.add({
       ...entry,
-      media: (entry.media ?? []).map(withTranscribeFlags),
+      media,
       createdAt: Date.now(),
       attempts: 0,
       failure: null,
       ownerUserId: outboxSessionUserId
     } as OutboxEntry)
   );
+  await handOverKeptUploads(media);
   await refreshOutbox();
 }
 

@@ -440,8 +440,16 @@ both portals (`shared/web-common.sha256`). The record uploads in `frontend/lib/m
 interview-take queue in `frontend/lib/questionnaire/queue.ts` both call it; each supplies its own
 routes.
 
-- **An upload nothing queued keeps its state in memory.** An eager pre-upload or a save made online
-  **aborts** on failure, as Android's does (§2.3), so half-written parts never linger.
+- **An upload nothing queued keeps its state in memory** (`frontend/lib/keptUploads.ts`, byte-identical
+  in both portals). When an eager pre-upload or a save made online fails, its sent parts are kept for
+  this page: attaching or sending the same file again (same size, `lastModified` and type) sends only
+  the missing parts. A file whose bytes landed but whose `/media/complete` answer was lost is
+  completed again with the same object key for the same record, so the server answers with the row it
+  already made and no second one appears. When the save goes to the outbox instead, the kept state
+  moves onto the queued entry (`withKeptUploads`), so it also survives a reload. Removing the file
+  aborts its parts, and so does leaving the form while they are still being sent. A change of account
+  forgets the kept state. A reload with nothing queued loses it with the file, and the bucket's
+  lifecycle rule clears the unfinished parts.
 - **A queued file resumes where it stopped.** The outbox (§3.1 below) and the take queue save the
   upload's state after every part, and the next attempt sends only the missing parts, then
   completes.
@@ -736,7 +744,7 @@ data (see [QA_AUDIT.md](QA_AUDIT.md) §3):
 | The tactic matrix (§4) | The only way to keep it true is to add a row when a tactic is added. It is a checklist for parity between two clients that drift independently — a tactic in one and not the other is exactly what it exists to show. |
 | §7's procedures | Manual. Steps 6 and 7 correspond to real regressions and are the two to run before any release that touches `frontend/lib/offline.ts` or `Offline.kt`. |
 
-**Review triggers:** `frontend/lib/media.ts`, `frontend/lib/partUploads.ts`, `frontend/lib/uploads.tsx`, `frontend/lib/offline.ts`,
+**Review triggers:** `frontend/lib/media.ts`, `frontend/lib/partUploads.ts`, `frontend/lib/keptUploads.ts`, `frontend/lib/uploads.tsx`, `frontend/lib/offline.ts`,
 `backend/app/api/routes/media.py`, `backend/app/services/s3.py`, and the Android `data/` package.
 
 **Known unverified:** the S3 bucket's CORS `ExposeHeaders` and its default-encryption setting are
