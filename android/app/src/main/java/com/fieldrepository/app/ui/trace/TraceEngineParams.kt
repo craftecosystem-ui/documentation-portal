@@ -14,6 +14,7 @@ import com.offlinetracer.pipeline.MatteMode
 import com.offlinetracer.pipeline.MatteParams
 import com.offlinetracer.pipeline.OutputParams
 import com.offlinetracer.pipeline.PreprocessParams
+import com.offlinetracer.pipeline.TextureMode
 import com.offlinetracer.pipeline.ThinningMode
 import com.offlinetracer.pipeline.TraceParams
 import com.offlinetracer.pipeline.VectorModeParam
@@ -170,6 +171,7 @@ private fun traceCleanupOf(base: CleanupParams, p: TraceLeaves) = CleanupParams(
         ThinningMode.entries,
     ),
     pruneSpurs = p.int("cleanup.pruneSpurs", base.pruneSpurs),
+    surfaceTexture = p.pick("cleanup.surfaceTexture", base.surfaceTexture, TextureMode.AUTO, TextureMode.entries),
     fillHolesUpTo = p.int("cleanup.fillHolesUpTo", base.fillHolesUpTo),
     keepLargest = p.int("cleanup.keepLargest", base.keepLargest),
     removeBorderTouching = p.flag("cleanup.removeBorderTouching", base.removeBorderTouching),

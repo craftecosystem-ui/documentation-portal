@@ -262,6 +262,9 @@ export function inactiveReason(key: string, params: TraceParams): string | null 
     case "cleanup.pruneSpurs":
       if (!params.cleanup.skeletonize) return "“Reduce ink to centrelines” is off, so there is no skeleton to prune.";
       return outline ? "Outline mode traces the edge of a region, so nothing is thinned." : null;
+    case "cleanup.surfaceTexture":
+      if (!params.cleanup.skeletonize) return "“Reduce ink to centrelines” is off, so there are no single lines to compare.";
+      return outline ? "Outline mode traces the edge of a region, so there are no single lines to compare." : null;
     case "cleanup.maxGap":
       return params.cleanup.bridgeGaps ? null : "“Bridge stroke ends” is off.";
     case "preprocess.claheClip":

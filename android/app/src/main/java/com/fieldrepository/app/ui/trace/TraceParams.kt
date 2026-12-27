@@ -411,6 +411,12 @@ fun traceInactiveReason(control: TraceControl, values: TraceValues): String? {
             outline -> "Outline mode traces the edge of a region, so nothing is thinned."
             else -> null
         }
+        "cleanup.surfaceTexture" -> when {
+            values.flag("cleanup.skeletonize") == false ->
+                "“Reduce ink to centrelines” is off, so there are no single lines to compare."
+            outline -> "Outline mode traces the edge of a region, so there are no single lines to compare."
+            else -> null
+        }
         "cleanup.maxGap" ->
             if (values.flag("cleanup.bridgeGaps") == false) "“Bridge stroke ends” is off." else null
         "preprocess.claheClip" ->
