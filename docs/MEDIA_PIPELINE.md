@@ -185,7 +185,12 @@ whatever a dead process left open.
 `MULTIPART_THRESHOLD = 16 MiB` (`FieldRepository.kt`). At or under it, one streamed PUT; above it,
 `create` -> `presign-parts` -> per-part PUT -> `complete`, and S3 stitches the parts into a single
 object so the stored file is still whole (`uploadBytesToS3`, `uploadMultipart`). The server sets the
-part size, 16 MiB (`MULTIPART_PART_SIZE` in `backend/app/api/routes/media.py`).
+largest part, 16 MiB (`MULTIPART_PART_SIZE` in `backend/app/api/routes/media.py`). A new record upload
+cuts smaller parts than that, because a part cannot be resumed in its middle: 5 MiB, the smallest S3
+takes, up to 640 MiB, then a 128th of the file until it reaches the server's size (`partSizeFor` in
+`data/PartUploads.kt`). An upload already begun keeps the part size it was saved with. Interview
+clips keep the 8 MiB the server's intent names, because the server gives that size back to a phone
+that lost its own state.
 
 - **A queued file resumes where it stopped.** The part loop has one home, `data/PartUploads.kt`
   (`sendResumableParts`, `sendMissingParts`), called by the record outbox and by the interview-clip
@@ -226,14 +231,17 @@ Generous transport timeouts and `retryOnConnectionFailure(true)` for mobile data
 
 Storage calls use one client of their own (`StorageHttp` in `data/StorageHttp.kt`): 30 s to connect,
 then 60 s with no byte accepted or answered (`STORAGE_STALL_SECONDS`) before a part fails and is
-retried. There is no cap on a whole call: a 16 MiB part on a slow but live line can outlast any cap,
+retried. There is no cap on a whole call: a large part on a slow but live line can outlast any cap,
 and with parts resumable a stall costs one part at most. Each storage call is bound to the network
 that was the default when it started: its sockets and its name lookups go through that network, on a
 client kept for that network with a connection pool of its own (`StorageHttp.newCall`). When a
-network is lost, only the calls on it are cancelled and only its pooled connections are dropped, so
-those parts are sent again at once on the network that is up (`StorageHttp.followDefaultNetwork`).
-A change of default network while the old one is still up costs nothing: calls already running
-finish where they started, and new calls start on the new default. A network that stays up but stops
+network is lost, only the calls on it are cancelled and only its pooled connections are dropped
+(`StorageHttp.followDefaultNetwork`). Every upload goes through `StorageHttp.send`: when its network
+stops being the default, the part or single PUT that failed with it is sent again as soon as a new
+default is up (5 s at most), up to three times, without spending one of the part's three attempts,
+for record files and interview clips alike. When the default moves from a metered network to an
+unmetered one, a send less than half done is stopped and started again there; one further along
+finishes where it is, and the next part starts on the new default. Downloads are never moved. A network that stays up but stops
 carrying bytes is left to the 60 s stall. Every storage call is cancellable (`Call.await`): a stopped
 job or a closed screen ends the part in flight. Model downloads, the Data screen's files and
 previews, and a take's playback link are cancelled the same way, a body read to its end included

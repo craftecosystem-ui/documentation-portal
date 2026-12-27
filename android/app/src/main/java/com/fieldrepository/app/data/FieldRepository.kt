@@ -2049,7 +2049,7 @@ class FieldRepository(
         override suspend fun start(): PartUpload {
             val created = api.createMultipart(create)
             StagedJournal.record(context, created.objectKey, uploadId = created.uploadId)
-            return PartUpload(created.objectKey, created.uploadId, created.bucket, created.partSize, create.sizeBytes)
+            return PartUpload(created.objectKey, created.uploadId, created.bucket, partSizeFor(create.sizeBytes, created.partSize), create.sizeBytes)
         }
 
         override suspend fun put(upload: PartUpload, partNumber: Int, bytes: ByteArray, onSent: (Long) -> Unit): String {
@@ -2104,7 +2104,7 @@ class FieldRepository(
                     { java.io.ByteArrayInputStream(bytes) },
                     { sent, _ -> onSent(sent) }
                 )
-                storageClient.newCall(Request.Builder().url(target).put(body).build()).await().use { response ->
+                storageClient.send(Request.Builder().url(target).put(body).build()).use { response ->
                     if (response.isSuccessful) {
                         return response.header("ETag")
                             ?: throw IllegalStateException("The upload didn't finish. Try again.")
@@ -2799,7 +2799,7 @@ class FieldRepository(
                 val body = StreamingRequestBody(contentLength, mimeType.toMediaType(), openStream, onProgress, digest)
                 val builder = Request.Builder().url(uploadUrl).put(body)
                 headers.forEach { (name, value) -> builder.header(name, value) }
-                storageClient.newCall(builder.build()).await().use { response ->
+                storageClient.send(builder.build()).use { response ->
                     if (response.isSuccessful) return
                     if (response.code < 500) {
                         throw IllegalStateException("The upload didn't finish. Try again.")

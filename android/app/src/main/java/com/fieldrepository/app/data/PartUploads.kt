@@ -13,6 +13,13 @@ import java.util.concurrent.atomic.AtomicLong
 
 const val PART_COMPLETE_RESTART_AFTER = 3
 
+private const val SMALLEST_PART_BYTES = 5L * 1024 * 1024
+
+private const val PARTS_BEFORE_GROWING = 128
+
+fun partSizeFor(sizeBytes: Long, serverPartSize: Long): Long =
+    minOf(serverPartSize, maxOf(SMALLEST_PART_BYTES, (sizeBytes + PARTS_BEFORE_GROWING - 1) / PARTS_BEFORE_GROWING))
+
 object LandedUploads {
     private val landed = AtomicLong()
 
