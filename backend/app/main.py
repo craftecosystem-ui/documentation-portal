@@ -26,7 +26,7 @@ from app.core.idempotency import IdempotencyMiddleware
 from app.core.security import verify_jwt_configuration
 from app.core.validation_errors import install_validation_handler
 from app.release import live_release
-from app.services import aadhaar_fingerprint, usage
+from app.services import aadhaar_fingerprint, slow_requests, usage
 from app.services.app_versions import AppVersionMiddleware
 from app.services.archive.cap import install_handler as install_archive_cap_handler
 from app.services.email_outbox import process_next_email_jobs
@@ -101,6 +101,7 @@ async def lifespan(app: FastAPI):
         )
     db_reconnect_task: asyncio.Task[None] = asyncio.create_task(_keep_db_connected())
     usage_task: asyncio.Task[None] = asyncio.create_task(usage.run_flush_worker())
+    lag_task: asyncio.Task[None] = asyncio.create_task(slow_requests.LOOP_LAG.watch())
     settings = get_settings()
     queue_task: asyncio.Task[None] | None = None
     queue_lock: Any | None = None
@@ -123,6 +124,9 @@ async def lifespan(app: FastAPI):
         usage_task.cancel()
         with suppress(asyncio.CancelledError):
             await usage_task
+        lag_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await lag_task
         with suppress(Exception):
             await usage.flush_all()
         if db_reconnect_task:
@@ -304,6 +308,7 @@ def create_app() -> FastAPI:
     app.add_middleware(AppVersionMiddleware)
     app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(UsageEventMiddleware)
+    app.add_middleware(slow_requests.SlowRequestMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins,

@@ -20,7 +20,7 @@ from app.core.deps import (
     require_professor,
     role_rank,
 )
-from app.core.security import hash_password
+from app.core.security import hash_password, password_work_off_loop
 from app.core.user_fields import public_user
 from app.schemas.users import UserCreate, UserUpdate
 from app.services import credential_links, email_outbox, mailer, signin_role
@@ -223,7 +223,7 @@ async def create_account(
         password = payload.password
     else:
         password = None
-    password_hash = hash_password(password) if password is not None else None
+    password_hash = await password_work_off_loop(hash_password, password) if password is not None else None
     is_master = role == "MASTER_ADMIN"
     now = datetime.now(UTC)
     data: dict[str, Any] = {
@@ -343,7 +343,7 @@ async def update_user(
 
     ends_sessions = False
     if "password" in data:
-        data["passwordHash"] = hash_password(data.pop("password"))
+        data["passwordHash"] = await password_work_off_loop(hash_password, data.pop("password"))
         data.setdefault("mustChangePassword", True)
         ends_sessions = True
     if data.get("mustChangePassword") is True:

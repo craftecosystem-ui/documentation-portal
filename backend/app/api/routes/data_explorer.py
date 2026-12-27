@@ -282,7 +282,7 @@ async def media_transcript(
             doc, _context = await transcript_pipeline.render_doc(media)
             from app.transcription.transcript import render
 
-            content = render.copy_all(doc, "both", timestamps=True)
+            content = await asyncio.to_thread(render.copy_all, doc, "both", timestamps=True)
         except transcript_pipeline.PipelineRefused:
             content = ""
     if not content.strip():

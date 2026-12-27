@@ -22,6 +22,7 @@ from app.core.deps import (
 from app.core.security import (
     create_access_token,
     hash_password,
+    password_work_off_loop,
     verify_password,
     verify_password_or_decoy_off_loop,
 )
@@ -519,10 +520,10 @@ async def set_password(payload: SetPasswordRequest) -> dict[str, bool]:
     if (
         account is not None
         and account.mustChangePassword
-        and verify_password(payload.password, account.passwordHash)
+        and await password_work_off_loop(verify_password, payload.password, account.passwordHash)
     ):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=SAME_PASSWORD_DETAIL)
-    password_hash = hash_password(payload.password)
+    password_hash = await password_work_off_loop(hash_password, payload.password)
     now = datetime.now(UTC)
     await db.user.update(
         where={"id": verdict.user_id},
@@ -646,10 +647,10 @@ async def change_password(
     allowed, _retry = account_credential_attempt(current_user.id)
     if not allowed:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=ACCOUNT_THROTTLED_DETAIL)
-    if not verify_password(payload.currentPassword, current_user.passwordHash):
+    if not await password_work_off_loop(verify_password, payload.currentPassword, current_user.passwordHash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=CURRENT_PASSWORD_WRONG_DETAIL)
     account_credential_refund(current_user.id)
-    if verify_password(payload.newPassword, current_user.passwordHash):
+    if await password_work_off_loop(verify_password, payload.newPassword, current_user.passwordHash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=SAME_PASSWORD_DETAIL)
     updated = await _write_own_password(current_user, payload.newPassword)
     logger.warning("AUDIT password changed by the account itself: user=%s", current_user.id)
@@ -659,7 +660,7 @@ async def change_password(
 
 
 async def _write_own_password(current_user: Any, new_password: str) -> Any:
-    password_hash = hash_password(new_password)
+    password_hash = await password_work_off_loop(hash_password, new_password)
     now = datetime.now(UTC).replace(microsecond=0)
     updated = await db.user.update(
         where={"id": current_user.id},

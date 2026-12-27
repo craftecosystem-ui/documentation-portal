@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import io
 from dataclasses import dataclass
 from typing import Any
@@ -116,9 +117,10 @@ async def export(codebook_id: str, viewer: Any, *, fmt: str) -> ThemeExport:
     fields = await scopes.export_fields(scopes.of(codebook), codebook.title)
     filename = naming.export_filename(fields.pop("entity"), WHAT, fmt, **fields)
     if fmt == "csv":
-        body = _csv(rows)
+        body = await asyncio.to_thread(_csv, rows)
     else:
-        body = build_report_workbook(
-            [{"name": WHAT, "columns": COLUMNS, "rows": rows, "color": SHEET_COLOUR}], codebook.title
+        body = await asyncio.to_thread(
+            build_report_workbook,
+            [{"name": WHAT, "columns": COLUMNS, "rows": rows, "color": SHEET_COLOUR}], codebook.title,
         )
     return ThemeExport(body, filename, MEDIA_TYPES[fmt])
