@@ -390,9 +390,9 @@ far worse than re-uploading one.
 
 | Situation | What happens |
 | --- | --- |
-| File removed from the attach list (`Discard`) | `discardStagedFile` aborts the XHR and `DELETE /media/object`s whatever reached storage |
-| Eager upload failed | the record is marked `error`, the tile offers **Retry**, and the save path re-uploads from scratch after binning the failed attempt's object |
-| Save never happens; user navigates away in the SPA | the owning component unmounts -> `releaseStagedOwner` -> after a 2 s grace (React StrictMode re-runs effects on mount) any object nobody else owns is aborted and deleted |
+| File removed from the attach list (`Discard`) | `discardStagedFile` aborts the XHR and the multipart, and `DELETE /media/object`s whatever reached storage |
+| Eager upload failed | the record is marked `error`, the tile offers **Retry**, and both Retry and the save send only the parts still missing (§3.5); a file of 16 MiB or less goes up again whole |
+| Save never happens; user navigates away in the SPA | the owning component unmounts -> `releaseStagedOwner` -> after a 2 s grace (React StrictMode re-runs effects on mount) any upload nobody else owns is aborted and its landed object deleted; an object the outbox took over is left alone (`wasHandedOver`), and so are the parts of an upload that had already failed, so attaching the file again continues them |
 | Tab closed mid-form | `pagehide` (skipped when `event.persisted`, i.e. bfcache) fires a `keepalive` DELETE per staged object |
 | Tab closed **while bytes are still moving** | `beforeunload` warns the user first; if they leave anyway the object is reclaimed by the sweep below |
 | Browser crash, power loss, keepalive lost | the **journal sweep**: every presigned key is written to `localStorage["field_repo_staged_objects"]` with a timestamp, refreshed by a 60 s heartbeat while the tab still owns it. A key not heart-beaten for 5 minutes is deleted on the next page load and every 5 minutes thereafter. Because a live form keeps heart-beating, the sweeper can never delete an object out from under an open form; because `/media/object` 409s on attached objects, it can never delete a linked one either. |
@@ -643,11 +643,11 @@ transfer (stall watchdog). If it is ever wanted, it should be an explicit, off-b
 "low-bandwidth mode" that transplants the original EXIF onto the resized JPEG and records
 `extraMetadata.downscaledFrom` — never a silent default.
 
-**Handing an eager pre-upload to the outbox.** Android's outbox takes over an eager upload that was
-still running when its record was queued (§2.3). On the web the eager upload keeps its parts in
-memory and is released with the form, so a queued save sends its files from the outbox, which then
-resumes them across reloads. Not built: the web queues a save only when the request could not reach
-the server, which is when the eager transfer has stopped too.
+**Handing a running eager pre-upload to the outbox.** Android's outbox takes over an eager upload
+that was still running when its record was queued (§2.3). The web's outbox takes over one that had
+finished, or had failed with parts sent (§3.5); one still moving at that moment is released with the
+form, and the outbox sends that file from its first byte. Not built: the web queues a save only when
+the request could not reach the server, which is when the eager transfer has stopped too.
 
 **Asking storage which parts it holds before resuming a record file.** The clip outbox asks
 `GET /media/uploads/{clientClipKey}`, which reads the server's upload intent for that clip. Record
