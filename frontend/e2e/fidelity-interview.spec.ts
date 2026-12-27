@@ -17,6 +17,7 @@ import {
   createSession,
   escape,
   fillStartSheet,
+  holdDay,
   holdUploads,
   LALITA,
   lineage,
@@ -74,8 +75,9 @@ function capture(board: string, title: string, run: (page: Page, width: Width, t
 }
 
 capture("WebSessions", "sessions list", async (page, width, theme) => {
-  await boardSession();
-  const finished = await createSession({ artisans: [GROUP[1]] });
+  const date = await holdDay(page);
+  await boardSession({ date });
+  const finished = await createSession({ artisans: [GROUP[1]], date });
   await as().finish(finished.id);
   await page.goto("/questionnaire");
   await expect(page.getByText(S.openToday).first()).toBeVisible({ timeout: 30_000 });
