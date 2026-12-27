@@ -99,7 +99,7 @@ object StorageHttp : Call.Factory {
 
     private fun leaveMetered(unmetered: Network) {
         sending
-            .filter { it.network != unmetered && it.network in metered && it.movable && it.barelyStarted() }
+            .filter { body -> body.network?.let { it != unmetered && it in metered } == true && body.movable && body.barelyStarted() }
             .forEach { it.stop() }
     }
 
