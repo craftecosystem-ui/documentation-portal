@@ -36,16 +36,40 @@ flowchart LR
   style gated fill:#FAEECD,stroke:#CD9200,color:#1E1B2E
 ```
 
-**Corrected 2026-12-28.** As audited on 2026-07-27, the suite was 294 pure cases with no database, no
-test client and no HTTP request, and no workflow ran it. Since then `checks.yml` runs the whole suite
-for backend changes, once without a database and once, in two shards, against a migrated Postgres, and
-modules that import `fastapi.testclient.TestClient` drive real routes. The counts are in
-[REPO_FACTS.md](REPO_FACTS.md). Most routes still have no test that calls them over HTTP.
+**Corrected 2026-12-28.** `checks.yml` runs the whole backend suite without a database on every pull
+request into `main` and on any that touches the backend, and again, in two shards, against a migrated
+Postgres on every pull request into `main`. Modules that import `fastapi.testclient.TestClient` drive
+real routes, though most routes still have no test that calls them over HTTP. The counts are in
+[REPO_FACTS.md](REPO_FACTS.md). The diagram above is drawn for that date; the original one had every
+route, the whole Android app, media upload, the outbox, the queue worker and review actions as
+uncovered, and only `next build` and `compileDebugKotlin` as enforced. The section read:
+
+> **Measured 2026-07-27:** `python -m pytest -q` from `backend/` → **294 passed, 2 warnings, 8.72 s**.
+>
+> The suite is fast because it is entirely **pure**: `backend/tests/conftest.py` does nothing but put
+> the backend root on `sys.path`. There is no database fixture, no test client, no transaction rollback
+> harness. Everything it covers is logic that can be exercised without I/O.
+>
+> That is a real and useful suite, and it is also the shape of the gap. **No test in this repository
+> sends an HTTP request to a route.** The permission matrix is tested at the level of
+> `can_review_record(reviewer, role)`, not at the level of "does `POST /review/product/{id}/approve`
+> actually 403". Both are worth having; only one of them is here.
 
 ### 1.1 A trap in the pytest configuration
 
-**Closed.** `backend/pyproject.toml` used to set `asyncio_mode = "auto"` without `pytest-asyncio`
-installed, so a bare `async def test_…` would have been collected and never run. The line is gone.
+**Closed, read 2026-12-28:** the `asyncio_mode` line is gone from `backend/pyproject.toml`. The section
+read:
+
+> `backend/pyproject.toml` sets `asyncio_mode = "auto"`, but **`pytest-asyncio` is not installed** —
+> pytest reports `PytestConfigWarning: Unknown config option: asyncio_mode` on every run.
+>
+> Today this is harmless: there are **zero** `async def test_` functions, and the eight test files that
+> exercise async code call `asyncio.run(...)` explicitly. But the first person to write a bare
+> `async def test_something()` will get a test that **does not run**, behind a warning that already
+> appears on every run and is therefore already being ignored.
+>
+> **Fix:** either add `pytest-asyncio` to the dev dependencies, or delete the `asyncio_mode` line so the
+> configuration stops promising something it does not deliver. Leaving it is the worst of the three.
 
 ### 1.2 Web end-to-end
 
@@ -231,11 +255,17 @@ From [CI.md](CI.md), restated here because a QA document should say plainly what
 
 | Not gated | Consequence |
 |---|---|
-| ~~**Backend tests**~~ | Gated: `Backend tests` in `checks.yml` runs the suite and both deploys wait for it. |
-| **Web e2e / smoke** | The unit specs and a chosen set of browser specs run on Checks. The others run only by dispatch or by hand. |
-| ~~**Web typecheck / lint as a separate step**~~ | Gated: the `Web typecheck, lint and unit specs` job runs them before any deploy. |
+| ~~**Backend tests**~~ | ~~The 294-case suite is not in any workflow. A commit that breaks it deploys.~~ Gated: `Backend tests` in `checks.yml` runs the suite and both deploys wait for it. |
+| **Web e2e / smoke** | ~~Playwright specs exist and nothing runs them.~~ The unit specs and a chosen set of browser specs run on Checks. The others run only by dispatch or by hand. |
+| ~~**Web typecheck / lint as a separate step**~~ | ~~`next build` fails on TS and ESLint errors, but after the backend has already deployed.~~ Gated: the `Web typecheck, lint and unit specs` job runs them before any deploy. |
 | ~~**Android lint**~~ | Gated since 2026-10-09. It was advisory while one pre-existing error (`PermissionImpliesUnsupportedChromeOsHardware` — `CAMERA` with no matching optional `<uses-feature>`) would have failed every run; the AGP 9.4.1 upgrade fixed it and the other lint errors, and `android-build.yml` now fails on any lint error. |
 | ~~**Android tests**~~ | They exist and run: `android-build.yml` runs `:app:testDebugUnitTest` and, since 2026-10-09, the four vendored engine modules' own suites (ParityTest among them). Instrumented tests run only by dispatch. |
+
+**Done:** `Backend tests` is that job. This section used to end:
+
+> The cheapest real improvement available: add `cd backend && python -m pytest -q` as a job that stage
+> 1 `needs:`. The suite is pure and runs in nine seconds — it needs no database, no secrets, and no
+> services.
 
 ---
 
