@@ -1,14 +1,13 @@
-# Deploying the Field Repository backend + media storage on AWS (free tier)
+# Deploying the Field Repository backend + media storage on AWS
 
-> **Where the box stands on 4 Nov 2026.** The 26.04 rebuild this runbook plans in §10 is done: the
-> API runs on a **t3.medium** (4 GiB since 8 Nov 2026, encrypted gp3) on **Ubuntu 26.04**, instance
+> **Where the box stands on 28 Dec 2026.** The 26.04 rebuild §10 records is done: the API runs on a
+> **t3.medium** (4 GiB since 8 Nov 2026, encrypted gp3) on **Ubuntu 26.04**, instance
 > `i-012eae3e379fbbeac`, reached with `aws ssm start-session` (no standing SSH; the deploy opens port
 > 22 for its own runner and closes it). The interpreter is **upstream CPython 3.15.3** from the pinned
 > python-build-standalone build `20261215` (3.15.2 from 0.0.7), releases are **blue/green** on ports 8000 and
-> 8001 (§13), and the release venv is built on the GitHub runner. The
-> pre-rebuild 24.04 t3.micro was stopped after the cut-over and terminated with its disk on
-> 17 Oct 2026. Sections that describe the 24.04 box, deadsnakes or Python 3.12 and 3.14 are the record
-> of how it got here.
+> 8001 (§13), and the release venv is built on the GitHub runner. The pre-rebuild 24.04 t3.micro was
+> stopped after the cut-over and terminated with its disk on 17 Oct 2026. Dated notes about the 24.04
+> box, deadsnakes or Python 3.12 and 3.14 are the record of how it got here.
 
 Architecture for the cheapest durable setup:
 
@@ -16,7 +15,7 @@ Architecture for the cheapest durable setup:
 |----------------|------------------------|-------------|
 | Database       | **Supabase** (already) | Managed Postgres, already persistent |
 | Object storage | **AWS S3**             | Durable, 11 9's |
-| API server     | **AWS EC2** (t3.micro; t3.small from the 26.04 rebuild, §10) | The only piece you host |
+| API server     | **AWS EC2** (t3.medium) | The only piece you host |
 | Web frontend   | **Vercel** (free) or the same EC2 | — |
 
 Keep the DB on Supabase and media on S3 so the EC2 box is stateless and can be rebuilt anytime
@@ -27,38 +26,37 @@ without data loss.
 ## 1. Which EC2 instance
 
 - **This project: `t3.medium`** (2 vCPU burstable, 4 GiB RAM, *not* free tier), approved by the
-  owner on 2026-11-08; a `t3.small` (2 GiB) from the rebuild onto 26.04 approved on 2026-10-09 (§10). The box running that day is a **`t3.micro`** (1 GiB,
-  free-tier eligible): it runs the FastAPI/uvicorn API and the queue (DB + storage are off-box), but
-  with 122 MB available and 215 MB in swap on 2026-10-09, and a deploy building a venv beside the
-  live one needs more room than that.
-- `t2.micro` is the older free-tier option; `t3.micro` is newer/faster — for a free demo box, pick `t3.micro`.
-- **Do NOT** try to `npm run build` the Next.js frontend on 1 GiB — it OOMs. Either deploy the
-  frontend to **Vercel**, or use a `t3.small` (2 GiB, *not* free) if everything must live on one box.
-- AMI: **Ubuntu Server 26.04 LTS** (Terraform's filter since 2026-10-09; the box running that day is 24.04, see §9). Storage: **30 GiB gp3** (free-tier max), **encrypted** on any box built since 2026-10-09 (the 24.04 box's is not).
+  owner on 2026-11-08 and declared in `infra/terraform/main.tf`. Before it: a `t3.small` (2 GiB) from
+  the rebuild onto 26.04, and until that rebuild a `t3.micro` (1 GiB), which ran the API and the queue
+  with 122 MB available and 215 MB in swap on 2026-10-09.
+- A 1 GiB free-tier type (`t2.micro`, `t3.micro`) fits a cut-down demo only.
+- **Do NOT** try to `npm run build` the Next.js frontend on this box: it goes to **Vercel** (§8.3).
+- AMI: **Ubuntu Server 26.04 LTS** (Terraform's filter, and what the box runs). Storage: **30 GiB
+  gp3**, **encrypted**.
 - Add a **2 GiB swap file** (below) so a hand `pip install` / `prisma generate` doesn't get OOM-killed (the automated deploy runs neither on the box since 2026-10-19, §14).
-
-> The "Free tier eligible" badge on larger types (m7i-flex.large etc.) refers to the new account
-> credits plan, not the classic 750-hour free tier. For a genuinely free box, choose `t3.micro`.
 
 ---
 
 ## 2. Launch + network
 
-1. **Launch instance** → Ubuntu 26.04, `t3.small` (§1), new key pair (download the `.pem`), and
-   *Advanced → Storage → Encrypted*. For this project's own box, §10 is the exact launch.
+1. **Launch instance** → Ubuntu 26.04, `t3.medium` (§1), new key pair (download the `.pem`), and
+   *Advanced → Storage → Encrypted*. For this project's own box, §10 has the launch call.
 2. **Elastic IP**: Allocate one and **associate it** with the instance. This gives a *stable* public
    IP (DHCP-style changes were exactly the LAN problem earlier — don't repeat it in the cloud).
-3. **Security group (inbound rules):**
-   - `22/tcp` SSH — **source: My IP** only.
-   - `8000/tcp` API — source `0.0.0.0/0` for a quick demo (or restrict to your IP). If you put nginx
-     in front, open `80`/`443` instead and keep 8000 internal.
+3. **Security group (inbound rules):** `80/tcp` from the AWS-managed prefix list
+   `com.amazonaws.global.cloudfront.origin-facing` only, and nothing else. nginx listens on 80 and
+   proxies to uvicorn on loopback; 8000 and 8001 are never opened, and the box answers nobody but
+   CloudFront ([docs/INFRA_ORIGIN_LOCK.md](../docs/INFRA_ORIGIN_LOCK.md)).
+4. **Shell access** is `aws ssm start-session --target <INSTANCE_ID>`, which needs an instance profile
+   with `AmazonSSMManagedInstanceCore`. There is no standing rule for port 22: the deploy opens it for
+   its own runner's address and closes it again.
 
 ---
 
 ## 3. Provision the box
 
 ```bash
-ssh -i your-key.pem ubuntu@<ELASTIC_IP>
+aws ssm start-session --target <INSTANCE_ID>   # then: sudo -iu ubuntu
 
 # swap (protects a small box during installs)
 sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
@@ -69,7 +67,7 @@ git clone <YOUR_REPO_URL> app && cd app/backend
 # The interpreter, exactly as a new box gets it: upstream CPython from the pinned, checksummed
 # python-build-standalone build (§9), NOT apt's python3.14. The last block of user_data.sh is
 # self-contained: it downloads the pin, refuses a wrong SHA-256, and unpacks into /opt/cpython.
-sed -n "/^# --- The API's interpreter/,\$p" ../infra/terraform/user_data.sh | sudo bash -euo pipefail
+sed -n '/^cpython=/,$p' ../infra/terraform/user_data.sh | sudo bash -euo pipefail
 /opt/cpython/3.15.3+20261215/bin/python3.15 -m venv .venv   # the directory that block printed; by hand
                                                            # a plain .venv, the deploy builds its own (§9)
 ./.venv/bin/python -m pip install -r requirements.lock && ./.venv/bin/python -m pip install --no-deps -e .
@@ -81,7 +79,7 @@ Create `backend/.env` (see template in section 5).
 Smoke test, then run as a service:
 
 ```bash
-./.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000   # Ctrl-C after /health works
+./.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000   # Ctrl-C after /health works
 ```
 
 ### systemd units (keep it running + restart on reboot)
@@ -105,7 +103,10 @@ EnvironmentFile=/home/ubuntu/app/slots/%i/backend/.env
 # SIGKILL/orphaned-Prisma-engine 500 outage (commit 44923bc); the media queue runs in its own
 # service below, so the web process must have MEDIA_QUEUE_WORKER_ENABLED=false.
 Environment=MEDIA_QUEUE_WORKER_ENABLED=false
-ExecStart=/home/ubuntu/app/slots/%i/backend/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port %i --workers 1
+Environment=MALLOC_ARENA_MAX=2
+ExecStart=/home/ubuntu/app/slots/%i/backend/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port %i --workers 1 --no-proxy-headers
+MemoryAccounting=yes
+MemoryMax=2400M
 Restart=always
 RestartSec=10
 KillMode=control-group
@@ -131,7 +132,11 @@ After=network.target
 User=ubuntu
 WorkingDirectory=/home/ubuntu/app/backend
 EnvironmentFile=/home/ubuntu/app/backend/.env
+Environment=MALLOC_ARENA_MAX=2
 ExecStart=/home/ubuntu/app/backend/.venv/bin/python -m app.worker
+MemoryAccounting=yes
+MemoryHigh=1000M
+MemoryMax=1200M
 KillMode=control-group
 Restart=always
 RestartSec=10
@@ -150,46 +155,57 @@ curl http://localhost:8000/health
 
 ## 4. S3 bucket
 
-1. **Create bucket** (globally-unique name), in the **same region** as `AWS_REGION`.
-2. **Public read for media** (simplest so the app can show images/audio/video by URL):
-   - Bucket → Permissions → **uncheck "Block all public access"**.
-   - Add this bucket policy (read-only GET on the `media/` prefix; uploads stay private via presign):
-     ```json
-     {
-       "Version": "2012-10-17",
-       "Statement": [{
-         "Sid": "PublicReadMedia",
-         "Effect": "Allow",
-         "Principal": "*",
-         "Action": "s3:GetObject",
-         "Resource": "arn:aws:s3:::YOUR_BUCKET/media/*"
-       }]
-     }
-     ```
-   - (More locked-down alternative: keep private and serve via presigned GET URLs — needs a small code
-     addition; ask if you want it.)
-3. **CORS** (needed for the **web** browser's presigned PUT/GET; the Android app uses OkHttp and is
-   unaffected). Bucket → Permissions → CORS:
+The bucket is **private**, and Terraform (§8.1) creates it that way: `infra/terraform/main.tf` holds
+the bucket, its policy, CORS and lifecycle rules, and `infra/terraform/media_cdn.tf` the CloudFront
+distribution that reads it. By hand, the same result is:
+
+1. **Create bucket** (globally-unique name), in the **same region** as `AWS_REGION`, with versioning on.
+2. **Leave "Block all public access" on**, all four settings. No statement in the bucket policy lets
+   the public read anything, and no object has a public address. The policy of this deployment's
+   bucket (`fieldrepo-media-626159998512`) has three statements: CloudFront's media distribution may
+   `s3:GetObject` through its origin access control, and only that distribution
+   (`AWS:SourceArn`); CloudFront may never touch `backups/*` or `tfstate/*`; and neither may the API's
+   own IAM user.
+3. **How a browser or a phone reads a file.** The API checks the caller's permission, then puts a
+   signed address in the media `url` (`MEDIA_PRESIGNED_READS`, on by default), good for 900 seconds
+   (`MEDIA_PRESIGNED_READ_TTL_SECONDS`). With `MEDIA_CDN_ENABLED=true`, which is what production runs,
+   it is a CloudFront signed URL on the media distribution; with it off, or with any of its three
+   settings missing, it is an S3 presigned GET for the same time. Setting `MEDIA_PRESIGNED_READS=false`
+   returns plain object addresses, which this bucket refuses. The variables are in
+   [docs/ENVIRONMENT.md](../docs/ENVIRONMENT.md) and the caching rules in [docs/CDN.md](../docs/CDN.md).
+4. **CORS** (needed for the **web** browser's presigned PUT/GET; the Android app uses OkHttp and is
+   unaffected). `ETag` must be exposed, or a multipart upload from the browser cannot be completed.
+   Bucket → Permissions → CORS:
    ```json
    [{
      "AllowedHeaders": ["*"],
      "AllowedMethods": ["PUT", "GET", "HEAD"],
      "AllowedOrigins": ["https://your-frontend-domain"],
-     "ExposeHeaders": ["ETag"]
+     "ExposeHeaders": ["ETag"],
+     "MaxAgeSeconds": 3000
    }]
    ```
-4. **IAM user** (programmatic access) with this policy, then create an access key:
+5. **IAM user** (programmatic access) for the API, scoped to the prefixes it writes, then an access
+   key for it. This is the `fieldrepo-media-s3` policy in `main.tf`; `backups/`, `tfstate/` and the rest of
+   the bucket are out of its reach:
    ```json
    {
      "Version": "2012-10-17",
-     "Statement": [{
-       "Effect": "Allow",
+     "Statement": [
+     { "Sid": "AppMediaObjects", "Effect": "Allow",
+       "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject", "s3:AbortMultipartUpload"],
+       "Resource": "arn:aws:s3:::YOUR_BUCKET/media/*" },
+     { "Sid": "AppThumbnails", "Effect": "Allow",
+       "Action": ["s3:PutObject", "s3:GetObject"],
+       "Resource": "arn:aws:s3:::YOUR_BUCKET/thumbnails/*" },
+     { "Sid": "FieldVoiceCopies", "Effect": "Allow",
        "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
-       "Resource": "arn:aws:s3:::YOUR_BUCKET/*"
-     }]
+       "Resource": "arn:aws:s3:::YOUR_BUCKET/field-voices/*" }
+     ]
    }
    ```
-   (`DeleteObject` is required for the cancel-staged-upload cleanup.)
+   (`DeleteObject` is required for the cancel-staged-upload cleanup, and `AbortMultipartUpload` for a
+   cancelled large upload.)
 
 ---
 
@@ -210,14 +226,15 @@ MASTER_ADMIN_EMAIL=you@example.com
 # DEFAULT_SIGNUP_ROLE=CROWDSOURCE_VOLUNTEER  # tier for brand-new Google sign-ins
 
 # Real S3 — leave AWS_S3_ENDPOINT UNSET so boto3 talks to AWS (it was localhost:9000 for MinIO).
-# Use the DUAL-STACK public base URL so media loads on IPv6-only mobile networks.
+# The base URL (dual-stack) builds the address recorded with a file. The bucket is private, so what a
+# client is given is signed: see section 4, and MEDIA_PRESIGNED_READS and MEDIA_CDN_* in docs/ENVIRONMENT.md.
 AWS_ACCESS_KEY_ID=AKIA...
 AWS_SECRET_ACCESS_KEY=...
 AWS_REGION=ap-south-1
 AWS_S3_BUCKET=your-bucket
 AWS_S3_PUBLIC_BASE_URL=https://your-bucket.s3.dualstack.ap-south-1.amazonaws.com
 
-# Speech-to-text provider chain (any subset; priority: ElevenLabs -> Deepgram -> Whisper).
+# Speech-to-text provider chain (any subset; priority: ElevenLabs -> Deepgram -> Whisper -> Muse).
 # OPENAI_API_KEY also powers transcript refinement/translation.
 ELEVENLABS_API_KEY=...
 DEEPGRAM_API_KEY=...
@@ -236,7 +253,13 @@ MEDIA_QUEUE_WORKER_ENABLED=false
 # MAIL_SES_REGION=ap-south-1
 
 BACKEND_CORS_ORIGINS=https://your-frontend-domain
+# Required in production: the origin every set-password and invite link is built on.
+NEXT_PUBLIC_APP_URL=https://your-frontend-domain
 ```
+
+On this deployment those two values do not come from the template: `.github/workflows/deploy-backend.yml`
+pins both on every deploy: the link origin to `https://field-repository.vercel.app`, and the CORS list to
+that origin plus `http://localhost:3000`.
 
 Do **not** commit `.env`. Presigned PUTs use SigV4 (already configured in `services/s3.py`), so any
 region works.
@@ -261,9 +284,11 @@ region works.
 
 ---
 
-## 7. (Optional) HTTPS
+## 7. (Optional) HTTPS without CloudFront
 
-Put nginx in front of uvicorn and run certbot:
+This deployment does not use this section: CloudFront terminates TLS in front of nginx and is the only
+thing the security group lets in. A box of your own with no CDN needs 80 and 443 open instead, nginx in
+front of uvicorn, and certbot:
 
 ```bash
 sudo apt install -y nginx certbot python3-certbot-nginx
@@ -282,29 +307,18 @@ Everything below is codified in the repo so the only manual inputs are credentia
 
 ### 8.1 Provision with Terraform (`infra/terraform/`)
 
-Creates the **S3 bucket** (public-read `media/*` + CORS), an **IAM user** with
-`PutObject/GetObject/DeleteObject` and a fresh **access key**, and an EC2 box (**t3.small** with an
-**encrypted** gp3 root since 2026-10-09; the box running that day is a t3.micro, §10) with an
-**Elastic IP**, a 2 GiB swap file, **nginx** (reverse proxy on 80,
-so ports 8000 and 8001 are never exposed) and **ffmpeg** (needed for Whisper long-audio
-chunking), **upstream CPython 3.14.8** (a pinned, checksummed python-build-standalone build under
-`/opt/cpython`, not apt's; §9), plus the `fieldrepo-api@` template
+Creates the **S3 bucket** (private, with CORS, versioning and lifecycle rules, §4), the **CloudFront
+media distribution** that reads it, an **IAM user** scoped to the API's prefixes (its access key is made
+by hand, below), and an EC2 box (**t3.medium**, encrypted gp3 root) with an **Elastic IP**, a 2 GiB swap
+file, **nginx** (reverse proxy on 80, open to CloudFront only, so ports 8000 and 8001 are never exposed),
+**ffmpeg** (needed for Whisper long-audio chunking) and **upstream CPython 3.15.3** (a pinned, checksummed
+python-build-standalone build under `/opt/cpython`, not apt's; §9), plus the `fieldrepo-api@` template
 and the `fieldrepo-queue` systemd units (§13). The DB stays on Supabase.
 
-> **Changing the AMI filter, the instance type or the root volume's encryption replaces the instance
-> on the next `apply`.** `main.tf` moved from the
-> 24.04 (noble) filter to 26.04 (resolute) on 2026-10-09 without anything being applied, and the box
-> running that day is still the noble one; the t3.small and the encrypted root followed the same
-> evening, also unapplied. The approved rebuild is done with the AWS CLI instead, blue/green: §10 has
-> the exact launch (written before this module had state; it has since 2026-10-18, see below). Either way it is a production rebuild —
-> the box is stateless and the Elastic IP is reattached — so do it after a
-> deploy has run the API on the pinned interpreter (§9), and re-create nginx/TLS and the `.env` afterwards.
-> A read-only `terraform plan` against the live resources on 2026-10-09 (import blocks in a scratch
-> copy; this repository holds no state) showed exactly that: `aws_instance.api` replaced for the
-> AMI, the Elastic IP re-associated, and the bucket, its policy, CORS, lifecycle and public-access
-> block, the IAM user and its policy, and the security group all matching this code with no change.
-> It also showed the box's SSM instance profile (`fieldrepo-ssm`, made by hand) missing from the
-> code, which would have left a rebuilt box unreachable over SSM; `main.tf` names it now.
+> **What replaces the instance on an `apply`.** `aws_instance.api` ignores a newer Ubuntu image and an
+> edited `user_data.sh`, so neither touches the running box. Changing the instance type stops and starts
+> it, and changing the root volume's encryption **replaces** it, with nothing in the code to refuse
+> that: read the plan. A rebuild is done blue/green instead (§10).
 
 > Terraform/AWS auth needs an **IAM access key pair**, not the console
 > email+password. Create an IAM admin user in the console first, then:
@@ -312,9 +326,9 @@ and the `fieldrepo-queue` systemd units (§13). The DB stays on Supabase.
 
 **Since 2026-10-18 the live account is in Terraform state**, in S3 at
 `s3://fieldrepo-media-626159998512/tfstate/documentation-portal.tfstate` (S3-native locking), the same
-pattern as designer-portal. `infra/terraform/imports.tf` adopted all 27 live resources; the apply read
-"27 imported, 0 added, 0 changed, 0 destroyed" and the next plan "No changes". `fieldrepo.auto.tfvars`
-(committed) supplies the names, so no `-var` flags:
+pattern as designer-portal. `infra/terraform/imports.tf` adopted the 27 resources that were live that
+day; the apply read "27 imported, 0 added, 0 changed, 0 destroyed" and the next plan "No changes".
+`fieldrepo.auto.tfvars` (committed) supplies the names, so no `-var` flags:
 
 `.gitattributes` pins the Terraform files to LF, but git applies that only when it writes a file, so an existing
 Windows checkout keeps CRLF after a pull, and a plan then replaces `aws_cloudfront_public_key.media` (the key
@@ -354,8 +368,12 @@ does not have it yet, ships the venv only when the box does not already have it 
 | `EC2_HOST` | the Elastic IP (`terraform output api_public_ip`) |
 | `EC2_SSH_KEY` | the **private** `.pem` contents for the EC2 key pair |
 | `BACKEND_ENV` | the entire `backend/.env` file (template in §5, with the Terraform S3 values) |
+| `DATABASE_URL` | the session-pooler DSN; the deploy pins it into the release `.env`, refuses to run without it, and the nightly backup reads it |
 | `DEPLOY_SG_AWS_ACCESS_KEY_ID`, `DEPLOY_SG_AWS_SECRET_ACCESS_KEY` | an access key for IAM user `fieldrepo-ci-sg`, which may only add and remove rules on the API's security group: the deploy opens port 22 for its own runner and closes it again |
 | `DEPLOY_SG_ID` | that security group, `sg-0a3ffc8a00c9246f1` |
+
+The deploy pins more keys from secrets of their own; the full list of secrets is
+[docs/CI.md](../docs/CI.md) §2.
 
 The `.env` is piped to the server over the SSH tunnel — it is never written to
 the workflow logs or a command line.
@@ -366,8 +384,9 @@ the workflow logs or a command line.
 > troubleshooting — is **[docs/DEPLOYMENT_VERCEL.md](../docs/DEPLOYMENT_VERCEL.md)**. The summary
 > below is what matters from the backend's point of view.
 
-The Vercel project is linked to this GitHub repo (same account), so each push to
-`main` auto-deploys. In the Vercel project settings:
+The Vercel project is **not linked** to GitHub: `.github/workflows/deploy-frontend.yml` publishes it
+after the backend deploys, so the site never calls an endpoint the box does not have yet
+([docs/CI.md](../docs/CI.md) §1). In the Vercel project settings:
 
 - **Root Directory:** `frontend` (this is a monorepo; `frontend/vercel.json` pins the Next.js
   framework, `npm ci` install and `next build`). Leaving it at the repo root fails the build with
@@ -382,48 +401,25 @@ The Vercel project is linked to this GitHub repo (same account), so each push to
 - **Redeploy after any env change.** `NEXT_PUBLIC_*` values are inlined into the bundle at build
   time, so editing them in the dashboard changes nothing until a fresh build runs (redeploy with
   the build cache disabled).
-- **Mixed content:** an HTTPS Vercel page cannot call an HTTP API — browsers block it. The API is now
+- **Mixed content:** an HTTPS Vercel page cannot call an HTTP API — browsers block it. The API is
   fronted by **CloudFront over HTTPS** (`https://d2b34i3e92al6i.cloudfront.net`, dual-stack), so use
-  that `https://…` value above and the block is gone. (Hitting the raw EC2 origin over `http://…`
-  would still be blocked.) The Android app talks to the same CloudFront URL.
+  that `https://…` value above and the block is gone. (The raw EC2 origin answers nobody but
+  CloudFront.) The Android app talks to the same CloudFront URL.
 - **Google sign-in:** add the Vercel origin to the Google OAuth web client's *Authorized JavaScript
   origins*, or the GSI button returns 403.
-- Add the resulting Vercel URL to `BACKEND_CORS_ORIGINS` (in `BACKEND_ENV`) and to
-  the bucket's `cors_allowed_origins` Terraform var. Both take **exact** origins — scheme + host,
-  no trailing slash, no wildcards — so preview deployments (per-deployment hostnames) are not
-  covered by the production entry.
+- Add the resulting Vercel URL to `BACKEND_CORS_ORIGINS` and to the bucket's `cors_allowed_origins`
+  Terraform var. On this deployment the first lives in the pin step of
+  `.github/workflows/deploy-backend.yml`, not in `BACKEND_ENV`, which that step overrides. Both take
+  **exact** origins — scheme + host, no trailing slash, no wildcards — so preview deployments
+  (per-deployment hostnames) are not covered by the production entry.
 
-### 8.4 Point the Android app at the box
+### 8.4 Point the Android app at the API
 
-`android/local.properties` → `apiBaseUrl=http://<EC2_HOST>/api/` (port 80 via
-nginx — no `:8000`), then `./gradlew.bat :app:assembleDebug` and reinstall.
+`android/local.properties` → `apiBaseUrl=https://d2b34i3e92al6i.cloudfront.net/api/`, then
+`./gradlew.bat :app:assembleDebug` and reinstall. It has to be the CloudFront address: the app refuses
+cleartext (§6), and the box answers CloudFront only (§2).
 
 ### 8.5 ffmpeg note
-
-### 11.2 Standard values: phone, gender, language, tool material (convergence point 10)
-
-The release that adds `phoneCountryCode` and `materialFamily` checks new values against the shared
-lists (`backend/app/data/standard_values.json`, the same file in both portals). Rows saved before it
-keep their old spellings until this runs: phones become digits plus a country code (`+91` when none
-is given), genders take their list label, interview languages their standard code (`Bangla` and
-`Bengali` become `bn`), and a tool's material family is set where its free `material` text names
-exactly one family. A tool's tradition held under a retired code takes the owner's wording (`MODERN`
-becomes `CONTEMPORARY`, "Contemporary"; `HYBRID` becomes `TRANSITIONAL`, "Transitional (Hybrid)"),
-and the report lists each old value with what it becomes. Crafts with no shared code are listed with candidate codes for the owner; the
-script never writes a craft code. Writes leave `updatedAt` alone, so no offline edit conflicts.
-
-**The owner reads the dry-run report and approves it before `--apply`.**
-
-```bash
-cd /home/ubuntu/app/backend
-.venv/bin/python scripts/standardise_values.py --report-dir /tmp   # dry run: counts, every unmappable value, craft proposal
-.venv/bin/python scripts/standardise_values.py --apply              # only after the owner approves the report
-.venv/bin/python scripts/standardise_values.py                      # again: expect 0 to change
-```
-
-The report file is named `FieldRepository_Database_<date>_<time>_Standard-Values_Report.json`. A value no
-list entry matches is left as it is and listed with its row ids; phone numbers print with their last
-four digits only (`--show-values` prints them in full; the JSON report holds them in full).
 
 The long-audio Whisper chunking (`pydub`) needs the **ffmpeg** binary. Terraform's
 `user_data.sh` installs it (`apt-get install -y ffmpeg`). If you provision a box
@@ -434,34 +430,31 @@ a single-shot transcription attempt.
 
 ## 9. The interpreter, and the venv the deploy builds
 
-Since 2026-10-09 the API runs on **upstream CPython 3.14.8**, the exact release CI tests on
-(`checks.yml` pins the same version), from a venv built from `backend/requirements.lock`. Before that
-day the box ran Python 3.12 from a venv created once on 2026-06-17 and never rebuilt, because the
-deploy only created `.venv` when it was missing and `pip install -e .` never upgrades what is already
-installed: production sat on June's versions, security advisories included, while CI tested whatever
-the index offered that day. The first fix, that morning, took `python3.14` from apt — deadsnakes'
-3.14.8 on 24.04, Ubuntu's own 3.14.4 on 26.04, two different interpreters — and the same evening the
-owner chose upstream 3.14.8 on both. apt is no longer where the API's Python comes from.
+The API runs on **upstream CPython 3.15.3**, the exact release CI tests on (`checks.yml` pins the same
+version), from a venv built from `backend/requirements.lock`. It has run a pinned upstream build since
+2026-10-09, 3.14.8 at first. Before that day the box ran Python 3.12 from a venv created once on
+2026-06-17 and never rebuilt, because the deploy only created `.venv` when it was missing and `pip
+install -e .` never upgrades what is already installed: production sat on June's versions, security
+advisories included, while CI tested whatever the index offered that day. The first fix, that morning,
+took `python3.14` from apt — deadsnakes' 3.14.8 on 24.04, Ubuntu's own 3.14.4 on 26.04, two different
+interpreters — and the same evening the owner chose upstream 3.14.8 on both. apt is no longer where
+the API's Python comes from.
 
 **Where it comes from.** [python-build-standalone](https://github.com/astral-sh/python-build-standalone),
-Astral's relocatable CPython builds (the ones `uv python install` fetches): release `20261009`, the
-newest carrying 3.14.8 on 2026-10-09 (published at 16:38 UTC that day; `20261003` and `20261001` carry
-3.14.8 too, and `20261009` adds expat 2.9.0 and libffi 3.8.0 to it); asset
-`cpython-3.14.8+20261009-x86_64-unknown-linux-gnu-install_only.tar.gz`; SHA-256
-`83f9cb480b702548c592443f86209cf0fc03448d90692df257f095c01791dccc`, that release's `SHA256SUMS`
-line, which matched GitHub's own digest for the asset, a download hashed by hand, and the
-Sigstore-signed build provenance the project attaches to it (*Moving the pin*, below). The x86_64
-linux-gnu build needs nothing from the box but glibc: OpenSSL (3.5.9), SQLite (3.53.1), expat, xz,
-libffi and zlib are built in, so the 24.04 box (system OpenSSL 3.0.13) and a 26.04 one (OpenSSL 3.5,
-sudo-rs, uutils coreutils, no `python3.12`) run the same bytes. The pin is four lines in
-`deploy-backend.yml`'s build step and the same four at the end of `infra/terraform/user_data.sh`;
-keep those two and `checks.yml`'s `python-version` in step by hand, since no test compares them.
-**Why not 3.15:** 3.15.0 reached python.org on 2026-10-09 and python-build-standalone
+Astral's relocatable CPython builds (the ones `uv python install` fetches): release `20261215`, asset
+`cpython-3.15.3+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz`, SHA-256
+`77d546b24ce1aa47a12680ce41ed6daab65f55777fe56de6592a1bab71dbe49f`, checked against that release's
+`SHA256SUMS` and the Sigstore-signed build provenance the project attaches to it (*Moving the pin*,
+below). The x86_64 linux-gnu build needs nothing from the box but glibc: OpenSSL, SQLite, expat, xz,
+libffi and zlib are built in. The pin is four lines in `deploy-backend.yml`'s build step and the same
+four at the end of `infra/terraform/user_data.sh`; keep those two and `checks.yml`'s `python-version`
+in step by hand, since no test compares them. The first pin, on 2026-10-09, was 3.14.8 from release
+`20261009`.
+**Why the first pin was not 3.15:** 3.15.0 reached python.org on 2026-10-09 and python-build-standalone
 shipped it that evening (`20261009`), but setup-python's manifest (what CI installs from) stopped at
 3.15.0rc3, the official Docker image had only `3.15-rc` tags, the lock's `httptools` 0.8.0 and
-`PyYAML` 6.0.3 had no cp315 wheels, and `prisma-client-py` 0.15.0 classifies itself only up to 3.12
-— the build step's comment kept that list next to the pin until the 0.0.10 comment strip; the box
-has run 3.15 since 0.0.7 and pins 3.15.3 now.
+`PyYAML` 6.0.3 had no cp315 wheels, and `prisma-client-py` 0.15.0 classifies itself only up to 3.12.
+The box has run 3.15 since 0.0.7.
 
 **How it is installed** — by the deploy's build step whenever the box lacks it, and by
 `user_data.sh` on a new box, the same way: downloaded, then hashed as root inside a root-only staging
@@ -489,32 +482,15 @@ but glibc (`ldd`: libc, libm, libpthread, libdl, librt, libutil).
 | Path | What it is |
 |---|---|
 | `/opt/cpython/3.15.3+20261215` | The interpreter, owned by root, its standard library's bytecode compiled at install. Never changed in place: a new pin is a new directory beside it. A deploy deletes one only after a healthy restart, and only when no venv under `venvs/` or `slots/<port>/venv` runs on it. |
-| `/home/ubuntu/app/venvs/cpython-3.15.3+20261215-<16 hex>` | One venv per interpreter build and lock: the hex is the start of the lock's SHA-256. `.complete` inside it is written last (`python -VV`, then the interpreter's path); a directory without it is a build that did not finish and is rebuilt. A venv whose `bin/python` does not resolve to the pinned interpreter is refused, never reused. Owned by `ubuntu`, like everything under `/home/ubuntu/app`. |
+| `/home/ubuntu/app/venvs/cpython-3.15.3+20261215-<16 hex>-<12 hex>` | One venv per interpreter build, lock and schema: the first hex is the start of the lock's SHA-256, the second the start of `schema.prisma`'s. `.complete` inside it is written last (`python -VV`, then the interpreter's path); a directory without it is a build that did not finish and is rebuilt. A venv whose `bin/python` does not resolve to the pinned interpreter is refused, never reused. Owned by `ubuntu`, like everything under `/home/ubuntu/app`. |
 | `/home/ubuntu/app/slots/<port>/venv` | That port's own `cp -a` of the `venvs/` venv above, made by each release to that port, with its scripts' paths rewritten to the copy, and its own `.complete`. Since 2026-10-19 nothing is installed or generated into either: the runner built the `venvs/` one with its Prisma client, and its name carries the schema's hash (§14). |
 | `/home/ubuntu/app/backend/.venv` | A **symlink** to the live port's `slots/<port>/venv` (`/home/ubuntu/app/backend` is itself a link to the live port's tree, §13). The units run `.venv/bin/python`, so they never change when the venv does. |
-| `/home/ubuntu/app/venvs/py3.14-<16 hex>` | 24.04 box only: the venv the apt-based deploy built on the morning of 2026-10-09, on deadsnakes' `/usr/bin/python3.14`. The first deploy on the pinned interpreter switches away from it and names it in `venv-previous`, which keeps it until a later deploy moves on. |
-| `/home/ubuntu/app/venvs/py3.12-legacy` | 24.04 box only: the 3.12 venv every deploy before 2026-10-09 built in place, moved aside by the first 3.14 deploy and kept for rollback. |
 | `/home/ubuntu/app/venv-wanted`, `venv-previous` | The venv the last deploy built or chose, and the one `.venv` pointed at before it. |
 | `/home/ubuntu/.cache/prisma-python/nodeenv` | A symlink to `nodeenv-<version>`, the Node the Prisma CLI runs on, pinned in the deploy by `NODE_PIN` in `backend/deploy/blue_green.sh` (26.15.1 now, 26.11.1 on 2026-10-09; it had been 26.3.0, downloaded once and never refreshed). |
 
-**On 24.04 and on 26.04:**
-
-| | 24.04 (noble): the box running on 2026-10-09 | 26.04 (resolute): the approved rebuild (§10) |
-|---|---|---|
-| The API's interpreter | `/opt/cpython/3.14.8+20261009`, installed by the first deploy after this change | the same, installed by `user_data.sh` at first boot (or by the first deploy, if first boot could not fetch it) |
-| apt's `python3.14` | deadsnakes' 3.14.8, left installed, PPA and all: the rollback venv runs on it. Nothing upgrades it any more | Ubuntu's 3.14.4, the system `python3`: untouched, and not used by the API |
-| `python3.12` | installed (the system Python); `py3.12-legacy` runs on it | absent |
-| `libatomic1` (Node 26 links it) | installed | in the cloud image already (Canonical's manifest lists it); `user_data.sh` names it too, and the deploy installs it whenever it is missing |
-
-**The deadsnakes PPA on the 24.04 box: left in place, harmless, until the box goes.** Nothing adds it
-any more and nothing removes it, because two rollback paths need its `python3.14`: `venv-previous`
-(deadsnakes' venv, after the first deploy on the pinned interpreter) and a redeploy of an apt-era
-commit (*Going back*, below). Nothing upgrades that interpreter now, which is harmless for one that
-nothing runs on until somebody rolls back. The rebuild onto 26.04 retires the box, PPA and all. To
-remove it before that, once no venv resolves to it (`readlink -f /home/ubuntu/app/venvs/*/bin/python`
-lists none under `/usr/bin/python3.14`) and no apt-era commit will be deployed again:
-`sudo rm /etc/apt/sources.list.d/deadsnakes-ubuntu-ppa-noble.sources && sudo apt-get update`, then
-purge deadsnakes' `python3.14` packages (`dpkg -l | grep 3.14` lists them).
+The 24.04 box that was replaced also kept two older venvs for rollback (`py3.14-*`, on the deadsnakes
+PPA's `python3.14`, and `py3.12-legacy`) and the PPA itself. They went with that box; on 26.04 there is
+no PPA, no `python3.12`, and Ubuntu's own `python3.14` is the system `python3`, which the API does not use.
 
 **Moving the pin** (a newer build, or a newer CPython patch):
 
@@ -527,18 +503,19 @@ purge deadsnakes' `python3.14` packages (`dpkg -l | grep 3.14` lists them).
    to every asset. That last one is the check that does not come from the same release page as the
    asset: `20261215`'s asset passed it on 2026-12-24.
 3. Change the four lines in `deploy-backend.yml`'s build step and at the end of
-   `infra/terraform/user_data.sh`, the asset id in `deploy-backend.yml`'s two fallback downloads
-   (`.assets[] | select(.name=="<asset>") | .id`), and `python-version` in `checks.yml`, and read
-   them back to see they name the same build.
+   `infra/terraform/user_data.sh`, the asset id in `deploy-backend.yml`'s two fallback downloads (the
+   number after `releases/assets/`; `.assets[] | select(.name=="<asset>") | .id` in that release's API
+   answer), and `python-version` in `checks.yml`, and read them back to see they name the same build.
 4. The next deploy installs the new build beside the old one, builds a venv on it (a new name, so the
    old venv is never reused), switches, and keeps the old venv as `venv-previous` — and with it the old
    interpreter, until a later deploy no longer needs either.
 
 **Missing is installed; nothing is upgraded in place.** The interpreter and `libatomic1` (what the
-official Node 26 binary the Prisma CLI runs on links against; the live box and the 26.04 cloud image
-have it, a minimal image does not) are installed when missing, or the step fails. A different interpreter only ever arrives as a new pin
-in a commit, never as an apt upgrade in the middle of a deploy, so apt runs only for `libatomic1`,
-with needrestart's hook suspended so an upgraded library cannot restart the API mid-deploy.
+official Node 26 binary the Prisma CLI runs on links against; the 26.04 cloud image has it, a minimal
+image does not) are installed when missing, or the step fails. A different interpreter only ever
+arrives as a new pin in a commit, never as an apt upgrade in the middle of a deploy, so apt runs only
+for `libatomic1`, with needrestart's hook suspended so an upgraded library cannot restart the API
+mid-deploy.
 
 **Proved in containers on 2026-10-09**, on the scripts as committed: the deploy's four remote scripts,
 extracted verbatim from `deploy-backend.yml` and piped to `bash -s` as `ubuntu` the way the runner's
@@ -574,12 +551,10 @@ as `ubuntu` beside `postgres:17`:
   else in place and failed last, leaving a staging directory; the first deploy saw cloud-init's
   error, carried on, cleaned up, installed the pin itself through sudo-rs and brought the API up on
   it, directly and through nginx.
-* **The health poll is the weak point, and it is not new.** On a host loaded by other jobs, the API
-  took 80 s and once over 140 s to answer `/health` after a restart, on deadsnakes and on the pinned
-  build alike, and the deploy's 40 × 2 s poll then failed the job while the API came up anyway
-  (the 2026-09-17 thrashing measurement says the same of the t3.micro). A red deploy whose log ends
-  `service did not become healthy` is to be checked against `/health/ready` before it is called an
-  outage.
+* **The health poll was the weak point.** On a host loaded by other jobs, the API took 80 s and once
+  over 140 s to answer `/health` after a restart, on deadsnakes and on the pinned build alike, and the
+  40 × 2 s poll of that day's deploy then failed the job while the API came up anyway. Since
+  2026-10-19 a release waits up to ten minutes, with the old port still serving (§13).
 * On both releases every top-level module of every package in the lock imported in the new venv,
   with `ssl` verifying `https://pypi.org`, `sqlite3` (FTS5), `lzma`, `pyexpat` and botocore's parser,
   `ctypes` calling back into Python through libffi, `cffi`, `uvloop`, `pydantic-core`,
@@ -589,61 +564,20 @@ as `ubuntu` beside `postgres:17`:
   `cloud-init status` that blocks until `user_data.sh` ends and then answers `done` or `error`, and a
   `swapon` that only records its call, since a container cannot enable a swap file.
 
-**Why the build cannot take the API down.** The interpreter is installed, and the venv built, before
-`backend/` is synced, while the API keeps serving from the old one, with `fieldrepo-queue` stopped for
-the venv install to spare memory (the box has 911 MB) and started again whatever the outcome. If the
-download is refused or pip fails, that step fails and nothing the API can see has changed. The switch
-to the new venv happens later, with both services stopped, as one atomic `rename(2)` of a symlink; an
-exit trap restarts both if anything between their stop and their restart fails, so a failed switch
-fails the deploy without leaving the API stopped (it did, before 2026-10-09's review, when run in a
-container with the one-line write of `venv-previous` made to fail). A deploy that changed only code
-finds its venv already built and installs nothing. After a healthy restart the deploy keeps the venv
-in use, the one before it and `py3.12-legacy`, deletes older ones, and deletes any `/opt/cpython`
-build that none of the kept venvs runs on.
+**Why the build cannot take the API down.** The interpreter is installed, and the venv unpacked beside
+the live one, before `backend/` is synced, and the sync goes to the idle port's tree (§13), so the API
+and the queue keep running from what they have. If the download is refused or the venv does not load,
+that step fails and nothing the API can see has changed. A deploy that changed only code finds its venv
+already on the box and ships nothing. After a healthy release the deploy keeps the venv it chose, the
+one in `venv-previous` and any a port's tree still runs on, deletes the others, and deletes any
+`/opt/cpython` build that none of the kept venvs runs on.
 
-**Going back.** A venv is only the dependencies; the code on disk is whatever the last deploy synced.
-So the real rollback is the same as it has always been — redeploy the commit you want — and the
-venvs are there to make that fast. **Never to a commit from before the Aadhaar fingerprint release
-once it has taken an artisan write.** That migration is additive, so nothing stops the deploy, but
-older code would show those artisans with no Aadhaar, register the same person twice and start
-storing full numbers again. Check the query in "Aadhaar fingerprint: the run order" below first, and
-fix forward if it is not 0. What to do by hand depends on the commit:
-
-* **A commit from this change on** carries this deploy. It installs its own pin if the box lacks it,
-  picks the venv for that pin and lock itself (an older one is still there if it is `venv-previous`)
-  and switches `.venv` to it. Nothing to do by hand.
-* **A commit from 2026-10-09 before this change** (the apt-based deploy, `2a4a959` to `ea2a61c`)
-  builds on apt's `python3.14`: on the 24.04 box deadsnakes', still installed for exactly this, and
-  reusing `venvs/py3.14-<hash>` when its lock matches; on a 26.04 box Ubuntu's 3.14.4, which it
-  installs `python3.14-venv` for. It works on both, but on 26.04 it is not the interpreter CI tests:
-  prefer a later commit there.
-* **A commit from before 2026-10-09, and that includes a `git revert` of the change that brought
-  Python 3.14,** carries the OLD deploy, whose install step runs `pip install -e .` into whatever
-  `.venv` points at. So point `.venv` at `py3.12-legacy` BEFORE that deploy starts, never while it
-  runs:
-
-  ```bash
-  ln -sfn /home/ubuntu/app/venvs/py3.12-legacy /home/ubuntu/app/backend/.venv
-  ```
-
-  Left on a `py3.14-*` or `cpython-*` venv, the old deploy installs the old `pyproject.toml` into it
-  (bcrypt 4.0.1, python-jose, passlib). That venv's name and `.complete` still say it holds the lock,
-  so the next forward deploy reuses it and stops at `pip check` (`bcrypt>=5.0.0`), after its code
-  sync. To recover: point `.venv` at a different venv, `rm -rf` the polluted one, and re-run the
-  deploy, whose build step makes it again. A 26.04 box has no `py3.12-legacy` to point at: roll back
-  there by redeploying a commit from 2026-10-09 on.
-
-To point the services at the previous venv by hand, without a deploy:
-
-```bash
-cat /home/ubuntu/app/venv-previous                     # the venv .venv pointed at before
-ln -sfn "$(cat /home/ubuntu/app/venv-previous)" /home/ubuntu/app/backend/.venv
-bash /home/ubuntu/app/backend/deploy/blue_green.sh restart
-```
-
-That only helps when the code on disk runs on that venv. It never does on `py3.12-legacy` under
-code from 2026-10-09 on, which imports PyJWT and calls bcrypt 5 directly, neither of which is in that
-venv. Once 3.14 has served for a while, delete it: `rm -rf /home/ubuntu/app/venvs/py3.12-legacy`.
+**Going back.** `blue_green.sh rollback` (§13) returns to the release behind the other port, on its own
+venv, with no build. For anything older, redeploy the commit you want: it installs its own pin if the
+box lacks it and builds its own venv, with nothing to do by hand, as long as it carries the blue/green
+deploy (2026-10-19 on; §13 says what an older one would take). **Never go back past the Aadhaar
+fingerprint release, or past the one that dropped `aadhaarNumber` (§12, 2026-10-19).** Code from before the
+fingerprint reads a column the database no longer has. Fix forward instead.
 
 **Looking without touching** (read-only, safe on the live box):
 
@@ -657,23 +591,28 @@ ls -l /opt/cpython && cat /opt/cpython/*/INSTALLED_FROM
 
 ---
 
-## 10. Rebuilding the box on 26.04 (approved 2026-10-09)
+## 10. Rebuilding the box on 26.04 (approved 2026-10-09, done)
 
-The owner approved rebuilding this box on Ubuntu 26.04 as a **t3.small** with an **encrypted** gp3
-root, blue/green: build the new box, deploy to it, verify it, move the Elastic IP, stop (not
-terminate) the old one. The launch is an AWS CLI call, planned before this module had state;
-`infra/terraform/main.tf` describes the same instance. Since 2026-10-18 the instance is in state, so
-after the rebuild move state to the new box (`terraform state rm aws_instance.api`, then an `import`
-block with the new instance id) and confirm the plan reads "No changes". Everything else below was read, read-only,
-from i-06f177db5c4e3b0af on 2026-10-09, and the new box takes the same values:
+**This is the record of a finished rebuild, and the procedure for the next one.** The box it built is
+`i-012eae3e379fbbeac`, a `t3.small` then and a `t3.medium` since 2026-11-08; the 24.04 box it replaced
+was terminated on 2026-10-17. For another rebuild, launch with `--instance-type t3.medium`, read the
+subnet, security groups and address again from `infra/terraform/main.tf` and the account rather than
+from the table, and afterwards move Terraform state to the new box (`terraform state rm
+aws_instance.api`, then an `import` block with the new instance id) and confirm the plan reads "No
+changes".
 
-| | The live box (i-06f177db5c4e3b0af) | The rebuild |
+The owner approved rebuilding on Ubuntu 26.04 as a **t3.small** with an **encrypted** gp3 root,
+blue/green: build the new box, deploy to it, verify it, move the Elastic IP, stop (not terminate) the
+old one. The launch was an AWS CLI call, planned before the Terraform module had state. The values were
+read, read-only, from i-06f177db5c4e3b0af on 2026-10-09:
+
+| | The 24.04 box (i-06f177db5c4e3b0af), as it was | The rebuild |
 |---|---|---|
 | Region / AZ | ap-south-1 / ap-south-1a | the same |
 | AMI | `ami-006f82a1d5a27da54` (noble 24.04, 20260610) | Canonical's current 26.04 amd64 gp3 image, resolved at launch from the public SSM parameter below (`ami-039bcc649e447aea2`, `ubuntu-resolute-26.04-amd64-server-20261003`, on 2026-10-09) |
 | Instance type | t3.micro (CPU credits: unlimited) | **t3.small** (unlimited) |
 | Subnet | `subnet-09cf3361e0a18df70` (the default subnet of `vpc-0010b4077934ea06d`, public IPv4 on launch) | the same |
-| Security groups | `sg-0a3ffc8a00c9246f1` (`fieldrepo-api`: 22 from anywhere) and `sg-06f188c79829d38d7` (`cloudfront-origin-only-documentation`: 80 from CloudFront only, [docs/INFRA_ORIGIN_LOCK.md](../docs/INFRA_ORIGIN_LOCK.md)) | the same |
+| Security groups | `sg-0a3ffc8a00c9246f1` (`fieldrepo-api`: 22 from anywhere then, no inbound rule now) and `sg-06f188c79829d38d7` (`cloudfront-origin-only-documentation`: 80 from CloudFront only, [docs/INFRA_ORIGIN_LOCK.md](../docs/INFRA_ORIGIN_LOCK.md)) | the same |
 | Key pair | `fieldrepo-deploy` (its private half is the `EC2_SSH_KEY` secret) | the same |
 | Instance profile | `fieldrepo-ssm` (AmazonSSMManagedInstanceCore; SSM is the only shell that does not need the key) | the same |
 | Instance metadata | IMDSv2 required, hop limit 2 | the same |
@@ -705,13 +644,14 @@ aws ec2 run-instances --region ap-south-1 \
 
 **2. Wait for first boot**, then check what it built (SSM, so no key is needed):
 `cloud-init status --wait` must end `status: done`; `cat /opt/cpython/*/INSTALLED_FROM`,
-`systemctl is-enabled fieldrepo fieldrepo-queue`, `systemctl is-active nginx`. A `user_data.sh`
+`systemctl is-enabled fieldrepo-queue`, `systemctl is-active nginx`. A `user_data.sh`
 that could not fetch or verify the interpreter fails last, after nginx and the units, and the first
 deploy installs it (or refuses it) the same way.
 
 **3. Deploy to it:** point the `EC2_HOST` secret at the new box's public IP, run *Deploy backend to
 EC2* from the Actions tab (a dispatch deploys without waiting for Checks), and check `/health` and
-`/health/ready` on that IP. **4. Cut over:** `aws ec2 associate-address --region ap-south-1
+`/health/ready` on the box itself over SSM (`curl http://127.0.0.1/health`), since the security group
+lets only CloudFront reach it. **4. Cut over:** `aws ec2 associate-address --region ap-south-1
 --allocation-id eipalloc-03a87f17914bfa85d --instance-id <new id> --allow-reassociation`, set
 `EC2_HOST` back to `15.207.145.174`, check the API through CloudFront, retag both boxes, and **stop**
 the old one (`aws ec2 stop-instances`), so going back is a start and an `associate-address`.
@@ -745,6 +685,31 @@ The dry run ends with two totals: `Will approve N files in total.` and `Left M f
 uploaded after their record was approved.` Check N + M against the number above before passing
 `--apply`; a sum far from it is a reason to stop and look, not to proceed. The re-run still reports
 the same M: those files wait in the review queue.
+
+### 11.2 Standard values: phone, gender, language, tool material (convergence point 10)
+
+The release that adds `phoneCountryCode` and `materialFamily` checks new values against the shared
+lists (`backend/app/data/standard_values.json`, the same file in both portals). Rows saved before it
+keep their old spellings until this runs: phones become digits plus a country code (`+91` when none
+is given), genders take their list label, interview languages their standard code (`Bangla` and
+`Bengali` become `bn`), and a tool's material family is set where its free `material` text names
+exactly one family. A tool's tradition held under a retired code takes the owner's wording (`MODERN`
+becomes `CONTEMPORARY`, "Contemporary"; `HYBRID` becomes `TRANSITIONAL`, "Transitional (Hybrid)"),
+and the report lists each old value with what it becomes. Crafts with no shared code are listed with candidate codes for the owner; the
+script never writes a craft code. Writes leave `updatedAt` alone, so no offline edit conflicts.
+
+**The owner reads the dry-run report and approves it before `--apply`.**
+
+```bash
+cd /home/ubuntu/app/backend
+.venv/bin/python scripts/standardise_values.py --report-dir /tmp   # dry run: counts, every unmappable value, craft proposal
+.venv/bin/python scripts/standardise_values.py --apply              # only after the owner approves the report
+.venv/bin/python scripts/standardise_values.py                      # again: expect 0 to change
+```
+
+The report file is named `FieldRepository_Database_<date>_<time>_Standard-Values_Report.json`. A value no
+list entry matches is left as it is and listed with its row ids; phone numbers print with their last
+four digits only (`--show-values` prints them in full; the JSON report holds them in full).
 
 ---
 
@@ -857,8 +822,8 @@ optional. **Rollback** is safe: older code ignores the new tables and column.
 ## 13. Zero-downtime releases (2026-10-19)
 
 Until 0.0.15 every backend deploy stopped the API, migrated, restarted it and waited for `/health`.
-On this swap-bound t3.small the start alone takes three to eight minutes, and CloudFront answered 502
-for all of it. Since this change the old release keeps serving until the new one answers `/health`.
+On the swap-bound t3.small of that day the start alone took three to eight minutes, and CloudFront
+answered 502 for all of it. Since this change the old release keeps serving until the new one answers `/health`.
 The box side is `backend/deploy/blue_green.sh`, piped over ssh by `deploy-backend.yml` so the box
 always runs the copy from the commit being deployed.
 
@@ -899,7 +864,8 @@ and the run fails. Read the three attempts in the log to tell the two apart.
 
 **Two APIs share the box for the overlap,** a few minutes at most, with the queue paused. On
 2026-10-19 the box had 1.9 GB of memory and 2 GB of swap, 1.5 GB of it in use; §14 is what took
-each API from about 840 MB to about 170 MB, so the overlap now fits in memory.
+each API from about 840 MB to about 170 MB, so the overlap fits in memory, and the box has had 4 GiB since
+2026-11-08.
 
 **On the box** (as `ubuntu`, by SSM):
 
@@ -971,8 +937,8 @@ queue started as their units start them, connected to Postgres, idle after a few
 **On the box, expected:** the API, the queue and two engines at about 330 MB together, against about
 1.7 GB before, with nothing left for swap to hold. A deploy's peak is the old API, the new API and the
 migration (the queue is paused): about 550 MB, where before it was two 850 MB APIs plus a
-`pip install` and a `prisma generate`. The t3.small (1.9 GB) carries that with room to spare, so the
-box does not need a bigger instance for memory. Remeasure after the first deploy of this change:
+`pip install` and a `prisma generate`. The t3.small of that day (1.9 GB) carried that; the box is a
+t3.medium (4 GiB) since 2026-11-08. To measure again:
 
 ```bash
 for p in $(pgrep -f 'uvicorn app.main|app.worker|query-engine'); do

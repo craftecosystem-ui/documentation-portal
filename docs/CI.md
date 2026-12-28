@@ -143,9 +143,9 @@ proxy or rewrite in front of it (DEPLOYMENT_VERCEL.md §0). So the bundle Vercel
 every endpoint it calls already exists. A single commit routinely adds a page *and* the API route
 that page reads — if the Vercel deploy wins that race, the live site spends the gap calling routes
 that answer `404`, which users see as empty lists, failed saves and "Failed to fetch" toasts. The
-window is not theoretical: the backend deploy **stops the `fieldrepo` service** before running
-`prisma migrate deploy`, so there is a real interval where the API is down and a freshly-shipped
-frontend would be pointing straight at it. Backend first, frontend second, always.
+window is not theoretical: the old release keeps serving until the new one answers `/health`
+(blue/green, since 2026-10-19), so for the minutes a backend deploy takes, a freshly shipped frontend
+would be talking to the previous API. Backend first, frontend second, always.
 
 **Android last, and unconditional.** Stage 3 builds a **debug** APK; it deploys nothing. (Getting a
 build onto phones is a separate deliberate act with its own workflow and its own trigger: the in-app

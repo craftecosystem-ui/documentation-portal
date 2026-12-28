@@ -12,6 +12,7 @@ on:
         type: string
         default: "0"
   push:
+    branches: ["**"]
     paths:
       - backend/scripts/import_transcript_insights.py
       - ops/transcript-insights/plan.json.enc

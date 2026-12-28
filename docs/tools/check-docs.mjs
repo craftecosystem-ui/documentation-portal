@@ -179,6 +179,16 @@ function renderFacts() {
     )
     .join("\n");
 
+  const ciGateSentence = `**The backend suite and the web unit specs gate both deploys, and three gate checks guard
+a merge.** \`Backend tests\` — the job that runs the whole pytest suite — \`Web typecheck, lint and
+unit specs\`, which runs \`npm run test:unit\`, and \`Docs check\` are the three names in the
+\`GATING_JOBS\` list that \`deploy-backend.yml\` and \`deploy-frontend.yml\` each poll for at the SHA
+being shipped, and neither workflow hands over to its \`deploy\` job until all three have concluded
+green. \`test:unit\` is every \`*-unit.spec.ts\`; of the specs that drive a real screen, a chosen set runs in the \`Browser specs\` jobs of the full tier of
+Checks, and the rest do not run there. Merging is a separate question, answered by branch protection,
+which no file in a checkout can prove: read on 2026-12-28, \`main\` requires \`Checks gate\`, \`Design
+fidelity gate\` and \`Android gate\`, and does not enforce them on administrators. See [CI.md](CI.md) §1 and §5, and [QA_AUDIT.md](QA_AUDIT.md).`;
+
   return `<!-- GENERATED FILE — do not edit by hand.
      Regenerate with:  node docs/tools/check-docs.mjs --write
      Every count in this documentation set lives here and nowhere else, so that a migration or a new
@@ -232,8 +242,8 @@ A gap between the two is normal and means "not deployed yet". A gap in the other
 someone deployed from a branch.
 
 > Note: that command only works while \`BACKEND_EXPOSE_DOCS\` is true on the deployment. The default
-> is now **false** — see [SECURITY.md](SECURITY.md). Once it is false in production, count from a
-> checkout of the deployed commit instead.
+> is **false**, and production answers 404 there (read on 2026-12-28) — see [SECURITY.md](SECURITY.md)
+> — so for production, count from a checkout of the deployed commit instead.
 
 ## Role ladder
 
@@ -255,11 +265,10 @@ no key is skipped wherever it sits.
 | Backend unit (\`backend/tests/\`) | ${tests.backend.files} | ${tests.backend.cases} \`def test_\` | \`python -m pytest -q\` from \`backend/\` |
 | Web end-to-end (\`frontend/e2e/\`) | ${tests.e2e.files} | ${tests.e2e.cases} \`test(\` | Playwright, \`frontend/playwright.config.ts\` |
 | Android unit (\`android/app/src/test/\`) | ${tests.androidUnit ? tests.androidUnit.files : "**none** — the `src/test` source set does not exist"} | ${tests.androidUnit ? `${tests.androidUnit.cases} \`@Test\`` : "—"} | \`./gradlew :app:testDebugUnitTest\` from \`android/\` |
-| Android instrumented | ${tests.androidInstr ? tests.androidInstr.files : "**none** — the `src/androidTest` source set does not exist"} | ${tests.androidInstr ? `${tests.androidInstr.cases} \`@Test\`` : "—"} | not run in CI |
+| Android instrumented | ${tests.androidInstr ? tests.androidInstr.files : "**none** — the `src/androidTest` source set does not exist"} | ${tests.androidInstr ? `${tests.androidInstr.cases} \`@Test\`` : "—"} | needs a device; on demand only (\`.github/workflows/android-emulator.yml\`), never a gate |
 
 The backend case count is \`def test_\` occurrences; pytest reports a larger number because
-parametrised cases expand. Neither the backend suite nor the e2e suite is a CI gate today — see
-[CI.md](CI.md) and [QA_AUDIT.md](QA_AUDIT.md).
+parametrised cases expand. ${ciGateSentence}
 
 ## Code volume
 

@@ -251,7 +251,7 @@ does. Two caveats if you later split them:
 > `vercel deploy --prebuilt --prod`, and it is chained to run **only after the backend deploy
 > succeeds** and, since 2026-10-09, only once the Checks run for the same commit is green. That ordering is the whole point: the browser calls the FastAPI box directly (§0), so
 > a frontend published ahead of its backend spends the gap calling endpoints that answer 404 — and
-> the backend deploy stops the API service to run migrations, so the gap is real. Full pipeline,
+> the previous API keeps serving until the new one is healthy, so the gap is real. Full pipeline,
 > secrets and troubleshooting: **[docs/CI.md](CI.md)**.
 >
 > This also means Vercel's own auto-deploy for `main` must stay switched off, or it races ahead of
