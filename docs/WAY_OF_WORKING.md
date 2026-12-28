@@ -14,16 +14,15 @@ that caused it. CI enforces what it can; [CI.md](CI.md) §1.8 describes the two 
 Incidents: a running 37-minute bench was force-cancelled; a mass update-branch queued 446 jobs on
 2026-12-12; one finishing pass spent 130 steps watching queues.
 
-## 2. One integration branch per release
+## 2. One short-lived branch per batch
 
-- Work merges into one integration branch per release: `integration/features` since 0.0.9,
-  `integration/release` for the 0.0.8 Android follow-up.
-- The full CI tier runs on that branch's release pull request into `main`. A draft pull request runs
-  it too.
+- `main` is the only branch that stays on the remote. A batch of work goes on one short-lived branch,
+  with the same name in both portals, so each repository's shared-file checks find the other's branch.
+- The full CI tier runs on that branch's pull request into `main`. A draft pull request runs it too.
 - Every other pull request runs the fast tier. Add the `full-ci` label only when a change needs the
-  heavy jobs before integration.
-- A release lands on `main` as a local fast-forward push of that integration branch. Never use the
-  merge button or update-branch: both write GitHub as the committer.
+  heavy jobs before it joins the batch.
+- A release lands on `main` as a local fast-forward push of that branch, and the branch is deleted
+  straight after. Never use the merge button or update-branch: both write GitHub as the committer.
 
 ## 3. Commits
 

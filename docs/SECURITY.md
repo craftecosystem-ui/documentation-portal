@@ -97,8 +97,8 @@ the strict policy. Whether those pages are served *at all* is now a setting — 
 
 ### 1.4 The interactive docs and the OpenAPI schema
 
-FastAPI serves `/docs`, `/redoc` and `/openapi.json` to anyone by default, and **on this deployment
-they are currently reachable unauthenticated.** Verified 2026-07-27:
+**Closed.** On 2026-12-28 all three answer 404 in production and `/health` answers 200. FastAPI serves
+`/docs`, `/redoc` and `/openapi.json` to anyone by default, and this deployment did too on 2026-07-27:
 
 ```
 /docs          200
@@ -112,9 +112,8 @@ nothing to the researchers this app is for, none of whom read an OpenAPI schema.
 
 `BACKEND_EXPOSE_DOCS` now controls all three, and it defaults to **`False`**. The default is closed
 rather than open because the production `.env` lives in a GitHub secret this repository cannot read,
-so a default-on flag would leave the docs exposed exactly where it matters. **The fix is in the tree
-and not yet deployed**; the next backend deploy closes them. Local development opts back in with
-`BACKEND_EXPOSE_DOCS=true`, which `.env.example` ships commented in.
+so a default-on flag would leave the docs exposed exactly where it matters. Local development opts
+back in with `BACKEND_EXPOSE_DOCS=true`, which `.env.example` ships commented in.
 
 **HSTS in production.** The viewer's TLS terminates at CloudFront, and nginx overwrites
 `X-Forwarded-Proto` with its own (plaintext) scheme, so the app usually cannot tell that the viewer
@@ -218,18 +217,19 @@ covers the public media reads as well as the presigned PUTs:
 }
 ```
 
-Keep the existing `PublicReadMedia` allow statement (see `backend/DEPLOY_AWS.md` §4) — an explicit
-`Deny` always wins over an `Allow`, so ordering does not matter.
+Keep the statements already in the policy: an explicit `Deny` always wins over an `Allow`, so ordering
+does not matter.
 
 **Do NOT add** the "deny unencrypted object uploads" statement
 (`s3:x-amz-server-side-encryption` `Null: true`) that hardening guides usually pair with this. It
 would reject exactly the presigned single PUTs described above and break all small-file uploads.
 Default encryption already covers them.
 
-**Media objects under `media/*` are world-readable.** The bucket policy grants `s3:GetObject` to
-`Principal: "*"`, so anyone who learns an object URL can fetch the file without any token — the
-object key (`media/<user-id>/<uuid>/<filename>`) is the only secret. Encryption at rest does not
-change this; SSE-S3 protects the physical disks, not URL holders. See risk P0.
+**Media objects under `media/*` are private.** Read on 2026-12-28, the live bucket has all four public
+access blocks on and no statement that lets an anonymous caller read; the media CloudFront
+distribution reads through origin access control, and people read through signed URLs the API issues.
+Until the 0.0.15 cut-over the policy granted `s3:GetObject` to `Principal: "*"` and the object key
+was the only secret. See risk P0.
 
 ### 2.2 Supabase Postgres
 
@@ -460,8 +460,8 @@ Android. RFC 6238: SHA-1, 6 digits, 30-second steps, ±1 step accepted. Implemen
 
 ### 3.4 The web sign-in session is an HttpOnly cookie (2026-10-17)
 
-**State: built on `feature/cookie-session`, ships with the next release.** Until then the web token
-is in `localStorage` (§5 P4).
+**State: live.** It landed on 2026-10-18 and every web release since carries it. Before that the web
+token was in `localStorage` (§5 P4).
 
 The web app no longer holds the session token. The browser calls the API **same-origin**, through
 the web app's own server, and the token lives in a cookie no script can read.
@@ -685,9 +685,9 @@ has not refused sharing, one never asked included.
 ### 4A.2 Everything else about a person
 
 Names, phone numbers, email addresses, stated addresses, GPS coordinates, interview recordings and
-their transcripts are **plaintext columns**, and the recordings themselves are **world-readable
-objects** (§5, P0). The Aadhaar masking is a real control; it is not a general PII control, and it
-should not be read as one.
+their transcripts are **plaintext columns**, and the recordings themselves are
+readable by anyone holding a signed URL until it expires (§5, P0). The Aadhaar masking is a real
+control; it is not a general PII control, and it should not be read as one.
 
 **Location is two things, and conflating them is a privacy question as well as a data-quality one.**
 The provenance group (`latitude`, `longitude`, `accuracy`, …) records **where the device was** — in
@@ -754,22 +754,27 @@ repository alone.
 
 ### P0 — Media objects are public to anyone holding a URL
 
-**Closed in code in 0.0.15.** Every reader gets a signed URL from the API, `media/*` is private in terraform (`block_public_policy` and `restrict_public_buckets` on, no `PublicReadMedia`), and the live cut-over is the ordered runbook in [RELEASE.md](RELEASE.md#private-media-storage-dr-0017-fr-0017). The history below explains how it got here.
+**Closed: in code in 0.0.15, and on the live bucket, whose public access blocks were read as on and
+whose policy has no `PublicReadMedia` statement on 2026-12-28.** Every reader gets a signed URL from
+the API, `media/*` is private in terraform (`block_public_policy` and `restrict_public_buckets` on, no
+`PublicReadMedia`), and the live cut-over was the ordered runbook in
+[RELEASE.md](RELEASE.md#private-media-storage-dr-0017-fr-0017). The history below explains how it got
+here.
 
-`media/*` is world-readable, and object URLs are stored in the database, embedded in exports and
-shared in comments. A leaked URL is a permanent, unauthenticated read of an interview recording or a
-photograph of a person.
+Before 0.0.15 `media/*` was world-readable, and object URLs were stored in the database, embedded in
+exports and shared in comments. A leaked URL was a permanent, unauthenticated read of an interview
+recording or a photograph of a person.
 
-**Action (S3 + CloudFront console):** remove the `PublicReadMedia` statement and serve media through
-either (a) presigned GET URLs minted by the API after the same RBAC checks that guard the record, or
-(b) a CloudFront distribution in front of the bucket using Origin Access Control plus signed URLs.
-Option (b) is console-only but needs the key pair managed. Until then, treat every media URL as
-public.
+**The action this entry asked for (S3 + CloudFront console):** remove the `PublicReadMedia` statement
+and serve media through either (a) presigned GET URLs minted by the API after the same RBAC checks
+that guard the record, or (b) a CloudFront distribution in front of the bucket using Origin Access
+Control plus signed URLs. Option (b) is console-only but needs the key pair managed. Until then, treat
+every media URL as public.
 
-**Option (a) is now closer than this document used to say.** `s3.py` already has
+**Option (a) is what shipped.** `s3.py` already had
 `presign_get_url(object_key, *, filename, mime_type, expires_in=900)` — it was added for APK release
-downloads and is used by `app_release.py`. The remaining work is switching `public_url_for_key`'s
-callers on the media paths and deciding the URL lifetime the clients need, not writing the primitive.
+downloads and is used by `app_release.py`. What remained was switching `public_url_for_key`'s
+callers on the media paths and deciding the URL lifetime the clients need.
 
 ### P1 — CloudFront → EC2 origin hop is plaintext HTTP
 
@@ -826,8 +831,8 @@ box is gone (terminated with its disk on 2026-10-17), the live box's 30 GB gp3 r
 
 ### P4 — Web token in `localStorage`
 
-**State: fixed on `feature/cookie-session` (2026-10-17), closes when that release ships.** See §3.4.
-Until it ships: keep `JWT_EXPIRES_MINUTES` no longer than the field workflow needs, and rotate
+**State: closed.** The cookie session landed on 2026-10-18 and is live. See §3.4.
+Still good practice: keep `JWT_EXPIRES_MINUTES` no longer than the field workflow needs, and rotate
 `JWT_SECRET` on any suspicion of theft (this logs everyone out).
 
 ### P5 — Android local storage and backup
@@ -865,12 +870,13 @@ neither; `npm ls postcss-selector-parser chokidar` from `frontend/` is empty.
 
 | Advisory | State | Notes |
 |---|---|---|
-| Next.js remote code execution (GHSA-2xp9-vwfh-vxw4 in the image optimizer, GHSA-vcvr-r3jv-pc5j in `next/og`, GHSA-p293-qw3h-jr36 on Windows hosts) and fourteen more Next.js advisories against 16.2.9 | **fixed in tree, not deployed** until `deploy-frontend.yml` publishes a commit carrying 16.4.0 | The live site was built from 16.2.9. The deployment's `meta.deployedCommitSha` ([CI.md](CI.md) §1) says which tree is live. |
-| GHSA-jrc7-96c5-q579, MapLibre's `DOM.sanitize()` bypass (critical XSS, fixed in 6.4.1, never in 5.x) | **fixed in tree, not deployed**, as above | Hence the move to the 6.x line, whose migration `frontend/components/forms/LocationFields.tsx` carries. |
-| GHSA-vfj7-8cjw-p6xm, `braces` ≤ 3.0.3, stack exhaustion on deeply nested glob patterns (high) | **accepted** | Reaches us only through lint tooling: `eslint-config-next` 16.4.0 → `@next/eslint-plugin-next` 16.4.0, which pins `fast-glob` 3.3.1 → `micromatch` 4.0.8 → `braces` 3.0.3. No patched release exists (3.0.3 is the newest `braces`, and the advisory names no fixed version), so no `overrides` entry can help. The patterns it parses are the repository's own ESLint globs, never user input, and none of it reaches the bundle or a function. It goes when Next.js drops that pin or `braces` ships a fix. |
+| Next.js remote code execution (GHSA-2xp9-vwfh-vxw4 in the image optimizer, GHSA-vcvr-r3jv-pc5j in `next/og`, GHSA-p293-qw3h-jr36 on Windows hosts) and fourteen more Next.js advisories against 16.2.9 | **fixed** | The live site was built from 16.2.9 then; `main` carries 16.5.3 since 2026-12-24 and every release since has deployed it. The deployment's `meta.deployedCommitSha` ([CI.md](CI.md) §1) says which tree is live. |
+| GHSA-jrc7-96c5-q579, MapLibre's `DOM.sanitize()` bypass (critical XSS, fixed in 6.4.1, never in 5.x) | **fixed**, as above; `main` carries 6.23.1 | Hence the move to the 6.x line, whose migration `frontend/components/forms/LocationFields.tsx` carries. |
+| GHSA-vfj7-8cjw-p6xm, `braces` ≤ 3.0.3, stack exhaustion on deeply nested glob patterns (high) | **accepted** on 2026-10-09; on 2026-12-28 `npm audit` over the same lockfile versions reports nothing | Reached us only through lint tooling: `eslint-config-next` 16.4.0 → `@next/eslint-plugin-next` 16.4.0, which pins `fast-glob` 3.3.1 → `micromatch` 4.0.8 → `braces` 3.0.3. No patched release exists (3.0.3 is the newest `braces`, and the advisory names no fixed version), so no `overrides` entry can help. The patterns it parses are the repository's own ESLint globs, never user input, and none of it reaches the bundle or a function. It goes when Next.js drops that pin or `braces` ships a fix. |
 
-npm counts every package on that path separately, which is why its summary reads 5 high for one
-advisory. `npm audit --omit=dev`, the packages that ship, reads 0.
+npm counted every package on that path separately, which is why its summary read 5 high for one
+advisory. On 2026-12-28 `npm audit` over `frontend/package-lock.json` reads 0 vulnerabilities, and
+Checks fails on any (`npm audit --audit-level=low`).
 
 ---
 
@@ -921,7 +927,7 @@ is removed and the entry stays. Both teach the reader to trust the wrong thing. 
 | State | Means |
 |---|---|
 | **open** | nothing mitigates it today |
-| **fixed in tree, not deployed** | the code is right and production is not — §1.4 is here now |
+| **fixed in tree, not deployed** | the code is right and production is not |
 | **mitigated** | a control exists; the row says where, so it can be checked rather than believed |
 | **accepted** | a deliberate trade, with the cost written down |
 
@@ -932,7 +938,7 @@ is removed and the entry stays. Both teach the reader to trust the wrong thing. 
 | §1 transport | `infra/terraform/user_data.sh` (nginx), the CloudFront console (**UNVERIFIED from here**), `network_security_config.xml`. |
 | §1.1 database TLS | `Settings._harden_database_url` in `backend/app/core/config.py`. |
 | §1.2 response headers | `SecurityHeadersMiddleware` in `backend/app/main.py`. Check live: `curl -sI https://d2b34i3e92al6i.cloudfront.net/health`. |
-| §1.4 docs exposure | `curl -s -o /dev/null -w "%{http_code}" https://d2b34i3e92al6i.cloudfront.net/openapi.json`. **This entry closes when that returns 404**, not when the code changes. |
+| §1.4 docs exposure | `curl -s -o /dev/null -w "%{http_code}" https://d2b34i3e92al6i.cloudfront.net/openapi.json`. Closed: it returned 404 on 2026-12-28. Anything else reopens it. |
 | §3 tokens | `backend/app/core/security.py`; the startup guard is `verify_jwt_configuration`. `backend/tests/test_auth_library_swap.py` pins the algorithm, `exp`/`sub` and old-token rules, and §2.2's 72-byte password rule. |
 | The API's interpreter | Upstream CPython from a pinned python-build-standalone asset whose SHA-256 the deploy and `infra/terraform/user_data.sh` compare **before** unpacking it, refusing on a mismatch, into a root-owned `/opt/cpython` (since 2026-10-09; it came from the deadsnakes PPA that morning). No test has checked the two pins since 2026-12-12; keep them, and the version CI tests, identical by hand. [backend/DEPLOY_AWS.md](../backend/DEPLOY_AWS.md) §9 says how a pin is chosen and checked. |
 | Dependency versions | `backend/requirements.lock` is what CI, the EC2 box and the image install (docs/CI.md, *The backend dependency lock*). To ask whether any pinned version has a published advisory, post the lock's pins to `https://api.osv.dev/v1/querybatch`; on 2026-10-09 that returned none, against seven affected packages in the venv production had run since June. |
@@ -940,7 +946,7 @@ is removed and the entry stays. Both teach the reader to trust the wrong thing. 
 | §4.1 identity cache | `backend/app/core/deps.py`, and `backend/tests/test_user_identity_cache.py`. |
 | §4A Aadhaar | `backend/app/services/artisan_identity.py`. The encoder-level masking is the property to re-check after any new export surface: add one, then confirm the number arrives masked. |
 | §5 risk register | Each entry names a console screen. None can be confirmed from this repository. |
-| §5A dependency advisories | `cd frontend && npm audit --omit=dev` must find 0; `npm audit` must list only the one **accepted** advisory. Re-run after any dependency change, and move the two **fixed in tree** rows to fixed once the deployed commit carries next 16.4.0 and maplibre-gl 6.13.0 or later. |
+| §5A dependency advisories | `cd frontend && npm audit` must find 0; the web job in Checks runs it. Re-run after any dependency change. |
 | §6 variables | `backend/app/core/config.py` is the only source; [ENVIRONMENT.md](ENVIRONMENT.md) is the full table. |
 
 **Review triggers:** `backend/app/core/config.py`, `backend/app/core/security.py`,

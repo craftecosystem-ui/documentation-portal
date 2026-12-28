@@ -312,17 +312,19 @@ Never edit a generated file by hand; the next run overwrites it and `--check` fa
 
 `trace-engine/conformance/` holds a contract both engines must meet.
 
-- **Inputs.** `generate_inputs.py` (Python standard library only) draws 17 fixtures: a line drawing
-  clean, with Gaussian noise at sigma 5, 10 and 20 and with 3% salt and pepper; one-pixel strokes;
-  flat-colour shapes, on their own and on a card on green cloth; a pot on a graded backdrop; a sketch
-  on wood grain; a sketch on a paper gradient; 8x8 DCT blocking; a vignette with side shading; a 12x9
-  cross; a 4200x240 frieze that makes Kotlin tile; a sketch with dust and a border frame through every
-  cleanup filter; and a page photographed at an angle. Each fixture also gets a ground-truth ink mask
-  for benchmarks. `fixtures.json` names each fixture's style, overrides and the SHA-256 of its pixels,
-  and `--check` regenerates everything in memory and compares.
+- **Inputs.** `generate_inputs.py` (Python standard library only) draws 38 fixtures. The first 17 are
+  a line drawing clean, with Gaussian noise at sigma 5, 10 and 20 and with 3% salt and pepper;
+  one-pixel strokes; flat-colour shapes, on their own and on a card on green cloth; a pot on a graded
+  backdrop; a sketch on wood grain; a sketch on a paper gradient; 8x8 DCT blocking; a vignette with
+  side shading; a 12x9 cross; a 4200x240 frieze that makes Kotlin tile; a sketch with dust and a
+  border frame through every cleanup filter; and a page photographed at an angle. The later ones came
+  with the change each one covers and are described in the dated sections below, as are the two
+  `cleanPhoto` cases. Each fixture also gets a ground-truth ink mask for benchmarks. `fixtures.json`
+  names each fixture's style, overrides and the SHA-256 of its pixels, and `--check` regenerates
+  everything in memory and compares.
 - **Subject cases.** A fixture may name a subject preset, which is applied to its style before its
-  overrides. 11 cases trace existing inputs with a preset and 3 trace benchmark images, chosen on
-  2026-12-11 to cover the parameter paths that only the presets reach (below).
+  overrides. 11 cases trace existing inputs with a preset and 4 trace benchmark images, the first 14
+  of them chosen on 2026-12-11 to cover the parameter paths that only the presets reach (below).
 - **Expectations.** `expected/<id>.json` is written from the web engine. It summarises every stage:
   dimensions, mean, standard deviation and seven quantiles for colour (luminance) and grey stages;
   ink count, 8-connected components and a hash of every mask; path count, node count, total length and

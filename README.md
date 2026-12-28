@@ -438,7 +438,7 @@ machine. The full reference is [ENVIRONMENT.md](docs/ENVIRONMENT.md) and [DOCKER
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme-kit/assets/timeline-dark.svg">
-  <img src="docs/readme-kit/assets/timeline-light.svg" width="100%" alt="Releases since the 9 Nov 2026 version reset: 0.0.1 the new line, 0.0.2 Scribe v3 everywhere, 0.0.5 the take interview redesign, 0.0.8 field voices for KalaVigyan, 0.0.9 the feature programme, 0.0.10 Android uploads that resume">
+  <img src="docs/readme-kit/assets/timeline-light.svg" width="100%" alt="Releases since the 9 Nov 2026 version reset: 0.0.1 the new line, 0.0.2 Scribe v3 everywhere, 0.0.5 the take interview redesign, 0.0.8 field voices for KalaVigyan, 0.0.9 the feature programme, 0.0.10 Android uploads that resume, 0.0.12 traces without surface texture">
 </picture>
 
 | Release | Android code | What it brought |

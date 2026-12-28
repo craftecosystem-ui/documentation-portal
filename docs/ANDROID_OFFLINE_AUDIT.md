@@ -64,7 +64,7 @@ an entry could only be a **create**. It now has a `kind` (`OutboxKind`, `Offline
 
 **Entries belong to an account.** Each entry records `ownerUserId` (`Offline.kt:58`). The sync pass
 replays only the signed-in account's entries, plus legacy entries with no owner
-(`replayableBy`, `FieldRepository.kt:1611`). Signing out keeps the entries. They wait for their
+(`replayableBy`, `FieldRepository.kt:1609`). Signing out keeps the entries. They wait for their
 owner to sign in again on this device, and the sign-out shows a count of what is still waiting.
 
 **Sync runs without the app.** `OutboxSyncJobService` (`JobScheduler`, needs a network) is asked
@@ -180,7 +180,7 @@ it survives process death, reboot, sign-out and update. **Sync**, how and when i
 | The same four: **edit** (`trySaveOffline`, `MainActivity.kt:12733`) | update + files | was: form memory only | was: no | now: outbox `update` | was: request error | cached | GAP | **Fixed** |
 | The same four: files that fail after an **online** save (`uploadAttachments`, `MainActivity.kt:3241`) | files | was: form memory; the record was saved but the form reported failure | was: no | now: outbox `attach` (`queueFailedAttachments`, `:4209`) | was: "re-attach from Update existing" | — | RISK | **Fixed** |
 | Location on offline-captured files (`PendingMedia.location`, `Offline.kt`) | — | was: dropped on the offline path only | — | now: sent with each file | — | — | RISK | **Fixed** |
-| Capture time of queued files (`PendingMedia.capturedAt`; `recordedAt`, `FieldRepository.kt:1914`) | — | was: sync time sent as `recordedAt` | — | now: the time the file was queued | — | — | RISK | **Fixed** |
+| Capture time of queued files (`PendingMedia.capturedAt`; `recordedAt`, `FieldRepository.kt:1912`) | — | was: sync time sent as `recordedAt` | — | now: the time the file was queued | — | — | RISK | **Fixed** |
 | Tool (`ToolForm`, `MainActivity.kt:5932`): new | create + files + stage captures | outbox | yes | outbox | saved on device | cached | OK | OK |
 | Tool: edit (`MainActivity.kt:6443`) | update | was: form memory | was: no | outbox `update` | was: error | cached | GAP | **Fixed** |
 | Tool: stage capture fails after an online save | file | was: form memory; save reported failed after the tool existed, so a second tap made a second tool | was: no | outbox `attach` | was: "Unable to save tool" | — | RISK | **Fixed** |
@@ -188,7 +188,7 @@ it survives process death, reboot, sign-out and update. **Sync**, how and when i
 | Process: edit (`MainActivity.kt:6830`) | update | was: form memory | was: no | outbox `update`; step files map to the steps the update returns | was: error | cached | GAP | **Fixed** |
 | Process: step file fails after an online save | file | was: form memory; same duplicate risk as tool | was: no | outbox `attach` to the step | — | — | RISK | **Fixed** |
 | Questionnaire interview (`QuestionnaireForm`, `MainActivity.kt:10310`): new | create + files | outbox | yes | outbox | saved on device | **sections were not cached**, so an interview could not be started offline at all | GAP (reads) | **Fixed** (read cache) |
-| Questionnaire interview: edit (`MainActivity.kt:11391`) | update + answers + clips | was: form memory; now: outbox `sequence` (the PATCH as an ordered step, then the clips and attachments) | yes | in order, each step ticked off on disk, stopped at the first refusal (`FieldRepository.kt:1627`) | "Saved on this device…" | cached | GAP | **Fixed** |
+| Questionnaire interview: edit (`MainActivity.kt:11391`) | update + answers + clips | was: form memory; now: outbox `sequence` (the PATCH as an ordered step, then the clips and attachments) | yes | in order, each step ticked off on disk, stopped at the first refusal (`FieldRepository.kt:1625`) | "Saved on this device…" | cached | GAP | **Fixed** |
 | Any record form **before Save** (all of the above, and miscellaneous media) | every field, captured files, workshop, process steps, interview answers and clips | was: Compose `remember` only; now: `filesDir/drafts/<account>/<form>__<record>.json`, autosaved 0.7 s after a change while the form is dirty (`ui/FormDrafts.kt`, `data/DraftStore.kt`); camera captures now go to `filesDir/field-captures`, and files picked from other apps are copied into `filesDir/drafts-media` | yes: process death, camera, reboot, sign-out (drafts are per account), update | — | the form offers "Continue your draft" or "Discard"; the draft is deleted on save or queue | — | GAP | **Fixed** |
 | A create that fails part-way online (no answer, a timeout or a 5xx after the request left) | — | was: form memory; now: the outbox, under the `Idempotency-Key` the attempt sent (`createOrKeep`, `MainActivity.kt:12796`) | yes | outbox; the server answers a repeat of the key from the first record (`backend/app/core/idempotency.py`, 30 days) | "Saved on this device…" | — | RISK | **Fixed** |
 | Miscellaneous media upload (`AndroidMediaForm`, `MainActivity.kt:9588`) | files to an existing record | was: kept "staged" in form memory | was: no | now: outbox `attach` | was: "All files failed…"; now "kept on this device" | cached | GAP | **Fixed** |

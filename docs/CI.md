@@ -45,7 +45,7 @@ falsifies silently.
     Since 2026-12-24 a pull request that leaves the kit and the workflow alone renders through
     `gh api markdown` and opens on github.com only the Markdown files it changed, and skips github.com
     when none of them has a mermaid block; a manual run checks every file. A push no longer runs it,
-    because every push to the integration branch also updates its pull request, which ran the same
+    because every push to a release's branch also updates its pull request, which ran the same
     check on the same tree.
 11. **Design fidelity** — `design-fidelity.yml`, on every pull request and by hand: the approved
     boards beside the web and Android builds at board size. Gates no deploy.
@@ -94,23 +94,24 @@ under "it runs; it does not gate", for what this still does not cover.
 
 Both waits run `scripts/ci/wait_for_checks.sh` (2026-12-24), identical in designer-portal and compared
 by `peer_checkout.sh`. **It accepts the pull request run first.** A release reaches `main` by
-fast-forwarding `integration/features`, so the commit on `main` is the head of a pull request whose
-Checks ran in full. The script takes that run, and the deploy starts at once instead of waiting about
-eight minutes for the push run, when the run's event is `pull_request`, its `head_sha` is the exact
-commit, it ran in this repository from this repository's branch, it completed `success` with each of
-the three gating jobs `success`, a pull request into `main` from that branch has that commit as its
-head, and `compare/<that pull request's base>...<commit>` shows the base is an ancestor, so the run's
-merge ref had the same tree. Any API or `jq` failure counts as no proof, never as a pass. With a proof
-it runs `peer_checkout.sh` against `designer-portal@main`, so a lone push still stops the deploy. Each wait job checks out its own workflow's commit, never the commit it grades, so the
-script it runs has already been reviewed onto that branch (2026-12-24, after CodeQL's
-`actions/cache-poisoning/poisonable-step`). When `main` has moved on while the backend deployed,
-that commit is not the one graded, so the frontend's wait reports the run superseded and publishes
-nothing; the newer commit's own run ships the frontend. The
-same script in `proof` mode runs in the `Changed areas` job of the push run, and when it finds the
-proof, `Backend tests` and the web job skip there. Without a proof it polls the push run as before; a
-skipped gating job is never a pass. The budget is 120 polls twenty seconds apart in the backend's wait
-and 60 in the frontend's; each job's `timeout-minutes` (55 and 35) adds the ten minutes the peer check
-may wait. Both jobs need `actions: read` and `pull-requests: read`.
+fast-forwarding it to the release's short-lived branch, so the commit on `main` is the head of a pull
+request whose Checks ran in full. The script takes that run, and the deploy starts at once instead of
+waiting about eight minutes for the push run, when the run's event is `pull_request`, its `head_sha`
+is the exact commit, it ran in this repository from this repository's branch, it completed `success`
+with each of the three gating jobs `success`, a pull request into `main` from that branch has that
+commit as its head, and `compare/<that pull request's base>...<commit>` shows the base is an ancestor,
+so the run's merge ref had the same tree. Any API or `jq` failure counts as no proof, never as a pass.
+With a proof it runs `peer_checkout.sh` against `designer-portal@main`, so a lone push still stops the
+deploy. Each wait job checks out its own workflow's commit, never the commit it grades, so the script
+it runs has already been reviewed onto that branch (2026-12-24, after CodeQL's
+`actions/cache-poisoning/poisonable-step`). When `main` has moved on while the backend deployed, that
+commit is not the one graded, so the frontend's wait reports the run superseded and publishes nothing;
+the newer commit's own run ships the frontend. The same script in `proof` mode runs in the `Changed
+areas` job of the push run, and when it finds the proof, `Backend tests` and the web job skip there.
+Without a proof it polls the push run as before; a skipped gating job is never a pass. The budget is
+120 polls twenty seconds apart in the backend's wait and 60 in the frontend's; each job's
+`timeout-minutes` (55 and 35) adds the ten minutes the peer check may wait. Both jobs need `actions:
+read` and `pull-requests: read`.
 
 | # | Workflow | File | Trigger | What it does |
 |---|---|---|---|---|
@@ -132,8 +133,8 @@ debug-signed APK cannot install over a release-signed one and the in-app updater
 a release is a deliberate act with a tag behind it, a key on the runner, and a signer check. The
 build fielded before the first tagged release was the exception that motivated all of this — it was
 signed with the Android **debug** key by hand, which [RELEASING.md §0](RELEASING.md) explains at
-length; every build published since came through `publish-android.yml`, the latest `v0.0.10`
-(code 47) on 2026-12-25, whose run reached handsets but failed at its GitHub Release step.
+length; every build published since came through `publish-android.yml`, the latest `v0.0.12`
+(code 49) on 2026-12-28.
 
 ### Why the order is a dependency, not a preference
 
@@ -635,7 +636,7 @@ output. The tier is `full` when any of these holds:
 | a push to `main` | fast, with every area treated as changed |
 | any other pull request | fast |
 
-No push to an integration branch starts a run: with the release pull request open, every push
+No push to a release's branch starts a run: with the release pull request open, every push
 would otherwise start two full runs. The pull request trigger lists `opened`, `synchronize`,
 `reopened` and `labeled`, so adding `full-ci` starts a full run at once. Adding
 any other label also restarts the pull request's run in its current tier, and cancels the run in
@@ -818,9 +819,10 @@ production Android journey to the end of the release gate, and about 45 of those
 each deploy waited for a Checks run on `main` that repeated the pull request's, and the Android
 publish waited for the backend before it started building.
 The pull request times after a change were measured on 2026-12-24, on DR `5fedea94` and FR
-`79494242`, as each run's wall time; the release chain times are projections from the
-measured steps until the next release measures them. On those runs a job waited up to 5.5
-minutes for a hosted runner, because the organisation's 40 hosted slots are shared.
+`79494242`, as each run's wall time; the release chain times in the table are
+projections from the measured steps, and the 0.0.12 table below has the measured ones. On those runs a
+job waited up to 5.5 minutes for a hosted runner, because the organisation's 40 hosted slots are
+shared.
 
 | What | Before | Change |
 |---|---|---|
@@ -844,6 +846,18 @@ minutes for a hosted runner, because the organisation's 40 hosted slots are shar
 | Node on the owner's runners | `setup-node`'s npm cache on `iit-fast`: *Set up Node* took 120 s (DR) and 139 s (FR), downloading 189 to 208 MB at about 1.5 MB/s, although each slot keeps a `~/.npm` of about 530 MB | Every `setup-node` step sets `cache:` to `npm` only on GitHub's runners and `package-manager-cache: false`, so `iit-fast` installs from its own `~/.npm` |
 | LibreOffice | `Backend tests` and `Report workbook budget` ran `apt-get update` and installed it on every run, 15 s and 28 to 29 s on GitHub's runners; on `iit-fast-1` a broken package source failed `Backend tests` there (exit 100) | Both skip the install when `soffice` is already on the runner, and the budget job also needs `pdftoppm` and `fonts-noto-core`; GitHub's runners install them as before |
 
+**The release chain as measured on 0.0.12 (2026-12-28)**, each run's wall time in minutes, from
+`gh run list`:
+
+| What | DR | FR |
+|---|---:|---:|
+| `Checks` on the push to `main` | 1.5 | 1.1 |
+| `deploy-backend.yml` | 4.4 | 4.3 |
+| `deploy-frontend.yml` | 2.3 | 2.4 |
+| `Android build` after the deploy | 0.3 | 0.3 |
+| `publish-android.yml` | 10.3 | 11.2 |
+| Release gate | 4.3 | 9.6 |
+
 What stays as it was, on purpose:
 
 - Every deploy still needs green gating jobs for its exact commit: either the pull request run
@@ -857,9 +871,9 @@ What stays as it was, on purpose:
 - The Gradle configuration cache stays off: it is kept in the project directory, which a fresh
   runner never has, so it saves nothing on CI.
 
-Registered workflows whose file no longer exists on `main` or `integration/features` were
-disabled on 2026-12-24 (15 here, 16 in the other portal). The `dynamic/` entries, which are
-Dependabot and CodeQL default setup, were left alone.
+Registered workflows whose file no longer existed on `main` or on `integration/features`, the
+release branch of that time, were disabled on 2026-12-24 (15 here, 16 in the other portal). The
+`dynamic/` entries, which are Dependabot and CodeQL default setup, were left alone.
 
 ### 1.12 Every JDK comes from Amazon Corretto (2026-12-24)
 
@@ -973,8 +987,8 @@ written from. [RELEASING.md](RELEASING.md) is the document for all of it: what e
 the key was generated, who holds it, and what to do when one needs rotating.
 
 > **Set since:** the five `ANDROID_RELEASE_*` values were created by 2026-09-14,
-> `APP_PUBLISH_EMAIL` / `APP_PUBLISH_PASSWORD` after it, and the latest tagged publish, `v0.0.10` on
-> 2026-12-25, passed that preflight. The account `APP_PUBLISH_EMAIL` names must be a
+> `APP_PUBLISH_EMAIL` / `APP_PUBLISH_PASSWORD` after it, and the latest tagged publish, `v0.0.12` on
+> 2026-12-28, passed that preflight. The account `APP_PUBLISH_EMAIL` names must be a
 > **master admin**, because
 > `POST /api/app/release` is `Depends(require_master_admin)`
 > (`backend/app/api/routes/app_release.py`). As always with secrets: read the real inventory at

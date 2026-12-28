@@ -17,20 +17,18 @@ security risk register, [SCALABILITY.md](SCALABILITY.md) for what breaks under l
 %%{init: {"theme":"base","fontFamily":"Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif","themeVariables":{"fontSize":"15px","primaryColor":"#F2E9FE","primaryTextColor":"#1E1B2E","primaryBorderColor":"#9148D2","secondaryColor":"#FAEECD","secondaryTextColor":"#1E1B2E","secondaryBorderColor":"#CD9200","tertiaryColor":"#F3F1FA","tertiaryTextColor":"#1E1B2E","tertiaryBorderColor":"#A7A3BC","mainBkg":"#F2E9FE","nodeBorder":"#9148D2","nodeTextColor":"#1E1B2E","lineColor":"#AA69E9","textColor":"#857F9E","edgeLabelBackground":"#F9F5FF","clusterBkg":"#F9F5FF","clusterBorder":"#D6B6FB","titleColor":"#762CB1","noteBkgColor":"#FAEECD","noteTextColor":"#1E1B2E","noteBorderColor":"#CD9200","actorBkg":"#F2E9FE","actorBorder":"#9148D2","actorTextColor":"#1E1B2E","actorLineColor":"#AA69E9","signalColor":"#AA69E9","signalTextColor":"#857F9E","labelBoxBkgColor":"#F2E9FE","labelBoxBorderColor":"#9148D2","labelTextColor":"#1E1B2E","loopTextColor":"#857F9E","activationBkgColor":"#E7D5FE","activationBorderColor":"#9148D2","sequenceNumberColor":"#FFFFFF","transitionColor":"#AA69E9","transitionLabelColor":"#857F9E","stateLabelColor":"#1E1B2E","stateBkg":"#F2E9FE","compositeBackground":"#F9F5FF","compositeTitleBackground":"#F2E9FE","attributeBackgroundColorOdd":"#FFFFFF","attributeBackgroundColorEven":"#F9F5FF","relationColor":"#AA69E9","relationLabelBackground":"#F9F5FF","relationLabelColor":"#1E1B2E"}}}%%
 flowchart LR
   subgraph tested["Covered by an automated test"]
-    B1["Backend pure logic<br/>Aadhaar · masking · STT failover ·<br/>identity cache · xlsx · filters ·<br/>place atlas · permission matrix"]
-    E1["Web e2e<br/>location fields · date picker ·<br/>nav · provider order · sharing ·<br/>questionnaire capture"]
+    B1["Backend logic<br/>Aadhaar · masking · STT failover ·<br/>identity cache · xlsx · filters ·<br/>place atlas · permission matrix"]
+    U1["Some API routes end-to-end<br/><i>the TestClient modules in backend/tests</i>"]
+    E1["Web specs<br/>location fields · date picker ·<br/>nav · provider order · sharing ·<br/>questionnaire capture"]
+    U2["Android unit<br/><i>app/src/test</i>"]
   end
-  subgraph untested["Not covered by any automated test"]
-    U1["Every API route end-to-end<br/><i>no route test hits a database</i>"]
-    U2["The whole Android app"]
-    U3["Media upload, multipart, presign"]
-    U4["The offline outbox, either client"]
-    U5["The media queue worker"]
-    U6["Review actions and the late gate"]
+  subgraph untested["Not covered, or only on demand"]
+    U3["Most of the Android screens<br/><i>Design fidelity draws chosen ones;<br/>app/src/androidTest runs by dispatch</i>"]
+    U4["The routes no TestClient module calls"]
   end
   subgraph gated["Enforced in CI"]
-    G1["next build<br/>(typecheck + lint, as a side effect)"]
-    G2["Kotlin compileDebugKotlin"]
+    G1["Checks<br/>pytest without and with a database ·<br/>typecheck, lint, unit and browser specs · docs"]
+    G2["Android build<br/>debug APK, unit tests, lint"]
   end
 
   style untested fill:#FDE8EC,stroke:#C0264B,color:#1E1B2E
@@ -38,29 +36,16 @@ flowchart LR
   style gated fill:#FAEECD,stroke:#CD9200,color:#1E1B2E
 ```
 
-**Measured 2026-07-27:** `python -m pytest -q` from `backend/` → **294 passed, 2 warnings, 8.72 s**.
-
-The suite is fast because it is entirely **pure**: `backend/tests/conftest.py` does nothing but put
-the backend root on `sys.path`. There is no database fixture, no test client, no transaction rollback
-harness. Everything it covers is logic that can be exercised without I/O.
-
-That is a real and useful suite, and it is also the shape of the gap. **No test in this repository
-sends an HTTP request to a route.** The permission matrix is tested at the level of
-`can_review_record(reviewer, role)`, not at the level of "does `POST /review/product/{id}/approve`
-actually 403". Both are worth having; only one of them is here.
+**Corrected 2026-12-28.** As audited on 2026-07-27, the suite was 294 pure cases with no database, no
+test client and no HTTP request, and no workflow ran it. Since then `checks.yml` runs the whole suite
+for backend changes, once without a database and once, in two shards, against a migrated Postgres, and
+modules that import `fastapi.testclient.TestClient` drive real routes. The counts are in
+[REPO_FACTS.md](REPO_FACTS.md). Most routes still have no test that calls them over HTTP.
 
 ### 1.1 A trap in the pytest configuration
 
-`backend/pyproject.toml` sets `asyncio_mode = "auto"`, but **`pytest-asyncio` is not installed** —
-pytest reports `PytestConfigWarning: Unknown config option: asyncio_mode` on every run.
-
-Today this is harmless: there are **zero** `async def test_` functions, and the eight test files that
-exercise async code call `asyncio.run(...)` explicitly. But the first person to write a bare
-`async def test_something()` will get a test that **does not run**, behind a warning that already
-appears on every run and is therefore already being ignored.
-
-**Fix:** either add `pytest-asyncio` to the dev dependencies, or delete the `asyncio_mode` line so the
-configuration stops promising something it does not deliver. Leaving it is the worst of the three.
+**Closed.** `backend/pyproject.toml` used to set `asyncio_mode = "auto"` without `pytest-asyncio`
+installed, so a bare `async def test_…` would have been collected and never run. The line is gone.
 
 ### 1.2 Web end-to-end
 
@@ -71,7 +56,9 @@ scrolling, provider ordering, sharing multi-select, questionnaire capture, searc
 There is also the older `frontend/scripts/pw-smoke.mjs`, a login-and-visit-every-page smoke script
 (`PW_BASE`, `PW_EMAIL`, `PW_PASSWORD` from the shell).
 
-**Neither runs in CI.** See §4.
+The `*-unit.spec.ts` files run in the `Web typecheck, lint and unit specs` job, and a chosen set of
+browser specs runs against a production build in the `Browser specs` jobs, on Checks. The rest run by
+dispatch (`e2e-live.yml`) or by hand, and the smoke script runs in no workflow.
 
 > **Corrected:** the previous version of this document said the smoke run covered "all 11 protected
 > pages". The `(protected)` tree now has far more than eleven route files, and no automated run
@@ -79,11 +66,9 @@ There is also the older `frontend/scripts/pw-smoke.mjs`, a login-and-visit-every
 
 ### 1.3 Android
 
-`src/test` exists and runs: **27 files, 526 `@Test` cases**, wired into CI through
-`:app:testDebugUnitTest` (see [REPO_FACTS.md](REPO_FACTS.md), which generates those two numbers
-rather than quoting them from here). `src/androidTest` still does not exist, so there is **no
-instrumented coverage at all** — nothing that launches an activity, renders a Composable or touches a
-real device.
+`src/test` exists and runs, wired into CI through `:app:testDebugUnitTest`; `src/androidTest` exists too
+and runs on an emulator only by dispatch (`android-emulator.yml`). [REPO_FACTS.md](REPO_FACTS.md)
+generates the counts of both.
 
 > **Corrected 2026-09-16:** this section said "No `src/test`, no `src/androidTest`.
 > `:app:testDebugUnitTest` is wired into CI and reports `NO-SOURCE`… the only real Android gate is
@@ -95,7 +80,7 @@ real device.
 > to trust an Android change was told the suite did not exist, and the honest response to that is to
 > not write one.
 
-**What those 526 cases are and are not.** They are JVM unit tests: pure functions, request/response
+**What the unit cases are and are not.** They are JVM unit tests: pure functions, request/response
 mapping, and a family of suites that read the app's own source off disk and assert about it
 (`QuestionnaireFormWiringTest`, `WalkthroughStepsTest`, `RecordDictationParityTest`; the last two were
 removed in the 2026-12-13 and 2026-12-24 test prunes). That last kind
@@ -105,8 +90,8 @@ works, or that anything reaches a server. The gap it closes is real — a contro
 never saves — and the gap it leaves is everything a person would see.
 
 So the ranking below is unchanged in substance: the Android app is still the largest single body of
-code in the repository by line count and still has no test that runs it. What has changed is that the
-gap is now "no instrumented coverage", not "no coverage".
+code in the repository by line count, and the pull request runs that put it on an emulator are Design
+fidelity's: chosen screens and the take interview.
 
 ---
 
@@ -115,18 +100,19 @@ gap is now "no instrumented coverage", not "no coverage".
 Ranked by what a user actually loses. Each row names where the mitigation lives, so "mitigated" can
 be checked rather than believed.
 
-### F1 — Media objects are readable by anyone with the URL · **open**
+### F1 — Media objects are readable by anyone with the URL · **closed**
 
-`media/*` is world-readable in the bucket policy. Object URLs sit in the database, in exports, and in
-comments. A leaked URL is a permanent, unauthenticated read of an interview recording or a
-photograph of a person.
+**Closed by 0.0.15 (Nov 2026) and checked on 2026-12-28:** the live bucket blocks public access and has
+no public statement, and every reader gets a short-lived signed URL (P0 in
+[SECURITY.md](SECURITY.md)). A signed URL that leaks works until it expires.
 
-*Impact:* the most serious data-exposure path in the system. *Mitigation:* none in code today; the
-console actions are P0 in [SECURITY.md](SECURITY.md). Treat every media URL as public.
+As audited, `media/*` was world-readable in the bucket policy, so a leaked URL was a permanent,
+unauthenticated read of an interview recording or a photograph of a person: the most serious
+data-exposure path in the system.
 
-### F2 — `/docs`, `/redoc` and `/openapi.json` are publicly reachable · **fixed in tree, NOT deployed**
+### F2 — `/docs`, `/redoc` and `/openapi.json` were publicly reachable · **closed**
 
-**Verified live, 2026-07-27:**
+**On 2026-12-28 all three answer 404 in production.** As audited, 2026-07-27:
 
 ```
 /health        200
@@ -139,9 +125,8 @@ console actions are P0 in [SECURITY.md](SECURITY.md). Treat every media URL as p
 The schema names every route, every query parameter and every field of every model, including the
 ones behind admin-only roles. It is worth nothing to the researchers this app is for.
 
-*Mitigation:* `BACKEND_EXPOSE_DOCS` now defaults to **false**, so the next backend deploy closes all
-three. Until that deploy lands, they are open. Local development opts back in with
-`BACKEND_EXPOSE_DOCS=true`.
+*Mitigation:* `BACKEND_EXPOSE_DOCS` now defaults to **false**, and that is live. Local development
+opts back in with `BACKEND_EXPOSE_DOCS=true`.
 
 ### F3 — CloudFront → EC2 origin hop is plaintext HTTP · **open**
 
@@ -184,11 +169,11 @@ and the 69-statement questionnaire save is down to 14. **UNVERIFIED:** the post-
 numbers. The improvements were measured on an isolated clone behind a 200 ms proxy, not on
 production, and nobody has re-run the live table since deploying.
 
-### F7 — Web auth token in `localStorage` · **accepted**
+### F7 — Web auth token in `localStorage` · **closed**
 
-Any successful XSS on the frontend origin reads the token and impersonates the user for up to seven
-days. There is no revocation. Risk P4 in [SECURITY.md](SECURITY.md); the fix is `HttpOnly` cookies
-plus CSRF protection on both clients.
+**Closed 2026-10-18:** the token is in an `HttpOnly` cookie behind a same-origin proxy (P4 in
+[SECURITY.md](SECURITY.md)). As audited, any successful XSS on the frontend origin could read the token
+and impersonate the user for up to seven days.
 
 ### F8 — `/api/health` does not exist · **documentation hazard, not a bug**
 
@@ -246,22 +231,18 @@ From [CI.md](CI.md), restated here because a QA document should say plainly what
 
 | Not gated | Consequence |
 |---|---|
-| **Backend tests** | The 294-case suite is not in any workflow. A commit that breaks it deploys. |
-| **Web e2e / smoke** | Playwright specs exist and nothing runs them. |
-| **Web typecheck / lint as a separate step** | `next build` fails on TS and ESLint errors, so a broken frontend cannot reach production — but it fails **after the backend has already deployed**. |
+| ~~**Backend tests**~~ | Gated: `Backend tests` in `checks.yml` runs the suite and both deploys wait for it. |
+| **Web e2e / smoke** | The unit specs and a chosen set of browser specs run on Checks. The others run only by dispatch or by hand. |
+| ~~**Web typecheck / lint as a separate step**~~ | Gated: the `Web typecheck, lint and unit specs` job runs them before any deploy. |
 | ~~**Android lint**~~ | Gated since 2026-10-09. It was advisory while one pre-existing error (`PermissionImpliesUnsupportedChromeOsHardware` — `CAMERA` with no matching optional `<uses-feature>`) would have failed every run; the AGP 9.4.1 upgrade fixed it and the other lint errors, and `android-build.yml` now fails on any lint error. |
-| ~~**Android tests**~~ | They exist and run: `android-build.yml` runs `:app:testDebugUnitTest` and, since 2026-10-09, the four vendored engine modules' own suites (ParityTest among them). Instrumented tests still do not exist. |
-
-The cheapest real improvement available: add `cd backend && python -m pytest -q` as a job that stage
-1 `needs:`. The suite is pure and runs in nine seconds — it needs no database, no secrets, and no
-services.
+| ~~**Android tests**~~ | They exist and run: `android-build.yml` runs `:app:testDebugUnitTest` and, since 2026-10-09, the four vendored engine modules' own suites (ParityTest among them). Instrumented tests run only by dispatch. |
 
 ---
 
 ## 5. How to reproduce the checks in this document
 
 ```bash
-# Backend suite. Pure; no database, no network. ~9s.
+# Backend suite. Modules that need a database skip without one.
 cd backend && ./.venv/Scripts/python.exe -m pytest -q
 
 # Backend lint.
@@ -294,19 +275,18 @@ to real field data.
 The failure of a QA document is that it describes the state of the world on the day it was written
 and then stops. Two defences:
 
-1. **Every claim carries a date or a command.** §1's pass count is dated and reproducible in nine
-   seconds. §2's F2 and F8 are reproducible with the `curl` loop in §5. Anything neither dated nor
-   reproducible is marked **UNVERIFIED**, and there are three of those (F4's console timeout, F6's
-   post-fix production numbers, and any Android runtime claim).
+1. **Every claim carries a date or a command.** §2's F2 and F8 are reproducible with the `curl` loop
+   in §5. Anything neither dated nor reproducible is marked **UNVERIFIED**, and there are three of
+   those (F4's console timeout, F6's post-fix production numbers, and any Android runtime claim).
 2. **A row leaves §2 only when someone re-runs its check.** "Mitigated" states where the mitigation
    lives so the claim can be checked; "fixed in tree, not deployed" is its own status because the
-   difference matters operationally and is the state F2 is in right now.
+   difference matters operationally. F2 was in that state until it was checked live on 2026-12-28.
 
 | Section | Re-check by |
 |---|---|
 | §1 counts and pass total | `node docs/tools/check-docs.mjs --write` regenerates the counts; re-run pytest and **re-date** the pass total. |
-| §1.1 the pytest-asyncio trap | Gone when `grep asyncio_mode backend/pyproject.toml` returns nothing, or `pytest-asyncio` appears in the dev dependencies. |
-| §2 F2, F8 | The `curl` loop in §5. F2 closes on the first backend deploy carrying the `BACKEND_EXPOSE_DOCS` default. |
+| §1.1 the pytest-asyncio trap | Closed: `grep asyncio_mode backend/pyproject.toml` returns nothing. |
+| §2 F2, F8 | The `curl` loop in §5. F2 closed on 2026-12-28: all three answered 404. |
 | §2 F5 | `grep -n "workers\|connection_limit" infra/terraform/user_data.sh backend/app/core/db.py`. |
 | §2 F6 | Re-run the latency table in [ARCHITECTURE.md §2.1](ARCHITECTURE.md) and **date it**. |
 | §3 regressions | Historical. Append, never edit — the value is the pattern, not the current state. |

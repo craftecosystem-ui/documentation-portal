@@ -10,14 +10,15 @@ perform it is to push a tag.
 ### Releases since the version reset
 
 The version name was reset to 0.0.1 on 21 Oct 2026 and again on 9 Nov 2026, after 0.0.16; the code
-kept rising. Each release is one batch: everything is fixed on the `integration/features` branch,
-Checks and the emulator run are green, `main` is fast-forwarded to it once (which deploys the backend
-and the web), and then the tag publishes the app. One deployment per platform per release.
+kept rising. Each release is one batch: everything is fixed on one short-lived branch, Checks on its
+pull request and the emulator run are green, `main` is fast-forwarded to it once (which deploys the
+backend and the web), the branch is deleted, and then the tag publishes the app. One deployment per
+platform per release.
 
 ```mermaid
 %%{init: {"theme":"base","fontFamily":"Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif","themeVariables":{"fontSize":"15px","primaryColor":"#F2E9FE","primaryTextColor":"#1E1B2E","primaryBorderColor":"#9148D2","secondaryColor":"#FAEECD","secondaryTextColor":"#1E1B2E","secondaryBorderColor":"#CD9200","tertiaryColor":"#F3F1FA","tertiaryTextColor":"#1E1B2E","tertiaryBorderColor":"#A7A3BC","mainBkg":"#F2E9FE","nodeBorder":"#9148D2","nodeTextColor":"#1E1B2E","lineColor":"#AA69E9","textColor":"#857F9E","edgeLabelBackground":"#F9F5FF","clusterBkg":"#F9F5FF","clusterBorder":"#D6B6FB","titleColor":"#762CB1"}}}%%
 flowchart LR
-  B["integration/features<br/>branches merged in"] --> C{"Checks, Android build,<br/>emulator, README check"}
+  B["One branch for the batch<br/>and its pull request"] --> C{"Checks, Android build,<br/>emulator, README check"}
   C --> M["fast-forward main<br/>locally"]
   M --> D["deploy-backend → deploy-frontend<br/>one deploy each"]
   D --> T(["tag v0.0.N"])
@@ -38,6 +39,8 @@ flowchart LR
 | 0.0.8 | 44 | 13 Dec 2026 | field voices for KalaVigyan; the server and web went live on 19 Nov |
 | 0.0.9 | 45 | 23 Dec 2026 | the feature programme: Ask the archive, thematic coding, field visits, screen analytics |
 | 0.0.10 | 47 | 25 Dec 2026 | uploads that resume in the outbox's own job service; first published as 46 on 24 Dec |
+| 0.0.11 | 48 | 27 Dec 2026 | an upload that breaks off continues from the parts already sent, and a refused discard shows its reason |
+| 0.0.12 | 49 | 28 Dec 2026 | tracing can ignore surface texture, off unless somebody turns it on |
 
 The first line, 0.0.1 (code 22, 21 Oct 2026) to 0.0.16 (code 36, 9 Nov 2026), is in
 [RELEASE.md](RELEASE.md).
@@ -164,7 +167,7 @@ reach a phone, and that stays true.
 
    The name goes up one patch; the code goes up by one. There is nothing else to change.
 
-2. **Merge that to `main`.** The tag must point at the commit that carries the bump, not at its
+2. **Fast-forward `main` to that commit.** The tag must point at the commit that carries the bump, not at its
    parent.
 
 3. **Tag it, annotated.**

@@ -176,8 +176,9 @@ It demands no test for a change; an entry is removed once its release is on `mai
 
 ## Version control and release
 
-- `main` is the only long-lived branch and is what ships. Work lands through one release or
-  integration branch per portal; other branches are deleted once merged.
+- `main` is the only long-lived branch and is what ships. Each batch of work goes on one short-lived
+  branch of the same name in both portals, with a pull request into `main`; `main` is fast-forwarded
+  to it and the branch is deleted straight after.
 - Commit messages are one plain sentence saying what the code now does. Author and committer
   `ankits1802 <ankits1802@gmail.com>`. No trailers.
 - A push to `main` deploys: Checks, then the backend blue/green, then the web client, then the

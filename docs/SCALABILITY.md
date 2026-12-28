@@ -85,7 +85,7 @@ Fitting latency against the number of database queries a route issues **one afte
 The three anchor points that make it trustworthy are the ones where the code leaves no room for
 interpretation:
 
-- `GET /health` (`backend/app/main.py:282`) touches no database at all → **101 ms MEASURED**. That
+- `GET /health` (`backend/app/main.py:342`) touches no database at all → **101 ms MEASURED**. That
   is the network, TLS and CloudFront floor.
 - `GET /reference/address` (`backend/app/api/routes/reference.py:5`) has a docstring that says
   *"The payload is a pure constant — no database read"* — and it takes **789 ms MEASURED**. All
@@ -373,13 +373,13 @@ the whole repository is a few thousand cells — `/data/report?format=json` retu
 render**; only the data being small is holding it up.
 
 `GET /export/dataset` is the same story in JSON: it loads six tables (each ≤ 5,000 rows, with
-relation includes) plus up to `MEDIA_TAKE = 20000` media rows (`export.py:26-28`) and returns one
+relation includes) plus up to `MEDIA_TAKE = 20000` media rows (`export.py:38`) and returns one
 list of every file path. **MEASURED today: 9,105 ms, 476 kB.** At 100× the media it is a ~48 MB JSON
 response assembled entirely in memory (MODELLED, linear in row count).
 
 One genuine relief: **the server never builds a ZIP.** There is no `zipfile` import anywhere in
 `backend/` — the manifest is a list of `{path, url}` and the *client* downloads each object straight
-from S3 and zips it locally (`export.py:39-51`). That is already the right architecture and should
+from S3 and zips it locally (`export.py:224`). That is already the right architecture and should
 be preserved, not replaced with server-side archiving.
 
 **Fix:**
@@ -845,7 +845,7 @@ Worth recording, because the temptation in a scale review is to touch everything
 - **Media bytes never pass through the API.** Uploads are presigned PUTs and presigned multipart
   parts (`s3.py:86, 192, 209`); the browser and the phone talk to S3 directly. Downloads redirect
   (`data_browser.py:2994`). The 6.66 GiB in the bucket has never touched the t3.micro's network
-  budget, and the ZIP is assembled client-side (`export.py:39-51`). This is the single best scaling
+  budget, and the ZIP is assembled client-side (`export.py:224`). This is the single best scaling
   decision in the system.
 - **The index coverage work in the tree** (`migrations/20260726200000_index_coverage/`) adds 15
   indexes matching real query shapes and drops 34 that no query can reach, with EXPLAIN evidence on a
@@ -853,9 +853,9 @@ Worth recording, because the temptation in a scale review is to touch everything
   I would make.
 - **`hydrate_relations`** (`records.py:173`) is the correct answer to the relation cost in §1.3: one
   batched query per relation, all issued together, three waits per page regardless of relation count.
-- **`/health` deliberately does not touch the database** (`main.py:282-290`), so a recovering pooler
+- **`/health` deliberately does not touch the database** (`main.py:342`), so a recovering pooler
   cannot cost the box its CloudFront origin health. Do not "improve" this into a real check.
-- **The `P2024` guard in the watchdog** (`main.py:57-58`) prevents a saturated pool from being
+- **The `P2024` guard in the watchdog** (`main.py:69-70`) prevents a saturated pool from being
   mistaken for a broken connection and torn down. Any pool change must keep it.
 
 ---
