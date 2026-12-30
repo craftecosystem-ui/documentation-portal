@@ -8,6 +8,8 @@ on:
       - "scripts/ci/fetch_trace_runtime.sh"
       - "scripts/ci/fetch_tinyasr_models.sh"
       - "scripts/ci/speech_device.sh"
+      - "scripts/speech_local_backend.sh"
+      - "backend/app/services/model_artifacts.py"
       - ".github/workflows/speech-try-out.yml"
   workflow_dispatch:
 
@@ -184,3 +186,34 @@ jobs:
           path: ${{ runner.temp }}/emulator
           if-no-files-found: warn
           retention-days: 14
+
+  backend:
+    name: Local backend with the five packs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start it the way the other computer does
+        run: bash scripts/speech_local_backend.sh
+      - name: Sign in and fetch every pack in two parts
+        run: |
+          set -euo pipefail
+          docker exec -i -e PYTHONPATH=/app field-repository-api python - <<'PY'
+          import hashlib, json, urllib.request
+          from app.services.model_artifacts import SPEECH_PACK_ARTIFACTS
+          api = "http://127.0.0.1:8000/api"
+          def call(path, data=None, headers={}):
+              return urllib.request.urlopen(urllib.request.Request(api + path, data, headers))
+          answer = json.load(call("/auth/login", json.dumps({"email": "admin@example.com", "password": "local-speech-packs"}).encode(), {"content-type": "application/json"}))
+          signed = {"authorization": "Bearer " + answer["accessToken"]}
+          for pack in SPEECH_PACK_ARTIFACTS:
+              for file in pack.files:
+                  path = f"/model-artifacts/{pack.artifact_id}/files/{file.file_name}"
+                  half = file.bytes // 2
+                  first = call(path, headers={**signed, "range": f"bytes=0-{half - 1}"})
+                  rest = call(path, headers={**signed, "range": f"bytes={half}-"})
+                  assert (first.status, rest.status) == (206, 206), (first.status, rest.status)
+                  assert hashlib.sha256(first.read() + rest.read()).hexdigest() == file.sha256, path
+                  print(path, "in two parts, digest right")
+          PY

@@ -111,3 +111,5 @@ backend/var/
 
 android/app/libs/
 android/app/src/androidTest/assets/trace-models/
+
+/speech-packs/

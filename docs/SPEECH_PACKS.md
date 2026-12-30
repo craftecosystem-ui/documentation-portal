@@ -75,9 +75,13 @@ TinyASR source. `scripts/ci/fetch_trace_runtime.sh` fetches it from the private 
 `.github/workflows/speech-try-out.yml` builds a debug APK for an emulator: the address is
 `http://10.0.2.2:8000/api/`, every language is on (`speechTryOut=true` in `android/local.properties`), and
 the x86_64 library is built from the same engine source. The job fails if the production address is in the
-APK. Its last job installs the app on an Android 13 emulator with two cores, once with 3 GB and once with
+APK. Its job `device` installs the app on an Android 13 emulator with two cores, once with 3 GB and once with
 4 GB of memory, downloads three packs from a server on the runner, dictates public sentences, and runs
 `SpeechOnDeviceTest`. A release build never has every language on: `SPEECH_TRY_OUT` is read in the debug build type only.
+
+`scripts/speech_local_backend.sh` starts the API in Docker on port 8000 with the five packs and one local
+account, and prints how to sign in. The workflow's job `backend` runs it, signs in and fetches every pack in two
+parts, as a stopped download would. The try-out app on an emulator of the same computer then talks to it.
 
 ## Licences
 
