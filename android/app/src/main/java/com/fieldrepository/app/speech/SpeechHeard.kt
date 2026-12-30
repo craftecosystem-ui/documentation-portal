@@ -1,13 +1,12 @@
 package com.fieldrepository.app.speech
 
 import com.fieldrepository.app.data.Naming
-import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.Instant
 
 sealed interface SpeechHeard {
-    data class Words(val text: String) : SpeechHeard
+    data class Words(val text: String, val toCheck: Boolean) : SpeechHeard
 
     data class NothingUnderstood(val sound: List<FloatArray>, val failure: Throwable?) : SpeechHeard
 
@@ -19,23 +18,26 @@ fun speechHeard(
     first: Result<String>,
     readAgain: () -> Result<String>,
 ): SpeechHeard {
-    first.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let { return SpeechHeard.Words(it) }
+    first.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let { return SpeechHeard.Words(it, toCheck = false) }
     if (sound.sumOf { it.size } == 0) return SpeechHeard.NothingRecorded
     val again = readAgain()
-    again.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let { return SpeechHeard.Words(it) }
+    again.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let { return SpeechHeard.Words(it, toCheck = true) }
     return SpeechHeard.NothingUnderstood(sound, again.exceptionOrNull() ?: first.exceptionOrNull())
 }
 
-fun writeSpeechWave(sound: List<FloatArray>, target: File) {
-    val bytes = sound.sumOf { it.size } * 2
-    val wave = ByteBuffer.allocate(44 + bytes).order(ByteOrder.LITTLE_ENDIAN)
-    wave.put("RIFF".toByteArray()).putInt(36 + bytes).put("WAVEfmt ".toByteArray()).putInt(16)
+internal const val SPEECH_WAVE_HEADER_BYTES: Int = 44
+
+internal fun speechWaveHeader(bytes: Int): ByteArray =
+    ByteBuffer.allocate(SPEECH_WAVE_HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+        .put("RIFF".toByteArray()).putInt(36 + bytes).put("WAVEfmt ".toByteArray()).putInt(16)
         .putShort(1).putShort(1).putInt(SPEECH_SAMPLE_RATE).putInt(SPEECH_SAMPLE_RATE * 2)
         .putShort(2).putShort(16).put("data".toByteArray()).putInt(bytes)
-    sound.forEach { block ->
-        block.forEach { wave.putShort((it * 32_768f).toInt().coerceIn(-32_768, 32_767).toShort()) }
-    }
-    target.writeBytes(wave.array())
+        .array()
+
+internal fun speechWaveSamples(block: FloatArray): ByteArray {
+    val bytes = ByteBuffer.allocate(block.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+    block.forEach { bytes.putShort((it * 32_768f).toInt().coerceIn(-32_768, 32_767).toShort()) }
+    return bytes.array()
 }
 
 fun speechRecordingName(at: Instant): String =

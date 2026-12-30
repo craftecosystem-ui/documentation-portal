@@ -49,11 +49,14 @@ Each pack is a model (`<group>.tzf.gz`) and the Silero voice detector (`silero_v
 
 ## When nothing was understood
 
-An empty result is not taken for silence. The recording is read a second time as a whole. If that is empty
-too, the app says "Nothing was written" and offers to play the recording, save it, speak again or delete it.
-Until the person speaks again or deletes it, the recording stays in the app's private storage, outside
-backups, also when the app is closed or the field is left while speaking; Settings, Offline dictation lists
-what was kept.
+An empty result is not taken for silence. The recording is read a second time as a whole. Words found only then
+go into the field and are shown for checking beside the recording. If there are none, the app says "Nothing was
+written" and offers to play the recording, save it, speak again or delete it.
+
+The sound is written to the app's private storage, outside backups, while the person speaks. A recording that
+was not written down, needs checking, or was interrupted after two seconds or more stays there until it is
+deleted, also when the app is closed. Settings, Offline dictation lists it, only for the account that spoke it.
+Signing out says how many stay on the phone.
 
 ## Shared with the designer portal
 

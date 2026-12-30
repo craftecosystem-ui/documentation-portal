@@ -1,5 +1,6 @@
 package com.fieldrepository.app.data
 
+import com.fieldrepository.app.speech.SpeechKept
 import com.fieldrepository.app.transcript.data.SpokenLanguageChoices
 import com.fieldrepository.app.transcript.data.SpokenLanguages
 import com.fieldrepository.app.transcript.data.TranscribeChoices
@@ -462,6 +463,7 @@ class FieldRepository(
     fun logout(context: Context? = null) {
         val signedOut = tokenStore.getUser()?.id
         tokenStore.clear()
+        if (context != null) SpeechKept.signingOut(context, signedOut)
         if (context != null) { val _ = attempt { NotificationSync.signOut(context, signedOut) } }
         if (context != null) { val _ = attempt { com.fieldrepository.app.explorer.data.ExplorerDownloads.forgetAll(context) } }
         OfflineReadCache.clear()

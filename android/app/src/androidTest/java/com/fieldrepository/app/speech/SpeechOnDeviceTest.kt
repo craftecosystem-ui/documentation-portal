@@ -9,6 +9,8 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import com.fieldrepository.app.BuildConfig
+import com.fieldrepository.app.data.TokenStore
+import com.fieldrepository.app.data.UserDto
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +32,10 @@ import java.nio.ByteOrder
 private class SoundFromFile(private val samples: FloatArray, private val paced: Boolean) : SpeechSource {
     @Volatile private var stopped = false
 
-    override fun start(): String? = null
+    override fun start(): String? {
+        stopped = false
+        return null
+    }
 
     override fun read(limitMillis: Long, blockSamples: Int, onBlock: (FloatArray) -> Unit) {
         val started = SystemClock.elapsedRealtime()
@@ -134,19 +139,41 @@ class SpeechOnDeviceTest {
             assertTrue("$tag wrote in another script: $text", letters.count { it.code in script } > letters.length * 0.7)
         }
 
+        fun signIn(account: String?) =
+            TokenStore(context).setUser(account?.let { UserDto(id = it, email = "$it@example.org", name = it, role = "DESIGNER") })
+        signIn("asha")
         val (quiet, silence) = dictate("hi-IN", FloatArray(4 * SPEECH_SAMPLE_RATE), paced = false)
         assertEquals("", silence)
         val recording = quiet.unheard?.recording
         assertNotNull("Nothing was understood and the recording was not kept.", recording)
         assertEquals(44L + 2L * 4L * SPEECH_SAMPLE_RATE, recording!!.length())
-        assertTrue(recording in SpeechKept.recordings)
-        withContext(Dispatchers.Main) { quiet.forgetUnheard() }
+        withContext(Dispatchers.Main) { SpeechKept.signingOut(context, "asha") }
+        signIn("ravi")
+        SpeechKept.look(context, "ravi")
+        assertTrue("Another account was shown the recording.", SpeechKept.recordings(SpeechKept.account(context)).isEmpty())
+        signIn("asha")
+        SpeechKept.look(context, "asha")
+        assertTrue("The recording was lost at signing out.", recording in SpeechKept.recordings(SpeechKept.account(context)))
+
+        val interrupted = SpeechSession(context, scope, SoundFromFile(clip("hi_in-1"), paced = true))
+        withContext(Dispatchers.Main) {
+            interrupted.start("hi-IN", {}, {}, {}, {}, { throw AssertionError(it) })
+            delay(4_000)
+            interrupted.cancel()
+        }
+        withTimeout(20_000) { while (SpeechKept.recordings("asha").size < 2) delay(100) }
+        withContext(Dispatchers.Main) {
+            quiet.deleteUnheard()
+            SpeechKept.recordings("asha").filter { it != recording }.forEach { SpeechKept.delete(context, "asha", it) }
+        }
+        withTimeout(10_000) { while (SpeechKept.recordings("asha").isNotEmpty()) delay(100) }
 
         val sentences = listOf("hi_in-1", "hi_in-2", "hi_in-3").map { clip(it) }
         val before = memory()
         repeat(20) { round ->
             val _ = dictate("hi-IN", sentences[round % sentences.size], paced = false)
         }
+        signIn(null)
         say("memory before twenty dictations $before MB, after ${memory()} MB")
     }
 }

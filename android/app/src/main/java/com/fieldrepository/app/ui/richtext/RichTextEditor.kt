@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.ui.RecordDictationButton
 import com.fieldrepository.app.ui.Text
+import com.fieldrepository.app.ui.field
 import com.fieldrepository.app.ui.rememberRecordDictationAvailable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -387,10 +388,12 @@ fun RichTextEditor(
                 onInsertImage = null,
             )
             if (dictationAvailable) {
+                var heard by remember { mutableStateOf("") }
                 RecordDictationButton(
                     enabled = enabled,
-                    onPartial = { },
+                    onPartial = { heard = it },
                     onCommit = { spoken ->
+                        heard = ""
                         val phrase = spoken.trim()
                         if (phrase.isNotEmpty()) {
                             val range = selection
@@ -403,8 +406,14 @@ fun RichTextEditor(
                             commit(insertText(doc, range, joiner + phrase, marks), moveFocus = false)
                         }
                     },
-                    onError = onError,
+                    onError = {
+                        heard = ""
+                        onError(it)
+                    },
                 )
+                if (heard.isNotBlank()) {
+                    Text(heard, color = MaterialTheme.field.muted, style = MaterialTheme.typography.bodyMedium)
+                }
             }
             Spacer(Modifier.height(6.dp))
         }

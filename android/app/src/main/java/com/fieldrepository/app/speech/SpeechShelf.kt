@@ -79,7 +79,6 @@ object SpeechShelf {
         val store = store(context)
         AppScope.io.launch {
             store.removeAllBut(packs)
-            SpeechKept.look(context)
             packs.forEach { pack ->
                 val stage = if (store.installed(pack)) SpeechPackStage.READY else SpeechPackStage.ABSENT
                 if (jobs[pack.id]?.isCompleted != false) {

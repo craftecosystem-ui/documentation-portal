@@ -59,9 +59,9 @@ import com.fieldrepository.app.data.PreferencesDto
 import com.fieldrepository.app.data.WeeklyDigestPreferenceDto
 import com.fieldrepository.app.data.WeeklyDigestRules
 import com.fieldrepository.app.data.attempt
-import com.fieldrepository.app.speech.SpeechKept
 import com.fieldrepository.app.speech.SpeechPackList
 import com.fieldrepository.app.speech.SpeechShelf
+import com.fieldrepository.app.speech.rememberKeptRecordings
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -365,7 +365,7 @@ fun AppearanceScreen(
             SaveStatusLine(saving = saving, error = error)
         }
 
-        if (SpeechShelf.packs.isNotEmpty() || SpeechKept.recordings.isNotEmpty()) {
+        if (SpeechShelf.packs.isNotEmpty() || rememberKeptRecordings().isNotEmpty()) {
             PreferenceCard {
                 PreferenceCardHeading(Icons.Filled.Mic, "Offline dictation")
                 SpeechPackList()

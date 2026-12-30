@@ -11,6 +11,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -24,6 +25,7 @@ import com.fieldrepository.app.ui.AudioPlayer
 import com.fieldrepository.app.ui.FieldLinearProgressIndicator
 import com.fieldrepository.app.ui.Text
 import com.fieldrepository.app.ui.field
+import java.io.File
 import java.time.Instant
 
 internal fun speechStageLabel(stage: SpeechPackStage): String = when (stage) {
@@ -38,9 +40,10 @@ internal fun speechStageLabel(stage: SpeechPackStage): String = when (stage) {
 fun SpeechPackList(modifier: Modifier = Modifier) {
     val context = LocalContext.current.applicationContext
     LaunchedEffect(Unit) { SpeechShelf.look(context) }
-    if (SpeechShelf.packs.isEmpty() && SpeechKept.recordings.isEmpty()) return
+    val kept = rememberKeptRecordings()
+    if (SpeechShelf.packs.isEmpty() && kept.isEmpty()) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        KeptRecordings()
+        KeptRecordings(kept)
         if (SpeechShelf.packs.isEmpty()) return@Column
         Text(
             "Speech packs write while you speak, without a connection. Your voice stays on this phone.",
@@ -53,14 +56,16 @@ fun SpeechPackList(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun KeptRecordings() {
-    if (SpeechKept.recordings.isEmpty()) return
+private fun KeptRecordings(kept: List<File>) {
+    if (kept.isEmpty()) return
+    val context = LocalContext.current.applicationContext
+    val account = remember { SpeechKept.account(context) } ?: return
     Text(
-        "These dictations were not written down. They stay on this phone until you delete them.",
+        "These dictations were not written down, or need checking. They stay on this phone, for your account only, until you delete them.",
         color = MaterialTheme.field.body,
         style = MaterialTheme.typography.bodyMedium,
     )
-    SpeechKept.recordings.toList().forEach { recording ->
+    kept.forEach { recording ->
         key(recording.path) {
             val name = speechRecordingName(Instant.ofEpochMilli(recording.lastModified()))
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -68,7 +73,7 @@ private fun KeptRecordings() {
                 AudioPlayer(Uri.fromFile(recording), Modifier)
                 SaveRecording(recording, name)
                 OutlinedButton(
-                    onClick = { SpeechKept.delete(recording) },
+                    onClick = { SpeechKept.delete(context, account, recording) },
                     modifier = Modifier.semantics { contentDescription = "Delete $name" },
                 ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             }

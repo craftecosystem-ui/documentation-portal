@@ -16,13 +16,13 @@ import com.fieldrepository.app.ui.field
 import java.time.Instant
 
 internal fun speechUnheardSentence(unheard: SpeechUnheard): String {
-    val why = if (unheard.engineStopped) {
-        "The speech pack stopped before it could write anything. Speak again to try another way."
-    } else {
-        "Nothing was understood."
+    val why = when {
+        unheard.toCheck != null -> "The phone found these words only at a second reading. Some may be wrong or missing."
+        unheard.engineStopped -> "The speech pack stopped before it could write anything. Speak again to try another way."
+        else -> "Nothing was understood."
     }
     val recording = if (unheard.recording != null) {
-        "Your recording is kept on this phone. Speaking again or deleting removes it, so save it first if you need it."
+        "Your recording is kept on this phone, in Settings under Offline dictation, until you delete it."
     } else {
         "This phone had no room to keep the recording."
     }
@@ -34,7 +34,9 @@ fun SpeechUnheardDialog(session: SpeechSession, onSpeakAgain: () -> Unit) {
     val unheard = session.unheard ?: return
     AlertDialog(
         onDismissRequest = {},
-        title = { Text("Nothing was written") },
+        title = {
+            Text(if (unheard.toCheck == null) "Nothing was written" else "Please check this against the recording")
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -42,24 +44,26 @@ fun SpeechUnheardDialog(session: SpeechSession, onSpeakAgain: () -> Unit) {
                     color = MaterialTheme.field.body,
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                unheard.toCheck?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
                 unheard.recording?.let { recording ->
                     AudioPlayer(Uri.fromFile(recording), Modifier)
                     SaveRecording(recording, speechRecordingName(Instant.ofEpochMilli(recording.lastModified())))
+                    TextButton(onClick = { session.deleteUnheard() }) {
+                        Text("Delete recording", color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    session.forgetUnheard()
+                    session.closeUnheard()
                     onSpeakAgain()
                 },
             ) { Text("Speak again") }
         },
         dismissButton = {
-            TextButton(onClick = { session.forgetUnheard() }) {
-                Text(if (unheard.recording == null) "Close" else "Delete recording")
-            }
+            TextButton(onClick = { session.closeUnheard() }) { Text("Close") }
         },
     )
 }
