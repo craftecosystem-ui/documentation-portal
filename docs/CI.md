@@ -59,6 +59,9 @@ falsifies silently.
     `perf-android.yml` (by hand: the release APK, R8 and the Baseline Profile), `trace-bench.yml` (a
     pull request that changes the trace engine, §1.11) and `trace-runtime-apk-size.yml` (a pull request
     that changes the APK's build or shrink rules: the release APK before and after).
+    `speech-try-out.yml` (a push to `tinyasr` that touches `android/`, and by hand) builds a debug APK
+    without the production address, with every speech language on and an x86_64 engine for the
+    emulator ([SPEECH_PACKS.md](SPEECH_PACKS.md)). Gates nothing.
 15. **Operations, by hand** — `ops-import-drive-workshops.yml`, `ops-import-transcript-insights.yml`
     (also on a push that changes its script or plan), `ops-refine-records.yml`,
     `ops-settle-workshop-records.yml` and `ops-share-fourth-toolkit.yml`: one-off data steps on

@@ -1,0 +1,93 @@
+# Speech packs: dictation without a connection
+
+The Android app can write down speech on the phone itself. The engine is TinyASR, inside the app. Its
+models come as five speech packs, one per group of languages, which a person downloads in Settings under
+Offline dictation. Nothing is downloaded without that tap, and the size is shown before it.
+
+## Which way a dictation takes
+
+`recordDictationRungs` in `android/app/src/main/java/com/fieldrepository/app/ui/RecordProseText.kt` lists
+the ways in order, and the next one is used when one cannot serve the language:
+
+1. The app's own speech pack, when the language is switched on and its pack is on the phone.
+2. The phone's on-device recogniser.
+3. The phone's network recogniser, with a connection.
+
+A language that is not switched on, or whose pack is not on the phone, is dictated exactly as before. If the
+engine fails for a language, that language goes to the second way until the app is started again.
+
+## Languages
+
+The list is `SPEECH_LANGUAGES` in `speech/SpeechLanguages.kt`, one row per language, the same in both
+portals. A row can be switched on only with a measured score beside it; without one the app stops at start.
+The engine recognises Hindi, Marathi, Urdu, Bengali, Gujarati, Punjabi, Odia, Assamese, Tamil, Telugu,
+Kannada, Malayalam and English. It has no Nepali, Sanskrit, Konkani, Manipuri, Kashmiri or Sindhi, so they
+are never offered with it. Urdu and Assamese are in the dictation menu only when their pack is on the phone.
+
+## The packs
+
+| Artifact | Download | On the phone | Languages used |
+|---|---|---|---|
+| `tinyasr-hi-mr-ur-0b8ad96c` | 33,782,443 bytes | 45,120,784 bytes | Hindi, Marathi, Urdu |
+| `tinyasr-bn-0b8ad96c` | 37,771,243 bytes | 42,319,591 bytes | Bengali |
+| `tinyasr-gu-bn-pa-si-or-as-0b8ad96c` | 40,227,654 bytes | 44,992,935 bytes | Gujarati, Punjabi, Odia, Assamese |
+| `tinyasr-ta-te-kn-ml-0b8ad96c` | 40,686,255 bytes | 45,528,349 bytes | Tamil, Telugu, Kannada, Malayalam |
+| `tinyasr-en-es-it-pt-0b8ad96c` | 34,138,702 bytes | 39,127,672 bytes | English |
+
+Each pack is a model (`<group>.tzf.gz`) and the Silero voice detector (`silero_vad.onnx.gz`).
+
+- **Server.** `SPEECH_PACK_ARTIFACTS` in `backend/app/services/model_artifacts.py` lists the packs beside
+  the trace models, and `/api/model-artifacts/{id}/files/{name}` serves them to signed-in people, with
+  Range, after checking size and SHA-256. `TRACE_IMAGE_MODELS_ENABLED` does not hide them.
+- **Deploy.** `backend/app/scripts/provision_model_artifacts.py` fetches them from the private model bucket,
+  under `model-artifacts/<artifactId>/`, in the deploy step that also fetches the trace models. That step is
+  skipped when `TRACE_IMAGE_MODELS_ENABLED` is `false`; packs already on the box stay, new ones do not come.
+  All five need 187 MB on the box.
+- **Phone.** The app holds the pins itself: the SHA-256 and size of the packed file and of the unpacked one.
+  It checks free space first, resumes a stopped download, checks the packed file, unpacks it, checks the
+  result, and only then calls the pack ready. A file that does not match is deleted and nothing is installed.
+
+## When nothing was understood
+
+An empty result is not taken for silence. The recording is read a second time as a whole. If that is empty
+too, the app says "Nothing was written" and offers to play the recording, save it, speak again or delete it.
+Until the person speaks again or deletes it, the recording stays in the app's private storage, outside
+backups, also when the app is closed or the field is left while speaking; Settings, Offline dictation lists
+what was kept.
+
+## Shared with the designer portal
+
+`speech/` under the app's package is one shared tree. It is edited in designer-portal and copied here by
+`scripts/sync_common.py --manifest shared/android-speech.sha256`; the Checks workflow compares every file
+with that manifest. Only `speech/portal/SpeechPortal.kt`, the button that saves a recording, is this app's.
+
+## The engine
+
+designer-portal's `speech-engine-android.yml` builds `craft-speech-engine-0.1.0-build-1.aar` from the pinned
+TinyASR source. `scripts/ci/fetch_trace_runtime.sh` fetches it from the private model bucket into the ignored
+`android/app/libs/` and checks size and SHA-256. It has libraries for arm64-v8a and armeabi-v7a only.
+
+## The try-out build
+
+`.github/workflows/speech-try-out.yml` builds a debug APK for an emulator: the address is
+`http://10.0.2.2:8000/api/`, every language is on (`speechTryOut=true` in `android/local.properties`), and
+the x86_64 library is built from the same engine source. The job fails if the production address is in the
+APK. Its last job installs the app on an Android 13 emulator with two cores, once with 3 GB and once with
+4 GB of memory, downloads three packs from a server on the runner, dictates public sentences, and runs
+`SpeechOnDeviceTest`. A release build never has every language on: `SPEECH_TRY_OUT` is read in the debug build type only.
+
+## Licences
+
+TinyASR and its models are under the Apache License 2.0, taken only from commit `c2e03f26` of
+`dkaraush/tinyasr` and revision `0b8ad96c` of `TelegramMessenger/TinyASR`; versions before 29 December 2026
+were under GPL-3.0 and are not used. The models were trained on YODAS v3 by ESPnet, CC BY 3.0. Silero VAD is
+under the MIT licence. The credits stand in the app under the list of packs, and in [NOTICE](../NOTICE).
+
+## How this document is kept true
+
+| Claim | Kept true by |
+|---|---|
+| The order of ways to dictate | `RecordDictationRungsTest` |
+| The packs, pins and languages | `speech/SpeechPacks.kt` and `speech/SpeechLanguages.kt`, held to the other portal by `shared/android-speech.sha256` |
+| The server rows and the deploy | `backend/tests/test_model_artifact_download.py` and `backend/tests/test_provision_model_artifacts.py` |
+| The try-out build | `.github/workflows/speech-try-out.yml` |

@@ -173,7 +173,7 @@ stateDiagram-v2
 | Quote cards | An image (and audio clip) of a quote; refused when the artisan withdrew consent | rendered on the server | readers |
 | Craft glossary | Craft terms heard across transcripts, with how often | from the Gemini pass | readers |
 | Grid measurement | Length and breadth from one top-down photo on a grid sheet, height from a side photo | `gemini-3.5-flash-lite` (`GEMINI_MEASUREMENT_MODEL`), 3.7 Flash on 404 | the form that asked |
-| Dictation | Speak into any prose field on Android | the phone's on-device speech pack first, the network recogniser second | the person typing |
+| Dictation | Speak into any prose field on Android | this app's own speech pack where one is on for the language, then the phone's on-device pack, then the network recogniser ([SPEECH_PACKS.md](docs/SPEECH_PACKS.md)) | the person typing |
 | Card scanning | Reads an artisan card's signed QR | ML Kit barcode scanning, on the phone | Android |
 | Voice Isolator | Cleans a transcribed recording into a copy beside the original | ElevenLabs Voice Isolator | built, switched off |
 
@@ -265,7 +265,7 @@ erDiagram
 |---|:---:|:---:|---|
 | Capture every record type with media and GPS | ✓ | ✓ | one form contract per record, shared as JSON |
 | Save without signal, sync later | ✓ | ✓ | an outbox (IndexedDB on the web, on-disk on the phone) replayed with idempotency keys |
-| Dictate into any prose field | ✓ | ✓ | on Android the phone's on-device speech pack is tried first |
+| Dictate into any prose field | ✓ | ✓ | on Android a speech pack on the phone is tried first |
 | Scan an artisan card | ✓ | ✓ | a signed QR; ML Kit on the phone |
 | Transcript viewer, edits and downloads | ✓ | ✓ | the shared transcript contract |
 | Summary edit and regenerate, Refine | ✓ | ✓ | the same routes and wording |

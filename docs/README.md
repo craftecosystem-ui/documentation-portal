@@ -101,6 +101,7 @@ flowchart TD
 | [QA_AUDIT.md](QA_AUDIT.md) | What is tested, what is not, the open failure modes, and the regressions that were documented as working while broken |
 | [OPEN_FINDINGS.md](OPEN_FINDINGS.md) | Which features users might look for are missing, which known defects they can meet, and what closing each one takes. These are recorded here because no screen talks about them. |
 | [AI_FEATURES.md](AI_FEATURES.md) | The AI that is live (transcript summaries and the model defaults since 4 Nov 2026: Gemini 3.8 Flash first, GPT-6 Luna and Claude Sonnet 5.5 only when selected) and the image tools that are not (background removal, layer separation, vectorisation): providers, costs, and how to turn one on |
+| [SPEECH_PACKS.md](SPEECH_PACKS.md) | Dictation without a connection on Android: the TinyASR engine and its five speech packs, which languages are on, how a pack is fetched and checked, the files shared with the designer portal, the try-out build and the licences |
 | [RESEARCH_NOTES.md](RESEARCH_NOTES.md) | **A dated snapshot (July 2026).** The engineering results written for a paper: the latency law, the pooler, memory on a small box |
 | [UX_AUDIT_2026-10-16.md](UX_AUDIT_2026-10-16.md) | **Dated.** The interface audit of 16 Oct 2026 and what it found |
 | [quality/web.md](quality/web.md) | **Dated.** The code quality audit of `frontend/` of 12 Dec 2026, ranked, and what was fixed

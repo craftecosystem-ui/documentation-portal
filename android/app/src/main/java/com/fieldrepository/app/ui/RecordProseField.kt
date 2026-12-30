@@ -50,6 +50,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.fieldrepository.app.data.ConnectivityObserver
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.speech.SpeechShelf
+import com.fieldrepository.app.speech.SpeechUnheardDialog
+import com.fieldrepository.app.speech.rememberSpeechSession
 import com.fieldrepository.app.ui.richtext.RichTextEditor
 import com.fieldrepository.app.ui.richtext.fromJson
 import com.fieldrepository.app.ui.richtext.toJson
@@ -68,7 +71,9 @@ private enum class RecordDictationState {
 @Composable
 internal fun rememberRecordDictationAvailable(): Boolean {
     val context = LocalContext.current
-    return remember(context) { RecordSpeechServices.available(context) }
+    val platform = remember(context) { RecordSpeechServices.available(context) }
+    LaunchedEffect(context) { SpeechShelf.look(context) }
+    return platform || SpeechShelf.readyTags().isNotEmpty()
 }
 
 private object RecordSpeechServices {
@@ -114,6 +119,8 @@ internal fun RecordDictationButton(
     var tag by remember { mutableStateOf(lastRecordDictationTag) }
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
 
+    val packSession = rememberSpeechSession()
+
     var plan by remember { mutableStateOf<List<RecordDictationRung>>(emptyList()) }
 
     val currentPartial by rememberUpdatedState(onPartial)
@@ -126,12 +133,16 @@ internal fun RecordDictationButton(
         networkRecogniser = RecordSpeechServices.networkEngine(context),
         online = ConnectivityObserver.isOnline(context),
         deviceRefusedLanguage = RecordEngineRefusals.has(tag),
+        packReady = SpeechShelf.serves(tag),
+        packRefusedLanguage = SpeechShelf.hasRefused(tag),
+        packToFetch = SpeechShelf.languages.any { it.tag == tag } && !SpeechShelf.serves(tag),
     )
 
     fun release() {
         val _ = attempt { recognizer?.stopListening() }
         val _ = attempt { recognizer?.destroy() }
         recognizer = null
+        packSession.cancel()
         state = RecordDictationState.IDLE
     }
 
@@ -254,8 +265,22 @@ internal fun RecordDictationButton(
         }
     }
 
+    fun listenWithPack() {
+        release()
+        state = RecordDictationState.LISTENING
+        packSession.start(
+            tag = tag,
+            onPartial = { currentPartial(it) },
+            onWriting = { state = RecordDictationState.WORKING },
+            onEnd = { state = RecordDictationState.IDLE },
+            onText = { currentCommit(it) },
+            onProblem = { currentError(it) },
+        )
+    }
+
     beginAt = { next ->
         when (next) {
+            RecordDictationRung.APP_SPEECH_PACK -> listenWithPack()
             RecordDictationRung.ON_DEVICE_PACK -> listen(onDevice = true)
             RecordDictationRung.NETWORK_RECOGNISER -> listen(onDevice = false)
         }
@@ -297,6 +322,7 @@ internal fun RecordDictationButton(
                 when (state) {
                     RecordDictationState.LISTENING, RecordDictationState.WORKING -> {
                         val _ = attempt { recognizer?.stopListening() }
+                        packSession.stop()
                     }
                     RecordDictationState.IDLE -> {
                         if (hasPermission(context, Manifest.permission.RECORD_AUDIO)) {
@@ -339,7 +365,10 @@ internal fun RecordDictationButton(
         }
     }
 
+    SpeechUnheardDialog(packSession, onSpeakAgain = { beginWalk() })
+
     if (showLanguages) {
+        val packTags = SpeechShelf.readyTags()
         AlertDialog(
             onDismissRequest = { showLanguages = false },
             title = { Text("Dictation language") },
@@ -350,8 +379,8 @@ internal fun RecordDictationButton(
                 ) {
                     SearchableSelectField(
                         label = "Speak this answer in",
-                        options = remember {
-                            RECORD_DICTATION_LANGUAGES.map { SelectOption(it.tag, it.label) }
+                        options = remember(packTags) {
+                            recordDictationChoices(packTags).map { SelectOption(it.tag, it.label) }
                         },
                         selectedValue = tag,
                         includeNone = false,
@@ -364,7 +393,7 @@ internal fun RecordDictationButton(
                         }
                     )
                     Text(
-                        "Offline languages depend on this phone's installed packs.",
+                        recordDictationOfflineNote(packTags),
                         color = MaterialTheme.field.muted,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -485,7 +514,11 @@ fun RecordProseField(
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
         if (dictate && !available) {
-            Text(RECORD_DICTATION_UNAVAILABLE, color = MaterialTheme.field.muted, style = MaterialTheme.typography.bodySmall)
+            Text(
+                if (SpeechShelf.packs.isEmpty()) RECORD_DICTATION_UNAVAILABLE else RECORD_DICTATION_NEEDS_PACK,
+                color = MaterialTheme.field.muted,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
         below()
     }

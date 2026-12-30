@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.PhoneAndroid
@@ -58,6 +59,9 @@ import com.fieldrepository.app.data.PreferencesDto
 import com.fieldrepository.app.data.WeeklyDigestPreferenceDto
 import com.fieldrepository.app.data.WeeklyDigestRules
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.speech.SpeechKept
+import com.fieldrepository.app.speech.SpeechPackList
+import com.fieldrepository.app.speech.SpeechShelf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -359,6 +363,13 @@ fun AppearanceScreen(
                 )
             }
             SaveStatusLine(saving = saving, error = error)
+        }
+
+        if (SpeechShelf.packs.isNotEmpty() || SpeechKept.recordings.isNotEmpty()) {
+            PreferenceCard {
+                PreferenceCardHeading(Icons.Filled.Mic, "Offline dictation")
+                SpeechPackList()
+            }
         }
 
         PreferenceCard {

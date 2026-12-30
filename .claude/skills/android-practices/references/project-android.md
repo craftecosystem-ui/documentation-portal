@@ -63,6 +63,7 @@ Single files outside those trees that are the same in both portals are listed in
 | Whether the server answers | `data/ServerReachability.kt` |
 | Offline read cache | `data/OfflineReadCache.kt` |
 | Atomic file writes | `data/AtomicFiles.kt` |
+| Offline dictation: engine, speech packs, recorder, dialogs | `speech/`, a shared tree edited in designer-portal; only `speech/portal/` is this app's |
 | Generated names | `data/Naming.kt`, and the `naming` skill |
 | Sampled image decoding | `ui/trace/TraceImageDecode.kt` |
 | Theme, colours, type | `ui/Theme.kt` |
@@ -91,7 +92,7 @@ Both portals sync in the same `JobScheduler` job service; new sync work joins th
   bringing that file over, adjusting the package, and testing the release build on a device
   before it is published.
 - `debugSignRelease` is refused on CI by `android/app/build.gradle.kts`.
-- The vendored ONNX Runtime AAR and the trace test model are fetched by
+- The vendored ONNX Runtime AAR, the speech engine AAR and the trace test model are fetched by
   `scripts/ci/fetch_trace_runtime.sh` into `android/app/libs`.
 
 ## Tests and CI

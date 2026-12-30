@@ -37,7 +37,10 @@ const val APP_SEARCH_NAME = "Field Repository"
 
 enum class AppSearchSettingTarget { APPEARANCE, AI_KEYS, TWO_STEP }
 
-fun appSearchSettingItems(open: (AppSearchSettingTarget) -> Unit): List<AppSearchItem> = listOf(
+fun appSearchSettingItems(
+    speechPacks: Boolean = false,
+    open: (AppSearchSettingTarget) -> Unit,
+): List<AppSearchItem> = listOfNotNull(
     setting("appearance", "Appearance & accessibility", Icons.Filled.Palette, AppSearchSettingTarget.APPEARANCE,
         listOf("theme", "dark mode", "light mode", "colour", "color", "accessibility"), open),
     setting("theme", "Theme", Icons.Filled.Palette, AppSearchSettingTarget.APPEARANCE,
@@ -48,6 +51,12 @@ fun appSearchSettingItems(open: (AppSearchSettingTarget) -> Unit): List<AppSearc
         listOf("animation", "motion", "transitions"), open),
     setting("ai-keys", "My AI keys", Icons.Filled.Key, AppSearchSettingTarget.AI_KEYS,
         listOf("api key", "openai", "gemini", "anthropic", "ai"), open),
+    if (speechPacks) {
+        setting("speech-packs", "Offline dictation", Icons.Filled.Mic, AppSearchSettingTarget.APPEARANCE,
+            listOf("speech pack", "voice typing", "microphone", "offline", "language"), open)
+    } else {
+        null
+    },
     setting("two-step", "Two-step verification", Icons.Filled.Security, AppSearchSettingTarget.TWO_STEP,
         listOf("2fa", "two factor", "authenticator", "otp", "security", "verification code"), open),
 )

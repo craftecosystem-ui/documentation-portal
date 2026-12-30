@@ -207,6 +207,7 @@ import com.fieldrepository.app.ui.appSearchRecordingItems
 import com.fieldrepository.app.ui.appSearchRemoteItems
 import com.fieldrepository.app.ui.RemoteRecordScreen
 import com.fieldrepository.app.ui.appSearchScreenItems
+import com.fieldrepository.app.speech.SpeechShelf
 import com.fieldrepository.app.ui.appSearchSettingItems
 import com.fieldrepository.app.ui.closeAppMenu
 import com.fieldrepository.app.ui.openAppMenu
@@ -1969,7 +1970,7 @@ private fun HomeScreen(
 
     fun searchLocalItems(): List<AppSearchItem> =
         appSearchScreenItems(visibleNavItems(user, adminView), ::navigate) +
-            appSearchSettingItems { target ->
+            appSearchSettingItems(speechPacks = SpeechShelf.packs.isNotEmpty()) { target ->
                 attemptExit {
                     message = null
                     screen = when (target) {

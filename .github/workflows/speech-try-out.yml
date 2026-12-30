@@ -6,6 +6,8 @@ on:
     paths:
       - "android/**"
       - "scripts/ci/fetch_trace_runtime.sh"
+      - "scripts/ci/fetch_tinyasr_models.sh"
+      - "scripts/ci/speech_device.sh"
       - ".github/workflows/speech-try-out.yml"
   workflow_dispatch:
 
@@ -108,7 +110,7 @@ jobs:
           printf 'apiBaseUrl=http://10.0.2.2:8000/api/\nspeechTryOut=true\n' >> local.properties
           install -D -m 644 "$RUNNER_TEMP/x86_64/libcraft_speech.so" app/src/debug/jniLibs/x86_64/libcraft_speech.so
           chmod +x gradlew
-          bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleDebug --console=plain --stacktrace
+          bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleDebug :app:assembleDebugAndroidTest --console=plain --stacktrace
       - name: Check the address and the processors
         run: |
           set -euo pipefail
@@ -116,8 +118,10 @@ jobs:
           production="$(sed -n 's#^ *"https://\([a-z0-9]*\)\.cloudfront\.net/api/"$#\1#p' app/build.gradle.kts | tr -d '\r')"
           test -n "$production"
           apk="FieldRepository_Android-App_Try-Out-Build_v${version}.apk"
-          mkdir -p "$RUNNER_TEMP/app" "$RUNNER_TEMP/dex"
+          mkdir -p "$RUNNER_TEMP/app" "$RUNNER_TEMP/device" "$RUNNER_TEMP/dex"
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app/$apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/device/field-repository-try-out.apk"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/device/field-repository-try-out-test.apk"
           cd "$RUNNER_TEMP/app"
           unzip -q "$apk" '*.dex' -d "$RUNNER_TEMP/dex"
           grep -q '10.0.2.2:8000/api/' "$RUNNER_TEMP"/dex/*.dex
@@ -131,4 +135,52 @@ jobs:
           name: field-repository-try-out
           path: ${{ runner.temp }}/app
           if-no-files-found: error
+          retention-days: 14
+      - name: Upload the app and its test for the emulator job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: speech-device-apks
+          path: ${{ runner.temp }}/device
+          if-no-files-found: error
+          retention-days: 5
+
+  device:
+    name: Packs fetched, unpacked and read on Android 13, 2 cores, ${{ matrix.memory }} MB
+    needs: app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        memory: [3072, 4096]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the app and its test
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: speech-device-apks
+          path: ${{ runner.temp }}/app
+      - name: Open KVM
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install the packs from a server on this runner and dictate from public sentences
+        env:
+          EMULATOR_API: "33"
+          EMULATOR_TARGET: google_apis
+          EMULATOR_CORES: "2"
+          EMULATOR_RAM: ${{ matrix.memory }}M
+          EMULATOR_OUT: ${{ runner.temp }}/emulator
+          EMULATOR_SCRIPT: bash "$GITHUB_WORKSPACE/scripts/ci/speech_device.sh" "$RUNNER_TEMP/app" "$RUNNER_TEMP/emulator"
+        run: bash scripts/ci/android_emulator.sh
+      - name: Upload what the emulator measured
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: speech-in-app-${{ matrix.memory }}
+          path: ${{ runner.temp }}/emulator
+          if-no-files-found: warn
           retention-days: 14

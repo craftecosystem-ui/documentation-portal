@@ -15,6 +15,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 enum class RecordDictationRung {
+    APP_SPEECH_PACK,
+
     ON_DEVICE_PACK,
 
     NETWORK_RECOGNISER,
@@ -26,10 +28,16 @@ data class RecordDictationConditions(
     val networkRecogniser: Boolean,
     val online: Boolean,
     val deviceRefusedLanguage: Boolean,
+    val packReady: Boolean = false,
+    val packRefusedLanguage: Boolean = false,
+    val packToFetch: Boolean = false,
 )
 
 fun recordDictationRungs(conditions: RecordDictationConditions): List<RecordDictationRung> =
     buildList {
+        if (conditions.packReady && !conditions.packRefusedLanguage) {
+            add(RecordDictationRung.APP_SPEECH_PACK)
+        }
         if (conditions.onDeviceEngine && !conditions.deviceRefusedLanguage) {
             add(RecordDictationRung.ON_DEVICE_PACK)
         }
@@ -41,6 +49,9 @@ fun recordDictationRungs(conditions: RecordDictationConditions): List<RecordDict
 fun recordDictationNothingLeftSentence(conditions: RecordDictationConditions): String {
     val label = conditions.languageLabel
     return when {
+
+        conditions.packToFetch && (!conditions.online || !conditions.networkRecogniser) ->
+            "$label can work offline with its speech pack: Settings, Offline dictation. Type for now."
 
         !conditions.online && conditions.onDeviceEngine ->
             "$label isn't available offline. Type, pick another language, or dictate later with signal."
@@ -57,6 +68,9 @@ fun recordDictationNothingLeftSentence(conditions: RecordDictationConditions): S
             "$label dictation is unavailable right now. Type, or try another language."
     }
 }
+
+const val RECORD_DICTATION_NEEDS_PACK: String =
+    "No speech recogniser on this phone. A speech pack adds one: Settings, Offline dictation."
 
 const val RECORD_DICTATION_UNAVAILABLE: String =
     "No speech recogniser on this phone. Type instead."
@@ -120,5 +134,19 @@ val RECORD_DICTATION_LANGUAGES: List<RecordDictationLanguage> = listOf(
     RecordDictationLanguage("pa-IN", "ਪੰਜਾਬੀ — Punjabi"),
 )
 
+private val RECORD_PACK_ONLY_LANGUAGES: List<RecordDictationLanguage> = listOf(
+    RecordDictationLanguage("as-IN", "অসমীয়া — Assamese"),
+    RecordDictationLanguage("ur-IN", "اردو — Urdu"),
+)
+
+fun recordDictationChoices(packTags: Set<String>): List<RecordDictationLanguage> =
+    RECORD_DICTATION_LANGUAGES + RECORD_PACK_ONLY_LANGUAGES.filter { it.tag in packTags }
+
+fun recordDictationOfflineNote(packTags: Set<String>): String {
+    val ready = recordDictationChoices(packTags).filter { it.tag in packTags }
+    val others = "Offline languages depend on this phone's installed packs."
+    return if (ready.isEmpty()) others else "Offline with this app's speech packs: ${ready.joinToString(", ") { it.label }}."
+}
+
 fun recordDictationLabel(tag: String): String =
-    RECORD_DICTATION_LANGUAGES.firstOrNull { it.tag == tag }?.label ?: tag
+    (RECORD_DICTATION_LANGUAGES + RECORD_PACK_ONLY_LANGUAGES).firstOrNull { it.tag == tag }?.label ?: tag
