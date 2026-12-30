@@ -1,0 +1,134 @@
+name: Speech try-out app
+
+on:
+  push:
+    branches: [tinyasr]
+    paths:
+      - "android/**"
+      - "scripts/ci/fetch_trace_runtime.sh"
+      - ".github/workflows/speech-try-out.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_VERSION: "1.101.0"
+  CARGO_NDK_VERSION: "4.1.2"
+  ENGINE_REPO: ${{ github.repository_owner }}/designer-portal
+  ENGINE_COMMIT: 4405390fff507231a45cde193bbab08945c8bc06
+
+jobs:
+  engine:
+    name: Speech engine for the emulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Restore the library built from this commit
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out
+          key: speech-engine-x86_64-${{ env.ENGINE_COMMIT }}
+      - name: Build it from the pinned source
+        if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        run: |
+          set -euo pipefail
+          git init -q engine
+          git -C engine fetch -q --depth 1 "https://github.com/$ENGINE_REPO.git" "$ENGINE_COMMIT"
+          git -C engine checkout -q --detach FETCH_HEAD
+          test "$(git -C engine rev-parse HEAD)" = "$ENGINE_COMMIT"
+          rustup toolchain install "$RUST_VERSION" --profile minimal --target x86_64-linux-android
+          rustup default "$RUST_VERSION"
+          cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
+          (cd engine && bash scripts/ci/fetch_tinyasr_source.sh)
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          (cd engine/android/speech-engine/native && cargo ndk --target x86_64 --platform 26 build --release --locked)
+          install -D -m 644 engine/android/speech-engine/native/target/x86_64-linux-android/release/libcraft_speech.so out/libcraft_speech.so
+      - name: Upload the library
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: speech-engine-x86_64
+          path: out
+          if-no-files-found: error
+          retention-days: 5
+
+  app:
+    name: Field Repository with the speech packs, for trying out
+    needs: engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up JDK 27
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: corretto
+          java-version: "27"
+          cache-jdk: true
+      - name: Restore the Gradle home, or the newest one this ref can read
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-home-v2-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties', 'android/gradle.properties') }}
+          restore-keys: |
+            gradle-home-v2-${{ runner.os }}-
+            gradle-home-${{ runner.os }}-
+      - name: Download the emulator's library
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: speech-engine-x86_64
+          path: ${{ runner.temp }}/x86_64
+      - name: Fetch the reduced ONNX Runtime AAR, the speech engine AAR and the trace test model
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MODEL_ARTIFACTS_READ_AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ vars.MODEL_ARTIFACTS_REGION }}
+          BUCKET: ${{ vars.MODEL_ARTIFACTS_BUCKET }}
+        run: '"$GITHUB_WORKSPACE/scripts/ci/fetch_trace_runtime.sh" app/libs app/src/androidTest/assets/trace-models'
+      - name: Ensure the required Android SDK packages are installed
+        run: |
+          set -euo pipefail
+          sdkmanager="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+      - name: Build without the production address, with every language on
+        run: |
+          set -euo pipefail
+          printf 'apiBaseUrl=http://10.0.2.2:8000/api/\nspeechTryOut=true\n' >> local.properties
+          install -D -m 644 "$RUNNER_TEMP/x86_64/libcraft_speech.so" app/src/debug/jniLibs/x86_64/libcraft_speech.so
+          chmod +x gradlew
+          bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleDebug --console=plain --stacktrace
+      - name: Check the address and the processors
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^val appVersionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)"
+          production="$(sed -n 's#^ *"https://\([a-z0-9]*\)\.cloudfront\.net/api/"$#\1#p' app/build.gradle.kts | tr -d '\r')"
+          test -n "$production"
+          apk="FieldRepository_Android-App_Try-Out-Build_v${version}.apk"
+          mkdir -p "$RUNNER_TEMP/app" "$RUNNER_TEMP/dex"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app/$apk"
+          cd "$RUNNER_TEMP/app"
+          unzip -q "$apk" '*.dex' -d "$RUNNER_TEMP/dex"
+          grep -q '10.0.2.2:8000/api/' "$RUNNER_TEMP"/dex/*.dex
+          if grep -l "$production" "$RUNNER_TEMP"/dex/*.dex; then echo "::error::The production address is in the build"; exit 1; fi
+          for abi in arm64-v8a armeabi-v7a x86_64; do unzip -l "$apk" "lib/$abi/libcraft_speech.so" | grep libcraft; done
+          sha256sum "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
+          stat -c '%s bytes' "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload the try-out APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: field-repository-try-out
+          path: ${{ runner.temp }}/app
+          if-no-files-found: error
+          retention-days: 14

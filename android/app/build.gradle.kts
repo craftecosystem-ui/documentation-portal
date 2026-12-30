@@ -64,6 +64,7 @@ android {
             "https://d2b34i3e92al6i.cloudfront.net/api/"
         )
         buildConfigField("String", "DEFAULT_API_BASE_URL", "\"$apiBaseUrl\"")
+        buildConfigField("boolean", "SPEECH_TRY_OUT", "false")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"614092441670-3e5k15srupq9mfpg3aktqfkjvkavu0g3.apps.googleusercontent.com\"")
         buildConfigField("String", "GOOGLE_ANDROID_CLIENT_ID", "\"614092441670-5rckig6t1al6plbfll8irn9prcmp446t.apps.googleusercontent.com\"")
         buildConfigField("String", "MAPTILER_API_KEY", "\"OJJYFRqCD2HD2k3BbXGF\"")
@@ -97,6 +98,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            val speechTryOut = localProperties.getProperty("speechTryOut", "false").toBoolean()
+            buildConfigField("boolean", "SPEECH_TRY_OUT", "$speechTryOut")
+        }
         release {
             if (hasReleaseSigningKey) {
                 signingConfig = signingConfigs.getByName("release")
@@ -227,6 +232,7 @@ dependencies {
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
     implementation(":onnxruntime-android-reduced-1.32.0-build-2@aar")
+    implementation(":craft-speech-engine-0.1.0-build-1@aar")
     implementation("androidx.camera:camera-core:1.7.0")
     implementation("androidx.camera:camera-camera2:1.7.0")
     implementation("androidx.camera:camera-lifecycle:1.7.0")

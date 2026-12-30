@@ -7,13 +7,16 @@ assets="${2:-app/src/androidTest/assets/trace-models}"
 ORT_AAR="onnxruntime-android-reduced-1.32.0-build-2"
 ORT_AAR_SHA256="62ab834f9ab7c31715261bb96e5e193f974d1097083d81246996696ab095fd03"
 ORT_AAR_BYTES="14974950"
+SPEECH_AAR="craft-speech-engine-0.1.0-build-1"
+SPEECH_AAR_SHA256="24f375eec9fb7740ee947724fde4e8305e856b52520a215156767328e10793c6"
+SPEECH_AAR_BYTES="1064378"
 TEED_ID="teed-biped-5-opset17"
 TEED_FILE="model.fp32.onnx"
 TEED_SHA256="040cd759d5a59d4718fd69a07bf555c6341e4a54ef39f449847d1526553777be"
 TEED_BYTES="254585"
 
 if [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${AWS_SECRET_ACCESS_KEY:-}" ] || [ -z "${BUCKET:-}" ]; then
-  echo "::error::MODEL_ARTIFACTS_READ_AWS_ACCESS_KEY_ID, MODEL_ARTIFACTS_READ_AWS_SECRET_ACCESS_KEY or the MODEL_ARTIFACTS_BUCKET variable is not set, so the reduced ONNX Runtime AAR cannot be fetched"
+  echo "::error::MODEL_ARTIFACTS_READ_AWS_ACCESS_KEY_ID, MODEL_ARTIFACTS_READ_AWS_SECRET_ACCESS_KEY or the MODEL_ARTIFACTS_BUCKET variable is not set, so the reduced ONNX Runtime AAR and the speech engine AAR cannot be fetched"
   exit 1
 fi
 
@@ -39,4 +42,5 @@ fetch() {
 }
 
 fetch "model-artifacts/${ORT_AAR}/${ORT_AAR}.aar" "${libs}/${ORT_AAR}.aar" "$ORT_AAR_SHA256" "$ORT_AAR_BYTES"
+fetch "model-artifacts/${SPEECH_AAR}/${SPEECH_AAR}.aar" "${libs}/${SPEECH_AAR}.aar" "$SPEECH_AAR_SHA256" "$SPEECH_AAR_BYTES"
 fetch "model-artifacts/${TEED_ID}/${TEED_FILE}" "${assets}/${TEED_ID}/${TEED_FILE}" "$TEED_SHA256" "$TEED_BYTES"
