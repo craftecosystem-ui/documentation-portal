@@ -8,8 +8,10 @@ from app.scripts.provision_model_artifacts import (
     PlannedFile,
     ProvisioningRefused,
     install_file,
+    planned_files,
     provision,
 )
+from app.services.model_artifacts import SPEECH_PACK_ARTIFACTS
 
 GOOD = b"learned model bytes" * 64
 OTHER = b"runtime binary bytes" * 32
@@ -66,6 +68,14 @@ def test_fetched_bytes_that_do_not_match_the_pin_are_refused_and_never_go_live(
         install_file(tmp_path, PLAN[0], URLS[PLAN[0].key], Store({PLAN[0].key: body}).fetch)
     assert live.read_bytes() == b"what was there before"
     assert [p.name for p in live.parent.iterdir()] == ["model.fp32.onnx"]
+
+
+def test_the_speech_packs_are_planned_under_the_packed_names_the_phone_asks_for():
+    planned = {entry.key for entry in planned_files()}
+    for pack in SPEECH_PACK_ARTIFACTS:
+        group = pack.artifact_id.removeprefix("tinyasr-").removesuffix("-0b8ad96c")
+        folder = f"model-artifacts/{pack.artifact_id}"
+        assert {f"{folder}/{group}.tzf.gz", f"{folder}/silero_vad.onnx.gz"} <= planned
 
 
 def test_a_refused_file_stops_the_run_before_the_next_one(tmp_path: Path):

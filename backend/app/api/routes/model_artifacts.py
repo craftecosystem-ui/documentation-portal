@@ -5,7 +5,12 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from app.core.deps import get_current_user
 from app.services import model_artifacts
-from app.services.model_artifacts import ArtifactVerdict, FileVerdict, ModelArtifact
+from app.services.model_artifacts import (
+    ArtifactVerdict,
+    FileVerdict,
+    ModelArtifact,
+    SpeechPackArtifact,
+)
 
 router = APIRouter(prefix="/model-artifacts", tags=["model-artifacts"])
 
@@ -46,6 +51,12 @@ def _file_payload(request: Request, verdict: FileVerdict) -> dict[str, Any]:
 
 
 def _kind_fields(artifact: ModelArtifact) -> dict[str, Any]:
+    if isinstance(artifact, SpeechPackArtifact):
+        return {
+            "precision": artifact.precision,
+            "languages": list(artifact.languages),
+            "licence": artifact.licence,
+        }
     return {
         "role": artifact.role,
         "precision": artifact.precision,

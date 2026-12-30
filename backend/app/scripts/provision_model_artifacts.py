@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.services.model_artifacts import IMAGE_MODEL_ARTIFACTS
+from app.services.model_artifacts import IMAGE_MODEL_ARTIFACTS, SPEECH_PACK_ARTIFACTS
 
 __all__ = [
     "DEFAULT_STORE_ROOT",
@@ -66,11 +66,13 @@ class PlannedFile:
         return root / self.artifact_id / self.file_name
 
 
-def planned_files(artifacts: Iterable = IMAGE_MODEL_ARTIFACTS) -> tuple[PlannedFile, ...]:
+def planned_files(
+    artifacts: Iterable = (*IMAGE_MODEL_ARTIFACTS, *SPEECH_PACK_ARTIFACTS),
+) -> tuple[PlannedFile, ...]:
     return tuple(
         PlannedFile(artifact.artifact_id, entry.file_name, entry.sha256, entry.bytes)
         for artifact in artifacts
-        if artifact.role not in WITHHELD_ROLES
+        if getattr(artifact, "role", None) not in WITHHELD_ROLES
         for entry in artifact.files
     )
 

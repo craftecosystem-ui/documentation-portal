@@ -10,7 +10,11 @@ from fastapi import FastAPI
 from app.api.routes import model_artifacts
 from app.core import deps
 from app.services import model_artifacts as artifacts
-from app.services.model_artifacts import ImageModelArtifact, ModelArtifactFile
+from app.services.model_artifacts import (
+    ImageModelArtifact,
+    ModelArtifactFile,
+    SpeechPackArtifact,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -54,6 +58,19 @@ def _image_artifact(**overrides: Any) -> ImageModelArtifact:
     return ImageModelArtifact(**fields)
 
 
+def _speech_pack() -> SpeechPackArtifact:
+    return SpeechPackArtifact(
+        artifact_id="test-speech-pack",
+        version="1",
+        precision="int4",
+        languages=("hi-IN",),
+        licence="Synthetic row; these bytes are not a model.",
+        upstream_version="tests/test_model_artifact_download.py",
+        provenance="Written by this test module.",
+        files=(ModelArtifactFile("hi.tzf.gz", _sha(IMAGE_BYTES), len(IMAGE_BYTES)),),
+    )
+
+
 def _person(role: str = "DESIGNER") -> SimpleNamespace:
     return SimpleNamespace(id=f"user-{role.lower()}", email=f"{role}@example.test", role=role)
 
@@ -84,6 +101,7 @@ def store(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, switch: dict[str, boo
     root.mkdir()
     monkeypatch.setattr(artifacts, "store_root", lambda: root)
     monkeypatch.setattr(artifacts, "IMAGE_MODEL_ARTIFACTS", (_image_artifact(),))
+    monkeypatch.setattr(artifacts, "SPEECH_PACK_ARTIFACTS", (_speech_pack(),))
     artifacts.clear_digest_cache()
     (root / IMAGE_ID).mkdir()
     (root / IMAGE_ID / IMAGE_FILE).write_bytes(IMAGE_BYTES)
@@ -128,6 +146,23 @@ async def test_a_resume_answers_206_from_exactly_that_offset(
     assert resumed.headers["content-range"] == f"bytes {start}-{size - 1}/{size}"
     assert whole.content[:start] + resumed.content == IMAGE_BYTES
     assert past_end.status_code == 416
+
+
+async def test_a_speech_pack_is_offered_and_resumed_while_the_image_models_are_off(
+    client: httpx.AsyncClient, store: Path
+):
+    (store / "test-speech-pack").mkdir()
+    (store / "test-speech-pack" / "hi.tzf.gz").write_bytes(IMAGE_BYTES)
+    async with client as c:
+        listing = await c.get("/api/model-artifacts")
+        resumed = await c.get(
+            _url("test-speech-pack", "hi.tzf.gz"), headers={"Range": "bytes=100-"}
+        )
+    row = listing.json()["artifacts"][0]
+    assert [row["kind"], row["languages"], row["available"]] == ["speech", ["hi-IN"], True]
+    assert row["files"][0]["sha256"] == _sha(IMAGE_BYTES)
+    assert resumed.status_code == 206
+    assert resumed.content == IMAGE_BYTES[100:]
 
 
 @pytest.mark.parametrize(
