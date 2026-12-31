@@ -34,7 +34,13 @@ class RecordingService : Service() {
 
     sealed interface State {
         data object Idle : State
-        data class Recording(val draft: RecordingDraft, val startedAtElapsed: Long, val pausedMs: Long, val pausedAt: Long?) : State {
+        data class Recording(
+            val draft: RecordingDraft,
+            val startedAtElapsed: Long,
+            val pausedMs: Long,
+            val pausedAt: Long?,
+            val waitsForCall: Boolean = false
+        ) : State {
             fun elapsedMs(now: Long = SystemClock.elapsedRealtime()): Long =
                 (pausedAt ?: now) - startedAtElapsed - pausedMs
         }
@@ -103,11 +109,11 @@ class RecordingService : Service() {
         handler.post(sampler)
     }
 
-    private fun pause() {
+    private fun pause(forCall: Boolean = false) {
         val s = state.value as? State.Recording ?: return
         if (s.pausedAt != null) return
         recorder?.pause()
-        _state.value = s.copy(pausedAt = SystemClock.elapsedRealtime())
+        _state.value = s.copy(pausedAt = SystemClock.elapsedRealtime(), waitsForCall = forCall)
         notifyProgress(state.value as State.Recording)
     }
 
@@ -115,7 +121,7 @@ class RecordingService : Service() {
         val s = state.value as? State.Recording ?: return
         val pausedAt = s.pausedAt ?: return
         recorder?.resume()
-        _state.value = s.copy(pausedMs = s.pausedMs + (SystemClock.elapsedRealtime() - pausedAt), pausedAt = null)
+        _state.value = s.copy(pausedMs = s.pausedMs + (SystemClock.elapsedRealtime() - pausedAt), pausedAt = null, waitsForCall = false)
     }
 
     private fun finish(reason: String) {
@@ -150,6 +156,14 @@ class RecordingService : Service() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (RecordingNotice.endsWithTheApp(state.value, RecordingNotice.shows(this))) {
+            RecordingNotice.noteEnded(this, true)
+            finish("leave")
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         if (state.value is State.Recording) finish("destroyed")
         super.onDestroy()
@@ -169,7 +183,7 @@ class RecordingService : Service() {
                 val s = state.value as? State.Recording ?: return
                 if (s.pausedAt != null) return
                 pausedForFocus = true
-                pause()
+                pause(forCall = true)
                 handler.postDelayed(endAfterLongLoss, TRANSIENT_LOSS_LIMIT_MS)
             }
             FocusAction.RESUME -> {
@@ -213,7 +227,7 @@ class RecordingService : Service() {
         val paused = s.pausedAt != null
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notification)
-            .setContentTitle(QuestionnaireCopy.notification(s.draft.label, s.elapsedMs()))
+            .setContentTitle(if (s.waitsForCall) WAITS_FOR_CALL else QuestionnaireCopy.notification(s.draft.label, s.elapsedMs()))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -227,6 +241,7 @@ class RecordingService : Service() {
     enum class FocusAction { END, PAUSE, RESUME, NONE }
 
     companion object {
+        const val WAITS_FOR_CALL = "A call or another app is using the microphone. The recording waits and goes on by itself afterwards."
         const val REASON_START_FAILED = "error:start"
         const val REASON_QUEUE_FAILED = "error:queue"
         const val REASON_MIC_BUSY = "error:micBusy"

@@ -6,6 +6,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.Instant
 import java.util.Random
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 enum class SpeechDoubt(val sentence: String) {
@@ -14,7 +15,7 @@ enum class SpeechDoubt(val sentence: String) {
     SOUND_LOST("The phone was too busy and lost part of the sound. Some words may be wrong or missing."),
     MICROPHONE_HELD("A call or another app held the microphone for a while. What you said then was not recorded."),
     MICROPHONE_STOPPED("The microphone stopped before you did. What you said after that was not recorded."),
-    MICROPHONE_SILENT("For a while the microphone gave no sound at all. If you spoke then, it was not recorded."),
+    MICROPHONE_SILENT("For a while, or in short gaps, the microphone gave no sound at all. What you said then was not recorded."),
     LITTLE_WRITTEN("For part of this dictation the phone heard sound but wrote hardly any words. Some may be missing."),
 }
 
@@ -52,12 +53,39 @@ fun speechHeard(
 
 private const val SILENT_SECONDS = 10
 
+private const val HOLE_SAMPLES = 800
+
+private const val HOLES_IN_DOUBT = 3
+
+private const val LEVEL_AT_A_CUT = 0.05f
+
+private const val LEVEL_KEPT = 0.99f
+
 internal fun microphoneWasSilent(sound: List<FloatArray>): Boolean {
     var silent = 0
-    return sound.any { block ->
-        silent = if (block.all { it == 0f }) silent + block.size else 0
-        silent >= SILENT_SECONDS * SPEECH_SAMPLE_RATE
+    var longest = 0
+    var torn = 0
+    var gated = 0
+    var level = 0f
+    fun ended() {
+        if (silent >= HOLE_SAMPLES) {
+            if (level >= LEVEL_AT_A_CUT) torn += 1 else if (silent < SILENT_SECONDS * SPEECH_SAMPLE_RATE) gated += 1
+            longest = maxOf(longest, silent)
+        }
+        silent = 0
     }
+    sound.forEach { block ->
+        block.forEach { sample ->
+            if (sample == 0f) {
+                silent += 1
+            } else {
+                ended()
+                level = maxOf(abs(sample), level * LEVEL_KEPT)
+            }
+        }
+    }
+    ended()
+    return torn >= HOLES_IN_DOUBT || longest >= SILENT_SECONDS * SPEECH_SAMPLE_RATE && gated < HOLES_IN_DOUBT
 }
 
 private const val WATCHED_SECONDS = 15.0

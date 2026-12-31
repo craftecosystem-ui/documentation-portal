@@ -1,5 +1,8 @@
 package com.fieldrepository.app.data
 
+import com.fieldrepository.app.forms.FormsV2
+import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
+import com.fieldrepository.app.speech.LeftOnThisPhone
 import com.fieldrepository.app.speech.SpeechKept
 import com.fieldrepository.app.transcript.data.SpokenLanguageChoices
 import com.fieldrepository.app.transcript.data.SpokenLanguages
@@ -297,7 +300,7 @@ class FieldRepository(
     private val offlineJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val completeJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val syncMutex: Mutex get() = outboxSyncMutex
-    private val sweptStagedObjects = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val sweptStagedObjects = java.util.concurrent.atomic.AtomicReference<String?>(null)
 
     fun hasToken(): Boolean = !tokenStore.getToken().isNullOrBlank()
 
@@ -381,9 +384,9 @@ class FieldRepository(
     suspend fun checkPasswordLink(token: String): PasswordLinkCheckDto =
         api.checkPasswordLinkInBody(PasswordLinkCheckRequest(token = token))
 
-    suspend fun setPasswordWithLink(token: String, password: String) {
+    suspend fun setPasswordWithLink(token: String, password: String, context: Context) {
         api.setPasswordWithLink(SetPasswordRequest(token = token, password = password))
-        logout()
+        logout(context)
     }
 
     private val recoveryApi: AccountRecoveryApi by lazy {
@@ -464,12 +467,24 @@ class FieldRepository(
         val signedOut = tokenStore.getUser()?.id
         if (context != null) { val _ = attempt { com.fieldrepository.app.recording.RecordingService.stop(context, "leave") } }
         tokenStore.clear()
-        if (context != null) SpeechKept.signingOut(context, signedOut)
+        if (context != null) SpeechKept.signingOut(context, signedOut) { leftBy(context.applicationContext, signedOut) }
         if (context != null) { val _ = attempt { NotificationSync.signOut(context, signedOut) } }
         if (context != null) { val _ = attempt { com.fieldrepository.app.explorer.data.ExplorerDownloads.forgetAll(context) } }
         OfflineReadCache.clear()
         PreviewCache.clear()
     }
+
+    private suspend fun leftBy(app: Context, account: String?): List<LeftOnThisPhone> = listOf(
+        LeftOnThisPhone(leftCount { OfflineOutbox.all(app).count { it.ownerUserId == account } }, "waiting entry", "waiting entries"),
+        LeftOnThisPhone(leftCount { DraftStore.all(app, account.orEmpty()).size }, "unfinished form", "unfinished forms"),
+        LeftOnThisPhone(
+            leftCount { QuestionnaireV2.get(app).outbox.units().count { it.hasUnsent && it.isFor(account) } },
+            "session waiting to be sent", "sessions waiting to be sent",
+        ),
+        LeftOnThisPhone(leftCount { FormsV2.get(app).outbox.waiting(account) }, "questionnaire waiting to be sent", "questionnaires waiting to be sent"),
+    )
+
+    private suspend fun leftCount(count: suspend () -> Int): Int = attempt { count() }.getOrDefault(0)
 
     private fun currentUserId(): String? = tokenStore.getUser()?.id
 
@@ -1942,7 +1957,7 @@ class FieldRepository(
                 onProgress = onProgress,
                 resume = PartResume(send.progress) { send.progress = it }
             )
-            StagedJournal.record(context, target.objectKey, target.checksum)
+            StagedJournal.record(context, target.objectKey, target.checksum, account = currentUserId())
             return StagedMedia(
                 objectKey = target.objectKey,
                 bucket = target.bucket,
@@ -1999,7 +2014,7 @@ class FieldRepository(
                     linkedRecordId = linkedRecordId.blankToNull()
                 )
             )
-            StagedJournal.record(context, presign.objectKey)
+            StagedJournal.record(context, presign.objectKey, account = currentUserId())
             val digest = ContentDigest()
             withContext(Dispatchers.IO) {
                 putToStorage(presign.uploadUrl, presign.headers, source.size, mimeType, source.open, onProgress, digest)
@@ -2049,7 +2064,7 @@ class FieldRepository(
     private fun recordPartStore(context: Context, create: MultipartCreateRequest): PartStore = object : PartStore {
         override suspend fun start(): PartUpload {
             val created = api.createMultipart(create)
-            StagedJournal.record(context, created.objectKey, uploadId = created.uploadId)
+            StagedJournal.record(context, created.objectKey, uploadId = created.uploadId, account = currentUserId())
             return PartUpload(created.objectKey, created.uploadId, created.bucket, partSizeFor(create.sizeBytes, created.partSize), create.sizeBytes)
         }
 
@@ -2191,7 +2206,7 @@ class FieldRepository(
     suspend fun sweepStagedObjects(context: Context): Int {
         if (!hasToken() || !ConnectivityObserver.isOnline(context)) return 0
         val resuming = OfflineOutbox.heldUploadKeys(context)
-        return StagedJournal.sweep(context) { objectKey, uploadId ->
+        return StagedJournal.sweep(context, currentUserId()) { objectKey, uploadId, ours ->
             if (objectKey in resuming) return@sweep false
             val abortSettled = uploadId == null || try {
                 api.abortMultipart(MultipartAbortRequest(objectKey, uploadId))
@@ -2202,10 +2217,12 @@ class FieldRepository(
                 false
             }
             val deleteSettled = try {
-                if (StagedObjects.claimDelete(objectKey)) api.deleteMediaObject(objectKey)
-                true
+                if (StagedObjects.claimDelete(objectKey)) {
+                    api.deleteMediaObject(objectKey)
+                    true
+                } else ours
             } catch (e: HttpException) {
-                e.code() == 409 || e.code() == 403 || e.code() == 404
+                e.code() == 409 || (ours && e.code() == 403) || e.code() == 404
             } catch (e: IOException) {
                 false
             }
@@ -2364,13 +2381,17 @@ class FieldRepository(
     suspend fun syncOutboxFromScreen(context: Context): Int = screenPass(context) { syncOutbox(context) } ?: 0
 
     suspend fun syncOutbox(context: Context): Int {
-        if (sweptStagedObjects.compareAndSet(false, true)) {
+        val signedIn = currentUserId()
+        if (signedIn != null && sweptStagedObjects.getAndSet(signedIn) != signedIn) {
             AppScope.io.launch { val _ = attempt { sweepStagedObjects(context) } }
         }
         return syncMutex.withLock {
             val queue = OfflineOutbox.all(context).replayableBy(currentUserId())
             OfflineOutbox.takeAlert()?.let { notifyUser(context, it) }
-            if (!ConnectivityObserver.isOnline(context)) return@withLock 0
+            if (!ConnectivityObserver.isOnline(context)) {
+                UploadTrouble.clear()
+                return@withLock 0
+            }
             var synced = 0
             for (queued in queue) {
                 if (queued.createdId == null && AadhaarAtRest.numberWithheld(queued.payloadJson)) {
@@ -2397,6 +2418,7 @@ class FieldRepository(
                     ReplayOutcome.Synced -> {
                         OfflineOutbox.remove(context, queued)
                         LandedUploads.mark()
+                        UploadTrouble.clear()
                         synced++
                     }
                     is ReplayOutcome.Rejected -> {
@@ -2419,9 +2441,13 @@ class FieldRepository(
                         OfflineOutbox.markPossibleDuplicate(context, queued.id, outcome.candidates)
                         notifyUser(context, "\"${queued.label}\" may already be recorded. Open the outbox to check.")
                     }
-                    ReplayOutcome.Retry -> return@withLock synced
+                    is ReplayOutcome.Retry -> {
+                        UploadTrouble.met(outcome.cause)
+                        return@withLock synced
+                    }
                 }
             }
+            UploadTrouble.clear()
             synced
         }
     }
@@ -2429,7 +2455,7 @@ class FieldRepository(
     private sealed interface ReplayOutcome {
         data object Synced : ReplayOutcome
 
-        data object Retry : ReplayOutcome
+        data class Retry(val cause: Throwable) : ReplayOutcome
 
         data class Rejected(val reason: String, val refusal: OutboxRefusal? = null) : ReplayOutcome
 
@@ -2453,7 +2479,7 @@ class FieldRepository(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    return if (isTransient(e)) ReplayOutcome.Retry
+                    return if (isTransient(e)) ReplayOutcome.Retry(e)
                     else e.outboxRefusal("This change couldn't be saved.").let { refusal ->
                         ReplayOutcome.Rejected(
                             "Step ${index + 1} of ${entry.steps.size}: " + refusal.reason,
@@ -2479,7 +2505,7 @@ class FieldRepository(
                 throw e
             } catch (e: Throwable) {
                 return when {
-                    isTransient(e) -> ReplayOutcome.Retry
+                    isTransient(e) -> ReplayOutcome.Retry(e)
                     isKeyReused(e) -> ReplayOutcome.Review(
                         "This may already be saved. Check the list; if it isn't there, tap Send again. Photos stay on this phone."
                     )
@@ -2512,7 +2538,7 @@ class FieldRepository(
             }
         }
 
-        var stopped = false
+        var stopped: Throwable? = null
         try {
             for (batch in remaining.chunked(UPLOAD_CONCURRENCY)) {
                 try {
@@ -2520,7 +2546,7 @@ class FieldRepository(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    stopped = true
+                    stopped = e
                     break
                 }
                 drainLanded()
@@ -2528,7 +2554,7 @@ class FieldRepository(
         } finally {
             drainLanded()
         }
-        if (stopped) return ReplayOutcome.Retry
+        stopped?.let { return ReplayOutcome.Retry(it) }
 
         if (refused.isNotEmpty()) {
             return ReplayOutcome.Rejected(

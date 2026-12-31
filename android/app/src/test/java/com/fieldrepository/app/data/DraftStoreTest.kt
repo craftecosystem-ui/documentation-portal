@@ -105,6 +105,37 @@ class DraftStoreTest {
     }
 
     @Test
+    fun `a file copied for a draft keeps its own name, and goes with its draft`() {
+        val media = File(root, "drafts-media").apply { mkdirs() }
+        val first = DraftMedia.target(media, "test-voice.wav").apply { writeText("a") }
+        val second = DraftMedia.target(media, "test-voice.wav").apply { writeText("b") }
+        assertEquals("test-voice.wav", first.name)
+        assertTrue("two files of one name must not meet", first.path != second.path && first.readText() == "a")
+        assertEquals("passwd.txt", DraftMedia.target(media, "../../etc/pass:wd.txt").name)
+        assertEquals("ram's loom.jpg", DraftMedia.target(media, "ram's loom.jpg").name)
+        assertTrue(DraftMedia.target(media, "a".repeat(300) + ".jpg").name.let { it.length < 100 && it.endsWith(".jpg") })
+        assertTrue(DraftMedia.target(media, null).parentFile == media)
+        DraftMedia.delete(first, media)
+        assertFalse(first.parentFile!!.exists())
+        assertTrue(second.exists() && media.exists())
+    }
+
+    @Test
+    fun `the sweep takes what no draft names, in folders too, and nothing young`() {
+        val media = File(root, "drafts-media").apply { mkdirs() }
+        val kept = DraftMedia.target(media, "kept one.wav").apply { writeText("k") }
+        val pointed = DraftMedia.target(media, "pointed.wav").apply { writeText("p") }
+        val older = File(media, "older.jpg").apply { writeText("o") }
+        val loose = DraftMedia.target(media, "loose.wav").apply { writeText("l") }
+        val referenced = setOf(kept.absolutePath, "content://app.fileprovider/capture_files/drafts-media/${pointed.parentFile!!.name}/pointed.wav", "content://app.fileprovider/capture_files/drafts-media/older.jpg")
+        DraftMedia.sweep(media, referenced, cutoff = 0)
+        assertTrue(loose.exists())
+        DraftMedia.sweep(media, referenced, cutoff = System.currentTimeMillis() + 60_000)
+        assertTrue(kept.exists() && pointed.exists() && older.exists())
+        assertFalse(loose.exists() || loose.parentFile!!.exists())
+    }
+
+    @Test
     fun `odd characters in an account or record id cannot escape the drafts folder`() {
         val file = DraftFiles.file(root, "../../etc", "craft", "rec-../x")
         assertTrue(file.canonicalPath.startsWith(root.canonicalPath))

@@ -286,6 +286,14 @@ private data class AppliedWrite(
     val intent: PlaceIntent
 )
 
+private fun AppliedWrite.stands(place: StatedPlace, applied: PlaceSuggestion): Boolean = fields.all { field ->
+    when (field) {
+        PlaceField.State -> place.state == applied.state
+        PlaceField.District -> place.district == applied.district
+        PlaceField.Pincode -> place.pincode == applied.pincode
+    }
+}
+
 private fun StatedPlace.geocodable(): PlaceSuggestion = PlaceSuggestion(state, district, pincode)
 
 private fun PlaceSuggestion.crediting(fields: List<PlaceField>, values: PlaceSuggestion) = PlaceSuggestion(
@@ -661,7 +669,7 @@ internal fun LocationFieldsSection(
             }
         }
 
-        val written = autofill
+        val written = autofill?.takeIf { it.stands(place, applied) }
         if (written != null) {
             val source = when (written.intent) {
                 PlaceIntent.Explicit -> "Filled from your pin: "

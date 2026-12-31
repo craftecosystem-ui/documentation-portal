@@ -395,6 +395,7 @@ fun OutboxPendingBanner(
             onClose = { trayOpen = false; reload++ }
         )
     }
+    val trouble by com.fieldrepository.app.data.UploadTrouble.reason.collectAsState()
     val needsAadhaar: (PendingEntry) -> Boolean = { entry ->
         onRetypeAadhaar != null && entry.createdId == null && AadhaarAtRest.numberWithheld(entry.payloadJson)
     }
@@ -446,6 +447,7 @@ fun OutboxPendingBanner(
             )
             Text(if (expanded) "Hide files ▲" else "Files ▼", color = ink, style = MaterialTheme.typography.bodySmall)
         }
+        trouble?.let { Text(it, color = ink, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth()) }
         val refusedOnly = refused.filterNot { it.needsReview || needsAadhaar(it) || heldAsDuplicate(it) }
         if (refusedOnly.isNotEmpty()) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

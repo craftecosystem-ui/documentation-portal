@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.fieldrepository.app.data.attempt
@@ -79,7 +80,7 @@ fun libraryActions(user: UserDto?): List<String> = listOfNotNull(
 )
 
 @Composable
-fun FormRow(form: QForm, local: Boolean, onOpen: () -> Unit) {
+fun FormRow(form: QForm, local: Boolean, refusal: String? = null, onRetry: (() -> Unit)? = null, onOpen: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onOpen).padding(vertical = 8.dp).testTag("form-row-${form.id}"),
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -87,7 +88,12 @@ fun FormRow(form: QForm, local: Boolean, onOpen: () -> Unit) {
         Text(form.title, style = MaterialTheme.typography.bodyLarge)
         val badges = FormLibrary.badges(form) + listOfNotNull(FormsCopy.ON_PHONE.takeIf { local })
         Text((listOf(FormLibrary.counts(form)) + badges).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.body)
+        if (refusal != null) Text(
+            FormsCopy.notSent(refusal), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.testTag("form-refused-${form.id}")
+        )
     }
+    if (refusal != null && onRetry != null) TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(FormsCopy.TRY_AGAIN) }
     HorizontalDivider(color = MaterialTheme.field.hairline)
 }
 
@@ -104,7 +110,9 @@ fun FormsLibraryList(
     onKind: (String?) -> Unit,
     onAction: (String) -> Unit,
     onOpen: (QForm) -> Unit,
-    othersWaiting: Int = 0
+    othersWaiting: Int = 0,
+    refusals: Map<String, String> = emptyMap(),
+    onRetry: ((String) -> Unit)? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SegmentedChoice(
@@ -136,8 +144,8 @@ fun FormsLibraryList(
                 .background(MaterialTheme.field.warningContainer, RoundedCornerShape(12.dp)).padding(12.dp)
         )
         if (shown.isEmpty() && local.isEmpty()) Text(FormsCopy.NO_FORMS, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.field.muted)
-        local.forEach { FormRow(it, local = true) { onOpen(it) } }
-        shown.forEach { FormRow(it, local = false) { onOpen(it) } }
+        local.forEach { form -> FormRow(form, local = true, refusals[form.id], onRetry?.let { { it(form.id) } }) { onOpen(form) } }
+        shown.forEach { form -> FormRow(form, local = false, refusals[form.id], onRetry?.let { { it(form.id) } }) { onOpen(form) } }
     }
 }
 
@@ -157,6 +165,7 @@ fun FormsTab(
     var forms by rememberKept("forms.rows") { emptyList<QForm>() }
     var localForms by rememberKept("forms.localRows") { emptyList<QForm>() }
     var othersWaiting by remember { mutableIntStateOf(0) }
+    var refusals by remember { mutableStateOf(emptyMap<String, String>()) }
     var workshops by rememberKept("forms.workshops") { emptyList<QWorkshopOption>() }
     val pageScroll = LocalFormsScroll.current
     var listScrollAt by rememberKept("forms.listScrollAt") { 0 }
@@ -190,8 +199,14 @@ fun FormsTab(
         forms = fetched ?: v2.cache.read(user?.id)?.forms.orEmpty()
         localForms = v2.outbox.localForms(user?.id)
         othersWaiting = v2.outbox.othersWaiting(user?.id)
+        refusals = v2.outbox.refusals(user?.id)
         if (workshops.isEmpty()) workshops = attempt { QuestionnairePortal.workshops(context) }.getOrDefault(emptyList())
         loading = false
+    }
+
+    suspend fun sendNow() {
+        BackgroundSync.requestSoon(context)
+        if (ConnectivityObserver.isOnline(context)) { val _ = attempt { v2.sync() } }
     }
 
     val upload = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -253,25 +268,33 @@ fun FormsTab(
                     }
                 },
                 onOpen = { openForm(it.id) },
-                othersWaiting = othersWaiting
+                othersWaiting = othersWaiting,
+                refusals = refusals,
+                onRetry = { formId ->
+                    scope.launch {
+                        v2.outbox.retryForm(formId, user?.id)
+                        sendNow()
+                        refresh++
+                    }
+                }
             )
         }
     }
 
-    if (creating) NewFormDialog(onDismiss = { FormsNav.newForm.value = false }) { body ->
+    if (creating && FormRights.mayCreate(user)) NewFormDialog(onDismiss = { FormsNav.newForm.value = false }) { body ->
         FormsNav.newForm.value = false
         scope.launch {
             val created = if (ConnectivityObserver.isOnline(context)) attempt { v2.api.createForm(java.util.UUID.randomUUID().toString(), body) }.getOrNull() else null
             if (created != null) { refresh++; openForm(created.id) }
             else attempt { v2.outbox.queueForm(body, user?.id) }
-                .onSuccess { localId -> BackgroundSync.requestSoon(context); refresh++; openForm(localId) }
+                .onSuccess { localId -> refresh++; openForm(localId); sendNow(); refresh++ }
                 .onFailure { onError("Couldn't save that on this phone.") }
         }
     }
 
     received?.let { r ->
         ReceivedFormPrompt(
-            received = r,
+            received = if (FormRights.mayCreate(user)) r else r.copy(bundle = null, refusal = r.refusal ?: FormsCopy.MAY_NOT_ADD),
             onDismiss = { FormBundleInbox.pending.value = null },
             onAdd = { bundle ->
                 FormBundleInbox.pending.value = null
@@ -280,8 +303,7 @@ fun FormsTab(
                     if (localId == null) message = FormsCopy.BUNDLE_ALREADY
                     else {
                         message = FormsCopy.BUNDLE_ADDED
-                        BackgroundSync.requestSoon(context)
-                        if (ConnectivityObserver.isOnline(context)) { val _ = attempt { v2.sync() } }
+                        sendNow()
                         refresh++
                     }
                 }

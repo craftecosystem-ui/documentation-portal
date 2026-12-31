@@ -26,6 +26,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
+import com.fieldrepository.app.recording.RecordingNotice
 import com.fieldrepository.app.ui.ActionRow
 import com.fieldrepository.app.ui.field
 
@@ -189,7 +191,7 @@ fun LeaveSessionPrompt(pending: Int, onStay: () -> Unit, failed: Int = 0, onLeav
 fun LeaveRecordingPrompt(onStay: () -> Unit, onRecordOn: () -> Unit, onStop: () -> Unit) {
     QuestionnairePrompt(
         title = QuestionnaireCopy.s("leave.recordingTitle"),
-        body = QuestionnaireCopy.s("leave.recordingBody"),
+        body = RecordingNotice.leavingSentence(RecordingNotice.shows(LocalContext.current)),
         buttons = listOf(
             PromptButton(QuestionnaireCopy.s("leave.stay"), onClick = onStay),
             PromptButton(QuestionnaireCopy.s("leave.recordOn"), onClick = onRecordOn),

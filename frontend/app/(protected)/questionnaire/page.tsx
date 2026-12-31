@@ -77,7 +77,7 @@ import { ReviewNoteBanner } from "@/components/review/ReviewNoteBanner";
 import { completionVerdictLabel, nextCompletionStatus } from "@/lib/completionVerdict";
 import { DraftOfferCard, useFormDraft } from "@/components/forms/FormDraft";
 import { artisanStatedSource } from "@/components/forms/statedPrefill";
-import { answersAfterArtisan, artisanPrefill, placeAfterArtisan, automaticInterviewTitle } from "@/lib/questionArtisanFields";
+import { answersAfterArtisan, artisanLeft, artisanPrefill, givesDefaultBack, placeAfterArtisan, automaticInterviewTitle } from "@/lib/questionArtisanFields";
 import { applyTranscripts, TRANSCRIPT_SOURCE, transcriptAnswerText, transcriptOffer } from "@/lib/transcriptAnswer";
 import { Badge } from "@/components/ui/Badge";
 import { AnswerDraftsPanel, isMachineSuggested, MachineSuggestedBadge } from "@/components/questionnaires/AnswerDraftsPanel";
@@ -405,22 +405,31 @@ function QuestionnairePageBody() {
 
   const noArtisan = selectedArtisanIds.length === 0;
 
+  const answersFor = useRef<string | null>(null);
+  const placeFor = useRef<string | null>(null);
+
   useEffect(() => {
-    if ((!selectedArtisan && !noArtisan) || questions.length === 0) return;
+    if (questions.length === 0) return;
+    const left = artisanLeft(answersFor.current, primaryArtisanId || null);
+    if (!selectedArtisan && !noArtisan && !left) return;
+    answersFor.current = primaryArtisanId || null;
     const offered = selectedArtisan ? artisanPrefill(questions, selectedArtisan, user) : {};
     const previous = prefilled.current;
     prefilled.current = offered;
     setAnswers((current) => answersAfterArtisan(current, previous, offered));
-  }, [questions, selectedArtisan, noArtisan, user]);
+  }, [questions, selectedArtisan, noArtisan, primaryArtisanId, user]);
 
   useEffect(() => {
-    if (editing || (!selectedArtisan && !noArtisan)) return;
+    if (editing) return;
+    const left = artisanLeft(placeFor.current, primaryArtisanId || null);
+    if (!selectedArtisan && !noArtisan && !left) return;
+    placeFor.current = primaryArtisanId || null;
     const offered = selectedArtisan?.place?.trim() ?? "";
     const previous = placeFromArtisan.current;
     placeFromArtisan.current = offered || null;
     setPlace((current) => placeAfterArtisan(current, previous, offered));
     setPlaceFilled(offered || null);
-  }, [selectedArtisan, noArtisan, editing]);
+  }, [selectedArtisan, noArtisan, primaryArtisanId, editing]);
 
   const automaticTitle = automaticInterviewTitle(
     selectedArtisan?.name,
@@ -551,11 +560,11 @@ function QuestionnairePageBody() {
     if (editing || instrumentTouched.current) return;
     const bound = boundInstrumentId;
     if (!bound) {
-      const known = !workshop.workshopId || workshop.workshops?.some((row) => row.id === workshop.workshopId);
+      const known = !workshop.workshopId || Boolean(workshop.workshops?.some((row) => row.id === workshop.workshopId));
       const left = boundBefore.current;
       if (!known || !left) return;
       boundBefore.current = null;
-      if (left === questionnaireId) void loadMeta(null);
+      if (givesDefaultBack(questionnaireId, left, known)) void loadMeta(null);
       return;
     }
     boundBefore.current = bound;
@@ -577,8 +586,9 @@ function QuestionnairePageBody() {
     }
   });
   function clearCarriedContext() {
+    const carried = carry.applied?.context.artisanId;
+    setSelectedArtisanIds((now) => now.filter((id) => id !== carried));
     carry.change();
-    setSelectedArtisanIds([]);
   }
 
   const artisansOutOfWorkshop = useMemo(

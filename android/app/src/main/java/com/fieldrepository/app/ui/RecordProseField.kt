@@ -51,6 +51,7 @@ import androidx.core.content.ContextCompat
 import com.fieldrepository.app.data.ConnectivityObserver
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.speech.SpeechChoice
+import com.fieldrepository.app.speech.SpeechListeningHint
 import com.fieldrepository.app.speech.SpeechShelf
 import com.fieldrepository.app.speech.SpeechUnheardDialog
 import com.fieldrepository.app.speech.rememberSpeechSession
@@ -505,9 +506,7 @@ fun RecordProseField(
             help?.let { Text(it, color = MaterialTheme.field.muted, style = MaterialTheme.typography.bodySmall) }
         }
 
-        if (spoken.isNotBlank()) {
-            Text("Listening — speak now.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
+        SpeechListeningHint(listening = spoken.isNotBlank())
         dictationError?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }

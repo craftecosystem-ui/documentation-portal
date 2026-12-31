@@ -5,6 +5,7 @@ import com.fieldrepository.app.questionnaire.data.QCompleteSubject
 import com.fieldrepository.app.questionnaire.data.QTargetRef
 import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
 import com.fieldrepository.app.questionnaire.data.SessionOutbox
+import com.fieldrepository.app.questionnaire.ui.recorderLine
 import com.fieldrepository.app.questionnaire.ui.replaceRemovesEarlier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,5 +56,14 @@ class RecordingRulesTest {
         assertFalse(replaceRemovesEarlier(isContentAdmin = false))
         assertEquals("r0", QuestionnaireV2.clipFrom(draft.copy(replacesRecordingId = "r0")).recording.replacesRecordingId)
         assertEquals("r9", QuestionnaireV2.clipFrom(draft.copy(continuationOfId = "r9")).recording.continuationOfId)
+    }
+
+    @Test fun `during a call the bar says that the recording waits, not that it records`() {
+        val running = RecordingService.State.Recording(draft.copy(label = "Whole session"), 0, 0, null)
+        assertEquals("Recording Whole session", recorderLine(running))
+        val held = running.copy(pausedAt = 5_000, waitsForCall = true)
+        assertEquals(RecordingService.WAITS_FOR_CALL, recorderLine(held))
+        assertEquals(5_000, held.elapsedMs(now = 90_000))
+        assertEquals("a pause of one's own is no call", "Recording Whole session", recorderLine(running.copy(pausedAt = 5_000)))
     }
 }

@@ -38,6 +38,7 @@ function entryFiles(entry: OutboxEntry): File[] {
 export function OutboxBanner() {
   const stored = useSyncExternalStore(subscribeOutbox, getOutboxSnapshot, getServerOutboxSnapshot);
   const [syncing, setSyncing] = useState(false);
+  const [trouble, setTrouble] = useState<string | null>(null);
   const { toast } = useToast();
   const { user, loading: authLoading } = useAuth();
   const signedIn = authLoading ? null : (user?.id ?? null);
@@ -94,6 +95,7 @@ export function OutboxBanner() {
       setSyncing(true);
       try {
         const result = await syncOutbox();
+        setTrouble(result.trouble);
         if (result.synced) {
           toast({
             id: "outbox-sync",
@@ -105,9 +107,9 @@ export function OutboxBanner() {
           toast({
             id: "outbox-sync",
             tone: result.stoppedOffline ? "error" : "info",
-            title: result.stoppedOffline ? "Still no connection" : "Nothing to send",
+            title: result.stoppedOffline ? "Not sent yet" : "Nothing to send",
             description: result.stoppedOffline
-              ? "Still queued. Try again with signal."
+              ? result.trouble ?? "Still queued. Try again with signal."
               : undefined
           });
         }
@@ -171,6 +173,7 @@ export function OutboxBanner() {
                 ? "They send when you’re back online. Don’t clear this browser’s data until then."
                 : "These couldn’t be saved."}
             </p>
+            {waiting && trouble ? <p className="mt-0.5 text-xs font-semibold text-amber-800">{trouble}</p> : null}
           </div>
         </div>
         {waiting ? (

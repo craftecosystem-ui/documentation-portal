@@ -6,6 +6,7 @@ import { LocationFields, type LocationInitialValues } from "@/components/forms/L
 import { locationFromForm } from "@/lib/forms";
 import type { SessionLocation } from "@/lib/questionnaire/api";
 import { qs } from "@/lib/questionnaire/qs";
+import { workshopAddress, type PortalWorkshop } from "@/lib/questionnairePortal";
 
 const PLACE_MAX = 200;
 
@@ -58,7 +59,8 @@ export function SessionPlaceField({
   editing = false,
   disabled,
   onDirty,
-  provenance = null
+  provenance = null,
+  workshop = null
 }: {
   id: string;
   place: string;
@@ -68,6 +70,7 @@ export function SessionPlaceField({
   disabled?: boolean;
   onDirty?: () => void;
   provenance?: string | null;
+  workshop?: PortalWorkshop | null;
 }) {
   return (
     <div className="grid min-w-0 gap-3" data-session-place>
@@ -92,7 +95,7 @@ export function SessionPlaceField({
           </span>
         ) : null}
       </div>
-      <LocationFields initial={editing ? locationInitial(saved) : undefined} required={false} subjectLabel="this session" onDirty={onDirty} />
+      <LocationFields initial={editing ? locationInitial(saved) : undefined} required={false} subjectLabel="this session" onDirty={onDirty} {...workshopAddress(workshop)} />
     </div>
   );
 }

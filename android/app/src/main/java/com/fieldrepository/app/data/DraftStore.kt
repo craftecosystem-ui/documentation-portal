@@ -176,6 +176,32 @@ internal object DraftValues {
     object Unparsed
 }
 
+internal object DraftMedia {
+    fun target(dir: File, originalName: String?): File {
+        val cleaned = originalName.orEmpty().substringAfterLast('/').substringAfterLast('\\')
+            .filterNot { it.isISOControl() || it in ":*?\"<>|%" }.trim().trimStart('.')
+        val dot = cleaned.lastIndexOf('.').takeIf { it > 0 && cleaned.length - it <= 12 } ?: cleaned.length
+        val name = cleaned.take(dot).take(NAME_LENGTH).trimEnd() + cleaned.drop(dot)
+        val id = UUID.randomUUID().toString()
+        return if (name.isBlank()) File(dir, id) else File(File(dir, id).apply { mkdirs() }, name)
+    }
+
+    fun delete(file: File, dir: File) {
+        file.delete()
+        file.parentFile?.takeIf { it.parentFile == dir }?.delete()
+    }
+
+    fun sweep(dir: File, referenced: Set<String>, cutoff: Long) {
+        dir.listFiles()?.forEach { held ->
+            val inUse = referenced.any { it == held.absolutePath || it.endsWith("/" + held.name) || (held.isDirectory && held.name in it) }
+            val newest = held.walkTopDown().maxOf { it.lastModified() }
+            if (!inUse && newest < cutoff) { val _ = attempt { held.deleteRecursively() } }
+        }
+    }
+
+    private const val NAME_LENGTH = 80
+}
+
 object DraftStore {
     private val mutex = Mutex()
 
@@ -201,18 +227,13 @@ object DraftStore {
 
     suspend fun delete(context: Context, account: String, kind: String, recordKey: String) = locked {
         DraftFiles.delete(root(context), account, kind, recordKey)?.let { removed ->
-            removed.ownedFiles.forEach { val _ = attempt { File(it).delete() } }
+            removed.ownedFiles.forEach { val _ = attempt { DraftMedia.delete(File(it), mediaDir(context)) } }
         }
     }
 
     suspend fun sweep(context: Context, olderThanMillis: Long = 3L * 24 * 60 * 60 * 1000) = locked {
         val referenced = DraftFiles.referencedStrings(root(context))
         val cutoff = System.currentTimeMillis() - olderThanMillis
-        listOf(capturesDir(context), mediaDir(context)).forEach { dir ->
-            dir.listFiles()?.forEach { file ->
-                val inUse = referenced.any { it == file.absolutePath || it.endsWith("/" + file.name) }
-                if (!inUse && file.lastModified() < cutoff) { val _ = attempt { file.delete() } }
-            }
-        }
+        listOf(capturesDir(context), mediaDir(context)).forEach { dir -> DraftMedia.sweep(dir, referenced, cutoff) }
     }
 }

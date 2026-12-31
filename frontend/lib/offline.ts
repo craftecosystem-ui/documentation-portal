@@ -411,7 +411,20 @@ export function uploadFailureIsOffline(error: unknown): boolean {
   return isTransient(error) && !(error instanceof ApiError);
 }
 
-export type SyncResult = { synced: number; failed: number; remaining: number; stoppedOffline: boolean };
+export type SyncResult = { synced: number; failed: number; remaining: number; stoppedOffline: boolean; trouble: string | null };
+
+export function uploadTrouble(error: unknown): string {
+  const status = error instanceof ApiError ? error.status : (error as { status?: unknown } | null)?.status;
+  const why =
+    typeof status !== "number"
+      ? "the connection broke off."
+      : status === 429
+        ? "the server asks for a pause."
+        : status === 408
+          ? "the server took too long to answer."
+          : `the server has a fault of its own (${status}).`;
+  return `Not sent yet: ${why} It stays on this device.`;
+}
 
 let syncing: Promise<SyncResult> | null = null;
 
@@ -428,6 +441,7 @@ async function runSync(): Promise<SyncResult> {
   let synced = 0;
   let failed = 0;
   let stoppedOffline = false;
+  let trouble: string | null = null;
   const sessionUserId = outboxSessionUserId;
 
   for (const entry of entries) {
@@ -569,6 +583,7 @@ async function runSync(): Promise<SyncResult> {
       if (sending.signal.aborted) continue;
       if (isTransient(error)) {
         stoppedOffline = true;
+        trouble = uploadTrouble(error);
         break;
       }
       await markFailure(progress, apiErrorMessage(error, "This entry couldn’t be saved."));
@@ -579,7 +594,7 @@ async function runSync(): Promise<SyncResult> {
   }
 
   const remaining = outboxEntriesForThisAccount(await refreshOutbox(), sessionUserId).length;
-  return { synced, failed, remaining, stoppedOffline };
+  return { synced, failed, remaining, stoppedOffline, trouble };
 }
 
 export async function queueMediaOnly({ label, media }: { label: string; media: OutboxMediaBatch[] }): Promise<void> {

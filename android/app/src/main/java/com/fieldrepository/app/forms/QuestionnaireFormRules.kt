@@ -150,6 +150,11 @@ object FormsCopy {
     const val READ_ONLY = "Only the form's author or an admin can edit it."
     const val NEEDS_CONNECTION = "Needs a connection"
     const val ON_PHONE = "On this phone"
+    const val REFUSED_NO_REASON = "The server didn't accept it and gave no reason."
+    const val REFUSED_KEPT = "It stays on this phone."
+    const val TRY_AGAIN = "Try again"
+    const val MAY_NOT_ADD = "Your account can't add forms. Ask an admin for questionnaire management. The file itself is unchanged."
+    fun notSent(reason: String): String = "Not sent: " + reason.trim().let { if (it.last() in ".!?") it else "$it." } + " " + REFUSED_KEPT
     const val SAVED_TO = "Saved to Downloads."
     const val UPLOADED = "Workbook uploaded."
     const val SESSIONS_ON_FORM = "Sessions on this form"

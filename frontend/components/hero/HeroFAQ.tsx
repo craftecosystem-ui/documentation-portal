@@ -25,7 +25,7 @@ const FAQS = [
   },
   {
     q: "Can a researcher speak instead of type?",
-    a: "Yes — free-text boxes have a microphone on web and Android. Number and ID fields don’t. Dictation runs on the device; nothing is recorded or uploaded."
+    a: "Yes — free-text boxes have a microphone on web and Android. Number and ID fields don’t. On the web, dictation runs on the device and keeps no recording. In the Android app, the phone or our server writes it down; Settings has a switch for each language."
   },
   {
     q: "Who can download the data?",

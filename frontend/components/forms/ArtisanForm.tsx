@@ -9,6 +9,7 @@ import { CarryForwardCards } from "@/components/CarryForwardCards";
 import { Field, Select, TextInput } from "@/components/FormControls";
 import { AadhaarField, aadhaarValidationError, isMaskedIdentityNumber } from "@/components/forms/AadhaarField";
 import { CarryContextBanner, carryScope, useCarryContext, type CarryScopeState } from "@/components/forms/CarryContextBanner";
+import { exceptCarried } from "@/lib/carryContext";
 import { DraftOfferCard, useFormDraft } from "@/components/forms/FormDraft";
 import { DosDontsField } from "@/components/forms/DosDontsField";
 import { DuplicateArtisanDialog } from "@/components/forms/DuplicateArtisanDialog";
@@ -20,6 +21,7 @@ import { PossibleDuplicates } from "@/components/duplicates/PossibleDuplicates";
 import { LocationFields, type LocationInitialValues } from "@/components/forms/LocationFields";
 import { MediaCaptureField } from "@/components/forms/MediaCaptureField";
 import { PhoneField } from "@/components/forms/PhoneField";
+import { workshopFromDraft } from "@/lib/formDrafts";
 import { GENDER_OPTIONS } from "@/lib/standardValues";
 import { CraftSelect } from "@/components/forms/CraftSelect";
 import { FieldBlock } from "@/components/tasks/TaskPrimitives";
@@ -325,7 +327,7 @@ export function ArtisanForm({ initial, onCreated, onQueued }: { initial?: Artisa
     recordId: initial?.id ?? null,
     dirty,
     label: name.trim(),
-    fields: { name, localName, craftId, place, email, mediaFiles, workshopId: workshop.workshopId, tick: draftTick },
+    fields: { name, localName, craftId, place, email, mediaFiles, workshopId: workshop.workshopId, workshopTouched: workshop.touched, tick: draftTick },
     collect: () => {
       const form = formRef.current ? new FormData(formRef.current) : null;
       const out: Record<string, string> = {};
@@ -349,8 +351,8 @@ export function ArtisanForm({ initial, onCreated, onQueued }: { initial?: Artisa
         if (value !== null) set(value);
       }
       if (Array.isArray(fields.mediaFiles)) setMediaFiles(fields.mediaFiles as File[]);
-      const workshopId = text("workshopId");
-      if (workshopId) workshop.setWorkshopId(workshopId);
+      const workshopId = workshopFromDraft(fields);
+      if (workshopId !== null) workshop.setWorkshopId(workshopId);
       const seeded: Record<string, string> = {};
       for (const [key, value] of Object.entries(fields)) {
         if (key.startsWith("form.") && typeof value === "string") seeded[key.slice(5)] = value;
@@ -379,8 +381,8 @@ export function ArtisanForm({ initial, onCreated, onQueued }: { initial?: Artisa
     }
   });
   function clearCarriedContext() {
+    setCraftId((now) => exceptCarried(now, carry.applied?.context.craftId));
     carry.change();
-    setCraftId("");
   }
 
   function duplicateCheckInput(form: FormData | null) {

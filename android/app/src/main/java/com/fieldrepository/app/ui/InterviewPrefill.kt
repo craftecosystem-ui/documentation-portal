@@ -83,6 +83,11 @@ fun artisanPrefill(
 fun placeAfterArtisan(place: String, previous: String?, offered: String): String =
     if (place.isBlank() || place == previous) offered else place
 
+fun questionnaireAfterWorkshop(chosen: String?, left: String?, default: String?): String? =
+    if (left != null && chosen == left) default else chosen
+
+fun artisanLeft(before: String?, next: String?): Boolean = before != null && before != next
+
 private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 fun automaticInterviewTitle(artisanName: String?, artisanCount: Int, questionnaireTitle: String?, day: LocalDate = LocalDate.now()): String {

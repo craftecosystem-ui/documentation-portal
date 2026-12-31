@@ -17,6 +17,11 @@ import com.fieldrepository.app.data.ReviewRefusal
 import com.fieldrepository.app.data.ReviewSend
 import com.fieldrepository.app.questionnaire.portal.sessionLocationCard
 import com.fieldrepository.app.questionnaire.ui.LocalSessionLocationCard
+import com.fieldrepository.app.recording.RecordingBar
+import com.fieldrepository.app.recording.UnseenOutsideNote
+import com.fieldrepository.app.recording.recordingBarShown
+import com.fieldrepository.app.recording.rememberAskForRecordingNotice
+import com.fieldrepository.app.speech.LeftOnThisPhoneNote
 import com.fieldrepository.app.transcript.data.SpokenLanguageChoices
 import com.fieldrepository.app.transcript.data.TranscribeChoices
 import com.fieldrepository.app.transcript.data.UploadTranscribe
@@ -482,8 +487,11 @@ import com.fieldrepository.app.ui.artisanColumns
 import com.fieldrepository.app.ui.ArtisanColumns
 import com.fieldrepository.app.ui.craftStaysWithoutArtisan
 import com.fieldrepository.app.ui.craftsAfterArtisans
+import com.fieldrepository.app.ui.craftsByHandInOlderDraft
 import com.fieldrepository.app.ui.craftsChosenByHand
+import com.fieldrepository.app.ui.artisanLeft
 import com.fieldrepository.app.ui.placeAfterArtisan
+import com.fieldrepository.app.ui.questionnaireAfterWorkshop
 import com.fieldrepository.app.ui.craftChangeClearsArtisan
 import com.fieldrepository.app.ui.craftNameFor
 import com.fieldrepository.app.ui.craftsChangeClearsArtisans
@@ -1135,8 +1143,10 @@ private fun RepositoryApp(
     val rootImeOpen by com.fieldrepository.app.ui.rememberIslandImeVisible()
     val dictationAccount = user?.takeUnless { mustChangePasswordBlocks(it) || usageConsentBlocks(it) }?.id
     val cutOffDictations = rememberCutOffDictations(dictationAccount)
-    val bannersShown = user != null && !usageConsentBlocks(user) && !rootImeOpen &&
+    val recordingBar = recordingBarShown()
+    val otherBanners = user != null && !usageConsentBlocks(user) && !rootImeOpen &&
         (pendingUploads > 0 || !online || serverUnreachable || signInInMemory || cutOffDictations.isNotEmpty())
+    val bannersShown = recordingBar || otherBanners
     val bannerReserve = remember { mutableStateOf(0.dp) }
     bannerReserve.value = bannerClearance(bannerStackHeight, bannersShown)
     val rootDensity = LocalDensity.current
@@ -1365,18 +1375,10 @@ private fun RepositoryApp(
                 onPreferencesChanged = onPreferencesChanged,
                 onLogout = {
                     scope.launch {
-                        val waiting = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
                         val _ = attempt { googleAuthClient.clear() }
                         repository.logout(signOutContext)
                         consentDoor.reset()
                         user = null
-                        if (waiting > 0) {
-                            Toast.makeText(
-                                appContext,
-                                "$waiting entr${if (waiting == 1) "y" else "ies"} waiting to upload. They'll send when you sign in.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
                     }
                 }
             ) }
@@ -1391,55 +1393,58 @@ private fun RepositoryApp(
                     .onSizeChanged { bannerStackHeight = with(rootDensity) { it.height.toDp() } },
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                CutOffDictationNote(dictationAccount, cutOffDictations, Modifier.fillMaxWidth())
-                if (!online) {
-                    OfflineNotice(modifier = Modifier.fillMaxWidth())
-                } else if (serverUnreachable) {
-                    OfflineNotice(
-                        modifier = Modifier.fillMaxWidth(),
-                        text = com.fieldrepository.app.data.ServerReachability.SERVER_UNREACHABLE_SENTENCE
-                    )
-                }
-                if (signInInMemory) MemoryOnlySignInNotice(modifier = Modifier.fillMaxWidth())
-                if (pendingUploads > 0) {
-                    OutboxPendingBanner(
-                        pendingUploads = pendingUploads,
-                        modifier = Modifier.fillMaxWidth(),
-                        entries = { repository.pendingEntries(appContext) },
-                        onRetry = { entryId ->
-                            repository.retryRefused(appContext, entryId)
-                            val _ = attempt { repository.syncOutboxFromScreen(appContext) }
-                            pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
-                        },
-                        onFix = { entryId, body ->
-                            val ok = repository.fixRefused(appContext, entryId, body)
-                            if (ok) { val _ = attempt { repository.syncOutboxFromScreen(appContext) } }
-                            pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
-                            ok
-                        },
-                        onUseExisting = { entryId ->
-                            val ok = repository.useExistingForRefused(appContext, entryId)
-                            if (ok) { val _ = attempt { repository.syncOutboxFromScreen(appContext) } }
-                            pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
-                            ok
-                        },
-                        onDiscard = { entryId ->
-                            val ok = repository.discardRefused(appContext, entryId)
-                            pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
-                            ok
-                        },
-                        validateAadhaar = { aadhaarValidationError(it) },
-                        onRetypeAadhaar = { entryId, number ->
-                            repository.retypeOutboxAadhaar(appContext, entryId, number)
-                            val _ = attempt { repository.syncOutboxFromScreen(appContext) }
-                            pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
-                        },
-                        onAnswerDuplicate = { entryId, samePerson ->
-                            repository.answerPossibleDuplicate(appContext, entryId, samePerson)
-                            val _ = attempt { repository.syncOutboxFromScreen(appContext) }
-                            pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
-                        }
-                    )
+                RecordingBar()
+                if (otherBanners) {
+                    CutOffDictationNote(dictationAccount, cutOffDictations, Modifier.fillMaxWidth())
+                    if (!online) {
+                        OfflineNotice(modifier = Modifier.fillMaxWidth())
+                    } else if (serverUnreachable) {
+                        OfflineNotice(
+                            modifier = Modifier.fillMaxWidth(),
+                            text = com.fieldrepository.app.data.ServerReachability.SERVER_UNREACHABLE_SENTENCE
+                        )
+                    }
+                    if (signInInMemory) MemoryOnlySignInNotice(modifier = Modifier.fillMaxWidth())
+                    if (pendingUploads > 0) {
+                        OutboxPendingBanner(
+                            pendingUploads = pendingUploads,
+                            modifier = Modifier.fillMaxWidth(),
+                            entries = { repository.pendingEntries(appContext) },
+                            onRetry = { entryId ->
+                                repository.retryRefused(appContext, entryId)
+                                val _ = attempt { repository.syncOutboxFromScreen(appContext) }
+                                pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
+                            },
+                            onFix = { entryId, body ->
+                                val ok = repository.fixRefused(appContext, entryId, body)
+                                if (ok) { val _ = attempt { repository.syncOutboxFromScreen(appContext) } }
+                                pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
+                                ok
+                            },
+                            onUseExisting = { entryId ->
+                                val ok = repository.useExistingForRefused(appContext, entryId)
+                                if (ok) { val _ = attempt { repository.syncOutboxFromScreen(appContext) } }
+                                pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
+                                ok
+                            },
+                            onDiscard = { entryId ->
+                                val ok = repository.discardRefused(appContext, entryId)
+                                pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
+                                ok
+                            },
+                            validateAadhaar = { aadhaarValidationError(it) },
+                            onRetypeAadhaar = { entryId, number ->
+                                repository.retypeOutboxAadhaar(appContext, entryId, number)
+                                val _ = attempt { repository.syncOutboxFromScreen(appContext) }
+                                pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
+                            },
+                            onAnswerDuplicate = { entryId, samePerson ->
+                                repository.answerPossibleDuplicate(appContext, entryId, samePerson)
+                                val _ = attempt { repository.syncOutboxFromScreen(appContext) }
+                                pendingUploads = attempt { repository.pendingUploads(appContext) }.getOrDefault(0)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -1480,6 +1485,7 @@ private fun LoginScreen(
             color = Body,
             modifier = Modifier.padding(top = 8.dp, bottom = 24.dp)
         )
+        LeftOnThisPhoneNote()
         ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = Canvas)) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth())
@@ -1743,12 +1749,19 @@ private fun HomeScreen(
         if (questionnaireV2Request != null) screen = screenFor(EntryMode.QUESTIONNAIRE)
     }
     val receivedFormBundle by com.fieldrepository.app.forms.FormBundleInbox.pending.collectAsState()
-    LaunchedEffect(receivedFormBundle) {
-        if (receivedFormBundle != null) screen = screenFor(EntryMode.QUESTIONNAIRE)
-    }
     val questionnaireV2Session by QuestionnaireV2Nav.openServerSession.collectAsState()
     LaunchedEffect(questionnaireV2Session) {
         if (questionnaireV2Session != null) screen = screenFor(EntryMode.QUESTIONNAIRE)
+    }
+    val recordingToOpen by QuestionnaireV2Nav.openRecording.collectAsState()
+    LaunchedEffect(recordingToOpen) {
+        val key = recordingToOpen ?: return@LaunchedEffect
+        QuestionnaireV2Nav.openRecording.value = null
+        val open = {
+            QuestionnaireV2Nav.openSession.value = key
+            screen = screenFor(EntryMode.QUESTIONNAIRE)
+        }
+        if (unsavedGuard.dirty && unsavedGuard.onSave != null) pendingExit = open else open()
     }
     val recordingsRequest by QuestionnaireV2Nav.showRecordings.collectAsState()
     LaunchedEffect(recordingsRequest) {
@@ -1815,6 +1828,10 @@ private fun HomeScreen(
             linkAsked !== link -> { linkAsked = link; attemptExit { message = null; screen = Screen.DataBrowser } }
             pendingExit == null -> com.fieldrepository.app.explorer.ui.ExplorerViewLinks.consume(link)
         }
+    }
+
+    LaunchedEffect(receivedFormBundle) {
+        if (receivedFormBundle != null) attemptExit { screen = screenFor(EntryMode.QUESTIONNAIRE) }
     }
 
     fun goDashboard() {
@@ -4801,6 +4818,7 @@ internal fun AudioClipRecorder(
 
     val addClip by rememberUpdatedState(onAddClip)
     val takeOwner = remember { Any() }
+    val askForNotice = rememberAskForRecordingNotice()
     val micGate = rememberPermissionGate(onRefused = onError)
 
     fun startNow() {
@@ -4821,7 +4839,10 @@ internal fun AudioClipRecorder(
     }
 
     fun startNew() {
-        micGate.run(MICROPHONE_PERMISSION, MICROPHONE_REFUSED_SENTENCE) { startNow() }
+        micGate.run(MICROPHONE_PERMISSION, MICROPHONE_REFUSED_SENTENCE) {
+            startNow()
+            askForNotice()
+        }
     }
 
     fun finaliseTake(): Boolean {
@@ -4861,6 +4882,7 @@ internal fun AudioClipRecorder(
             ) { Text(if (clips.isNotEmpty()) "Record another ●" else idleLabel, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge) }
 
             RecPhase.RECORDING -> {
+                UnseenOutsideNote()
                 ActionRow {
                     OutlinedButton(
                         onClick = { attempt { com.fieldrepository.app.legacyrecording.LegacyTake.pause(); phase = RecPhase.PAUSED }.onFailure { onError(it.apiErrorMessage("Unable to pause")) } },
@@ -5017,6 +5039,7 @@ private fun MediaCaptureSection(
         }
     }
 
+    val askForNotice = rememberAskForRecordingNotice()
     val permissionGate = rememberPermissionGate(onRefused = onError)
     val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
@@ -5105,6 +5128,7 @@ private fun MediaCaptureSection(
                             recordingFile = file
                             recording = true
                             onMessage("Recording audio...")
+                            askForNotice()
                         }.onFailure { onError(micFailureSentence(context, it, null)) }
                     } else {
                         attempt {
@@ -5121,6 +5145,7 @@ private fun MediaCaptureSection(
         }
         if (recording) {
             RecordingIndicator(getAmplitude = { attempt { recorder?.maxAmplitude ?: 0 }.getOrDefault(0) })
+            UnseenOutsideNote()
         }
         TracePanel(
             photograph = media.uris
@@ -6114,8 +6139,8 @@ internal fun ArtisanForm(
         carried.workshopId?.let { workshop.applyCarried(it) }
     }
     fun clearCarriedContext() {
+        craftId = craftId.exceptCarried(carry.offer?.context?.craftId)
         carry.change()
-        craftId = ""
     }
     val canSetStatus = remember { canSetRecordStatus(repository.cachedUser()?.role) }
     var status by remember(editing) { mutableStateOf(editing?.status ?: defaultCreateStatus(repository.cachedUser()?.role)) }.drafted(draft, "status")
@@ -6401,7 +6426,11 @@ internal fun ArtisanForm(
         if (adminView && editing != null) {
             ProvenanceSection(meta = editing.extraMetadata, createdByName = editing.createdBy?.name)
         }
-        CarryPrefillBanner(state = carry, onChange = { clearCarriedContext() })
+        CarryPrefillBanner(
+            state = carry,
+            onChange = { clearCarriedContext() },
+            held = mapOf(CarryNode.CRAFT to listOf(craftId)),
+        )
         EditAccessNote(access)
         WorkshopField(state = workshop, saving = saving)
         if (fieldLocked(access, editing?.name)) LockedField("Name", name)
@@ -6837,6 +6866,10 @@ private fun ProductForm(
     var artisanName by remember(editing) { mutableStateOf(editing?.artisanName ?: prefill?.artisanName ?: "") }.drafted(draft, "artisanName")
     var place by remember(editing) { mutableStateOf(editing?.place ?: prefill?.place ?: "") }.drafted(draft, "place")
     var craftId by remember(editing) { mutableStateOf(editing?.craftId ?: prefill?.craftId ?: "") }.drafted(draft, "craftId")
+    var craftByHand by remember(editing) {
+        mutableStateOf<Boolean?>(if (editing != null || prefill?.craftId.isNullOrBlank()) null else prefill?.artisanId.isNullOrBlank())
+    }.drafted(draft, "craftByHand")
+    draft.whenOlderLacks("craftByHand") { craftByHand = null }
     var artisanId by remember(editing) { mutableStateOf(editing?.artisanId ?: prefill?.artisanId ?: "") }.drafted(draft, "artisanId")
     val craftCatalogue by CraftCatalogueCache.catalogue.collectAsState()
     val craftOptions = remember(craftCatalogue) { craftCatalogue?.crafts?.map { CraftDto(id = it.id, name = it.name) }.orEmpty() }
@@ -6874,7 +6907,10 @@ private fun ProductForm(
         handoff = prefill,
         filled = { listOf(craftId, craftName, artisanId, artisanName, place) }
     ) { carried ->
-        carried.craftId?.let { craftId = it }
+        carried.craftId?.let { id ->
+            craftId = id
+            craftByHand = if (id.isBlank()) null else carried.artisanId.isNullOrBlank()
+        }
         carried.craftName?.let { craftName = it }
         carried.artisanId?.let { artisanId = it }
         carried.artisanName?.let { artisanName = it }
@@ -6886,7 +6922,8 @@ private fun ProductForm(
         val before = picker.options.firstOrNull { it.id == artisanId }
         artisanName = columns.name
         place = columns.place
-        if (columns.craftId.isNotBlank() || !craftStaysWithoutArtisan(artisanId, before, craftId)) {
+        if (columns.craftId.isNotBlank() || !craftStaysWithoutArtisan(artisanId, before, craftId, craftByHand)) {
+            craftByHand = if (columns.craftId.isBlank()) null else craftByHand == true && columns.craftId == craftId
             craftId = columns.craftId
             craftName = columns.craftName.ifBlank { craftOptions.firstOrNull { it.id == columns.craftId }?.name.orEmpty() }
         }
@@ -6894,12 +6931,14 @@ private fun ProductForm(
     }
 
     fun clearCarriedContext() {
+        val carried = carry.offer?.context
+        craftId = craftId.exceptCarried(carried?.craftId)
+        craftName = craftName.exceptCarried(carried?.craftName)
+        if (craftId.isBlank()) craftByHand = null
+        artisanId = artisanId.exceptCarried(carried?.artisanId)
+        artisanName = artisanName.exceptCarried(carried?.artisanName)
+        place = place.exceptCarried(carried?.place)
         carry.change()
-        craftId = ""
-        craftName = ""
-        artisanId = ""
-        artisanName = ""
-        place = ""
     }
     var saving by remember { mutableStateOf(false) }
     var productNameError by remember { mutableStateOf<String?>(null) }
@@ -7070,7 +7109,11 @@ private fun ProductForm(
         if (adminView && editing != null) {
             ProvenanceSection(meta = editing.extraMetadata, createdByName = editing.createdBy?.name)
         }
-        CarryPrefillBanner(state = carry, onChange = { clearCarriedContext() })
+        CarryPrefillBanner(
+            state = carry,
+            onChange = { clearCarriedContext() },
+            held = mapOf(CarryNode.CRAFT to listOf(craftId, craftName), CarryNode.ARTISAN to listOf(artisanId, artisanName)),
+        )
         EditAccessNote(access)
         WorkshopField(state = workshop, saving = saving)
         if (fieldLocked(access, editing?.productName)) LockedField("Product name", productName)
@@ -7117,7 +7160,7 @@ private fun ProductForm(
                     if (!ArtisanCardCode.isPending(id)) {
                         scope.launch {
                             attempt { repository.artisan(id) }.getOrNull()?.takeIf { artisanId == id }?.let { found ->
-                                found.craftId?.let { craftId = it }
+                                found.craftId?.let { craftId = it; craftByHand = false }
                                 found.craft?.name?.let { craftName = it }
                             }
                         }
@@ -7152,6 +7195,7 @@ private fun ProductForm(
                 onChange = { ids ->
                     val id = ids.firstOrNull().orEmpty()
                     craftId = id
+                    craftByHand = true
                     craftName = CraftCatalogueCache.catalogue.value?.craft(id)?.name.orEmpty()
                     craftNameError = null
                     if (notOnRecord && craftChangeClearsArtisan(id, artisanId, picker.options)) {
@@ -7346,13 +7390,18 @@ private fun ToolForm(
         carried.workshopId?.let { workshop.applyCarried(it) }
     }
     fun clearCarriedContext() {
+        val carried = carry.offer?.context
+        val otherCrafts = craftIds - listOfNotNull(carried?.craftId).toSet()
+        if (otherCrafts != craftIds) {
+            craftIds = otherCrafts
+            craftsByHand = craftsByHand.filter { it in otherCrafts }
+            craftName = craftOptions.filter { it.id in otherCrafts }.joinToString(", ") { it.name }
+        }
+        artisanIds = artisanIds - listOfNotNull(carried?.artisanId).toSet()
+        val next = picker.options.firstOrNull { it.id == artisanIds.firstOrNull() }
+        artisanName = artisanName.exceptCarried(carried?.artisanName).ifEmpty { next?.name.orEmpty() }
+        place = place.exceptCarried(carried?.place).ifEmpty { next?.place.orEmpty() }
         carry.change()
-        craftIds = emptyList()
-        craftsByHand = emptyList()
-        craftName = ""
-        artisanIds = emptyList()
-        artisanName = ""
-        place = ""
     }
 
     fun applyToolkitName(next: String) {
@@ -7362,6 +7411,8 @@ private fun ToolForm(
 
     fun knownArtisans(): List<ArtisanDto> =
         picker.options + editing?.artisanLinks?.mapNotNull { it.artisan }.orEmpty()
+
+    draft.whenOlderLacks("craftsByHand") { craftsByHand = craftsByHandInOlderDraft(craftIds, artisanIds, knownArtisans()) }
 
     fun handedCraftId(): String? =
         if (artisanIds.isEmpty()) craftIds.firstOrNull()
@@ -7660,7 +7711,11 @@ private fun ToolForm(
         if (adminView && editing != null) {
             ProvenanceSection(meta = editing.extraMetadata, createdByName = editing.createdBy?.name)
         }
-        CarryPrefillBanner(state = carry, onChange = { clearCarriedContext() })
+        CarryPrefillBanner(
+            state = carry,
+            onChange = { clearCarriedContext() },
+            held = mapOf(CarryNode.CRAFT to craftIds + craftName, CarryNode.ARTISAN to artisanIds + artisanName),
+        )
         EditAccessNote(access)
         WorkshopField(state = workshop, saving = saving)
         if (fieldLocked(access, editing?.toolkitName)) LockedField("Toolkit name", toolkitName)
@@ -8026,10 +8081,11 @@ private fun ProcessForm(
         carried.workshopId?.let { workshop.applyCarried(it) }
     }
     fun clearCarriedContext() {
-        carry.change()
+        val carried = carry.offer?.context
         carriedProduct.value = null
-        artisanId = ""
-        productId = ""
+        artisanId = artisanId.exceptCarried(carried?.artisanId)
+        productId = if (artisanId.isBlank()) "" else productId.exceptCarried(carried?.productId)
+        carry.change()
     }
 
     var artisanProducts by remember { mutableStateOf<List<ProductDetailDto>>(emptyList()) }
@@ -8274,7 +8330,11 @@ private fun ProcessForm(
             color = Muted,
             style = MaterialTheme.typography.bodySmall
         )
-        CarryPrefillBanner(state = carry, onChange = { clearCarriedContext() })
+        CarryPrefillBanner(
+            state = carry,
+            onChange = { clearCarriedContext() },
+            held = mapOf(CarryNode.ARTISAN to listOf(artisanId), CarryNode.PRODUCT to listOf(productId, carriedProduct.value.orEmpty())),
+        )
         EditAccessNote(access)
         WorkshopField(state = workshop, saving = saving)
         if (fieldLocked(access, editing?.name)) LockedField("Name of the process", name)
@@ -12345,7 +12405,7 @@ private fun QuestionnaireForm(
             if (!workshopKnown || instruments.isEmpty()) return@LaunchedEffect
             val left = boundBefore ?: return@LaunchedEffect
             boundBefore = null
-            if (questionnaireId == left) questionnaireId = (instruments.firstOrNull { it.isDefault } ?: instruments.first()).id
+            questionnaireId = questionnaireAfterWorkshop(questionnaireId, left, (instruments.firstOrNull { it.isDefault } ?: instruments.first()).id)
             return@LaunchedEffect
         }
         boundBefore = bound
@@ -12399,8 +12459,8 @@ private fun QuestionnaireForm(
         carried.workshopId?.let { workshop.applyCarried(it) }
     }
     fun clearCarriedContext() {
+        selectedArtisans = selectedArtisans - listOfNotNull(carry.offer?.context?.artisanId).toSet()
         carry.change()
-        selectedArtisans = emptySet()
     }
     val canSetStatus = remember { canSetRecordStatus(repository.cachedUser()?.role) }
     var status by remember(editing) { mutableStateOf(editing?.status ?: defaultCreateStatus(repository.cachedUser()?.role)) }.drafted(draft, "status")
@@ -12415,6 +12475,7 @@ private fun QuestionnaireForm(
     var transcriptFilled by remember(editing?.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var autoPlace by remember(editing?.id) { mutableStateOf<String?>(null) }.drafted(draft, "autoPlace")
     val headArtisanId = selectedArtisans.firstOrNull()
+    val placeFor = remember(editing?.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(headArtisanId, questions) {
         if (isEdit) return@LaunchedEffect
         artisanFilled.forEach { (qid, value) -> if (answers[qid] == value) answers[qid] = "" }
@@ -12422,12 +12483,15 @@ private fun QuestionnaireForm(
             place = placeAfterArtisan(place, autoPlace, offered)
             autoPlace = offered.takeIf { it.isNotEmpty() && it == place }
         }
+        val left = artisanLeft(placeFor.value, headArtisanId)
+        placeFor.value = headArtisanId
         if (headArtisanId == null) {
             artisanFilled = emptyMap(); artisanFilledFrom = null
             takePlace("")
             return@LaunchedEffect
         }
         val listed = artisanOptions.options.firstOrNull { it.id == headArtisanId }
+        if (left) takePlace(listed?.place.orEmpty().trim())
         val detail = attempt { repository.artisan(headArtisanId) }.getOrNull()
             ?: listed?.let { artisanDetailFromListed(it) }
         takePlace((detail?.place ?: listed?.place).orEmpty().trim())
@@ -12633,7 +12697,11 @@ private fun QuestionnaireForm(
         if (isEdit) {
             Text("Others' answers stay unless you change them.", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
-        CarryPrefillBanner(state = carry, onChange = { clearCarriedContext() })
+        CarryPrefillBanner(
+            state = carry,
+            onChange = { clearCarriedContext() },
+            held = mapOf(CarryNode.ARTISAN to selectedArtisans.toList()),
+        )
         TextInput("Interview title", title, titleCased = true) { title = it }
         if (title.isBlank()) {
             Text("Leave empty to save as “${effectiveTitle()}”.", color = Muted, style = MaterialTheme.typography.bodySmall)

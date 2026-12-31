@@ -8,7 +8,11 @@ import {
   takeDraft,
   waitingDrafts,
   type DraftsOnForm,
-  type FormDraftRecord
+  type FormDraftRecord,
+  DRAFT_LONGEST_UNSAVED_MS,
+  DRAFT_PAUSE_MS,
+  draftSaveDelay,
+  workshopFromDraft
 } from "@/lib/formDrafts";
 
 function browser(recordId: string | null) {
@@ -77,3 +81,28 @@ for (const recordId of [null, "tool1"]) {
     expect(labels()).toEqual(["Fourth", "New mallet"]);
   });
 }
+
+test("somebody who types without a pause is still saved every five seconds", () => {
+  let unsavedSince: number | null = null;
+  let due = Infinity;
+  const savedAt: number[] = [];
+  for (let now = 0; now <= 20_000; now += 200) {
+    if (due <= now) {
+      savedAt.push(due);
+      unsavedSince = null;
+    }
+    unsavedSince ??= now;
+    due = now + draftSaveDelay(unsavedSince, now);
+  }
+  expect(savedAt.length).toBeGreaterThanOrEqual(3);
+  expect(savedAt[0]).toBeLessThanOrEqual(DRAFT_LONGEST_UNSAVED_MS + 200);
+  expect(draftSaveDelay(1000, 1000)).toBe(DRAFT_PAUSE_MS);
+});
+
+test("an older draft empties the workshop only when somebody had emptied it", () => {
+  expect(workshopFromDraft({ workshopId: "w1" })).toBe("w1");
+  expect(workshopFromDraft({ workshopId: "", workshopTouched: true })).toBe("");
+  expect(workshopFromDraft({ workshopId: "", workshopTouched: false })).toBeNull();
+  expect(workshopFromDraft({ workshopId: "" })).toBeNull();
+  expect(workshopFromDraft({})).toBeNull();
+});

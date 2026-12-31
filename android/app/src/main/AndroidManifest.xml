@@ -29,6 +29,13 @@
         android:theme="@style/Theme.FieldRepository"
         android:usesCleartextTraffic="false">
         <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
+            tools:node="remove" />
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
+        <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
             android:exported="false"
@@ -66,6 +73,19 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/vnd.fieldrepository.questionnaire+gzip" />
                 <data android:mimeType="application/vnd.designprototype.questionnaire+gzip" />
+            </intent-filter>
+            <intent-filter tools:ignore="AppLinkUrlError">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/gzip" />
+                <data android:mimeType="application/x-gzip" />
+                <data android:pathPattern=".*\\.dpwq" />
+                <data android:pathPattern=".*\\..*\\.dpwq" />
+                <data android:pathPattern=".*\\.frwq" />
+                <data android:pathPattern=".*\\..*\\.frwq" />
             </intent-filter>
         </activity>
         <activity

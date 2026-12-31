@@ -26,8 +26,9 @@ engine fails for a language, that language goes to the second way until the app 
 
 The list is `SPEECH_LANGUAGES` in `speech/SpeechLanguages.kt`, one row per language, the same in both
 portals. A row can be switched on only with a measured score beside it; without one the app stops at start.
-Twelve are on: Hindi, Urdu, Punjabi, Marathi, Gujarati, Odia, Assamese, Tamil, Telugu, Kannada, Malayalam and
-English; their scores stand in the list. Bengali waits for its own. Assamese is measured at 20.4 % word errors
+Thirteen are on: Hindi, Urdu, Punjabi, Marathi, Bengali, Gujarati, Odia, Assamese, Tamil, Telugu, Kannada,
+Malayalam and English; their scores stand in the list. Bengali has a pack of its own and is measured at 13.9 %
+word errors read live, where the sherpa-onnx engine has 33.9 %. Assamese is measured at 20.4 % word errors
 over 349 sentences, where the sherpa-onnx engine has 45.4 %. Tamil is measured at 27.4 % word errors; some of its recordings say
 the sentence two or three times where the reference has it once, and without the 13 most affected it is 23.0 %.
 The engine recognises Hindi, Marathi, Urdu, Bengali, Gujarati, Punjabi, Odia, Assamese, Tamil, Telugu,

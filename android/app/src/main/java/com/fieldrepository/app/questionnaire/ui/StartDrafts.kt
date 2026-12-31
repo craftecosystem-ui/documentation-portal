@@ -47,7 +47,7 @@ data class StoredStart(val savedAt: String, val form: StartForm, val formChosen:
         val dated = if (form.date == savedOn) form.copy(date = today) else form
         val location = form.location
         return when {
-            savedOn != today -> dated.copy(location = null, statedPlace = StatedPlace())
+            savedOn != today -> dated.copy(location = null, statedPlace = form.addressFromWorkshop)
             location?.capturedAt != null -> dated.copy(location = null, statedPlace = location.stated())
             else -> dated
         }
@@ -60,7 +60,8 @@ internal fun StartForm.begun(prefilled: List<String>, today: LocalDate, workshop
         purpose != SessionPurpose.FIRST_SITTING.wire || recordBy != RecordBy.SECTION.wire ||
         languageCode.isNotBlank() || note.isNotBlank() || craftsByHand.isNotEmpty() ||
         (place.isNotBlank() && place.trim() != workshopPlace?.trim()) ||
-        !statedPlace.isEmpty || (!address.isEmpty && address != deviceAddress)
+        (!statedPlace.isEmpty && statedPlace != addressFromWorkshop) ||
+        (!address.isEmpty && address != deviceAddress && address != addressFromWorkshop)
 }
 
 class StartDraftFile(folder: File, userId: String, prefilledArtisans: List<String>, prefilledForm: String?) {

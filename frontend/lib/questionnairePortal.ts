@@ -1,3 +1,6 @@
+import type { ComponentProps } from "react";
+
+import type { LocationFields } from "@/components/forms/LocationFields";
 import { mostRecentRecordableWorkshop } from "@/components/forms/WorkshopSelect";
 import { apiFetch, buildQuery } from "@/lib/api";
 import type { TitleWorkshop } from "@/lib/naming";
@@ -72,6 +75,11 @@ export function mostRecentWorkshop(workshops: PortalWorkshop[]): PortalWorkshop 
 export function titleWorkshop(w: PortalWorkshop | null | undefined): TitleWorkshop | null {
   if (!w) return null;
   return { locality: w.locality, district: w.district, state: w.state, craft: w.craft };
+}
+
+export function workshopAddress(w: PortalWorkshop | null | undefined): Pick<ComponentProps<typeof LocationFields>, "prefillFrom"> {
+  if (!w || (!w.state && !w.district)) return { prefillFrom: null };
+  return { prefillFrom: { key: w.id, label: w.title, state: w.state, district: w.district } };
 }
 
 export function workshopScope(id: string | null | undefined): { workshopId: string | null; designWorkshopId: null } {

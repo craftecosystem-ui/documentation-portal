@@ -6,9 +6,11 @@ import { History, X } from "lucide-react";
 
 import { useAuth } from "@/components/AuthProvider";
 import {
+  carriedStillThere,
   carryChainItems,
   carryContextFromParams,
   CARRY_NODE_LABEL,
+  carryMayFill,
   clearCarryContext,
   describeCarryAge,
   describeCarryImplied,
@@ -114,13 +116,20 @@ export function useCarryContext({
       return;
     }
 
-    if (filledRef.current !== asOpened) return;
+    if (!carryMayFill(asOpened, filledRef.current)) return;
 
     const origin =
       stored?.originNode && hasCarryNode(offered, stored.originNode) ? stored.originNode : narrowestCarryNode(offered);
     applyRef.current(offered);
     setApplied({ context: offered, source: handoff ? "handoff" : "resumed", savedAt: stored?.savedAt ?? Date.now(), origin });
   }, [enabled, userId, searchParams, scopeSignature, asOpened]);
+
+  const there = useRef(0);
+  useEffect(() => {
+    const now = applied ? carriedStillThere(applied.context, filledNow.split("|")).length : 0;
+    if (applied && now < there.current) setApplied(null);
+    there.current = now;
+  }, [applied, filledNow]);
 
   const change = useCallback(() => {
     setApplied(null);

@@ -110,7 +110,8 @@ object QuestionnairePortal {
             id = w.id,
             title = w.title.ifBlank { w.id },
             place = w.place.ifBlank { null },
-            district = w.place.ifBlank { null },
+            district = w.location?.district?.ifBlank { null },
+            state = w.location?.state?.ifBlank { null },
             craft = w.crafts.singleOrNull()?.craft?.name,
             updatedAt = w.startDate ?: w.date ?: w.createdAt
         )

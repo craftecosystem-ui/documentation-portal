@@ -13,12 +13,15 @@ import java.io.File
 import java.util.UUID
 
 @Serializable
-private data class StagedObject(
+internal data class StagedObject(
     val objectKey: String,
     val owner: String,
     val checksum: String? = null,
-    val uploadId: String? = null
-)
+    val uploadId: String? = null,
+    val account: String? = null
+) {
+    fun concerns(signedIn: String?): Boolean = account == null || account == signedIn
+}
 
 object StagedJournal {
     private val owner = UUID.randomUUID().toString()
@@ -46,7 +49,8 @@ object StagedJournal {
         context: Context,
         objectKey: String,
         checksum: String? = null,
-        uploadId: String? = null
+        uploadId: String? = null,
+        account: String? = null
     ): Unit =
         withContext(Dispatchers.IO) {
             mutex.withLock {
@@ -59,7 +63,8 @@ object StagedJournal {
                         objectKey = objectKey,
                         owner = owner,
                         checksum = checksum ?: existing?.checksum,
-                        uploadId = uploadId ?: existing?.uploadId
+                        uploadId = uploadId ?: existing?.uploadId,
+                        account = account ?: existing?.account
                     )
                 )
             }
@@ -80,17 +85,17 @@ object StagedJournal {
         }
     }
 
-    suspend fun sweep(context: Context, delete: suspend (objectKey: String, uploadId: String?) -> Boolean): Int {
+    suspend fun sweep(context: Context, account: String?, delete: suspend (objectKey: String, uploadId: String?, ours: Boolean) -> Boolean): Int {
         val orphans = withContext(Dispatchers.IO) {
             mutex.withLock {
                 appContext = context.applicationContext
-                read(context).filter { it.owner != owner }.map { it.objectKey to it.uploadId }
+                read(context).filter { it.owner != owner && it.concerns(account) }
             }
         }
         var reclaimed = 0
-        for ((objectKey, uploadId) in orphans) {
-            if (delete(objectKey, uploadId)) {
-                drop(objectKey)
+        for (orphan in orphans) {
+            if (delete(orphan.objectKey, orphan.uploadId, orphan.account != null)) {
+                drop(orphan.objectKey)
                 reclaimed++
             }
         }

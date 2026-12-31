@@ -33,7 +33,8 @@ data class RecordingDraft(
     val sizeBytes: Long = 0,
     val queued: Boolean = false,
     val spokenLanguage: String? = null,
-    val recordedBy: String? = null
+    val recordedBy: String? = null,
+    val sessionTitle: String? = null
 )
 
 object RecordingDrafts {

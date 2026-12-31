@@ -154,3 +154,16 @@ export async function readWaitingDrafts(
 export async function deleteDraft(account: string, formKind: string, recordKey: string): Promise<void> {
   await tx("readwrite", (store) => store.delete(draftStoreKey(account, formKind, recordKey)));
 }
+
+export const DRAFT_PAUSE_MS = 700;
+export const DRAFT_LONGEST_UNSAVED_MS = 5000;
+
+export function draftSaveDelay(unsavedSince: number, now: number): number {
+  return Math.max(0, Math.min(DRAFT_PAUSE_MS, unsavedSince + DRAFT_LONGEST_UNSAVED_MS - now));
+}
+
+export function workshopFromDraft(fields: Record<string, unknown>): string | null {
+  const id = fields.workshopId;
+  if (typeof id !== "string") return null;
+  return id || fields.workshopTouched === true ? id : null;
+}

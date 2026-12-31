@@ -22,8 +22,8 @@ fun artisanColumns(known: ArtisanDto?, cardName: String? = null, cardPlace: Stri
     craftName = known?.craft?.name.orEmpty(),
 )
 
-fun craftStaysWithoutArtisan(previousId: String, previous: ArtisanDto?, craftId: String): Boolean =
-    previousId.isBlank() || (previous != null && previous.craftId.orEmpty() != craftId)
+fun craftStaysWithoutArtisan(previousId: String, previous: ArtisanDto?, craftId: String, byHand: Boolean? = null): Boolean =
+    byHand ?: (previousId.isBlank() || (previous != null && previous.craftId.orEmpty() != craftId))
 
 fun craftsAfterArtisans(
     craftIds: List<String>,
@@ -45,6 +45,9 @@ fun craftsChosenByHand(craftIds: List<String>, artisanIds: List<String>, artisan
     val theirs = artisans.filter { it.id in artisanIds }.mapNotNull { it.craftId }
     return craftIds.filterNot { it in theirs }
 }
+
+fun craftsByHandInOlderDraft(craftIds: List<String>, artisanIds: List<String>, artisans: List<ArtisanDto>): List<String> =
+    if (artisanIds.all { id -> artisans.any { it.id == id } }) craftsChosenByHand(craftIds, artisanIds, artisans) else emptyList()
 
 fun craftChangeClearsArtisan(
     nextCraftId: String,

@@ -648,7 +648,6 @@ object QuestionnaireCopy {
         "start.restored" to "Restored the session you had not started yet.",
         "start.over" to "Start over",
         "leave.recordingTitle" to "Stop the recording?",
-        "leave.recordingBody" to "What you have recorded is kept either way. If it goes on, you can stop it here or in the notification.",
         "leave.recordOn" to "Leave and record on",
         "leave.stopRecording" to "Stop and leave",
         "session.mergeSendFirst" to "Send this session's takes and answers first, then merge.",

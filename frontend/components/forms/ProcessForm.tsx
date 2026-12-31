@@ -10,6 +10,7 @@ import { OnDeviceDictationButton } from "@/components/dictation/OnDeviceDictatio
 import { Field, Select } from "@/components/FormControls";
 import { FieldProvenance } from "@/components/FieldProvenance";
 import { CarryContextBanner, carryScope, useCarryContext, type CarryScopeState } from "@/components/forms/CarryContextBanner";
+import { exceptCarried } from "@/lib/carryContext";
 import { MediaCaptureField } from "@/components/forms/MediaCaptureField";
 import { useRecordOffPage } from "@/components/forms/recordPickers";
 import { exifTimeToMs, inCaptureOrder, templateStepsFrom, unnamedStepCount } from "@/components/forms/processSteps";
@@ -25,6 +26,7 @@ import { RichTextField } from "@/components/richtext/RichTextField";
 import { StatusBadge } from "@/components/StatusBadge";
 import { UnsavedChangesDialog } from "@/components/UnsavedChangesDialog";
 import { useLeaveGuard } from "@/components/UnsavedChangesGuard";
+import { workshopFromDraft } from "@/lib/formDrafts";
 import { ApiError, apiFetch, listResource } from "@/lib/api";
 import { handleFormEnter } from "@/lib/formNav";
 import { describePreProcess, describeProcessStep, extractImageExifMetadata, renameMediaFile, uploadMediaFile } from "@/lib/media";
@@ -312,10 +314,12 @@ export function ProcessForm({
   });
   const pruneCarried = carry.prune;
   function clearCarriedContext() {
-    carry.change();
+    const carried = carry.applied?.context;
+    const artisan = exceptCarried(artisanId, carried?.artisanId);
     carriedProductRef.current = null;
-    setArtisanId("");
-    setProductId("");
+    setArtisanId(artisan);
+    setProductId(artisan ? exceptCarried(productId, carried?.productId) : "");
+    carry.change();
   }
 
   useEffect(() => {
@@ -479,6 +483,7 @@ export function ProcessForm({
       preProcessAvailable,
       preFiles,
       workshopId: workshop.workshopId,
+      workshopTouched: workshop.touched,
       steps: steps.map((step) => ({ ...step, existingMedia: [] }))
     },
     onRestore: (fields) => {
@@ -495,7 +500,8 @@ export function ProcessForm({
       if (typeof fields.status === "string") setStatus(fields.status);
       if (typeof fields.preProcessAvailable === "boolean") setPreProcessAvailable(fields.preProcessAvailable);
       if (Array.isArray(fields.preFiles)) setPreFiles(fields.preFiles as File[]);
-      if (typeof fields.workshopId === "string" && fields.workshopId) workshop.setWorkshopId(fields.workshopId);
+      const workshopId = workshopFromDraft(fields);
+      if (workshopId !== null) workshop.setWorkshopId(workshopId);
       if (Array.isArray(fields.steps)) {
         const stored = new Map(steps.map((step) => [step.serverId, step.existingMedia]));
         setSteps(

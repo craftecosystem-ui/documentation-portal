@@ -122,9 +122,17 @@ fun rememberCarryPrefill(
     return state
 }
 
+internal fun carryIsHeld(context: CarryContext, held: Map<CarryNode, List<String>>): Boolean =
+    held.all { (node, shown) -> (context.idOf(node) ?: context.nameOf(node))?.let { it in shown } != false }
+
 @Composable
-fun CarryPrefillBanner(state: CarryPrefillState, onChange: () -> Unit, modifier: Modifier = Modifier) {
-    val offer = state.offer ?: return
+fun CarryPrefillBanner(
+    state: CarryPrefillState,
+    onChange: () -> Unit,
+    modifier: Modifier = Modifier,
+    held: Map<CarryNode, List<String>> = emptyMap(),
+) {
+    val offer = state.offer?.takeIf { carryIsHeld(it.context, held) } ?: return
     CarryContextBanner(
         context = offer.context,
         source = offer.source,

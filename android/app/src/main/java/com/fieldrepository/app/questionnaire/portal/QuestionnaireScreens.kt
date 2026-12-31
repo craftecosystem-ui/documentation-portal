@@ -19,7 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.fieldrepository.app.data.ArtisanDto
 import com.fieldrepository.app.data.UserDto
+import com.fieldrepository.app.forms.FormBundleInbox
+import com.fieldrepository.app.forms.FormRights
 import com.fieldrepository.app.forms.FormsNav
+import com.fieldrepository.app.forms.FormsV2
 import com.fieldrepository.app.forms.FormsTab
 import com.fieldrepository.app.questionnaire.data.QArtisanOption
 import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
@@ -61,6 +64,7 @@ fun FieldQuestionnaireHome(
         return
     }
     val pending by QuestionnaireV2Nav.pending.collectAsState()
+    val received by FormBundleInbox.pending.collectAsState()
     val prefill = remember(pending) { listOfNotNull(pending) }
     LaunchedEffect(pending) { if (pending != null) QuestionnaireV2Nav.pending.value = null }
     CompositionLocalProvider(LocalMayDelete provides contentAdmin) {
@@ -73,13 +77,15 @@ fun FieldQuestionnaireHome(
             isAdmin = contentAdmin,
             canReview = user?.let(FieldPermissions::canReview) == true,
             formsTab = { onStartSession -> FormsTab(user, onStartSession, onError) },
-            onNewForm = { FormsNav.newForm.value = true },
+            onNewForm = { FormsNav.newForm.value = true }.takeIf { FormRights.mayCreate(user) },
             onUpdateApp = { openAppDownloadPage(context) },
             onError = onError,
             initialTab = initialTab,
             onBack = onBack,
             modifier = modifier,
-            onNotice = onNotice
+            onNotice = onNotice,
+            formsAsked = received,
+            othersElsewhere = { FormsV2.get(context).outbox.othersWaiting(user?.id) }
         )
     }
 }

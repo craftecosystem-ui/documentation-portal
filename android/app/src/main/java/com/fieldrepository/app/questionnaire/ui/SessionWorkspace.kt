@@ -133,6 +133,7 @@ import com.fieldrepository.app.recording.RecordingDraft
 import com.fieldrepository.app.recording.RecordingDrafts
 import com.fieldrepository.app.transcript.ui.TranscriptDialog
 import com.fieldrepository.app.recording.RecordingService
+import com.fieldrepository.app.recording.rememberAskForRecordingNotice
 import com.fieldrepository.app.ui.LocalMayDelete
 import com.fieldrepository.app.ui.MICROPHONE_PERMISSION
 import com.fieldrepository.app.ui.MICROPHONE_REFUSED_SENTENCE
@@ -254,6 +255,7 @@ fun SessionWorkspace(
     val removed = remember { mutableStateListOf<QRecording>() }
     val lastAnswered = remember { mutableStateMapOf<String, Set<String>>() }
     val recorderState by RecordingService.state.collectAsState()
+    val askForNotice = rememberAskForRecordingNotice()
     val micGate = rememberPermissionGate { micOff = pendingMic ?: UploadOpen(openSection, null) }
     val paused = v2.config.collectAsState().value?.transcriptionPaused ?: true
     val listState = rememberLazyListState()
@@ -487,11 +489,12 @@ fun SessionWorkspace(
                 deviceCapturedAt = Instant.now().toString(), clockOffsetMs = ClientClock.offsetMs(), clockOffsetMeasuredAt = ClientClock.measuredAt(),
                 capturedAtSource = ClientClock.captureSource(), targets = req.targets, subjects = subjects,
                 label = req.label, continuationOfId = continuationOf, replacesRecordingId = replaces, ackedRecordingIds = acked,
-                spokenLanguage = spoken.value, recordedBy = meId
+                spokenLanguage = spoken.value, recordedBy = meId, sessionTitle = headerTitle.ifBlank { title }
             )
             SpokenLanguageMemory.remember(context, spoken.value)
             RecordingDrafts.write(v2.filesDir, draft)
             RecordingService.start(context, draft)
+            askForNotice()
         }
     }
 

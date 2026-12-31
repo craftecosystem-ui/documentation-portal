@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -91,6 +92,7 @@ internal fun WriteDownButton(account: String, recording: File, name: String, onE
     var writing by remember { mutableStateOf(false) }
     OutlinedButton(
         onClick = { writing = true },
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
         modifier = Modifier.semantics { contentDescription = "Write down $name now" },
     ) { Text("Write it down now") }
     if (writing) WriteDownDialog(account, recording, onEnded) { writing = false }

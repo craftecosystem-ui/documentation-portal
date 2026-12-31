@@ -331,8 +331,12 @@ Paths are under `android/app/src/test/java/com/fieldrepository/app/`.
 - `explorer/SharedExplorerTreeTest.kt` (2, K3): Sole guard of shared/android-explorer.sha256 and DR/FR parity of the explorer tree; explorer_android.py --check does not run in CI
 - `forms/ExportsTest.kt` (3, K1): Corpus and annexure gates by role plus export routes and server file names (B29, A12, C10)
 - `forms/FormAuthoringTest.kt` (5, K2): Offline form outbox order, idempotency keys, per-account queue, reuse copy and .frwq bundle format (this is forms/, not ui/FormAuthoringTest)
-- `forms/FormOwnersTest.kt` (9): two accounts on one phone each see, send, retry and discard only their own forms, also from a waiting file written by 0.0.12
-- `ui/FormDraftsTest.kt` (3): words typed while an older draft waits are kept beside it and both are offered after a kill, for a new and an edited record; Continue keeps what was typed; Discard and a saved record remove one draft only
+- `forms/FormOwnersTest.kt` (11): two accounts on one phone each see, send, retry and discard only their own forms, also from a waiting file written by 0.0.12
+- `forms/FormsForWhomTest.kt` (3): a new form is offered only to somebody who may make one, and a refused one says why
+- `data/UploadTroubleTest.kt` (2): the banner says why what waits was not sent, and forgets it after it was
+- `recording/RecordingBarTest.kt` (4): a recording that runs or waits is shown on every page, the right to notify is asked once, the leaving sentence is true with and without it, and closing the app ends a recording nothing else would show
+- `ui/NewArtisanConsentsTest.kt` (1): an older draft takes back a consent answered since
+- `ui/FormDraftsTest.kt` (6): words typed while an older draft waits are kept beside it and both are offered after a kill, for a new and an edited record; Continue keeps what was typed; Discard and a saved record remove one draft only
 - `ui/StatedPlaceStateTest.kt` (14): state and district chosen without a pin come back from a draft and an artisan's place does not replace them; an artisan without an address empties the place of the one before, typed words stay
 - `questionnaire/ui/StartDraftsTest.kt` (8): a session not yet started comes back after a kill, one per person; the point is taken afresh, and a place of another day is not taken over
 - `workshopsetup/data/WorkshopSetupDraftTest.kt` (2): a draft written by 0.0.12 opens, and a state without a pin comes back
@@ -423,6 +427,7 @@ Paths are under `android/app/src/androidTest/java/com/fieldrepository/app/`.
 - `questionnaire/ReviewScreenUiTest.kt` (2 to 1, K5): Kept the review-and-finish failure path that surfaces un-uploaded and two-take items; JVM ReleaseGaps/SessionScreenModels are gone. Menu order is layout
 - `questionnaire/SessionPlaceFieldUiTest.kt` (4 to 3, K2): Workflow-named. Kept the phone/tablet shots and the edit dialog that sends clearLocation (JVM SessionPlacePinTest is gone); font2 dropped
 - `questionnaire/SessionStartSheetFieldsUiTest.kt` (4 to 2, K3): Kept start-session-to-outbox (location, crafts, recordBy body) and the late-consent race; the TalkBack and granted-consent variants are duplicates
+- `questionnaire/RecordingBarUiTest.kt` (1): without the right to notify a session is recorded, the bar shows it and its Stop ends and keeps it
 - `recordingdevice/RecordingServiceDeviceTest.kt` (3 to 2, K2): Kept app switch/lock keeps recording and a call ends and keeps the take; leave is the same stop-and-keep path
 - `TopBarScanDeviceTest.kt` (2 to 1, K2): android-emulator.yml. Kept QR scan into the outbox; join-code dispatch is covered by JVM ScanDispatchTest fixture
 - `TraceOrtProbeTest.kt` (4 to 1, K4): Only on-device run of the reduced ORT AAR (emulator CI stages the model); kept the end-to-end learned-edges pipeline test

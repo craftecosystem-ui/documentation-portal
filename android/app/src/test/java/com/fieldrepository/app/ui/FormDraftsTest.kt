@@ -3,6 +3,10 @@ package com.fieldrepository.app.ui
 import androidx.compose.runtime.mutableStateOf
 import com.fieldrepository.app.data.DraftFiles
 import com.fieldrepository.app.data.FormDraftFile
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -100,5 +104,36 @@ class FormDraftsTest {
             root.listFiles()?.forEach { it.deleteRecursively() }
         }
         assertTrue(kept().isEmpty())
+    }
+
+    @Test
+    fun `somebody who types without a pause is saved while they type`() = runBlocking {
+        val saved = mutableListOf<Int>()
+        val typing = flow<Int?> { for (letter in 1..60) { emit(letter); delay(20) } }
+        var savedWhileTyping = 0
+        typing.onCompletion { savedWhileTyping = saved.size }.savedAtPauses(pauseMillis = 400, longestMillis = 300) { saved += it }
+        assertTrue("saved $savedWhileTyping times while typing", savedWhileTyping >= 2)
+        assertEquals("the last letter is saved too", 60, saved.last())
+    }
+
+    @Test
+    fun `a pause saves once, and a form that is not changed saves nothing`() = runBlocking {
+        val saved = mutableListOf<String>()
+        flow<String?> { emit(null); emit("a"); emit("ab"); delay(200); emit(null) }.savedAtPauses(50, 5_000) { saved += it }
+        assertEquals(listOf("ab"), saved)
+    }
+
+    @Test
+    fun `a draft from before a field was kept fills it from the rest`() {
+        val crafts = mutableStateOf(listOf("mine"))
+        val byHand = mutableStateOf(emptyList<String>())
+        val draft = FormDraft("tool", null, "u1").also { it.bind("craftIds", crafts); it.bind("craftsByHand", byHand) }
+        draft.whenOlderLacks("craftsByHand") { byHand.value = crafts.value }
+        val whole = draft.snapshot()
+        draft.restore(whole - "craftsByHand")
+        assertEquals(listOf("mine"), byHand.value)
+        byHand.value = listOf("else")
+        draft.restore(whole)
+        assertEquals("what the draft holds is not guessed", emptyList<String>(), byHand.value)
     }
 }

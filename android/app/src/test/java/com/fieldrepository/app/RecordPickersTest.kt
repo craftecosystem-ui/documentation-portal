@@ -6,6 +6,7 @@ import com.fieldrepository.app.ui.artisanColumns
 import com.fieldrepository.app.ui.craftChangeClearsArtisan
 import com.fieldrepository.app.ui.craftStaysWithoutArtisan
 import com.fieldrepository.app.ui.craftsAfterArtisans
+import com.fieldrepository.app.ui.craftsByHandInOlderDraft
 import com.fieldrepository.app.ui.craftsChangeClearsArtisans
 import com.fieldrepository.app.ui.craftsChosenByHand
 import com.fieldrepository.app.ui.mergeArtisansById
@@ -48,6 +49,20 @@ class RecordPickersTest {
         assertFalse(craftStaysWithoutArtisan("off-page", null, "embroidery"))
         assertTrue(craftStaysWithoutArtisan("bina", artisan("bina", null), "embroidery"))
         assertTrue(craftStaysWithoutArtisan("", null, "embroidery"))
+    }
+
+    @Test
+    fun `whether a product's craft was picked by hand is remembered, not guessed`() {
+        assertTrue(craftStaysWithoutArtisan("asha", artisan("asha", "embroidery"), "embroidery", byHand = true))
+        assertTrue(craftStaysWithoutArtisan("off-page", null, "embroidery", byHand = true))
+        assertFalse(craftStaysWithoutArtisan("bina", artisan("bina", null), "embroidery", byHand = false))
+    }
+
+    @Test
+    fun `a draft from before the flag keeps a craft no artisan of it has`() {
+        val artisans = listOf(artisan("asha", "embroidery"))
+        assertEquals(listOf("weaving"), craftsByHandInOlderDraft(listOf("embroidery", "weaving"), listOf("asha"), artisans))
+        assertEquals(emptyList<String>(), craftsByHandInOlderDraft(listOf("weaving"), listOf("off-page"), artisans))
     }
 
     @Test

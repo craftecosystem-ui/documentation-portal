@@ -6,6 +6,8 @@ import com.fieldrepository.app.questionnaire.data.QConfig
 import com.fieldrepository.app.questionnaire.data.QFormOption
 import com.fieldrepository.app.questionnaire.data.QSubjects
 import com.fieldrepository.app.questionnaire.data.QWorkshopOption
+import com.fieldrepository.app.ui.StatedPlace
+import com.fieldrepository.app.questionnaire.data.QSessionLocation
 import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
 import com.fieldrepository.app.questionnaire.data.RespondentKind
 import com.fieldrepository.app.questionnaire.portal.QuestionnairePortal
@@ -48,5 +50,28 @@ class StartSheetRulesTest {
         assertEquals("", atBhuj.withWorkshop(null).place)
         assertEquals("", atBhuj.withWorkshop(null).workshopId)
         assertEquals("Ajrakhpur", atBhuj.copy(place = "Ajrakhpur").withWorkshop(patan).place)
+    }
+
+    @Test fun `state and district of a workshop go with it, chosen ones stay`() {
+        val bhuj = QWorkshopOption(id = "w1", title = "Bhuj", place = "Bhuj", district = "Kachchh", state = "Gujarat")
+        val barmer = QWorkshopOption(id = "w2", title = "Barmer", place = "Barmer", district = "Barmer", state = "Rajasthan")
+        val nowhere = QWorkshopOption(id = "w3", title = "No place yet")
+        val kachchh = StatedPlace(state = "Gujarat", district = "Kachchh")
+        val atBhuj = StartForm().withWorkshop(bhuj)
+        assertEquals(kachchh, atBhuj.statedPlace)
+        assertEquals(StatedPlace(state = "Rajasthan", district = "Barmer"), atBhuj.withWorkshop(barmer).statedPlace)
+        assertEquals(StatedPlace(), atBhuj.withWorkshop(nowhere).statedPlace)
+        assertEquals(StatedPlace(), atBhuj.withWorkshop(null).statedPlace)
+        val chosen = StatedPlace(state = "Gujarat", district = "Patan")
+        assertEquals("another district keeps its state", chosen, atBhuj.copy(statedPlace = chosen).withWorkshop(barmer).statedPlace)
+        val pinned = atBhuj.copy(location = QSessionLocation(latitude = 23.2, longitude = 69.6, state = "Gujarat", district = "Kachchh"))
+        val moved = pinned.withWorkshop(barmer)
+        assertEquals("Rajasthan", moved.location?.state)
+        assertEquals("Barmer", moved.location?.district)
+        assertEquals(23.2, moved.location?.latitude ?: 0.0, 0.0)
+        assertNull(pinned.withWorkshop(null).location?.state)
+        val device = StatedPlace(state = "West Bengal", district = "Paschim Medinipur", village = "Kharagpur", pincode = "721302")
+        assertEquals(kachchh, StartForm(statedPlace = device).withWorkshop(bhuj, device).statedPlace)
+        assertEquals("a chosen address is no device address", device, StartForm(statedPlace = device).withWorkshop(bhuj).statedPlace)
     }
 }

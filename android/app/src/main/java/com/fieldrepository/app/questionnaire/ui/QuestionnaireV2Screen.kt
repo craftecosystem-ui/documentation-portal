@@ -285,14 +285,16 @@ fun QuestionnaireHome(
     isAdmin: Boolean = false,
     canReview: Boolean = false,
     formsTab: @Composable (onStartSession: ((questionnaireId: String) -> Unit)?) -> Unit,
-    onNewForm: () -> Unit,
+    onNewForm: (() -> Unit)?,
     onUpdateApp: () -> Unit,
     onError: (String) -> Unit,
     initialTab: QuestionnaireTab = QuestionnaireTab.SESSIONS,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     onLeaveSession: (() -> Unit)? = null,
-    onNotice: ((String) -> Unit)? = null
+    onNotice: ((String) -> Unit)? = null,
+    othersElsewhere: suspend () -> Int = { 0 },
+    formsAsked: Any? = null
 ) {
     val context = LocalContext.current
     val v2 = remember { QuestionnaireV2.get(context) }
@@ -309,6 +311,9 @@ fun QuestionnaireHome(
     var starting by remember { mutableStateOf(prefillArtisanIds.isNotEmpty()) }
     LaunchedEffect(prefillArtisanIds) {
         if (prefillArtisanIds.isNotEmpty()) { prefill = prefillArtisanIds; starting = true; route = QRoute.List; tab = QuestionnaireTab.SESSIONS }
+    }
+    LaunchedEffect(formsAsked, route) {
+        if (formsAsked != null && route == QRoute.List) tab = QuestionnaireTab.FORMS
     }
     var forms by remember { mutableStateOf<List<QFormOption>>(emptyList()) }
     var workshops by remember { mutableStateOf<List<QWorkshopOption>>(emptyList()) }
@@ -376,7 +381,7 @@ fun QuestionnaireHome(
             keptStatus = status
         }
         val units = v2.outbox.unitsOf(meId)
-        others = v2.heldForAnotherAccount()
+        others = v2.heldForAnotherAccount() + attempt { othersElsewhere() }.getOrDefault(0)
         val search = filters.q
         val localAll = if (!filters.without("q").isEmpty) emptyList() else units.filter { it.sessionId == null }.mapNotNull { localRow(it, names) }
             .filter { search.isBlank() || it.title.contains(search, ignoreCase = true) || it.note.orEmpty().contains(search, ignoreCase = true) }
@@ -654,9 +659,10 @@ fun QuestionnaireHome(
                 WorkshopCoverageScreen(v2, workshops, forms, loadInstrument = { loadInstrument(it) }, onError = onError)
             }
         }
-        if (route == QRoute.List) {
+        val pressed = homeButton(tab, onNewForm) { starting = true }
+        if (route == QRoute.List && pressed != null) {
             ExtendedFloatingActionButton(
-                onClick = { if (tab == QuestionnaireTab.FORMS) onNewForm() else starting = true },
+                onClick = pressed,
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -826,6 +832,9 @@ internal fun OpenTodayCard(
     }
 }
 
+internal fun homeButton(tab: QuestionnaireTab, onNewForm: (() -> Unit)?, onNewSession: () -> Unit): (() -> Unit)? =
+    if (tab == QuestionnaireTab.FORMS) onNewForm else onNewSession
+
 @Composable
 private fun HeldForAnotherAccountLine(entries: Int) {
     Surface(color = MaterialTheme.field.warningContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
@@ -873,6 +882,8 @@ object QuestionnaireV2Nav {
     val openSession = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
     val openServerSession = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    val openRecording = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
     val openSection = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 

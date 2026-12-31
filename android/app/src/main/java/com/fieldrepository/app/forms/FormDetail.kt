@@ -289,7 +289,7 @@ fun FormDetailScreen(
             scope.launch {
                 val sent = !FormQueue.isLocal(section.id) && ConnectivityObserver.isOnline(context) &&
                     attempt { v2.api.createQuestion(java.util.UUID.randomUUID().toString(), QQuestionCreate(section.id, prompt, help.ifBlank { null }, required)) }.isSuccess
-                if (!sent) { v2.outbox.queueQuestion(section.id, prompt, help, required, null, ownerUserId = user?.id); BackgroundSync.requestSoon(context) }
+                if (!sent) { v2.outbox.queueQuestion(section.id, prompt, help, required, null, ownerUserId = user?.id, formId = formId); BackgroundSync.requestSoon(context) }
                 refresh++
             }
         }

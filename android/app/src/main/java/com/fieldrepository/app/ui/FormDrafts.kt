@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.fieldrepository.app.data.AppScope
 import com.fieldrepository.app.data.DraftFiles
+import com.fieldrepository.app.data.DraftMedia
 import com.fieldrepository.app.data.DraftStore
 import com.fieldrepository.app.data.DraftValues
 import com.fieldrepository.app.data.FieldRepository
@@ -38,7 +39,9 @@ import com.fieldrepository.app.data.besideDraftKey
 import com.fieldrepository.app.data.editDraftKey
 import com.fieldrepository.app.data.newDraftPrefix
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,6 +70,12 @@ class FormDraft internal constructor(
     private class Binding(val save: () -> JsonElement?, val restore: (JsonElement) -> Unit)
 
     private val bindings = LinkedHashMap<String, Binding>()
+
+    private val older = LinkedHashMap<String, () -> Unit>()
+
+    fun whenOlderLacks(key: String, fill: () -> Unit) {
+        older[key] = fill
+    }
 
     internal var recordKey: String = recordId?.let(::editDraftKey) ?: newKey()
 
@@ -112,6 +121,7 @@ class FormDraft internal constructor(
 
     internal fun restore(fields: Map<String, JsonElement>) {
         fields.forEach { (key, value) -> bindings[key]?.let { val _ = attempt { it.restore(value) } } }
+        older.forEach { (key, fill) -> if (key !in fields) { val _ = attempt { fill() } } }
     }
 
     internal fun file(
@@ -222,9 +232,7 @@ fun FormDraftAutosave(draft: FormDraft, dirty: Boolean, label: String, debounceM
     }
     LaunchedEffect(draft) {
         snapshotFlow { if (draft.decided && dirtyNow) draft.snapshot() else null }
-            .collectLatest { snapshot ->
-                if (snapshot == null) return@collectLatest
-                delay(debounceMillis)
+            .savedAtPauses(debounceMillis, LONGEST_UNSAVED_MILLIS) { snapshot ->
                 val generation = draft.generation
                 val key = draft.recordKey
                 val copies = draft.copies
@@ -239,6 +247,27 @@ fun FormDraftAutosave(draft: FormDraft, dirty: Boolean, label: String, debounceM
     }
 }
 
+internal const val LONGEST_UNSAVED_MILLIS = 5_000L
+
+internal suspend fun <T : Any> Flow<T?>.savedAtPauses(
+    pauseMillis: Long,
+    longestMillis: Long,
+    now: () -> Long = { System.nanoTime() / 1_000_000 },
+    save: suspend (T) -> Unit
+) {
+    var unsavedSince: Long? = null
+    collectLatest { value ->
+        if (value == null) {
+            unsavedSince = null
+            return@collectLatest
+        }
+        val since = unsavedSince ?: now().also { unsavedSince = it }
+        delay(minOf(pauseMillis, since + longestMillis - now()).coerceAtLeast(0))
+        withContext(NonCancellable) { save(value) }
+        unsavedSince = null
+    }
+}
+
 private fun keepFilesLocal(context: Context, copies: MutableMap<String, String>, fields: Map<String, JsonElement>): Map<String, JsonElement> {
     val authority = "${context.packageName}.fileprovider"
     fun local(uriString: String): String {
@@ -250,8 +279,7 @@ private fun keepFilesLocal(context: Context, copies: MutableMap<String, String>,
                 val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (i >= 0 && c.moveToFirst()) c.getString(i) else null
             }
-            val extension = name?.substringAfterLast('.', "")?.takeIf { it.isNotBlank() }
-            val target = File(DraftStore.mediaDir(context), UUID.randomUUID().toString() + (extension?.let { ".$it" } ?: ""))
+            val target = DraftMedia.target(DraftStore.mediaDir(context), name)
             context.contentResolver.openInputStream(uri)!!.use { input ->
                 FileOutputStream(target).use { output -> input.copyTo(output, 64 * 1024) }
             }

@@ -32,4 +32,12 @@ class StagedObjectsTest {
         StagedObjects.keep("content://clip/2", staged("k2"))
         assertNull(StagedObjects.kept("content://clip/2"))
     }
+
+    @Test fun `the clean-up of unfinished uploads waits for the account that began them`() {
+        assertTrue(StagedObject("k1", "run", account = "asha").concerns("asha"))
+        assertFalse(StagedObject("k1", "run", account = "asha").concerns("binod"))
+        assertFalse(StagedObject("k1", "run", account = "asha").concerns(null))
+        val older = kotlinx.serialization.json.Json.decodeFromString(StagedObject.serializer(), """{"objectKey":"k0","owner":"run"}""")
+        assertTrue("0.0.12 did not write down whose it was", older.concerns("binod"))
+    }
 }

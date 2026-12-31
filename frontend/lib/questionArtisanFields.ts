@@ -111,6 +111,14 @@ export function placeAfterArtisan(place: string, previous: string | null, offere
   return place.trim() && place !== previous ? place : offered;
 }
 
+export function givesDefaultBack(chosen: string | null, left: string | null, workshopKnown: boolean): boolean {
+  return workshopKnown && left !== null && chosen === left;
+}
+
+export function artisanLeft(before: string | null, next: string | null): boolean {
+  return before !== null && before !== next;
+}
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export function automaticInterviewTitle(

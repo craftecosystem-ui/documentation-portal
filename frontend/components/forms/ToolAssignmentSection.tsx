@@ -7,6 +7,7 @@ import { Field } from "@/components/FormControls";
 import { CraftSelect } from "@/components/forms/CraftSelect";
 import { FieldBlock } from "@/components/tasks/TaskPrimitives";
 import { CarryContextBanner, carryScope, useCarryContext, type CarryScopeState } from "@/components/forms/CarryContextBanner";
+import { exceptCarried } from "@/lib/carryContext";
 import { Dropdown, MultiSelectDropdown } from "@/components/ui/Dropdown";
 import { apiFetch } from "@/lib/api";
 import { listAllPages } from "@/lib/listAllPages";
@@ -62,10 +63,11 @@ export function ToolAssignmentSection() {
   });
   const pruneCarried = carry.prune;
   function clearCarriedContext() {
+    const carried = carry.applied?.context;
+    setToolId((now) => exceptCarried(now, carried?.toolId));
+    setCraftIds((now) => now.filter((id) => id !== carried?.craftId));
+    setArtisanIds((now) => now.filter((id) => id !== carried?.artisanId));
     carry.change();
-    setToolId("");
-    setCraftIds([]);
-    setArtisanIds([]);
   }
 
   const artisansForCrafts = useMemo(

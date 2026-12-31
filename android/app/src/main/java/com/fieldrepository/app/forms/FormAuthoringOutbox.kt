@@ -49,7 +49,8 @@ data class FormStep(
     val state: String = StepState.PENDING,
     val failure: String? = null,
     val attempts: Int = 0,
-    val ownerUserId: String? = null
+    val ownerUserId: String? = null,
+    val formId: String? = null
 )
 
 @Serializable
@@ -71,6 +72,28 @@ data class FormQueue(
         val ids = waiting.map { it.localId }.toSet()
         return waiting.count { it.parentId !in ids }
     }
+
+    fun waiting(userId: String?): Int {
+        val waiting = steps.filter { it.state != StepState.DONE && belongsTo(it, userId) }
+        return waiting.map { formOf(it) }.distinct().size
+    }
+
+    fun formOf(step: FormStep): String {
+        val form = step.formId ?: formAbove(step) ?: step.localId
+        return resolve(form) ?: form
+    }
+
+    fun formAbove(step: FormStep): String? {
+        val parentId = step.parentId ?: return null
+        val parent = steps.firstOrNull { it.localId == parentId } ?: return parentId
+        return if (parent.kind == FormStepKind.FORM) parentId else parent.formId ?: parent.parentId
+    }
+
+    fun refusals(userId: String?): Map<String, String> = stepsOf(userId)
+        .filter { it.state == StepState.FAILED }
+        .sortedWith(compareBy<FormStep> { FormStepKind.rank(it.kind) }.thenBy { it.createdAt })
+        .groupBy(::formOf)
+        .mapValues { (_, refused) -> refused.firstNotNullOfOrNull { it.failure?.takeIf(String::isNotBlank) } ?: FormsCopy.REFUSED_NO_REASON }
 
     fun holdsBundle(bundleId: String, userId: String?): Boolean =
         bundleId in bundleIdsByOwner[userId.orEmpty()].orEmpty() ||
@@ -146,7 +169,7 @@ class FormAuthoringOutbox(private val store: FormQueueStore, private val clock: 
 
     private suspend fun addUnder(step: FormStep) = change { q ->
         val parent = q.steps.firstOrNull { it.localId == step.parentId }
-        q.copy(steps = q.steps + step.copy(ownerUserId = step.ownerUserId ?: parent?.let(q::ownerOf)))
+        q.copy(steps = q.steps + step.copy(ownerUserId = step.ownerUserId ?: parent?.let(q::ownerOf), formId = step.formId ?: q.formAbove(step)))
     }
 
     suspend fun queueSection(formId: String, code: String, title: String, sortOrder: Int?, ownerUserId: String? = null): String {
@@ -157,10 +180,10 @@ class FormAuthoringOutbox(private val store: FormQueueStore, private val clock: 
         return localId
     }
 
-    suspend fun queueQuestion(sectionId: String, prompt: String, helpText: String?, isRequired: Boolean, sortOrder: Int?, artisanField: String? = null, ownerUserId: String? = null): String {
+    suspend fun queueQuestion(sectionId: String, prompt: String, helpText: String?, isRequired: Boolean, sortOrder: Int?, artisanField: String? = null, ownerUserId: String? = null, formId: String? = null): String {
         val localId = "local-question-" + newKey()
         val body = QQuestionCreate(sectionId = sectionId, prompt = prompt.trim(), helpText = helpText?.trim()?.ifBlank { null }, isRequired = isRequired, sortOrder = sortOrder, artisanField = artisanField)
-        addUnder(FormStep(newKey(), FormStepKind.QUESTION, localId, sectionId, newKey(), formsJson.encodeToString(QQuestionCreate.serializer(), body), clock().toString(), ownerUserId = ownerUserId))
+        addUnder(FormStep(newKey(), FormStepKind.QUESTION, localId, sectionId, newKey(), formsJson.encodeToString(QQuestionCreate.serializer(), body), clock().toString(), ownerUserId = ownerUserId, formId = formId))
         trackAction(ScreenAction.SAVE)
         return localId
     }
@@ -183,6 +206,14 @@ class FormAuthoringOutbox(private val store: FormQueueStore, private val clock: 
     }
 
     suspend fun retry(stepId: String, ownerUserId: String?) = change { q -> q.copy(steps = q.steps.map { if (it.id == stepId && q.belongsTo(it, ownerUserId)) it.copy(state = StepState.PENDING, failure = null, attempts = 0) else it }) }
+
+    suspend fun refusals(ownerUserId: String?): Map<String, String> = queue().refusals(ownerUserId)
+
+    suspend fun retryForm(formId: String, ownerUserId: String?) = change { q ->
+        q.copy(steps = q.steps.map {
+            if (it.state == StepState.FAILED && q.belongsTo(it, ownerUserId) && q.formOf(it) == formId) it.copy(state = StepState.PENDING, failure = null, attempts = 0) else it
+        })
+    }
 
     suspend fun discard(stepId: String, ownerUserId: String?) = change { q ->
         val own = q.stepsOf(ownerUserId)
@@ -232,6 +263,8 @@ class FormAuthoringOutbox(private val store: FormQueueStore, private val clock: 
         change { x -> x.copy(steps = x.steps.filterNot { it.state == StepState.DONE }) }
         return FormPassResult(sent, end.failed.size, end.pending.size)
     }
+
+    suspend fun waiting(ownerUserId: String?): Int = queue().waiting(ownerUserId)
 
     suspend fun othersWaiting(ownerUserId: String?): Int = queue().othersWaiting(ownerUserId)
 

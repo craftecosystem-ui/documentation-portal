@@ -75,6 +75,11 @@ class SpeechHeardTest {
         assertFalse("A quiet room is not a dead microphone.", microphoneWasSilent(seconds(30, 0.0001f)))
         assertFalse(microphoneWasSilent(seconds(9, 0f) + seconds(1, 0.1f) + seconds(9, 0f)))
         assertTrue(microphoneWasSilent(talk + seconds(11, 0f)))
+        val torn = List(4) { seconds(2, 0.1f) + FloatArray(SPEECH_SAMPLE_RATE / 5) }.flatMap { it }
+        assertTrue("Sound torn off in the middle of speech was not noticed.", microphoneWasSilent(torn))
+        assertFalse("One short gap is no doubt.", microphoneWasSilent(seconds(2, 0.1f) + FloatArray(SPEECH_SAMPLE_RATE / 5) + seconds(2, 0.1f)))
+        val gated = List(4) { seconds(2, 0.1f) + seconds(1, 0.005f) + FloatArray(SPEECH_SAMPLE_RATE / 5) }.flatMap { it }
+        assertFalse("A phone that writes a quiet room as zeros was put in doubt.", microphoneWasSilent(gated + seconds(11, 0f)))
         assertFalse("A slow speaker is no gap.", littleWritten(talk, words(0, 60).filterIndexed { at, _ -> at % 4 == 0 }))
     }
 
@@ -118,8 +123,17 @@ class SpeechHeardTest {
         assertTrue("Three files were expected.", folder.recordings("asha").size == 3)
         assertTrue(root.deleteRecursively())
 
-        assertTrue(speechKeptAtSignOut(1).startsWith("1 recorded dictation stays"))
-        assertTrue(speechKeptAtSignOut(2).startsWith("2 recorded dictations stay"))
+        fun left(count: Int) = LeftOnThisPhone(count, "recorded dictation", "recorded dictations")
+        val entries = LeftOnThisPhone(2, "entry", "entries")
+        assertEquals(null, leftAtSignOut(listOf(left(0))))
+        assertEquals(
+            "1 recorded dictation stays on this phone. Sign in to this account again to go on with it.",
+            leftAtSignOut(listOf(left(1), entries.copy(count = 0))),
+        )
+        assertEquals(
+            "2 entries, 1 unfinished form and 3 recorded dictations stay on this phone. Sign in to this account again to go on with them.",
+            leftAtSignOut(listOf(entries, LeftOnThisPhone(1, "unfinished form", "unfinished forms"), left(3))),
+        )
     }
 
     @Test
@@ -134,6 +148,23 @@ class SpeechHeardTest {
         assertEquals("two,", spoken.piece())
         assertEquals("three", spoken.rest())
         assertEquals("one two, three", spoken.whole())
+
+        val twice = SpokenSoFar()
+        twice.take(SpeechUpdate(listOf(word("আছে"), word("।.", joins = true), word("আমি")), "যাই। ."))
+        assertEquals("আছে।", twice.piece())
+        assertEquals("আমি যাই।", twice.rest())
+        assertEquals("আছে। আমি যাই।", twice.whole())
+    }
+
+    @Test
+    fun theLastHalfMinuteOfADictationIsCountedDown() {
+        val longest = 4 * 60 * 1000L
+        fun after(seconds: Int) = speechSecondsLeft(seconds.toLong() * SPEECH_SAMPLE_RATE, longest)
+        assertEquals(listOf(null, null, 30, 1, 0), listOf(0, 209, 210, 239, 240).map(::after))
+        assertEquals(
+            listOf(SPEECH_MICROPHONE_HELD, "This dictation ends in 1 second. Then tap the microphone to go on.", "Listening — speak now."),
+            listOf(speechHintSentence(true, 20), speechHintSentence(false, 1), speechHintSentence(false, null)),
+        )
     }
 
     @Test

@@ -54,7 +54,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,7 +64,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
+import com.fieldrepository.app.recording.RecorderOnScreen
 import com.fieldrepository.app.recording.RecordingService
+import com.fieldrepository.app.recording.UnseenOutsideNote
 import com.fieldrepository.app.ui.FieldCheckbox
 import com.fieldrepository.app.ui.FieldTextStyles
 import com.fieldrepository.app.ui.field
@@ -74,6 +78,9 @@ internal fun spaceWarning(freeBytes: Long): String? =
 internal fun recordingLabel(label: String): String =
     if (label.startsWith("Section ")) QuestionnaireCopy.t("recordingSection", "code" to label.removePrefix("Section "))
     else QuestionnaireCopy.t("recordingTarget", "target" to label)
+
+internal fun recorderLine(state: RecordingService.State.Recording): String =
+    if (state.waitsForCall) RecordingService.WAITS_FOR_CALL else recordingLabel(state.draft.label)
 
 internal fun clockText(elapsedMs: Long): String {
     val total = elapsedMs.coerceAtLeast(0) / 1000
@@ -88,6 +95,7 @@ private const val WAVE_BARS = 36
 
 @Composable
 fun RecorderControl(state: RecordingService.State.Recording, modifier: Modifier = Modifier) {
+    RecorderOnScreen.Here()
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     LaunchedEffect(state) {
@@ -102,6 +110,7 @@ fun RecorderControl(state: RecordingService.State.Recording, modifier: Modifier 
     val free = remember(now / 10_000) { attempt { StatFs(context.filesDir.absolutePath).availableBytes }.getOrDefault(Long.MAX_VALUE) }
     val red = MaterialTheme.colorScheme.error
     val paused = state.pausedAt != null
+    val lineColor = if (state.waitsForCall) MaterialTheme.field.warning else red
     Surface(color = MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxWidth().testTag("questionnaire.recorder")) {
         Column(Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().height(2.dp).background(red))
@@ -112,10 +121,11 @@ fun RecorderControl(state: RecordingService.State.Recording, modifier: Modifier 
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(red))
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(lineColor))
                         Text(
-                            recordingLabel(state.draft.label), color = red, fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            recorderLine(state), color = lineColor, fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodyMedium, maxLines = if (state.waitsForCall) 4 else 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                         )
                     }
                     Text(
@@ -126,6 +136,7 @@ fun RecorderControl(state: RecordingService.State.Recording, modifier: Modifier 
                     )
                 }
                 Waveform(bars, red, Modifier.fillMaxWidth().height(38.dp))
+                UnseenOutsideNote(Modifier.fillMaxWidth())
                 spaceWarning(free)?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.field.warning, modifier = Modifier.fillMaxWidth())
                 }

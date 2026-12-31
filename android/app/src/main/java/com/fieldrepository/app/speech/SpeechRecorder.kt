@@ -7,6 +7,9 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.os.Process
 import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.fieldrepository.app.data.attempt
 
 const val SPEECH_SAMPLE_RATE: Int = 16_000
@@ -21,6 +24,8 @@ internal fun speechSoundLost(elapsedMillis: Long, samples: Long): Boolean =
     elapsedMillis - samples * 1000L / SPEECH_SAMPLE_RATE > UNNOTICED_MILLIS + elapsedMillis / 500L
 
 internal interface SpeechSource {
+    val held: Boolean get() = false
+
     fun start(): String?
 
     fun read(limitMillis: Long, blockSamples: Int, onBlock: (FloatArray) -> Unit): SpeechDoubt?
@@ -34,6 +39,9 @@ internal class SpeechRecorder : SpeechSource {
     @Volatile private var device: AudioRecord? = null
 
     @Volatile private var stopping = false
+
+    override var held by mutableStateOf(false)
+        private set
 
     override fun start(): String? {
         close()
@@ -72,6 +80,7 @@ internal class SpeechRecorder : SpeechSource {
         try {
             return take(from, limitMillis * SPEECH_SAMPLE_RATE / 1000L, ShortArray(blockSamples), onBlock)
         } finally {
+            held = false
             val _ = attempt { Process.setThreadPriority(priority) }
         }
     }
@@ -92,7 +101,10 @@ internal class SpeechRecorder : SpeechSource {
         var blocks = 0
         while (!stopping && taken < limit) {
             if (next(AudioRecord.READ_BLOCKING) <= 0) return if (stopping) doubt else SpeechDoubt.MICROPHONE_STOPPED
-            if (blocks++ % BLOCKS_BETWEEN_LOOKS == 0 && isSilenced(from)) doubt = SpeechDoubt.MICROPHONE_HELD
+            if (blocks++ % BLOCKS_BETWEEN_LOOKS == 0) {
+                held = isSilenced(from)
+                if (held) doubt = SpeechDoubt.MICROPHONE_HELD
+            }
         }
         val waiting = taken + WAITING_SAMPLES
         while (taken < waiting && next(AudioRecord.READ_NON_BLOCKING) > 0) Unit

@@ -3,6 +3,7 @@ package com.fieldrepository.app.speech
 import android.app.Activity
 import android.app.ActivityManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Debug
 import android.os.Handler
@@ -318,5 +319,15 @@ class SpeechOnDeviceTest {
         SpeechChoice.choose(context, "or-IN")
         assertEquals("or-IN", SpeechChoice.last(context, listOf("hi-IN", "or-IN")))
         assertEquals("hi-IN", SpeechChoice.last(context, listOf("hi-IN", "bn-IN")))
+    }
+
+    @Test
+    fun noLibraryCarriesAReporterOfItsOwn() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val held = context.packageManager.getPackageInfo(
+            context.packageName, PackageManager.GET_PROVIDERS or PackageManager.GET_SERVICES,
+        )
+        val names = held.providers.orEmpty().map { it.name } + held.services.orEmpty().map { it.name }
+        assertEquals(emptyList<String>(), names.filter { "Telemetry" in it || "TransportBackendDiscovery" in it })
     }
 }

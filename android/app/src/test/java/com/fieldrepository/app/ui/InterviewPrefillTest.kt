@@ -73,4 +73,19 @@ class InterviewPrefillTest {
         assertEquals("Ajrakhpur", placeAfterArtisan("Ajrakhpur", "Bhuj", "Patan"))
         assertEquals("Ajrakhpur", placeAfterArtisan("Ajrakhpur", null, ""))
     }
+
+    @Test
+    fun `a workshop left without a questionnaire of its own gives the default back`() {
+        assertEquals("standard", questionnaireAfterWorkshop("bound", left = "bound", default = "standard"))
+        assertEquals("one's own choice stays", "chosen", questionnaireAfterWorkshop("chosen", left = "bound", default = "standard"))
+        assertEquals("bound", questionnaireAfterWorkshop("bound", left = null, default = "standard"))
+    }
+
+    @Test
+    fun `the artisan before is let go while the next one is still being fetched`() {
+        assertEquals(true, artisanLeft("asha", "bina"))
+        assertEquals(true, artisanLeft("asha", null))
+        assertEquals(false, artisanLeft("asha", "asha"))
+        assertEquals("a draft put back keeps its place", false, artisanLeft(null, "asha"))
+    }
 }

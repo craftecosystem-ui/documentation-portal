@@ -54,7 +54,7 @@ fun SpeechPackList(modifier: Modifier = Modifier) {
         KeptRecordings(kept)
         if (SpeechShelf.packs.isEmpty()) return@Column
         Text(
-            "Speech packs write while you speak, without a connection. Your voice stays on this phone.",
+            "Speech packs write while you speak, without a connection. When a pack writes, your voice stays on this phone.",
             color = MaterialTheme.field.body,
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -154,7 +154,7 @@ private fun SpeechPackCard(pack: SpeechPack) {
         val begun = status.stage == SpeechPackStage.ABSENT && status.moved > 0L
         if (status.stage == SpeechPackStage.ABSENT) {
             Text(
-                "Dictation then stays on this phone, without the craft words the server knows.",
+                "When the pack writes, your voice stays on this phone. It does not know the craft words the server knows.",
                 color = MaterialTheme.field.body,
                 style = small,
             )

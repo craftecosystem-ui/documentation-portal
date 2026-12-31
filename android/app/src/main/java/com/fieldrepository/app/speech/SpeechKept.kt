@@ -1,15 +1,20 @@
 package com.fieldrepository.app.speech
 
 import android.content.Context
-import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.fieldrepository.app.data.AppScope
 import com.fieldrepository.app.data.TokenStore
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.ui.Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -137,12 +142,18 @@ private fun finishSpeechWave(unfinished: File, cutOff: Boolean = false): File {
     return finished
 }
 
-internal fun speechKeptAtSignOut(count: Int): String =
-    if (count == 1) {
-        "1 recorded dictation stays on this phone. Sign in to this account again to hear it."
+data class LeftOnThisPhone(val count: Int, val one: String, val many: String)
+
+internal fun leftAtSignOut(left: List<LeftOnThisPhone>): String? {
+    val named = left.filter { it.count > 0 }.map { "${it.count} ${if (it.count == 1) it.one else it.many}" }
+    if (named.isEmpty()) return null
+    val list = if (named.size == 1) named.single() else named.dropLast(1).joinToString(", ") + " and " + named.last()
+    return if (left.sumOf { it.count } == 1) {
+        "$list stays on this phone. Sign in to this account again to go on with it."
     } else {
-        "$count recorded dictations stay on this phone. Sign in to this account again to hear them."
+        "$list stay on this phone. Sign in to this account again to go on with them."
     }
+}
 
 object SpeechKept {
     private val listed = mutableStateMapOf<String, List<File>>()
@@ -203,16 +214,37 @@ object SpeechKept {
         }
     }
 
-    fun signingOut(context: Context, account: String?) {
+    var leftBehind by mutableStateOf<String?>(null)
+        private set
+
+    fun leftBehindIsRead() {
+        leftBehind = null
+    }
+
+    fun signingOut(context: Context, account: String?, others: suspend () -> List<LeftOnThisPhone> = { emptyList() }) {
         if (account == null) return
         val app = context.applicationContext
         val speaking = underWay.count { (owner, tape) -> owner == account && tape.worthKeeping }
         AppScope.io.launch {
             val kept = attempt { folder(app).recordings(account).size }.getOrDefault(0) + speaking
-            if (kept == 0) return@launch
-            withContext(Dispatchers.Main) { Toast.makeText(app, speechKeptAtSignOut(kept), Toast.LENGTH_LONG).show() }
+            val sentence = leftAtSignOut(
+                attempt { others() }.getOrDefault(emptyList()) +
+                    LeftOnThisPhone(kept, "recorded dictation", "recorded dictations"),
+            )
+            withContext(Dispatchers.Main) { leftBehind = sentence }
         }
     }
+}
+
+@Composable
+fun LeftOnThisPhoneNote() {
+    val sentence = SpeechKept.leftBehind ?: return
+    AlertDialog(
+        onDismissRequest = SpeechKept::leftBehindIsRead,
+        title = { Text("Still on this phone") },
+        text = { Text(sentence) },
+        confirmButton = { TextButton(onClick = SpeechKept::leftBehindIsRead) { Text("OK") } },
+    )
 }
 
 @Composable

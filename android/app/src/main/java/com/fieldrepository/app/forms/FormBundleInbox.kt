@@ -12,6 +12,8 @@ object FormBundleInbox {
 
     val pending = MutableStateFlow<Received?>(null)
 
+    private val FILE_SCHEMES = setOf("content", "file")
+
     fun take(context: Context, intent: Intent?): Boolean {
         intent ?: return false
         val uri: Uri = when (intent.action) {
@@ -21,7 +23,8 @@ object FormBundleInbox {
         } ?: return false
         val name = displayName(context, uri)
         val typed = intent.type?.let { it == FormBundles.MIME || it == "application/vnd.designprototype.questionnaire+gzip" } == true
-        if (!typed && !FormBundles.readable(name) && !FormBundles.readable(uri.lastPathSegment)) return false
+        val handed = intent.action == Intent.ACTION_VIEW && uri.scheme in FILE_SCHEMES
+        if (!typed && !handed && !FormBundles.readable(name) && !FormBundles.readable(uri.lastPathSegment)) return false
         pending.value = receive(context, uri, name)
         return true
     }

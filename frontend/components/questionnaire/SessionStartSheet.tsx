@@ -770,7 +770,7 @@ export function SessionStartSheet({
           ) : null}
         </div>
 
-        <SessionPlaceField id={ids.place} place={form.place} onPlace={(v) => set("place", v)} provenance={provenance.place ? qs("fromThisWorkshop") : null} />
+        <SessionPlaceField id={ids.place} place={form.place} onPlace={(v) => set("place", v)} provenance={provenance.place ? qs("fromThisWorkshop") : null} workshop={workshop} />
 
         <div className="grid gap-4 md:grid-cols-2">
           <div className="grid gap-1">

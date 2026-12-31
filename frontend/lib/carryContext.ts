@@ -294,3 +294,16 @@ export function describeCarryImplied(context: CarryContext, origin: CarryNode | 
 export function describeCarryDetail(context: CarryContext): string {
   return [context.place, context.craftName, context.workshopName].filter(Boolean).join(" · ");
 }
+
+export function carriedStillThere(context: CarryContext | null, filled: readonly string[]): string[] {
+  if (!context) return [];
+  return [context.craftId, context.artisanId, context.productId].filter((id): id is string => Boolean(id) && filled.includes(id as string));
+}
+
+export function carryMayFill(asOpened: string, now: string): boolean {
+  return asOpened === now;
+}
+
+export function exceptCarried(value: string, carried: string | null | undefined): string {
+  return carried && value === carried ? "" : value;
+}

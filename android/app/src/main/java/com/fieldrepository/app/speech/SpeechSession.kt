@@ -2,6 +2,8 @@ package com.fieldrepository.app.speech
 
 import android.content.Context
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -14,12 +16,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import com.craftecosystem.speech.SpeechEngine
 import com.craftecosystem.speech.SpeechSettings
 import com.craftecosystem.speech.SpeechUpdate
 import com.craftecosystem.speech.SpokenWord
 import com.craftecosystem.speech.spokenText
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.ui.Text
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,6 +39,8 @@ import java.io.File
 
 private const val LONGEST_DICTATION_MILLIS = 4 * 60 * 1000L
 
+private const val WARNING_SECONDS = 30
+
 private const val BLOCK_SAMPLES = 1_600
 
 private const val PIECE_MILLIS = 2_000L
@@ -42,7 +48,24 @@ private const val PIECE_MILLIS = 2_000L
 const val SPEECH_LONGEST_REACHED: String =
     "That was the longest one dictation can be, and it is written down. Tap the microphone to go on."
 
+const val SPEECH_MICROPHONE_HELD: String =
+    "A call or another app is using the microphone. What you say now is not recorded."
+
 const val SPEECH_NOTHING_RECORDED: String = "Nothing was recorded. Tap the microphone and speak."
+
+internal fun speechSecondsLeft(samples: Long, longestMillis: Long): Int? {
+    val left = (longestMillis * SPEECH_SAMPLE_RATE / 1000L - samples).coerceAtLeast(0L)
+    return ((left + SPEECH_SAMPLE_RATE - 1) / SPEECH_SAMPLE_RATE).toInt().takeIf { it <= WARNING_SECONDS }
+}
+
+internal fun speechHintSentence(microphoneHeld: Boolean, secondsLeft: Int?): String = when {
+    microphoneHeld -> SPEECH_MICROPHONE_HELD
+    secondsLeft != null -> speechEndSentence(secondsLeft)
+    else -> "Listening — speak now."
+}
+
+internal fun speechEndSentence(secondsLeft: Int): String =
+    "This dictation ends in $secondsLeft ${if (secondsLeft == 1) "second" else "seconds"}. Then tap the microphone to go on."
 
 data class SpeechUnheard(
     val recording: File?,
@@ -79,6 +102,11 @@ class SpeechSession internal constructor(
     var unheard by mutableStateOf<SpeechUnheard?>(null)
         private set
 
+    val microphoneHeld: Boolean get() = recorder.held
+
+    var secondsLeft by mutableStateOf<Int?>(null)
+        private set
+
     fun start(
         tag: String,
         onPartial: (String) -> Unit,
@@ -95,6 +123,7 @@ class SpeechSession internal constructor(
             onProblem(problem.orEmpty())
             return
         }
+        current = this
         val (language, pack) = installed
         val running = account?.let { SpeechKept.begin(context, it, tag) }
         tape = running
@@ -152,6 +181,7 @@ class SpeechSession internal constructor(
         tape = null
         ending?.cancel()
         recorder.close()
+        if (current === this) current = null
         if (account != null && left != null) SpeechKept.leave(context, account, left, ending)
     }
 
@@ -187,12 +217,16 @@ class SpeechSession internal constructor(
         var atTheMicrophone: SpeechDoubt? = null
         val capture = launch(Dispatchers.IO) {
             try {
+                var samples = 0L
                 atTheMicrophone = recorder.read(longestMillis, BLOCK_SAMPLES) { block ->
                     kept += block
+                    samples += block.size
+                    secondsLeft = speechSecondsLeft(samples, longestMillis)
                     val _ = blocks.trySend(block)
                     running?.write(block)
                 }
             } finally {
+                secondsLeft = null
                 val _ = blocks.close()
                 if (isActive) recorder.close()
             }
@@ -204,6 +238,10 @@ class SpeechSession internal constructor(
             reachedTheLimit = kept.sumOf { it.size.toLong() } >= longestMillis * SPEECH_SAMPLE_RATE / 1000L
             SpeechSound(kept, atTheMicrophone)
         }
+    }
+
+    internal companion object {
+        var current by mutableStateOf<SpeechSession?>(null)
     }
 }
 
@@ -273,18 +311,22 @@ internal class SpokenSoFar {
 
     fun words(): List<SpokenWord> = settled.toList()
 
-    fun whole(): String = joined(spokenText(settled), draft)
+    fun whole(): String = oneStop(joined(spokenText(settled), draft))
 
-    fun rest(): String = joined(spokenText(settled.drop(handed)), draft)
+    fun rest(): String = oneStop(joined(spokenText(settled.drop(handed)), draft))
 
     fun piece(): String {
         val end = settled.indexOfLast { !it.joinsPrevious }
         if (end <= handed) return ""
-        return spokenText(settled.subList(handed, end)).also { handed = end }
+        return oneStop(spokenText(settled.subList(handed, end))).also { handed = end }
     }
 
     private fun joined(vararg parts: String) = parts.filter { it.isNotEmpty() }.joinToString(" ")
+
+    private fun oneStop(text: String) = text.replace(TWO_STOPS, "$1")
 }
+
+private val TWO_STOPS = Regex("([।॥])\\s*\\.")
 
 private inline fun reading(spoken: SpokenSoFar, read: () -> Unit): SpeechReading {
     val failure = attempt { read() }.exceptionOrNull()
@@ -321,6 +363,14 @@ private fun readWhole(engine: SpeechEngine, settings: SpeechSettings, sound: Lis
 }
 
 @Composable
+fun SpeechListeningHint(listening: Boolean) {
+    if (!listening) return
+    val session = SpeechSession.current
+    val sentence = speechHintSentence(session?.microphoneHeld == true, session?.secondsLeft)
+    Text(sentence, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
 fun rememberSpeechSession(): SpeechSession {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -328,6 +378,9 @@ fun rememberSpeechSession(): SpeechSession {
     val handed = session.handed
     SideEffect { session.shown = handed }
     LaunchedEffect(Unit) { SpeechShelf.look(context) }
+    val view = LocalView.current
+    val ending = session.secondsLeft != null
+    LaunchedEffect(ending) { if (ending) { val _ = view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) } }
     DisposableEffect(session) { onDispose { session.cancel() } }
     return session
 }

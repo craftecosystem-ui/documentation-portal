@@ -17,6 +17,7 @@ import { FieldBlock } from "@/components/tasks/TaskPrimitives";
 import { CappedListNotice } from "@/components/data/CappedListNotice";
 import { Field, Select, TextInput } from "@/components/FormControls";
 import { CarryContextBanner, carryScope, useCarryContext } from "@/components/forms/CarryContextBanner";
+import { exceptCarried } from "@/lib/carryContext";
 import { LocationFields, type LocationInitialValues } from "@/components/forms/LocationFields";
 import {
   forgetAcceptance,
@@ -39,6 +40,7 @@ import { RichTextField } from "@/components/richtext/RichTextField";
 import { UnsavedChangesDialog } from "@/components/UnsavedChangesDialog";
 import { statusLabel } from "@/components/StatusBadge";
 import { useLeaveGuard } from "@/components/UnsavedChangesGuard";
+import { workshopFromDraft } from "@/lib/formDrafts";
 import { ApiError } from "@/lib/api";
 import {
   locationFromForm,
@@ -122,6 +124,7 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
   const [saving, setSaving] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<BatchProgress | null>(null);
   const [craftId, setCraftId] = useState(initial?.craftId ?? searchParams.get("craftId") ?? "");
+  const [craftByHand, setCraftByHand] = useState<boolean | null>(() => (initial || !craftId ? null : !searchParams.get("artisanId")));
   const [artisanId, setArtisanId] = useState(initial?.artisanId ?? searchParams.get("artisanId") ?? "");
   const [craftName, setCraftName] = useState(initial?.craftName ?? searchParams.get("craftName") ?? "");
   const [artisanName, setArtisanName] = useState(initial?.artisanName ?? searchParams.get("artisanName") ?? "");
@@ -185,11 +188,13 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
       craftId,
       artisanId,
       craftName,
+      craftByHand,
       artisanName,
       place,
       offRecord,
       mediaFiles,
       workshopId: workshop.workshopId,
+      workshopTouched: workshop.touched,
       tick: draftTick
     },
     collect: () => {
@@ -221,10 +226,11 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
         const value = text(key);
         if (value !== null) set(value);
       }
+      setCraftByHand(typeof fields.craftByHand === "boolean" ? fields.craftByHand : null);
       if (typeof fields.offRecord === "boolean") setOffRecord(fields.offRecord);
       if (Array.isArray(fields.mediaFiles)) setMediaFiles(fields.mediaFiles as File[]);
-      const workshopId = text("workshopId");
-      if (workshopId) workshop.setWorkshopId(workshopId);
+      const workshopId = workshopFromDraft(fields);
+      if (workshopId !== null) workshop.setWorkshopId(workshopId);
       const seeded: Record<string, string> = {};
       for (const [key, value] of Object.entries(fields)) {
         if (key.startsWith("form.") && typeof value === "string") seeded[key.slice(5)] = value;
@@ -247,7 +253,10 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
     applies: ["craft", "artisan", "workshop"],
     filled: [craftId, craftName, artisanId, artisanName, place],
     onApply: (context) => {
-      if (context.craftId) setCraftId(context.craftId);
+      if (context.craftId) {
+        setCraftId(context.craftId);
+        setCraftByHand(!context.artisanId);
+      }
       if (context.craftName) setCraftName(context.craftName);
       if (context.artisanId) setArtisanId(context.artisanId);
       if (context.artisanName) setArtisanName(context.artisanName);
@@ -257,12 +266,14 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
   });
 
   function clearCarriedContext() {
+    const carried = carry.applied?.context;
+    if (!exceptCarried(craftId, carried?.craftId)) setCraftByHand(null);
+    setCraftId(exceptCarried(craftId, carried?.craftId));
+    setCraftName(exceptCarried(craftName, carried?.craftName));
+    setArtisanId(exceptCarried(artisanId, carried?.artisanId));
+    setArtisanName(exceptCarried(artisanName, carried?.artisanName));
+    setPlace(exceptCarried(place, carried?.place));
     carry.change();
-    setCraftId("");
-    setCraftName("");
-    setArtisanId("");
-    setArtisanName("");
-    setPlace("");
   }
 
   function handleBack() {
@@ -276,9 +287,10 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
     if (artisan) {
       setArtisanName(artisan.name);
       setPlace(artisan.place);
-      const craft = craftWithArtisan(artisan, { id: artisanId, artisan: pickedArtisan }, { craftId, craftName });
+      const craft = craftWithArtisan(artisan, { id: artisanId, artisan: pickedArtisan }, { craftId, craftName, byHand: craftByHand });
       setCraftId(craft.craftId);
       setCraftName(craft.craftName);
+      setCraftByHand(craft.byHand);
       carry.remember(
         {
           artisanId: artisan.id,
@@ -297,12 +309,13 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
 
   function leaveArtisan() {
     if (!artisanId) return;
-    const craft = craftWithArtisan({ craftId: null, craft: null }, { id: artisanId, artisan: pickedArtisan }, { craftId, craftName });
+    const craft = craftWithArtisan({ craftId: null, craft: null }, { id: artisanId, artisan: pickedArtisan }, { craftId, craftName, byHand: craftByHand });
     setArtisanId("");
     setArtisanName("");
     setPlace("");
     setCraftId(craft.craftId);
     setCraftName(craft.craftName);
+    setCraftByHand(craft.byHand);
   }
 
   function startAnother() {
@@ -616,9 +629,10 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
                 onFound={(found) => {
                   void artisanForCard(found.id)
                     .then((artisan) => {
-                      const craft = craftWithArtisan(artisan, { id: artisanId, artisan: pickedArtisan }, { craftId, craftName });
+                      const craft = craftWithArtisan(artisan, { id: artisanId, artisan: pickedArtisan }, { craftId, craftName, byHand: craftByHand });
                       setCraftId(craft.craftId);
                       setCraftName(craft.craftName);
+                      setCraftByHand(craft.byHand);
                       setArtisanId(artisan.id);
                       setArtisanName(artisan.name);
                       setPlace(artisan.place);
@@ -651,6 +665,7 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
                 onChange={(next, craft) => {
                   setCraftId(next);
                   setCraftName(craft?.name ?? "");
+                  setCraftByHand(true);
                   if (craftChangeClearsArtisan({ nextCraftId: next, artisanId, artisans })) {
                     setArtisanId("");
                   }
@@ -696,6 +711,7 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
                   onChange={(next, craft) => {
                     setCraftId(next);
                     setCraftName(craft?.name ?? "");
+                    setCraftByHand(true);
                     if (craftChangeClearsArtisan({ nextCraftId: next, artisanId, artisans })) {
                       setArtisanId("");
                     }

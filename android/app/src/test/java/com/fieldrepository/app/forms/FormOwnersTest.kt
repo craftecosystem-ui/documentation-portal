@@ -94,6 +94,45 @@ class FormOwnersTest {
     }
 
     @Test
+    fun `a refused form says why, is kept, and goes when it is tried again after the right was given`() = runBlocking {
+        val file = file(FROM_0_0_12)
+        val outbox = outboxOf(file)
+        var allowed = false
+        val server = Server()
+        val gate = object : FormTransport by server {
+            override suspend fun createForm(idempotencyKey: String, body: QFormCreate): String =
+                if (allowed) server.createForm(idempotencyKey, body) else throw PermanentStepFailure("Questionnaire management access required")
+        }
+        assertEquals(1, outbox.sync(gate, "asha").failed)
+        val form = outboxOf(file).localForms("asha").single()
+        assertEquals("Questionnaire management access required", outboxOf(file).refusals("asha")[form.id])
+        assertEquals(emptyMap<String, String>(), outbox.refusals("binod"))
+        assertEquals("Not sent: Questionnaire management access required. It stays on this phone.", FormsCopy.notSent("Questionnaire management access required"))
+        assertEquals("nothing written is lost", 3, outbox.queue().steps.size)
+
+        allowed = true
+        outbox.retryForm(form.id, "binod")
+        assertEquals(0, outbox.sync(gate, "asha").sent)
+        outbox.retryForm(form.id, "asha")
+        assertEquals(emptyMap<String, String>(), outbox.refusals("asha"))
+        assertEquals(3, outbox.sync(gate, "asha").sent)
+    }
+
+    @Test
+    fun `a refused question is told on its form`() = runBlocking {
+        val outbox = FormAuthoringOutbox(InMemoryFormQueueStore())
+        val server = Server()
+        val gate = object : FormTransport by server {
+            override suspend fun createQuestion(idempotencyKey: String, body: QQuestionCreate): String = throw PermanentStepFailure("Too long")
+        }
+        val local = outbox.queueForm(QFormCreate("Loom survey"), "asha")
+        val section = outbox.queueSection(local, "L", "Looms", null, "asha")
+        outbox.queueQuestion(section, "How many looms?", null, isRequired = false, sortOrder = null, ownerUserId = "asha")
+        outbox.sync(gate, "asha")
+        assertEquals(mapOf(outbox.resolveFormId(local) to "Too long"), outbox.refusals("asha"))
+    }
+
+    @Test
     fun `sections added to a form on the server belong to whoever added them`() = runBlocking {
         val outbox = FormAuthoringOutbox(InMemoryFormQueueStore())
         outbox.queueSection("F9", "A", "Asha's", null, "asha")

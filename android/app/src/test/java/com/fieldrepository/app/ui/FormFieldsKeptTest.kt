@@ -27,7 +27,7 @@ class FormFieldsKeptTest {
 
     @Test
     fun everyFieldOfTheProductFormIsKeptAndCounts() =
-        everyFieldIsKeptAndCounts("ProductForm", atLeast = 24, notFields = setOf("craftOptions", "markers"))
+        everyFieldIsKeptAndCounts("ProductForm", atLeast = 25, notFields = setOf("craftOptions", "markers"), keptOnly = setOf("craftByHand"))
 
     @Test
     fun everyFieldOfTheToolFormIsKeptAndCounts() = everyFieldIsKeptAndCounts(

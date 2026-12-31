@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useAuth } from "@/components/AuthProvider";
@@ -9,6 +9,7 @@ import { CraftSelect } from "@/components/forms/CraftSelect";
 import { FieldBlock } from "@/components/tasks/TaskPrimitives";
 import { Field, Select, TextInput } from "@/components/FormControls";
 import { CarryContextBanner, carryScope, useCarryContext } from "@/components/forms/CarryContextBanner";
+import { exceptCarried } from "@/lib/carryContext";
 import { DraftOfferCard, useFormDraft } from "@/components/forms/FormDraft";
 import { cmTextFromInches, inchesTextFromCm, propagate } from "@/components/forms/dimensionUnits";
 import { LocationFields, type LocationInitialValues } from "@/components/forms/LocationFields";
@@ -25,7 +26,11 @@ import {
   craftHandedOn,
   craftNameFor,
   craftsAfterArtisans,
+  leftArtisanSentence,
+  nameLeavesArtisan,
+  type LeftArtisans,
   craftsChangeClearsArtisans,
+  craftsByHandInOlderDraft,
   craftsChosenByHand,
   craftsKey,
   sortArtisansByCraft,
@@ -44,6 +49,7 @@ import { MultiSelectDropdown } from "@/components/ui/Dropdown";
 import { UnsavedChangesDialog } from "@/components/UnsavedChangesDialog";
 import { statusLabel } from "@/components/StatusBadge";
 import { useLeaveGuard } from "@/components/UnsavedChangesGuard";
+import { workshopFromDraft } from "@/lib/formDrafts";
 import { ApiError } from "@/lib/api";
 import {
   locationFromForm,
@@ -272,6 +278,8 @@ function ToolFormBody({
   const craftId = craftIds[0] ?? "";
   const artisanId = artisanIds[0] ?? "";
   const [craftName, setCraftName] = useState(initial?.craftName ?? searchParams.get("craftName") ?? "");
+  const linkToCheck = useRef(false);
+  const [leftArtisans, setLeftArtisans] = useState<LeftArtisans | null>(null);
   const [artisanName, setArtisanName] = useState(initial?.artisanName ?? searchParams.get("artisanName") ?? "");
   const [place, setPlace] = useState(initial?.place ?? searchParams.get("place") ?? "");
   const [toolkitName, setToolkitName] = useState(initial?.toolkitName ?? "");
@@ -350,6 +358,7 @@ function ToolFormBody({
       artisanIds,
       mediaFiles,
       workshopId: workshop.workshopId,
+      workshopTouched: workshop.touched,
       tick: draftTick
     },
     collect: () => {
@@ -386,12 +395,13 @@ function ToolFormBody({
         Array.isArray(fields[key]) ? (fields[key] as unknown[]).filter((id): id is string => typeof id === "string") : null;
       const restoredCrafts = ids("craftIds");
       if (restoredCrafts) setCraftIds(restoredCrafts);
-      setCraftsByHand(ids("craftsByHand") ?? []);
       const restoredArtisans = ids("artisanIds");
+      setCraftsByHand(ids("craftsByHand") ?? craftsByHandInOlderDraft(restoredCrafts ?? craftIds, restoredArtisans ?? artisanIds, artisans));
       if (restoredArtisans) setArtisanIds(restoredArtisans);
+      linkToCheck.current = true;
       if (Array.isArray(fields.mediaFiles)) setMediaFiles(fields.mediaFiles as File[]);
-      const workshopId = text("workshopId");
-      if (workshopId) workshop.setWorkshopId(workshopId);
+      const workshopId = workshopFromDraft(fields);
+      if (workshopId !== null) workshop.setWorkshopId(workshopId);
       const seeded: Record<string, string> = {};
       for (const [key, value] of Object.entries(fields)) {
         if (key.startsWith("form.") && typeof value === "string") seeded[key.slice(5)] = value;
@@ -435,13 +445,19 @@ function ToolFormBody({
   });
 
   function clearCarriedContext() {
+    const carried = carry.applied?.context;
+    const crafts = craftIds.filter((id) => id !== carried?.craftId);
+    if (crafts.length !== craftIds.length) {
+      setCraftIds(crafts);
+      setCraftsByHand(craftsByHand.filter((id) => crafts.includes(id)));
+      setCraftName(joinCraftNames(crafts));
+    }
+    const others = artisanIds.filter((id) => id !== carried?.artisanId);
+    const next = artisans.find((artisan) => artisan.id === others[0]);
+    setArtisanIds(others);
+    setArtisanName(exceptCarried(artisanName, carried?.artisanName) || (next?.name ?? ""));
+    setPlace(exceptCarried(place, carried?.place) || (next?.place ?? ""));
     carry.change();
-    setCraftIds([]);
-    setCraftsByHand([]);
-    setCraftName("");
-    setArtisanIds([]);
-    setArtisanName("");
-    setPlace("");
   }
 
   const selectedCrafts = useMemo(
@@ -470,7 +486,46 @@ function ToolFormBody({
     setPlace(first?.place ?? "");
   }
 
+  function unlinkArtisans(typed: string) {
+    const head = artisans.find((artisan) => artisan.id === artisanIds[0]);
+    const names = artisanIds.map((id, at) => artisans.find((artisan) => artisan.id === id)?.name ?? (at === 0 ? artisanName : ""));
+    const left = { ids: artisanIds, names, place, craftIds, craftsByHand, craftName };
+    onArtisansChanged([]);
+    setArtisanName(typed);
+    setPlace(exceptCarried(place, head?.place));
+    setLeftArtisans(left);
+  }
+
+  function typeArtisanName(next: string) {
+    const head = artisans.find((artisan) => artisan.id === artisanIds[0]);
+    if (artisanIds.length && nameLeavesArtisan(next, artisanName, head?.name)) unlinkArtisans(next);
+    else setArtisanName(next);
+    markDirty();
+  }
+
+  useEffect(() => {
+    if (!linkToCheck.current) return;
+    const head = artisans.find((artisan) => artisan.id === artisanIds[0]);
+    if (artisanIds.length && !head) return;
+    linkToCheck.current = false;
+    if (head && artisanName.trim() && nameLeavesArtisan(artisanName, "", head.name)) unlinkArtisans(artisanName);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [artisans, artisanIds, artisanName]);
+
+  function linkAgain() {
+    if (!leftArtisans) return;
+    setArtisanIds(leftArtisans.ids);
+    setArtisanName(leftArtisans.names[0]);
+    setPlace(place.trim() ? place : leftArtisans.place);
+    setCraftIds(leftArtisans.craftIds);
+    setCraftsByHand(leftArtisans.craftsByHand);
+    setCraftName(leftArtisans.craftName);
+    setLeftArtisans(null);
+    markDirty();
+  }
+
   function onArtisansChanged(next: string[]) {
+    setLeftArtisans(null);
     const crafts = craftsAfterArtisans({ craftIds, byHand: craftsByHand, previous: artisanIds, next, artisans });
     setArtisanIds(next);
     if (crafts.length !== craftIds.length) {
@@ -833,11 +888,16 @@ function ToolFormBody({
             titleCased
             explainWhenUnavailable={false}
             value={artisanName}
-            onChange={(next) => {
-              setArtisanName(next);
-              markDirty();
-            }}
+            onChange={typeArtisanName}
           />
+          {leftArtisans ? (
+            <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-ink-700 md:col-span-2" data-testid="artisan-unlinked">
+              <span>{leftArtisanSentence(leftArtisans.names)}</span>
+              <button type="button" className="field-button-secondary" onClick={linkAgain}>
+                Link again
+              </button>
+            </div>
+          ) : null}
           <DictatedTextInput
             name="place"
             label="Place"

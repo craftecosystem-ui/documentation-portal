@@ -153,13 +153,17 @@ export function useCraftAndArtisanOptions({
 export function craftWithArtisan(
   next: Pick<Artisan, "craftId" | "craft">,
   previous: { id: string; artisan: Pick<Artisan, "craftId"> | null | undefined },
-  held: { craftId: string; craftName: string }
-): { craftId: string; craftName: string } {
+  held: { craftId: string; craftName: string; byHand?: boolean | null }
+): { craftId: string; craftName: string; byHand: boolean | null } {
   if (next.craftId) {
-    return { craftId: next.craftId, craftName: next.craft?.name ?? (next.craftId === held.craftId ? held.craftName : "") };
+    return {
+      craftId: next.craftId,
+      craftName: next.craft?.name ?? (next.craftId === held.craftId ? held.craftName : ""),
+      byHand: held.byHand === true && next.craftId === held.craftId
+    };
   }
-  const chosenByHand = !previous.id || (previous.artisan ? previous.artisan.craftId !== held.craftId : false);
-  return chosenByHand ? held : { craftId: "", craftName: "" };
+  const chosenByHand = held.byHand ?? (!previous.id || (previous.artisan ? previous.artisan.craftId !== held.craftId : false));
+  return chosenByHand ? { craftId: held.craftId, craftName: held.craftName, byHand: held.byHand ?? null } : { craftId: "", craftName: "", byHand: null };
 }
 
 export function craftsAfterArtisans({
@@ -190,6 +194,15 @@ export function craftsChosenByHand(
   artisans: readonly Pick<Artisan, "id" | "craftId">[]
 ): string[] {
   return craftIds.filter((id) => !artisans.some((artisan) => artisanIds.includes(artisan.id) && artisan.craftId === id));
+}
+
+export function craftsByHandInOlderDraft(
+  craftIds: readonly string[],
+  artisanIds: readonly string[],
+  artisans: readonly Pick<Artisan, "id" | "craftId">[]
+): string[] {
+  const allKnown = artisanIds.every((id) => artisans.some((artisan) => artisan.id === id));
+  return allKnown ? craftsChosenByHand(craftIds, artisanIds, artisans) : [];
 }
 
 export function craftHandedOn(
@@ -267,4 +280,26 @@ export function sortArtisansByCraft(artisans: readonly Artisan[], selectedCrafts
 
 export function artisanForCard(artisanId: string): Promise<Artisan> {
   return apiFetch<Artisan>(`/artisans/${encodeURIComponent(artisanId)}`);
+}
+
+export type LeftArtisans = {
+  ids: string[];
+  names: string[];
+  place: string;
+  craftIds: string[];
+  craftsByHand: string[];
+  craftName: string;
+};
+
+const nameFold = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+
+export function nameLeavesArtisan(next: string, before: string, linked: string | null | undefined): boolean {
+  const known = nameFold(linked || before);
+  return known !== "" && nameFold(next) !== known;
+}
+
+export function leftArtisanSentence(names: readonly string[]): string {
+  const named = names.filter((name) => name.trim());
+  const list = named.length < 2 ? named[0] ?? "the artisan" : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
+  return `No longer linked to ${list}.`;
 }

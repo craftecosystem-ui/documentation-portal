@@ -88,6 +88,10 @@ class StartDraftsTest {
         assertTrue(untouched.copy(location = null, statedPlace = StatedPlace(state = "Gujarat")).begun(emptyList(), today, "Bagru", null))
         assertTrue(untouched.copy(location = pin.copy(district = "Ajmer")).begun(emptyList(), today, "Bagru", device))
         assertTrue(untouched.copy(place = "Sanganer").begun(emptyList(), today, "Bagru", device))
+        val theirs = StatedPlace(state = "Rajasthan", district = "Jaipur")
+        val taken = untouched.copy(location = null, statedPlace = theirs, addressFromWorkshop = theirs)
+        assertFalse(taken.begun(emptyList(), today, "Bagru", null))
+        assertEquals(theirs, StoredStart(now.toString(), taken).reopened(now.plusSeconds(86_400)).statedPlace)
     }
 
     @Test

@@ -8,6 +8,7 @@ import { ButtonRow } from "@/components/ui/ButtonRow";
 import {
   deleteDraft,
   draftOfferSentence,
+  draftSaveDelay,
   draftStoreKey,
   dropOffer,
   forgetDraft,
@@ -18,8 +19,6 @@ import {
   type DraftsOnForm,
   type FormDraftRecord
 } from "@/lib/formDrafts";
-
-export const DRAFT_DEBOUNCE_MS = 700;
 
 export function draftFingerprint(fields: Record<string, unknown>): string {
   return JSON.stringify(fields, (_key, value) =>
@@ -96,6 +95,7 @@ export function useFormDraft({
   const fingerprint = draftFingerprint(fields);
   const fieldsRef = useRef(fields);
   const clearedAt = useRef<string | null>(null);
+  const unsavedSince = useRef<number | null>(null);
   const headRef = useRef<DraftHead>({ account, formKind: kind, label, parentId, parentLabel });
   const dirtyRef = useRef(dirty);
   useEffect(() => {
@@ -108,12 +108,18 @@ export function useFormDraft({
     []
   );
   useEffect(() => {
-    if (!ready || !dirty || fingerprint === clearedAt.current) return;
+    if (!ready || !dirty || fingerprint === clearedAt.current) {
+      unsavedSince.current = null;
+      return;
+    }
     const mine = generation.current;
+    const since = unsavedSince.current ?? Date.now();
+    unsavedSince.current = since;
     const timer = window.setTimeout(() => {
+      unsavedSince.current = null;
       if (mine !== generation.current || !held.current) return;
       void writeDraft(snapshot(held.current.recordKey)).catch(() => undefined);
-    }, DRAFT_DEBOUNCE_MS);
+    }, draftSaveDelay(since, Date.now()));
     return () => window.clearTimeout(timer);
   }, [ready, dirty, fingerprint, account, kind, label, parentId, parentLabel, snapshot]);
 
