@@ -1,7 +1,12 @@
 package com.fieldrepository.app.speech
 
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -14,6 +19,7 @@ import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.security.MessageDigest
@@ -33,6 +39,7 @@ class SpeechPackStoreTest {
     private lateinit var server: HttpServer
     private val asked = mutableListOf<String?>()
     private var status = 200
+    private var cutAfter: Int? = null
 
     private fun sha(body: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(body).joinToString("") { "%02x".format(it) }
@@ -55,7 +62,14 @@ class SpeechPackStoreTest {
                 }
                 val sent = body.copyOfRange(from, body.size)
                 exchange.sendResponseHeaders(if (status == 200 && from > 0) 206 else status, sent.size.toLong())
-                exchange.responseBody.use { it.write(sent) }
+                val cut = cutAfter
+                if (cut == null) {
+                    exchange.responseBody.use { it.write(sent) }
+                } else {
+                    exchange.responseBody.write(sent, 0, minOf(cut, sent.size))
+                    exchange.responseBody.flush()
+                    exchange.close()
+                }
             }
             start()
         }
@@ -65,6 +79,32 @@ class SpeechPackStoreTest {
     fun tearDown() {
         server.stop(0)
         assertTrue(root.parentFile!!.deleteRecursively())
+    }
+
+    private inner class Line(@Volatile var online: Boolean) : SpeechLine {
+        val pauses = mutableListOf<Long>()
+        val waits = CompletableDeferred<Unit>()
+        val back = CompletableDeferred<Unit>()
+
+        override fun online() = online
+
+        override fun lost() = Unit
+
+        override suspend fun pause(millis: Long) {
+            pauses += millis
+        }
+
+        override suspend fun untilOnline() {
+            val _ = waits.complete(Unit)
+            back.await()
+        }
+    }
+
+    private suspend fun fetchAll(line: SpeechLine) = fetchThroughLosses(line, { store.keptBytes(pack) }) {
+        pack.files.forEach { file ->
+            val url = speechFileUrl("http://127.0.0.1:${server.address.port}/api/", pack, file)
+            fetchSpeechFile(OkHttpClient(), url, file, store.part(pack, file)) {}
+        }
     }
 
     private fun fetch(file: SpeechPackFile) = runBlocking {
@@ -89,6 +129,72 @@ class SpeechPackStoreTest {
         assertFalse("A changed file still counted as installed.", store.installed(pack))
         store.removeAllBut(emptyList())
         assertFalse(store.folder(pack).exists())
+    }
+
+    @Test
+    fun aLostLineIsWaitedForAndTheDownloadGoesOnFromWhatWasKept() = runBlocking {
+        store.prepare(pack)
+        store.want(pack, true)
+        cutAfter = 5_000
+        val line = Line(online = false)
+        val fetching = launch(Dispatchers.IO) { fetchAll(line) }
+        withTimeout(20_000) { line.waits.await() }
+        val kept = store.keptBytes(pack)
+        assertTrue("Nothing was kept of what had arrived.", kept in 1L..5_000L)
+        assertEquals(1, asked.size)
+        val afterRestart = SpeechPackStore(root).also { it.removeAllBut(listOf(pack)) }
+        assertTrue("A new start forgot the download.", afterRestart.wanted(pack))
+        assertEquals(kept, afterRestart.keptBytes(pack))
+
+        cutAfter = null
+        val _ = line.back.complete(Unit)
+        withTimeout(20_000) { fetching.join() }
+        assertEquals(listOf(null, "bytes=$kept-", null), asked)
+        assertEquals(emptyList<Long>(), line.pauses)
+        store.unpack(pack)
+        assertTrue(store.installed(pack))
+        store.want(pack, false)
+        assertFalse(store.wanted(pack))
+    }
+
+    @Test
+    fun fiveFailuresOnAWorkingLineStopAndARefusalOrAFullPhoneStopsAtOnce() = runBlocking {
+        store.prepare(pack)
+        cutAfter = 0
+        val line = Line(online = true)
+        assertTrue(runCatching { fetchAll(line) }.exceptionOrNull() is IOException)
+        assertEquals(5, asked.size)
+        assertEquals(SPEECH_FETCH_PAUSES_MILLIS, line.pauses)
+        assertEquals(line.pauses.sorted(), line.pauses)
+
+        asked.clear()
+        cutAfter = null
+        status = 401
+        assertEquals(speechRefusal(401), runCatching { fetchAll(line) }.exceptionOrNull()?.message)
+        assertEquals(1, asked.size)
+        var tries = 0
+        val full = runCatching {
+            fetchThroughLosses(line, { 0L }) {
+                tries += 1
+                throw IOException("write failed: ENOSPC")
+            }
+        }
+        assertTrue(full.isFailure)
+        assertEquals(1, tries)
+        assertEquals(SPEECH_FETCH_PAUSES_MILLIS, line.pauses)
+    }
+
+    @Test
+    fun aDownloadCancelledWhileItWaitsAsksNoMore() = runBlocking {
+        store.prepare(pack)
+        cutAfter = 5_000
+        val line = Line(online = false)
+        val fetching = launch(Dispatchers.IO) { fetchAll(line) }
+        withTimeout(20_000) { line.waits.await() }
+        fetching.cancelAndJoin()
+        val _ = line.back.complete(Unit)
+        assertTrue(fetching.isCancelled)
+        assertEquals(1, asked.size)
     }
 
     @Test

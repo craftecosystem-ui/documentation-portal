@@ -226,7 +226,14 @@ class SpeechOnDeviceTest {
         val written = writeDownRecording(context, checkNotNull(speechKeptFacts(killed).tag), killed) {}
         assertTrue("The killed dictation was not written down: $written", written is SpeechHeard.Words)
         say("killed dictation written down | ${(written as SpeechHeard.Words).text}")
-        withContext(Dispatchers.Main) { SpeechKept.delete(context, "asha", killed) }
+        withContext(Dispatchers.Main) {
+            assertEquals(listOf(killed), SpeechKept.cutOff("asha"))
+            SpeechKept.settle(context, "asha", killed)
+            assertTrue("An answered offer still stood.", SpeechKept.cutOff("asha").isEmpty())
+        }
+        withTimeout(10_000) { while (killed in SpeechKept.recordings("asha")) delay(100) }
+        val later = SpeechKept.recordings("asha").single()
+        withContext(Dispatchers.Main) { SpeechKept.delete(context, "asha", later) }
         withTimeout(10_000) { while (SpeechKept.recordings("asha").isNotEmpty()) delay(100) }
 
         val longest = CompletableDeferred<String>()

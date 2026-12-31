@@ -56,7 +56,7 @@ fun rememberCutOffDictations(account: String?): List<File> {
         SpeechShelf.look(context)
         SpeechKept.look(context, account)
     }
-    return SpeechKept.recordings(account).filter { speechKeptFacts(it).cutOff }
+    return SpeechKept.cutOff(account)
 }
 
 @Composable
@@ -150,7 +150,7 @@ private fun WriteDownDialog(account: String, recording: File, onClosed: () -> Un
             TextButton(
                 onClick = {
                     onClosed()
-                    if (ended && words != null) SpeechKept.settle(context, account, recording)
+                    if (ended) SpeechKept.settle(context, account, recording)
                 },
             ) { Text(if (ended) "Close" else "Cancel") }
         },

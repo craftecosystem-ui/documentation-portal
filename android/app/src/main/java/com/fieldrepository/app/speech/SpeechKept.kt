@@ -147,6 +147,8 @@ internal fun speechKeptAtSignOut(count: Int): String =
 object SpeechKept {
     private val listed = mutableStateMapOf<String, List<File>>()
 
+    private val answered = mutableStateMapOf<String, Boolean>()
+
     private val underWay: MutableSet<Pair<String, SpeechTape>> = ConcurrentHashMap.newKeySet()
 
     private fun folder(context: Context) =
@@ -155,6 +157,9 @@ object SpeechKept {
     internal fun account(context: Context): String? = TokenStore(context.applicationContext).getUser()?.id
 
     internal fun recordings(account: String?): List<File> = listed[account].orEmpty()
+
+    internal fun cutOff(account: String?): List<File> =
+        recordings(account).filter { speechKeptFacts(it).cutOff && answered[it.path] != true }
 
     internal suspend fun look(context: Context, account: String) {
         val found = withContext(Dispatchers.IO) { folder(context).recordings(account) }
@@ -184,6 +189,7 @@ object SpeechKept {
     }
 
     internal fun settle(context: Context, account: String, recording: File) {
+        answered[recording.path] = true
         AppScope.io.launch {
             folder(context).settle(recording)
             look(context, account)

@@ -24,6 +24,14 @@ class SpeechPackStore(private val root: File) {
 
     fun keptBytes(pack: SpeechPack): Long = pack.files.sumOf { part(pack, it).length() }
 
+    private fun wish(pack: SpeechPack): File = File(incoming, "${pack.id}-wanted")
+
+    fun wanted(pack: SpeechPack): Boolean = wish(pack).isFile
+
+    fun want(pack: SpeechPack, wanted: Boolean) {
+        val _ = attempt { if (wanted) wish(pack).createNewFile() else wish(pack).delete() }
+    }
+
     fun prepare(pack: SpeechPack) {
         val ready = (incoming.isDirectory || incoming.mkdirs()) && (folder(pack).isDirectory || folder(pack).mkdirs())
         if (!ready) throw SpeechPackProblem("This phone could not make room for the pack.")

@@ -8,8 +8,49 @@ import okhttp3.Call
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 
 private const val FETCH_BUFFER = 64 * 1024
+
+internal val SPEECH_FETCH_PAUSES_MILLIS: List<Long> = listOf(2_000L, 8_000L, 20_000L, 60_000L)
+
+internal interface SpeechLine {
+    fun online(): Boolean
+
+    fun lost()
+
+    suspend fun untilOnline()
+
+    suspend fun pause(millis: Long)
+}
+
+internal fun outOfRoom(failure: Exception): Boolean = failure.message.orEmpty().contains("ENOSPC")
+
+internal suspend fun fetchThroughLosses(line: SpeechLine, kept: () -> Long, fetch: suspend () -> Unit) {
+    var failures = 0
+    var most = kept()
+    while (true) {
+        try {
+            return fetch()
+        } catch (failure: IOException) {
+            currentCoroutineContext().ensureActive()
+            if (outOfRoom(failure)) throw failure
+            if (kept() > most) {
+                most = kept()
+                failures = 0
+            }
+            line.lost()
+            if (line.online()) {
+                val pause = SPEECH_FETCH_PAUSES_MILLIS.getOrNull(failures) ?: throw failure
+                failures += 1
+                line.pause(pause)
+            } else {
+                line.untilOnline()
+                failures = 0
+            }
+        }
+    }
+}
 
 fun speechFileUrl(apiBaseUrl: String, pack: SpeechPack, file: SpeechPackFile): String =
     "${apiBaseUrl.trimEnd('/')}/model-artifacts/${pack.id}/files/${file.packedName}"
@@ -57,6 +98,6 @@ suspend fun fetchSpeechFile(
                 output.fd.sync()
             }
         }
-        if (total != file.packedBytes) throw java.io.IOException("the connection closed early")
+        if (total != file.packedBytes) throw IOException("the connection closed early")
     }
 }

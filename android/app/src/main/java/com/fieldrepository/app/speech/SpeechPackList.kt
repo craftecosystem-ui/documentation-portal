@@ -33,6 +33,9 @@ import java.io.File
 
 internal const val SPEECH_WAITING: String = "Waiting for the connection"
 
+internal const val SPEECH_GOES_ON: String =
+    "The connection dropped. What has arrived is kept, and the download goes on by itself."
+
 internal fun speechStageLabel(stage: SpeechPackStage): String = when (stage) {
     SpeechPackStage.LOOKING -> "Looking"
     SpeechPackStage.ABSENT -> "Not on this phone"
@@ -131,7 +134,7 @@ private fun SpeechPackCard(pack: SpeechPack) {
         ) {
             Text(names, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Text(
-                if (status.waiting) SPEECH_WAITING else speechStageLabel(status.stage),
+                if (status.waiting || status.lost) SPEECH_WAITING else speechStageLabel(status.stage),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = if (status.stage == SpeechPackStage.READY) MaterialTheme.field.success else muted,
                 style = small,
@@ -144,6 +147,7 @@ private fun SpeechPackCard(pack: SpeechPack) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Text("${speechSize(status.moved)} of ${speechSize(status.total)}", color = muted, style = small)
+            if (status.lost) Text(SPEECH_GOES_ON, color = MaterialTheme.field.body, style = small)
         }
         status.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = small) }
         val begun = status.stage == SpeechPackStage.ABSENT && status.moved > 0L
@@ -176,10 +180,14 @@ private fun SpeechPackCard(pack: SpeechPack) {
                 }
 
                 SpeechPackStage.FETCHING, SpeechPackStage.CHECKING -> {
-                    OutlinedButton(
-                        onClick = { SpeechShelf.stop(context, pack, keepWhatArrived = true) },
-                        modifier = Modifier.saying("Pause"),
-                    ) { Text("Pause") }
+                    if (status.lost) {
+                        Button(onClick = { SpeechShelf.resume(pack) }, Modifier.saying("Resume")) { Text("Resume") }
+                    } else {
+                        OutlinedButton(
+                            onClick = { SpeechShelf.stop(context, pack, keepWhatArrived = true) },
+                            modifier = Modifier.saying("Pause"),
+                        ) { Text("Pause") }
+                    }
                     OutlinedButton(
                         onClick = { SpeechShelf.stop(context, pack, keepWhatArrived = false) },
                         modifier = Modifier.saying("Cancel"),

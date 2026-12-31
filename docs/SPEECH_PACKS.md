@@ -56,7 +56,10 @@ Each pack is a model (`<group>.tzf.gz`) and the Silero voice detector (`silero_v
 - **Phone.** The app holds the pins itself: the SHA-256 and size of the packed file and of the unpacked one.
   It checks free space first, resumes a stopped download, checks the packed file, unpacks it, checks the
   result, and only then calls the pack ready. A file that does not match is deleted and nothing is installed.
-  After 15 seconds without a byte the card says "Waiting for the connection".
+  After 15 seconds without a byte, or when the connection is lost, the card says "Waiting for the connection",
+  and the download goes on by itself from the bytes already kept, after pauses of 2, 8, 20 and 60 seconds. The
+  fifth failure in a row without a new byte stops it at Resume; a refusal, a wrong file or a full phone stops
+  it at once. After a restart of the phone or the app it goes on when the app is opened.
 
 ## While a person speaks
 
@@ -74,8 +77,8 @@ wrote "હા" ("yes") into 40 of 40 sounds without speech and into 37 of 40 pau
 4 and 13, Malayalam into 0 and 1. Gujarati, Odia, Punjabi, Assamese and Malayalam are therefore read live with
 beam 1 (`liveBeam` in `speech/SpeechLanguages.kt`): it wrote nothing in either place and costs up to one point
 of word errors. The second reading, from the whole recording, keeps beam 4. Read this way, no language that is
-on wrote anything into the 40 sounds. The pauses are not measured in Hindi, Marathi, Urdu, Tamil and English. A
-device test gives every language that is on silence and two levels of room sound, and wants an empty field.
+on wrote anything into the 40 sounds, nor live into 40 pauses after speech. A device test gives every language
+that is on silence and two levels of room sound, and wants an empty field.
 
 When the app was killed while someone spoke, a line on every screen says how long the unfinished dictation is,
 with "Write it down now" and "Keep for later", only for the account that spoke it. The text is offered to copy
