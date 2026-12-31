@@ -4,7 +4,10 @@ import com.fieldrepository.app.data.ArtisanDto
 import com.fieldrepository.app.ui.ArtisanColumns
 import com.fieldrepository.app.ui.artisanColumns
 import com.fieldrepository.app.ui.craftChangeClearsArtisan
+import com.fieldrepository.app.ui.craftStaysWithoutArtisan
+import com.fieldrepository.app.ui.craftsAfterArtisans
 import com.fieldrepository.app.ui.craftsChangeClearsArtisans
+import com.fieldrepository.app.ui.craftsChosenByHand
 import com.fieldrepository.app.ui.mergeArtisansById
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +24,30 @@ class RecordPickersTest {
         assertEquals(ArtisanColumns("", "", "", ""), artisanColumns(known = null))
         assertEquals(ArtisanColumns("Sita", "Bhuj", "", ""), artisanColumns(known = artisan("a2", craftId = null), cardName = "Sita", cardPlace = "Bhuj"))
         assertEquals(ArtisanColumns("Artisan a1", "Place", "weaving", ""), artisanColumns(known = artisan("a1", craftId = "weaving")))
+    }
+
+    @Test
+    fun `the craft of an unticked artisan goes with them, one chosen by hand stays`() {
+        val known = listOf(artisan("asha", "embroidery"), artisan("bina", null), artisan("ravi", "embroidery"), artisan("mohan", "pottery"))
+        fun after(crafts: List<String>, byHand: List<String>, previous: List<String>, next: List<String>) =
+            craftsAfterArtisans(crafts, byHand, previous, next, known)
+        assertEquals(emptyList<String>(), after(listOf("embroidery"), emptyList(), listOf("asha"), emptyList()))
+        assertEquals(emptyList<String>(), after(listOf("embroidery"), emptyList(), listOf("asha", "bina"), listOf("bina")))
+        assertEquals(listOf("embroidery"), after(listOf("embroidery"), listOf("embroidery"), listOf("asha"), listOf("bina")))
+        assertEquals(listOf("weaving"), after(listOf("embroidery", "weaving"), listOf("weaving"), listOf("asha"), emptyList()))
+        assertEquals(listOf("embroidery"), after(listOf("embroidery"), emptyList(), listOf("asha", "ravi"), listOf("ravi")))
+        assertEquals(listOf("embroidery"), after(listOf("embroidery"), emptyList(), listOf("asha"), listOf("asha", "bina")))
+        assertEquals("the craft of someone not in the list is kept", listOf("weaving"), after(listOf("embroidery", "weaving"), emptyList(), listOf("asha", "off-page"), listOf("off-page")))
+        assertEquals(emptyList<String>(), after(listOf("weaving"), emptyList(), listOf("off-page"), emptyList()))
+        assertEquals(listOf("weaving"), craftsChosenByHand(listOf("embroidery", "weaving"), listOf("asha"), known))
+    }
+
+    @Test
+    fun `a product keeps the craft only when it was not the artisan's before`() {
+        assertFalse(craftStaysWithoutArtisan("asha", artisan("asha", "embroidery"), "embroidery"))
+        assertFalse(craftStaysWithoutArtisan("off-page", null, "embroidery"))
+        assertTrue(craftStaysWithoutArtisan("bina", artisan("bina", null), "embroidery"))
+        assertTrue(craftStaysWithoutArtisan("", null, "embroidery"))
     }
 
     @Test

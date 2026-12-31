@@ -55,8 +55,10 @@ class LateNoteUiTest {
 
     @After
     fun forgetTheDrafts() = runBlocking {
-        listOf(KIND, ARTISAN).forEach { DraftStore.delete(context, account, it, "rec-$RECORD") }
+        listOf(KIND, ARTISAN).forEach { kind -> kept(kind).forEach { DraftStore.delete(context, account, kind, it.recordKey) } }
     }
+
+    private suspend fun kept(kind: String) = DraftStore.waiting(context, account, kind, RECORD)
 
     private fun keepDraft(kind: String, fields: Map<String, Any>) = runBlocking {
         DraftStore.write(
@@ -108,6 +110,31 @@ class LateNoteUiTest {
         continueTheDraft()
         waitForField("typed later")
         waitForField(SPOKEN)
+    }
+
+    private fun waitForOffers(count: Int) =
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Continue")).fetchSemanticsNodes().size == count }
+
+    @Test
+    fun wordsTypedBesideAnUnansweredDraftAreOfferedWithIt() {
+        keepDraft(KIND, mapOf("notes" to SPOKEN))
+        var open by mutableStateOf(true)
+        compose.setContent { FieldRepositoryTheme(darkTheme = false) { if (open) Form() } }
+        waitForOffers(1)
+        compose.onAllNodes(hasSetTextAction())[0].performTextInput("typed first")
+        compose.waitUntil(10_000) { runBlocking { kept(KIND).size == 2 } }
+        assertTrue("The older draft was written over: ${keptNote()}", keptNote() == SPOKEN)
+        open = false
+        compose.waitForIdle()
+        open = true
+        waitForOffers(2)
+        compose.onAllNodes(hasText("Continue"))[0].performClick()
+        waitForField("typed first")
+        waitForOffers(1)
+        compose.onNodeWithText("Discard").performClick()
+        waitForOffers(0)
+        compose.waitUntil(10_000) { runBlocking { kept(KIND).size == 1 } }
+        waitForField("typed first")
     }
 
     @Test

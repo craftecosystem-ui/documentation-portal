@@ -75,10 +75,12 @@ fun rememberCarryPrefill(
     handoff: CarryContext? = null,
     applies: Set<CarryNode> = CarryNode.entries.toSet(),
     scopes: List<CarryScope> = emptyList(),
+    mayApply: () -> Boolean = { true },
     onApply: (CarryContext) -> Unit
 ): CarryPrefillState {
     val state = remember(store, userId) { CarryPrefillState(store, userId) }
     val apply by rememberUpdatedState(onApply)
+    val allowed by rememberUpdatedState(mayApply)
     val liveScopes by rememberUpdatedState(scopes)
     val signature = scopes.joinToString("|") { "${it.node}:${it.state}:${it.ids.size}" }
 
@@ -107,6 +109,7 @@ fun rememberCarryPrefill(
             return@LaunchedEffect
         }
 
+        if (!allowed()) return@LaunchedEffect
         apply(offered)
         state.offer = CarryOffer(
             context = offered,

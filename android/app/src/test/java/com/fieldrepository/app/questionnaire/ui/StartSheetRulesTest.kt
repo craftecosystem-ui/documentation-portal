@@ -36,4 +36,17 @@ class StartSheetRulesTest {
         }
         assertEquals(QuestionnaireCopy.s("guest.someoneElse"), "Someone else")
     }
+
+    @Test fun `the place of a workshop goes with it, a typed one stays`() {
+        val bhuj = QWorkshopOption(id = "w1", title = "Bhuj", place = "Bhuj")
+        val patan = QWorkshopOption(id = "w2", title = "Patan", place = "Patan")
+        val nowhere = QWorkshopOption(id = "w3", title = "No place yet")
+        val atBhuj = StartForm().withWorkshop(bhuj)
+        assertEquals("Bhuj", atBhuj.place)
+        assertEquals("Patan", atBhuj.withWorkshop(patan).place)
+        assertEquals("", atBhuj.withWorkshop(nowhere).place)
+        assertEquals("", atBhuj.withWorkshop(null).place)
+        assertEquals("", atBhuj.withWorkshop(null).workshopId)
+        assertEquals("Ajrakhpur", atBhuj.copy(place = "Ajrakhpur").withWorkshop(patan).place)
+    }
 }

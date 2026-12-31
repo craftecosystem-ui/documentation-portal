@@ -49,10 +49,10 @@ class DraftStoreTest {
         DraftFiles.write(root, "u1", draft("craft", "rec-abc", "2026-10-16T09:05:00Z", "Edited"))
         DraftFiles.write(root, "u2", draft("craft", NEW + "2", "2026-10-16T09:10:00Z", "Theirs"))
 
-        assertEquals("Ajrakh", DraftFiles.latestNew(root, "u1", "craft")!!.label)
+        assertEquals("Ajrakh", DraftFiles.waiting(root, "u1", "craft", null).single().label)
         assertEquals("Edited", DraftFiles.read(root, "u1", "craft", "rec-abc")!!.label)
         assertNull(DraftFiles.read(root, "u2", "craft", "rec-abc"))
-        assertNull(DraftFiles.latestNew(root, "u1", "artisan"))
+        assertTrue(DraftFiles.waiting(root, "u1", "artisan", null).isEmpty())
         assertEquals(listOf("Edited", "Ajrakh"), DraftFiles.all(root, "u1").map { it.label })
     }
 
@@ -61,9 +61,9 @@ class DraftStoreTest {
         val forRam = draft("product", newDraftPrefix("artisan_ram") + "a", "2026-10-16T09:00:00Z", "Ram's pot")
             .copy(parentId = "artisan_ram", parentLabel = "Ram Kumar")
         DraftFiles.write(root, "u1", forRam)
-        assertEquals("Ram Kumar", DraftFiles.latestNew(root, "u1", "product", "artisan_ram")!!.parentLabel)
-        assertNull("never offered on another artisan's product form", DraftFiles.latestNew(root, "u1", "product", "artisan_sita"))
-        assertNull("nor on a product form opened with no artisan", DraftFiles.latestNew(root, "u1", "product"))
+        assertEquals("Ram Kumar", DraftFiles.waiting(root, "u1", "product", null, "artisan_ram").single().parentLabel)
+        assertTrue("never offered on another artisan's product form", DraftFiles.waiting(root, "u1", "product", null, "artisan_sita").isEmpty())
+        assertTrue("nor on a product form opened with no artisan", DraftFiles.waiting(root, "u1", "product", null).isEmpty())
     }
 
     @Test

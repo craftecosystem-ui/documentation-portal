@@ -54,11 +54,13 @@ export function useCarryContext({
   enabled = true,
   scopes,
   applies,
+  filled = [],
   onApply
 }: {
   enabled?: boolean;
   scopes: CarryScope[];
   applies?: readonly CarryNode[];
+  filled?: readonly string[];
   onApply: (context: CarryContext) => void;
 }): CarryContextState {
   const { user } = useAuth();
@@ -69,7 +71,11 @@ export function useCarryContext({
   const applyRef = useRef(onApply);
   const scopesRef = useRef(scopes);
   const appliesRef = useRef(applies);
+  const filledNow = filled.join("|");
+  const filledRef = useRef(filledNow);
+  const [asOpened] = useState(filledNow);
   useEffect(() => {
+    filledRef.current = filledNow;
     applyRef.current = onApply;
     scopesRef.current = scopes;
     appliesRef.current = applies;
@@ -108,11 +114,13 @@ export function useCarryContext({
       return;
     }
 
+    if (filledRef.current !== asOpened) return;
+
     const origin =
       stored?.originNode && hasCarryNode(offered, stored.originNode) ? stored.originNode : narrowestCarryNode(offered);
     applyRef.current(offered);
     setApplied({ context: offered, source: handoff ? "handoff" : "resumed", savedAt: stored?.savedAt ?? Date.now(), origin });
-  }, [enabled, userId, searchParams, scopeSignature]);
+  }, [enabled, userId, searchParams, scopeSignature, asOpened]);
 
   const change = useCallback(() => {
     setApplied(null);

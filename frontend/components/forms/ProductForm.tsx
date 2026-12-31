@@ -245,6 +245,7 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
     enabled: !isEdit,
     scopes: [carryScope("artisan", referenceState, pickerArtisans), carryScope("craft", referenceState, craftOptions)],
     applies: ["craft", "artisan", "workshop"],
+    filled: [craftId, craftName, artisanId, artisanName, place],
     onApply: (context) => {
       if (context.craftId) setCraftId(context.craftId);
       if (context.craftName) setCraftName(context.craftName);
@@ -288,8 +289,20 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
         },
         { explicit: true }
       );
+    } else {
+      leaveArtisan();
     }
     markDirty();
+  }
+
+  function leaveArtisan() {
+    if (!artisanId) return;
+    const craft = craftWithArtisan({ craftId: null, craft: null }, { id: artisanId, artisan: pickedArtisan }, { craftId, craftName });
+    setArtisanId("");
+    setArtisanName("");
+    setPlace("");
+    setCraftId(craft.craftId);
+    setCraftName(craft.craftName);
   }
 
   function startAnother() {
@@ -666,7 +679,7 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
             checked={offRecord}
             onChange={(next) => {
               setOffRecord(next);
-              if (next) setArtisanId("");
+              if (next) leaveArtisan();
               markDirty();
             }}
           />
@@ -912,6 +925,7 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
         onKeepEditing={() => setBackPromptOpen(false)}
         onDiscard={() => {
           setBackPromptOpen(false);
+          draft.clear();
           resetDirty();
           router.back();
         }}

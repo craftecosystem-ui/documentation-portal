@@ -122,13 +122,21 @@ data class StartForm(
     val crafts: List<String> = emptyList(),
     val craftsByHand: List<String> = emptyList(),
     val recordBy: String = RecordBy.SECTION.wire,
-    val statedPlace: StatedPlace = StatedPlace()
+    val statedPlace: StatedPlace = StatedPlace(),
+    val placeFromWorkshop: String = ""
 ) {
     val canStart: Boolean get() = questionnaireId.isNotBlank() && date != null && (artisanIds.isNotEmpty() || guests.any { it.input().name != null || it.kind == RespondentKind.SELF.wire })
 
     val subjectIds: List<String> get() = artisanIds + guests.map { it.localId }
 
-    fun withWorkshop(w: QWorkshopOption): StartForm = copy(workshopId = w.id, place = place.ifBlank { w.place.orEmpty() })
+    fun withWorkshop(w: QWorkshopOption?): StartForm {
+        val theirs = w?.place.orEmpty()
+        return copy(
+            workshopId = w?.id.orEmpty(),
+            place = if (place.isBlank() || place == placeFromWorkshop) theirs else place,
+            placeFromWorkshop = theirs
+        )
+    }
 
     fun titlePreview(workshop: QWorkshopOption?, artisans: Map<String, QArtisanOption>, meName: String?): String = Naming.sessionTitle(
         Naming.SessionFields(
@@ -430,8 +438,7 @@ fun SessionStartSheet(
                 searchable = true
             ) { id ->
                 workshopTouched = true
-                val w = workshops.firstOrNull { it.id == id }
-                form = if (w != null) form.withWorkshop(w) else form.copy(workshopId = id)
+                form = form.withWorkshop(workshops.firstOrNull { it.id == id })
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SearchableSelectField(

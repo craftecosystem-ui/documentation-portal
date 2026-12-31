@@ -28,7 +28,7 @@ class NewArtisanConsents {
     internal fun restore(element: JsonElement) {
         val fields = element as? JsonObject ?: return
         fields["transcribe"]?.restoredChoice()?.let { transcribe = it }
-        fields["share"]?.restoredChoice()?.let { share = it }
+        share = fields["share"]?.restoredChoice()
     }
 }
 

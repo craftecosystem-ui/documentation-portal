@@ -15,10 +15,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -26,11 +27,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.fieldrepository.app.data.AppScope
+import com.fieldrepository.app.data.DraftFiles
 import com.fieldrepository.app.data.DraftStore
 import com.fieldrepository.app.data.DraftValues
 import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.FormDraftFile
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.data.besideDraftKey
+import com.fieldrepository.app.data.editDraftKey
 import com.fieldrepository.app.data.newDraftPrefix
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -63,12 +68,17 @@ class FormDraft internal constructor(
 
     private val bindings = LinkedHashMap<String, Binding>()
 
-    internal var recordKey: String = recordId?.let { "rec-$it" } ?: newKey()
+    internal var recordKey: String = recordId?.let(::editDraftKey) ?: newKey()
 
     internal fun newKey(): String = newDraftPrefix(parentId) + UUID.randomUUID()
 
-    var offer by mutableStateOf<FormDraftFile?>(null)
-        internal set
+    internal var offers by mutableStateOf<List<FormDraftFile>>(emptyList())
+
+    internal var dirty = false
+
+    internal var label = ""
+
+    private var inHand: FormDraftFile? = null
 
     var decided by mutableStateOf(false)
         internal set
@@ -76,7 +86,8 @@ class FormDraft internal constructor(
     @Volatile
     internal var generation = 0
 
-    internal val copies = LinkedHashMap<String, String>()
+    @Volatile
+    internal var copies = LinkedHashMap<String, String>()
 
     fun <T> bind(key: String, state: MutableState<T>): MutableState<T> {
         bindings[key] = Binding(
@@ -101,6 +112,52 @@ class FormDraft internal constructor(
 
     internal fun restore(fields: Map<String, JsonElement>) {
         fields.forEach { (key, value) -> bindings[key]?.let { val _ = attempt { it.restore(value) } } }
+    }
+
+    internal fun file(
+        fields: Map<String, JsonElement> = snapshot(),
+        key: String = recordKey,
+        owned: Collection<String> = copies.values
+    ): FormDraftFile = FormDraftFile(
+        formKind = kind,
+        recordKey = key,
+        label = label,
+        savedAt = Instant.now().toString(),
+        fields = fields,
+        ownedFiles = owned.toList(),
+        parentId = parentId,
+        parentLabel = parentLabel
+    )
+
+    internal fun arrived(waiting: List<FormDraftFile>?) {
+        if (recordId != null && (waiting == null || waiting.isNotEmpty())) recordKey = besideDraftKey(recordId)
+        offers = waiting.orEmpty()
+        decided = true
+    }
+
+    internal fun take(chosen: FormDraftFile): FormDraftFile? {
+        val typed = if (dirty) file() else null
+        generation++
+        offers = listOfNotNull(typed ?: inHand) + offers.filter { it.recordKey != chosen.recordKey }
+        recordKey = chosen.recordKey
+        copies = LinkedHashMap(chosen.ownedFiles.associateBy { "file:$it" })
+        inHand = chosen
+        restore(chosen.fields)
+        return typed
+    }
+
+    internal fun dismiss(unwanted: FormDraftFile) {
+        offers = offers.filter { it.recordKey != unwanted.recordKey }
+    }
+
+    internal fun forget(): String {
+        val key = recordKey
+        generation++
+        copies = LinkedHashMap()
+        inHand = null
+        decided = true
+        recordKey = recordId?.let(::besideDraftKey) ?: newKey()
+        return key
     }
 
     internal var onClear: (() -> Unit)? = null
@@ -142,26 +199,15 @@ fun rememberFormDraft(
 ): FormDraft {
     val context = LocalContext.current.applicationContext
     val account = remember(repository) { draftAccount(repository) }
-    val scope = rememberCoroutineScope()
     val draft = remember(kind, recordId, account, parentId) { FormDraft(kind, recordId, account, parentId, parentLabel) }
     draft.onClear = {
-        val key = draft.recordKey
-        draft.generation++
-        draft.offer = null
-        draft.decided = true
-        draft.copies.clear()
-        if (draft.recordId == null) draft.recordKey = draft.newKey()
-        com.fieldrepository.app.data.AppScope.io.launch {
+        val key = draft.forget()
+        AppScope.io.launch {
             val _ = attempt { DraftStore.delete(context, account, kind, key) }
         }
     }
     LaunchedEffect(draft) {
-        val earlier = attempt {
-            if (recordId != null) DraftStore.read(context, account, kind, draft.recordKey)
-            else DraftStore.latestNew(context, account, kind, parentId)
-        }.getOrNull()
-        draft.offer = earlier
-        draft.decided = earlier == null
+        draft.arrived(attempt { DraftStore.waiting(context, account, kind, recordId, parentId) }.getOrNull())
     }
     return draft
 }
@@ -170,7 +216,10 @@ fun rememberFormDraft(
 fun FormDraftAutosave(draft: FormDraft, dirty: Boolean, label: String, debounceMillis: Long = 700) {
     val context = LocalContext.current.applicationContext
     val dirtyNow by rememberUpdatedState(dirty)
-    val labelNow by rememberUpdatedState(label)
+    SideEffect {
+        draft.dirty = dirty
+        draft.label = label
+    }
     LaunchedEffect(draft) {
         snapshotFlow { if (draft.decided && dirtyNow) draft.snapshot() else null }
             .collectLatest { snapshot ->
@@ -178,32 +227,24 @@ fun FormDraftAutosave(draft: FormDraft, dirty: Boolean, label: String, debounceM
                 delay(debounceMillis)
                 val generation = draft.generation
                 val key = draft.recordKey
-                val fields = withContext(Dispatchers.IO) { keepFilesLocal(context, draft, snapshot) }
-                val file = FormDraftFile(
-                    formKind = draft.kind,
-                    recordKey = key,
-                    label = labelNow,
-                    savedAt = Instant.now().toString(),
-                    fields = fields,
-                    ownedFiles = draft.copies.values.toList(),
-                    parentId = draft.parentId,
-                    parentLabel = draft.parentLabel
-                )
+                val copies = draft.copies
+                val fields = withContext(Dispatchers.IO) { keepFilesLocal(context, copies, snapshot) }
+                val file = draft.file(fields, key, copies.values)
                 DraftStore.locked {
                     if (draft.generation == generation) {
-                        com.fieldrepository.app.data.DraftFiles.write(DraftStore.root(context), draft.account, file)
+                        DraftFiles.write(DraftStore.root(context), draft.account, file)
                     }
                 }
             }
     }
 }
 
-private fun keepFilesLocal(context: Context, draft: FormDraft, fields: Map<String, JsonElement>): Map<String, JsonElement> {
+private fun keepFilesLocal(context: Context, copies: MutableMap<String, String>, fields: Map<String, JsonElement>): Map<String, JsonElement> {
     val authority = "${context.packageName}.fileprovider"
     fun local(uriString: String): String {
         val uri = Uri.parse(uriString)
         if (uri.authority == authority || uri.scheme == "file") return uriString
-        draft.copies[uriString]?.let { path -> return FileProvider.getUriForFile(context, authority, File(path)).toString() }
+        copies[uriString]?.let { path -> return FileProvider.getUriForFile(context, authority, File(path)).toString() }
         return attempt {
             val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
@@ -214,7 +255,7 @@ private fun keepFilesLocal(context: Context, draft: FormDraft, fields: Map<Strin
             context.contentResolver.openInputStream(uri)!!.use { input ->
                 FileOutputStream(target).use { output -> input.copyTo(output, 64 * 1024) }
             }
-            draft.copies[uriString] = target.absolutePath
+            copies[uriString] = target.absolutePath
             FileProvider.getUriForFile(context, authority, target).toString()
         }.getOrDefault(uriString)
     }
@@ -239,9 +280,28 @@ private val OFFER_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm")
 
 @Composable
 fun DraftOfferCard(draft: FormDraft) {
-    val offer = draft.offer ?: return
+    draft.offers.forEach { offer -> key(offer.recordKey) { DraftOffer(draft, offer) } }
+}
+
+private fun keepTyped(context: Context, draft: FormDraft, typed: FormDraftFile, copies: MutableMap<String, String>) {
+    AppScope.io.launch {
+        val _ = attempt {
+            val kept = typed.copy(fields = keepFilesLocal(context, copies, typed.fields), ownedFiles = copies.values.toList())
+            DraftStore.locked {
+                if (draft.offers.any { it.recordKey == kept.recordKey } || draft.recordKey == kept.recordKey) {
+                    DraftFiles.write(DraftStore.root(context), draft.account, kept)
+                }
+            }
+            withContext(Dispatchers.Main) {
+                draft.offers = draft.offers.map { if (it.recordKey == kept.recordKey) kept else it }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DraftOffer(draft: FormDraft, offer: FormDraftFile) {
     val context = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
     val savedAt = attempt { OFFER_TIME.format(Instant.parse(offer.savedAt).atZone(ZoneId.systemDefault())) }.getOrDefault("")
     Column(
         modifier = Modifier
@@ -260,17 +320,12 @@ fun DraftOfferCard(draft: FormDraft) {
         )
         ActionRow {
             Button(onClick = {
-                draft.recordKey = offer.recordKey
-                draft.copies.clear()
-                draft.restore(offer.fields)
-                offer.ownedFiles.forEach { path -> draft.copies["file:$path"] = path }
-                draft.offer = null
-                draft.decided = true
+                val copies = draft.copies
+                draft.take(offer)?.let { keepTyped(context, draft, it, copies) }
             }) { Text("Continue") }
             OutlinedButton(onClick = {
-                draft.offer = null
-                draft.decided = true
-                scope.launch { val _ = attempt { DraftStore.delete(context, draft.account, draft.kind, offer.recordKey) } }
+                draft.dismiss(offer)
+                AppScope.io.launch { val _ = attempt { DraftStore.delete(context, draft.account, draft.kind, offer.recordKey) } }
             }) { Text("Discard") }
         }
     }

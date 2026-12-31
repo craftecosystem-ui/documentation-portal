@@ -303,6 +303,7 @@ export function ProcessForm({
     enabled: !isEdit,
     scopes: [carryScope("artisan", artisanListState, artisanOptions)],
     applies: ["artisan", "product", "workshop"],
+    filled: [artisanId, productId],
     onApply: (context) => {
       if (context.artisanId) setArtisanId(context.artisanId);
       if (context.productId) carriedProductRef.current = context.productId;
@@ -1048,6 +1049,7 @@ export function ProcessForm({
         onKeepEditing={() => setGuardOpen(false)}
         onDiscard={() => {
           setGuardOpen(false);
+          draft.clear();
           onCancel();
         }}
         onSave={() => void submit()}

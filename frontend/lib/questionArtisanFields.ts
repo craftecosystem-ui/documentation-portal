@@ -90,6 +90,27 @@ export function artisanPrefill(
   return out;
 }
 
+export function answersAfterArtisan(
+  answers: Record<string, string>,
+  previous: Record<string, string>,
+  offered: Record<string, string>
+): Record<string, string> {
+  const next = { ...answers };
+  let changed = false;
+  for (const id of new Set([...Object.keys(previous), ...Object.keys(offered)])) {
+    const existing = next[id] ?? "";
+    const value = offered[id] ?? "";
+    if (existing === value || (existing && existing !== (previous[id] ?? ""))) continue;
+    next[id] = value;
+    changed = true;
+  }
+  return changed ? next : answers;
+}
+
+export function placeAfterArtisan(place: string, previous: string | null, offered: string): string {
+  return place.trim() && place !== previous ? place : offered;
+}
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export function automaticInterviewTitle(

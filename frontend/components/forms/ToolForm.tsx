@@ -22,8 +22,11 @@ import { MediaCaptureField } from "@/components/forms/MediaCaptureField";
 import { CardCodeLookup } from "@/components/artisans/CardCodeLookup";
 import {
   artisanForCard,
+  craftHandedOn,
   craftNameFor,
+  craftsAfterArtisans,
   craftsChangeClearsArtisans,
+  craftsChosenByHand,
   craftsKey,
   sortArtisansByCraft,
   useCraftAndArtisanOptions
@@ -259,6 +262,13 @@ function ToolFormBody({
     const carried = searchParams.get("artisanId");
     return carried ? [carried] : [];
   });
+  const [craftsByHand, setCraftsByHand] = useState<string[]>(() =>
+    initial
+      ? craftsChosenByHand(craftIds, artisanIds, toolOwnArtisans(initial as Parameters<typeof toolOwnArtisans<Artisan>>[0]))
+      : artisanIds.length
+        ? []
+        : craftIds
+  );
   const craftId = craftIds[0] ?? "";
   const artisanId = artisanIds[0] ?? "";
   const [craftName, setCraftName] = useState(initial?.craftName ?? searchParams.get("craftName") ?? "");
@@ -336,6 +346,7 @@ function ToolFormBody({
       width,
       heightInches,
       craftIds,
+      craftsByHand,
       artisanIds,
       mediaFiles,
       workshopId: workshop.workshopId,
@@ -375,6 +386,7 @@ function ToolFormBody({
         Array.isArray(fields[key]) ? (fields[key] as unknown[]).filter((id): id is string => typeof id === "string") : null;
       const restoredCrafts = ids("craftIds");
       if (restoredCrafts) setCraftIds(restoredCrafts);
+      setCraftsByHand(ids("craftsByHand") ?? []);
       const restoredArtisans = ids("artisanIds");
       if (restoredArtisans) setArtisanIds(restoredArtisans);
       if (Array.isArray(fields.mediaFiles)) setMediaFiles(fields.mediaFiles as File[]);
@@ -408,8 +420,12 @@ function ToolFormBody({
     enabled: !isEdit,
     scopes: [carryScope("artisan", referenceState, artisans), carryScope("craft", referenceState, craftOptions)],
     applies: ["craft", "artisan", "workshop"],
+    filled: [...craftIds, ...artisanIds, craftName, artisanName, place],
     onApply: (context) => {
-      if (context.craftId) setCraftIds([context.craftId]);
+      if (context.craftId) {
+        setCraftIds([context.craftId]);
+        setCraftsByHand(context.artisanId ? [] : [context.craftId]);
+      }
       if (context.craftName) setCraftName(context.craftName);
       if (context.artisanId) setArtisanIds([context.artisanId]);
       if (context.artisanName) setArtisanName(context.artisanName);
@@ -421,6 +437,7 @@ function ToolFormBody({
   function clearCarriedContext() {
     carry.change();
     setCraftIds([]);
+    setCraftsByHand([]);
     setCraftName("");
     setArtisanIds([]);
     setArtisanName("");
@@ -440,17 +457,42 @@ function ToolFormBody({
 
   function joinCraftNames(ids: readonly string[]) {
     return ids
-      .map((id) => craftOptions.find((craft) => craft.id === id)?.name)
+      .map((id) => craftOptions.find((craft) => craft.id === id)?.name ?? artisans.find((artisan) => artisan.craftId === id)?.craft?.name)
       .filter(Boolean)
       .join(", ");
   }
 
   function syncArtisanColumns(next: readonly string[], previous: readonly string[]) {
     const head = next[0] ?? "";
-    if (!head || head === (previous[0] ?? "")) return;
+    if (head === (previous[0] ?? "")) return;
     const first = artisans.find((artisan) => artisan.id === head);
     setArtisanName(first?.name ?? "");
     setPlace(first?.place ?? "");
+  }
+
+  function onArtisansChanged(next: string[]) {
+    const crafts = craftsAfterArtisans({ craftIds, byHand: craftsByHand, previous: artisanIds, next, artisans });
+    setArtisanIds(next);
+    if (crafts.length !== craftIds.length) {
+      setCraftIds(crafts);
+      setCraftName(joinCraftNames(crafts));
+    }
+    syncArtisanColumns(next, artisanIds);
+    const first = artisans.find((artisan) => artisan.id === next[0]);
+    if (first) {
+      const handedOn = craftHandedOn(crafts, next, artisans);
+      carry.remember(
+        {
+          artisanId: first.id,
+          artisanName: first.name,
+          place: first.place,
+          craftId: handedOn,
+          craftName: joinCraftNames(handedOn ? [handedOn] : [])
+        },
+        { explicit: true }
+      );
+    }
+    markDirty();
   }
 
   function onCraftsChanged(next: string[]) {
@@ -468,9 +510,9 @@ function ToolFormBody({
         syncArtisanColumns(kept, artisanIds);
       }
     }
+    setCraftsByHand([...craftsByHand.filter((id) => next.includes(id)), ...next.filter((id) => !craftIds.includes(id))]);
     setCraftIds(next);
-    const joined = joinCraftNames(next);
-    if (joined) setCraftName(joined);
+    setCraftName(joinCraftNames(next));
     markDirty();
   }
 
@@ -560,12 +602,13 @@ function ToolFormBody({
           }
         ]
       });
+      const handedOn = craftHandedOn(craftIds, artisanIds, artisans);
       const sitting = {
         artisanId,
         artisanName: payload.artisanName,
         place: payload.place,
-        craftId,
-        craftName: craftOptions.find((craft) => craft.id === craftId)?.name ?? craftName,
+        craftId: handedOn,
+        craftName: joinCraftNames(handedOn ? [handedOn] : []),
         workshopId: workshop.workshopId,
         workshopName: workshop.workshops.find((w) => w.id === workshop.workshopId)?.title ?? null
       };
@@ -742,27 +785,9 @@ function ToolFormBody({
           <Field label="Linked artisans (fills artisan + place)">
             <MultiSelectDropdown
               values={artisanIds}
-              onChange={(next) => {
-                const previous = artisanIds;
-                setArtisanIds(next);
-                syncArtisanColumns(next, previous);
-                const first = next.length ? artisans.find((artisan) => artisan.id === next[0]) : undefined;
-                if (first) {
-                  carry.remember(
-                    {
-                      artisanId: first.id,
-                      artisanName: first.name,
-                      place: first.place,
-                      craftId,
-                      craftName: craftOptions.find((craft) => craft.id === craftId)?.name ?? craftName
-                    },
-                    { explicit: true }
-                  );
-                }
-                markDirty();
-              }}
+              onChange={onArtisansChanged}
               searchable
-              disabled={craftIds.length === 0}
+              disabled={craftIds.length === 0 && artisanIds.length === 0}
               placeholder={craftIds.length ? "Select artisans" : "Select a linked craft first"}
               emptyLabel={craftIds.length ? "No artisans for these crafts" : "Select a linked craft first"}
               options={artisansForCrafts.map((artisan) => ({
@@ -783,7 +808,10 @@ function ToolFormBody({
             onFound={(found) => {
               void artisanForCard(found.id)
                 .then((artisan) => {
-                  if (artisan.craftId && !craftIds.includes(artisan.craftId)) setCraftIds([...craftIds, artisan.craftId]);
+                  if (artisan.craftId && !craftIds.includes(artisan.craftId)) {
+                    setCraftIds([...craftIds, artisan.craftId]);
+                    setCraftName([joinCraftNames(craftIds), artisan.craft?.name].filter(Boolean).join(", "));
+                  }
                   if (!artisanIds.includes(artisan.id)) {
                     const next = [...artisanIds, artisan.id];
                     setArtisanIds(next);
@@ -1073,6 +1101,7 @@ function ToolFormBody({
         onKeepEditing={() => setBackPromptOpen(false)}
         onDiscard={() => {
           setBackPromptOpen(false);
+          draft.clear();
           resetDirty();
           router.back();
         }}

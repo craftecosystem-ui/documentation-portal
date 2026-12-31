@@ -77,7 +77,7 @@ import { ReviewNoteBanner } from "@/components/review/ReviewNoteBanner";
 import { completionVerdictLabel, nextCompletionStatus } from "@/lib/completionVerdict";
 import { DraftOfferCard, useFormDraft } from "@/components/forms/FormDraft";
 import { artisanStatedSource } from "@/components/forms/statedPrefill";
-import { artisanPrefill, automaticInterviewTitle } from "@/lib/questionArtisanFields";
+import { answersAfterArtisan, artisanPrefill, placeAfterArtisan, automaticInterviewTitle } from "@/lib/questionArtisanFields";
 import { applyTranscripts, TRANSCRIPT_SOURCE, transcriptAnswerText, transcriptOffer } from "@/lib/transcriptAnswer";
 import { Badge } from "@/components/ui/Badge";
 import { AnswerDraftsPanel, isMachineSuggested, MachineSuggestedBadge } from "@/components/questionnaires/AnswerDraftsPanel";
@@ -259,6 +259,7 @@ function QuestionnairePageBody() {
   const [instruments, setInstruments] = useState<Questionnaire[]>([]);
   const [questionnaireId, setQuestionnaireId] = useState<string | null>(null);
   const instrumentTouched = useRef(false);
+  const boundBefore = useRef<string | null>(null);
   const [data, setData] = useState<PageResult<QuestionnaireInterview> | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [questionAudioFiles, setQuestionAudioFiles] = useState<Record<string, File[]>>({});
@@ -402,36 +403,24 @@ function QuestionnairePageBody() {
 
   const currentMetaLoad = useRef(0);
 
-  useEffect(() => {
-    if (!selectedArtisan || questions.length === 0) return;
-    const respondentAnswers = artisanPrefill(questions, selectedArtisan, user);
-    const previous = prefilled.current;
-    prefilled.current = respondentAnswers;
-    setAnswers((current) => {
-      const next = { ...current };
-      let changed = false;
-      Object.entries(respondentAnswers).forEach(([questionId, value]) => {
-        const existing = next[questionId] ?? "";
-        if (existing && existing !== (previous[questionId] ?? "")) return;
-        if (existing === value) return;
-        next[questionId] = value;
-        changed = true;
-      });
-      return changed ? next : current;
-    });
-  }, [questions, selectedArtisan, user]);
+  const noArtisan = selectedArtisanIds.length === 0;
 
   useEffect(() => {
-    if (editing || !selectedArtisan) return;
-    const offered = selectedArtisan.place?.trim() ?? "";
-    if (!offered) return;
-    setPlace((current) => {
-      if (current.trim() && current !== placeFromArtisan.current) return current;
-      placeFromArtisan.current = offered;
-      return offered;
-    });
-    setPlaceFilled(offered);
-  }, [selectedArtisan, editing]);
+    if ((!selectedArtisan && !noArtisan) || questions.length === 0) return;
+    const offered = selectedArtisan ? artisanPrefill(questions, selectedArtisan, user) : {};
+    const previous = prefilled.current;
+    prefilled.current = offered;
+    setAnswers((current) => answersAfterArtisan(current, previous, offered));
+  }, [questions, selectedArtisan, noArtisan, user]);
+
+  useEffect(() => {
+    if (editing || (!selectedArtisan && !noArtisan)) return;
+    const offered = selectedArtisan?.place?.trim() ?? "";
+    const previous = placeFromArtisan.current;
+    placeFromArtisan.current = offered || null;
+    setPlace((current) => placeAfterArtisan(current, previous, offered));
+    setPlaceFilled(offered || null);
+  }, [selectedArtisan, noArtisan, editing]);
 
   const automaticTitle = automaticInterviewTitle(
     selectedArtisan?.name,
@@ -479,13 +468,17 @@ function QuestionnairePageBody() {
     },
     collect: () => {
       const notes = formRef.current ? new FormData(formRef.current).get("notes") : null;
-      return typeof notes === "string" ? { notes } : {};
+      const filled = { prefilled: prefilled.current, placeFromArtisan: placeFromArtisan.current };
+      return typeof notes === "string" ? { notes, ...filled } : filled;
     },
     onRestore: (fields) => {
       const text = (key: string) => (typeof fields[key] === "string" ? (fields[key] as string) : "");
       setTitle(text("title"));
       setPlace(text("place"));
       setLanguage(text("language"));
+      prefilled.current = (fields.prefilled as Record<string, string> | undefined) ?? {};
+      placeFromArtisan.current = text("placeFromArtisan") || null;
+      setPlaceFilled(placeFromArtisan.current);
       if (fields.answers && typeof fields.answers === "object") setAnswers(fields.answers as Record<string, string>);
       if (Array.isArray(fields.selectedArtisanIds)) setSelectedArtisanIds(fields.selectedArtisanIds as string[]);
       if (fields.questionAudioFiles && typeof fields.questionAudioFiles === "object") {
@@ -557,14 +550,24 @@ function QuestionnairePageBody() {
   useEffect(() => {
     if (editing || instrumentTouched.current) return;
     const bound = boundInstrumentId;
-    if (!bound || bound === questionnaireId) return;
+    if (!bound) {
+      const known = !workshop.workshopId || workshop.workshops?.some((row) => row.id === workshop.workshopId);
+      const left = boundBefore.current;
+      if (!known || !left) return;
+      boundBefore.current = null;
+      if (left === questionnaireId) void loadMeta(null);
+      return;
+    }
+    boundBefore.current = bound;
+    if (bound === questionnaireId) return;
     setQuestionnaireId(bound);
     void loadMeta(bound);
-  }, [boundInstrumentId, questionnaireId, editing]);
+  }, [boundInstrumentId, questionnaireId, editing, workshop.workshopId, workshop.workshops]);
 
   const carry = useCarryContext({
     scopes: [carryScope("artisan", artisanScope.referenceState, knownArtisans)],
     applies: ["artisan", "workshop"],
+    filled: selectedArtisanIds,
     onApply: (context) => {
       if (context.artisanId) {
         const carried = context.artisanId;
@@ -782,6 +785,7 @@ function QuestionnairePageBody() {
 
   function seedFromInterview(interview: QuestionnaireInterview) {
     setEditing(interview);
+    prefilled.current = {};
     setTitle(interview.title ?? "");
     setPlace(interview.place ?? "");
     setLanguage(interview.language ?? "");

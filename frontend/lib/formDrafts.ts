@@ -36,6 +36,10 @@ export function editRecordKey(recordId: string): string {
   return `rec-${recordId}`;
 }
 
+export function besideRecordKey(recordId: string): string {
+  return `${editRecordKey(recordId)}-beside-${newRecordKey(null).slice(newDraftPrefix(null).length)}`;
+}
+
 export function draftStoreKey(account: string, formKind: string, recordKey: string): string {
   return `${account}|${formKind}|${recordKey}`;
 }
@@ -55,18 +59,45 @@ export function draftOfferSentence(draft: Pick<FormDraftRecord, "label" | "saved
   );
 }
 
-export function latestNewDraft(
+export function waitingDrafts(
   drafts: readonly FormDraftRecord[],
   account: string,
   formKind: string,
+  recordId: string | null,
   parentId: string | null | undefined
-): FormDraftRecord | null {
-  const prefix = newDraftPrefix(parentId);
-  return (
-    drafts
-      .filter((draft) => draft.account === account && draft.formKind === formKind && draft.recordKey.startsWith(prefix))
-      .sort((a, b) => b.savedAt.localeCompare(a.savedAt))[0] ?? null
-  );
+): FormDraftRecord[] {
+  const own = recordId ? editRecordKey(recordId) : newDraftPrefix(parentId);
+  return drafts
+    .filter((draft) => draft.account === account && draft.formKind === formKind)
+    .filter((draft) =>
+      recordId ? draft.recordKey === own || draft.recordKey.startsWith(`${own}-beside-`) : draft.recordKey.startsWith(own)
+    )
+    .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+}
+
+export type DraftsOnForm = {
+  recordKey: string;
+  offers: FormDraftRecord[];
+  inHand: FormDraftRecord | null;
+};
+
+export function openWithDrafts(recordId: string | null, parentId: string | null | undefined, waiting: FormDraftRecord[] | null): DraftsOnForm {
+  const free = recordId ? (waiting?.length === 0 ? editRecordKey(recordId) : besideRecordKey(recordId)) : newRecordKey(parentId);
+  return { recordKey: free, offers: waiting ?? [], inHand: null };
+}
+
+export function takeDraft(held: DraftsOnForm, chosen: FormDraftRecord, typed: FormDraftRecord | null): DraftsOnForm {
+  const before = typed ?? held.inHand;
+  const others = held.offers.filter((offer) => offer.recordKey !== chosen.recordKey);
+  return { recordKey: chosen.recordKey, inHand: chosen, offers: before ? [before, ...others] : others };
+}
+
+export function dropOffer(held: DraftsOnForm, unwanted: FormDraftRecord): DraftsOnForm {
+  return { ...held, offers: held.offers.filter((offer) => offer.recordKey !== unwanted.recordKey) };
+}
+
+export function forgetDraft(held: DraftsOnForm, recordId: string | null, parentId: string | null | undefined): DraftsOnForm {
+  return { ...held, inHand: null, recordKey: recordId ? besideRecordKey(recordId) : newRecordKey(parentId) };
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -110,14 +141,14 @@ export async function writeDraft(draft: Omit<FormDraftRecord, "key">): Promise<v
   await tx("readwrite", (store) => store.put(record));
 }
 
-export async function readDraft(account: string, formKind: string, recordKey: string): Promise<FormDraftRecord | null> {
-  const found = await tx<FormDraftRecord | undefined>("readonly", (store) => store.get(draftStoreKey(account, formKind, recordKey)) as IDBRequest<FormDraftRecord | undefined>);
-  return found ?? null;
-}
-
-export async function readLatestNewDraft(account: string, formKind: string, parentId: string | null | undefined): Promise<FormDraftRecord | null> {
+export async function readWaitingDrafts(
+  account: string,
+  formKind: string,
+  recordId: string | null,
+  parentId: string | null | undefined
+): Promise<FormDraftRecord[]> {
   const all = await tx<FormDraftRecord[]>("readonly", (store) => store.getAll() as IDBRequest<FormDraftRecord[]>);
-  return latestNewDraft(all, account, formKind, parentId);
+  return waitingDrafts(all, account, formKind, recordId, parentId);
 }
 
 export async function deleteDraft(account: string, formKind: string, recordKey: string): Promise<void> {

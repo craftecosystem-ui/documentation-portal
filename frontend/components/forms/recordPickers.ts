@@ -162,6 +162,46 @@ export function craftWithArtisan(
   return chosenByHand ? held : { craftId: "", craftName: "" };
 }
 
+export function craftsAfterArtisans({
+  craftIds,
+  byHand,
+  previous,
+  next,
+  artisans
+}: {
+  craftIds: readonly string[];
+  byHand: readonly string[];
+  previous: readonly string[];
+  next: readonly string[];
+  artisans: readonly Pick<Artisan, "id" | "craftId">[];
+}): string[] {
+  const gone = previous.filter((id) => !next.includes(id));
+  if (!gone.length) return [...craftIds];
+  const craftsOf = (ids: readonly string[]) => ids.map((id) => artisans.find((artisan) => artisan.id === id)?.craftId).filter(Boolean);
+  const theirs = craftsOf(next);
+  const goneCrafts = craftsOf(gone);
+  const unknownStays = next.some((id) => previous.includes(id) && !artisans.some((artisan) => artisan.id === id));
+  return craftIds.filter((id) => byHand.includes(id) || theirs.includes(id) || (unknownStays && !goneCrafts.includes(id)));
+}
+
+export function craftsChosenByHand(
+  craftIds: readonly string[],
+  artisanIds: readonly string[],
+  artisans: readonly Pick<Artisan, "id" | "craftId">[]
+): string[] {
+  return craftIds.filter((id) => !artisans.some((artisan) => artisanIds.includes(artisan.id) && artisan.craftId === id));
+}
+
+export function craftHandedOn(
+  craftIds: readonly string[],
+  artisanIds: readonly string[],
+  artisans: readonly Pick<Artisan, "id" | "craftId">[]
+): string {
+  if (!artisanIds.length) return craftIds[0] ?? "";
+  const own = artisans.find((artisan) => artisan.id === artisanIds[0])?.craftId;
+  return own && craftIds.includes(own) ? own : "";
+}
+
 export function craftChangeClearsArtisan({
   nextCraftId,
   artisanId,
@@ -173,7 +213,7 @@ export function craftChangeClearsArtisan({
 }): boolean {
   if (!nextCraftId || !artisanId) return false;
   const known = artisans.find((artisan) => artisan.id === artisanId);
-  return Boolean(known) && known?.craftId !== nextCraftId;
+  return Boolean(known?.craftId) && known?.craftId !== nextCraftId;
 }
 
 export function craftsChangeClearsArtisans({

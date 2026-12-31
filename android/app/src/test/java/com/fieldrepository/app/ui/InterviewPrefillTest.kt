@@ -65,4 +65,12 @@ class InterviewPrefillTest {
         val body = json.encodeToString(QuestionnaireQuestionUpdateRequest(prompt = "P", isActive = true, artisanField = artisanFieldUpdate(null, "")))
         assertTrue("a plain prompt save keeps the old body shape", !body.contains("artisanField"))
     }
+
+    @Test
+    fun `the place of the artisan before does not stay for the next, a typed one does`() {
+        assertEquals("Patan", placeAfterArtisan("Bhuj", "Bhuj", "Patan"))
+        assertEquals("", placeAfterArtisan("Bhuj", "Bhuj", ""))
+        assertEquals("Ajrakhpur", placeAfterArtisan("Ajrakhpur", "Bhuj", "Patan"))
+        assertEquals("Ajrakhpur", placeAfterArtisan("Ajrakhpur", null, ""))
+    }
 }

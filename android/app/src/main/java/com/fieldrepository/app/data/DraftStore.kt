@@ -22,6 +22,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.io.File
 import java.time.LocalDate
+import java.util.UUID
 
 @Serializable
 data class FormDraftFile(
@@ -37,6 +38,12 @@ data class FormDraftFile(
 
 internal fun newDraftPrefix(parentId: String?): String =
     "new-" + (parentId?.let { "p_" + it.replace(Regex("[^A-Za-z0-9_-]"), "_") } ?: "none") + "-"
+
+internal fun editDraftKey(recordId: String): String = "rec-$recordId"
+
+internal fun besideDraftKey(recordId: String): String = editDraftKey(recordId) + BESIDE + UUID.randomUUID().toString().take(8)
+
+private const val BESIDE = "-beside-"
 
 internal object DraftFiles {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -66,12 +73,16 @@ internal object DraftFiles {
     fun read(root: File, account: String, kind: String, recordKey: String): FormDraftFile? =
         read(file(root, account, kind, recordKey))
 
-    fun latestNew(root: File, account: String, kind: String, parentId: String? = null): FormDraftFile? =
-        accountDir(root, account).listFiles { f ->
-            f.name.startsWith("${safe(kind)}__${safe(newDraftPrefix(parentId))}") && f.name.endsWith(".json")
+    fun waiting(root: File, account: String, kind: String, recordId: String?, parentId: String? = null): List<FormDraftFile> {
+        val start = "${safe(kind)}__" + safe(recordId?.let(::editDraftKey) ?: newDraftPrefix(parentId))
+        return accountDir(root, account).listFiles { f ->
+            f.name.endsWith(".json") &&
+                if (recordId == null) f.name.startsWith(start) else f.name == "$start.json" || f.name.startsWith(start + BESIDE)
         }
             ?.mapNotNull { read(it) }
-            ?.maxByOrNull { it.savedAt }
+            ?.sortedByDescending { it.savedAt }
+            .orEmpty()
+    }
 
     fun all(root: File, account: String): List<FormDraftFile> =
         accountDir(root, account).listFiles { f -> f.name.endsWith(".json") }
@@ -182,8 +193,8 @@ object DraftStore {
     suspend fun read(context: Context, account: String, kind: String, recordKey: String): FormDraftFile? =
         locked { DraftFiles.read(root(context), account, kind, recordKey) }
 
-    suspend fun latestNew(context: Context, account: String, kind: String, parentId: String? = null): FormDraftFile? =
-        locked { DraftFiles.latestNew(root(context), account, kind, parentId) }
+    suspend fun waiting(context: Context, account: String, kind: String, recordId: String?, parentId: String? = null): List<FormDraftFile> =
+        locked { DraftFiles.waiting(root(context), account, kind, recordId, parentId) }
 
     suspend fun all(context: Context, account: String): List<FormDraftFile> =
         locked { DraftFiles.all(root(context), account) }

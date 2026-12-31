@@ -479,6 +479,11 @@ import com.fieldrepository.app.ui.TOOL_MEASURE_DIMENSIONS
 import com.fieldrepository.app.ui.artisansByCraftThenName
 import com.fieldrepository.app.ui.cmTextFromInches
 import com.fieldrepository.app.ui.artisanColumns
+import com.fieldrepository.app.ui.ArtisanColumns
+import com.fieldrepository.app.ui.craftStaysWithoutArtisan
+import com.fieldrepository.app.ui.craftsAfterArtisans
+import com.fieldrepository.app.ui.craftsChosenByHand
+import com.fieldrepository.app.ui.placeAfterArtisan
 import com.fieldrepository.app.ui.craftChangeClearsArtisan
 import com.fieldrepository.app.ui.craftNameFor
 import com.fieldrepository.app.ui.craftsChangeClearsArtisans
@@ -928,8 +933,10 @@ private fun rememberFormCarry(
     applies: Set<CarryNode>,
     scopes: List<CarryScope>,
     handoff: Prefill? = null,
+    filled: () -> List<String>,
     onApply: (CarryContext) -> Unit
 ): CarryPrefillState {
+    val asOpened = remember { filled() }
     val appContext = LocalContext.current.applicationContext
     val store = remember(appContext) { CarryContextStore(appContext) }
     val userId = remember(repository) { repository.cachedUser()?.id }
@@ -940,6 +947,7 @@ private fun rememberFormCarry(
         handoff = handoff?.toCarryContext(),
         applies = applies,
         scopes = scopes,
+        mayApply = { filled() == asOpened },
         onApply = onApply
     )
 }
@@ -3785,12 +3793,14 @@ private fun RegisterDraftGuard(dirty: Boolean, onKeep: () -> Unit, onDiscard: ()
 }
 
 @Composable
-private fun RegisterUnsavedGuard(dirty: Boolean, onSave: () -> Unit) {
+private fun RegisterUnsavedGuard(dirty: Boolean, draft: FormDraft, onSave: () -> Unit) {
     val guard = LocalUnsavedGuard.current ?: return
     val currentSave by rememberUpdatedState(onSave)
+    val currentDraft by rememberUpdatedState(draft)
     LaunchedEffect(dirty) { guard.dirty = dirty }
     DisposableEffect(Unit) {
         guard.onSave = { currentSave() }
+        guard.onDiscard = { currentDraft.clear() }
         onDispose { guard.clear() }
     }
 }
@@ -5957,7 +5967,7 @@ private fun CraftForm(
     val dictates = recordDictationFor(RecordFormKind.CRAFT)
     RecordCard(title = if (isEdit) recordUpdateTitle("craft") else "Add craft") {
         DraftOfferCard(draft)
-        RegisterUnsavedGuard(dirty = dirty) { another = false; submit() }
+        RegisterUnsavedGuard(dirty = dirty, draft = draft) { another = false; submit() }
         media.draftInto(draft, "media")
         workshop.draftInto(draft)
         FormDraftAutosave(draft, dirty, label = name)
@@ -6097,7 +6107,8 @@ internal fun ArtisanForm(
         enabled = !isEdit,
         applies = CarryPrefillDefaults.ARTISAN_FORM,
         scopes = listOf(carryScope(CarryNode.CRAFT, craftListState, craftOptions) { it.id }),
-        handoff = prefill
+        handoff = prefill,
+        filled = { listOf(craftId) }
     ) { carried ->
         carried.craftId?.let { craftId = it }
         carried.workshopId?.let { workshop.applyCarried(it) }
@@ -6385,7 +6396,7 @@ internal fun ArtisanForm(
             stored = editing?.completeness,
             add = mapOf("photos" to artisanPhotos)
         )
-        RegisterUnsavedGuard(dirty = dirty) { another = false; submit() }
+        RegisterUnsavedGuard(dirty = dirty, draft = draft) { another = false; submit() }
         FormDraftAutosave(draft, dirty, label = name)
         if (adminView && editing != null) {
             ProvenanceSection(meta = editing.extraMetadata, createdByName = editing.createdBy?.name)
@@ -6735,7 +6746,7 @@ private fun WorkshopForm(
             stored = editing?.completeness,
             add = mapOf("artisans" to selectedArtisans.size, "crafts" to selectedCrafts.size, "photos" to workshopPhotos)
         )
-        RegisterUnsavedGuard(dirty = dirty) { submit() }
+        RegisterUnsavedGuard(dirty = dirty, draft = draft) { submit() }
         media.draftInto(draft, "media")
         FormDraftAutosave(draft, dirty, label = title)
         if (adminView && editing != null) {
@@ -6860,7 +6871,8 @@ private fun ProductForm(
             carryScope(CarryNode.ARTISAN, lookupState, picker.options) { it.id },
             carryScope(CarryNode.CRAFT, craftListState, craftOptions) { it.id }
         ),
-        handoff = prefill
+        handoff = prefill,
+        filled = { listOf(craftId, craftName, artisanId, artisanName, place) }
     ) { carried ->
         carried.craftId?.let { craftId = it }
         carried.craftName?.let { craftName = it }
@@ -6869,6 +6881,18 @@ private fun ProductForm(
         carried.place?.let { place = it }
         carried.workshopId?.let { workshop.applyCarried(it) }
     }
+    fun takeArtisan(id: String, columns: ArtisanColumns) {
+        if (id == artisanId) return
+        val before = picker.options.firstOrNull { it.id == artisanId }
+        artisanName = columns.name
+        place = columns.place
+        if (columns.craftId.isNotBlank() || !craftStaysWithoutArtisan(artisanId, before, craftId)) {
+            craftId = columns.craftId
+            craftName = columns.craftName.ifBlank { craftOptions.firstOrNull { it.id == columns.craftId }?.name.orEmpty() }
+        }
+        artisanId = id
+    }
+
     fun clearCarriedContext() {
         carry.change()
         craftId = ""
@@ -7039,7 +7063,7 @@ private fun ProductForm(
             stored = editing?.completeness,
             add = mapOf("photos" to productPhotos)
         )
-        RegisterUnsavedGuard(dirty = dirty) { another = false; submit() }
+        RegisterUnsavedGuard(dirty = dirty, draft = draft) { another = false; submit() }
         media.draftInto(draft, "media")
         workshop.draftInto(draft)
         FormDraftAutosave(draft, dirty, label = productName)
@@ -7063,19 +7087,16 @@ private fun ProductForm(
             enabled = !notOnRecord,
             server = picker.search.asServerSearch(::artisanFirstOption)
         ) { id ->
-            artisanId = id
             artisanPickError = null
-            picker.options.firstOrNull { it.id == id }?.let {
-                artisanName = it.name
-                place = it.place
-                craftId = it.craftId.orEmpty()
-                craftName = it.craft?.name ?: craftOptions.firstOrNull { c -> c.id == it.craftId }?.name.orEmpty()
+            val chosen = picker.options.firstOrNull { it.id == id }
+            takeArtisan(id, artisanColumns(chosen))
+            chosen?.let {
                 carry.remember(
                     CarryContext(
                         artisanId = it.id,
                         artisanName = it.name,
                         place = it.place,
-                        craftId = it.craftId,
+                        craftId = craftId.blankToNull(),
                         craftName = craftName.blankToNull()
                     ),
                     explicit = true
@@ -7090,13 +7111,8 @@ private fun ProductForm(
                 selected = listOf(artisanId),
                 onPicked = { id, name, cardPlace ->
                     if (id != artisanId) {
-                        val columns = artisanColumns(picker.options.firstOrNull { it.id == id }, name, cardPlace)
-                        artisanName = columns.name
-                        place = columns.place
-                        craftId = columns.craftId
-                        craftName = columns.craftName
+                        takeArtisan(id, artisanColumns(picker.options.firstOrNull { it.id == id }, name, cardPlace))
                     }
-                    artisanId = id
                     artisanPickError = null
                     if (!ArtisanCardCode.isPending(id)) {
                         scope.launch {
@@ -7117,7 +7133,7 @@ private fun ProductForm(
             onCheckedChange = { on ->
                 notOnRecord = on
                 artisanPickError = null
-                if (on) artisanId = ""
+                if (on) takeArtisan("", artisanColumns(null))
             }
         )
         val pickedArtisan = picker.options.firstOrNull { it.id == artisanId }
@@ -7260,6 +7276,12 @@ private fun ToolForm(
     }
     var craftIds by remember(editing) { mutableStateOf(seededCraftIds) }.drafted(draft, "craftIds")
     var artisanIds by remember(editing) { mutableStateOf(seededArtisanIds) }.drafted(draft, "artisanIds")
+    var craftsByHand by remember(editing) {
+        mutableStateOf(
+            if (editing == null) seededCraftIds.takeIf { seededArtisanIds.isEmpty() }.orEmpty()
+            else craftsChosenByHand(seededCraftIds, seededArtisanIds, editing.artisanLinks.mapNotNull { it.artisan })
+        )
+    }.drafted(draft, "craftsByHand")
     val craftId = craftIds.firstOrNull().orEmpty()
     val artisanId = artisanIds.firstOrNull().orEmpty()
     val craftCatalogue by CraftCatalogueCache.catalogue.collectAsState()
@@ -7308,9 +7330,15 @@ private fun ToolForm(
             carryScope(CarryNode.ARTISAN, lookupState, picker.options) { it.id },
             carryScope(CarryNode.CRAFT, craftListState, craftOptions) { it.id }
         ),
-        handoff = prefill
+        handoff = prefill,
+        filled = { craftIds + artisanIds + listOf(craftName, artisanName, place) }
     ) { carried ->
-        carried.craftId?.let { id -> if (id.isNotBlank()) craftIds = listOf(id) }
+        carried.craftId?.let { id ->
+            if (id.isNotBlank()) {
+                craftIds = listOf(id)
+                craftsByHand = if (carried.artisanId.isNullOrBlank()) listOf(id) else emptyList()
+            }
+        }
         carried.craftName?.let { craftName = it }
         carried.artisanId?.let { id -> if (id.isNotBlank()) artisanIds = listOf(id) }
         carried.artisanName?.let { artisanName = it }
@@ -7320,6 +7348,7 @@ private fun ToolForm(
     fun clearCarriedContext() {
         carry.change()
         craftIds = emptyList()
+        craftsByHand = emptyList()
         craftName = ""
         artisanIds = emptyList()
         artisanName = ""
@@ -7334,13 +7363,20 @@ private fun ToolForm(
     fun knownArtisans(): List<ArtisanDto> =
         picker.options + editing?.artisanLinks?.mapNotNull { it.artisan }.orEmpty()
 
-    fun carriedCraftName(): String? = linkedCraftName(craftIds, craftName, craftOptions, knownArtisans())
+    fun handedCraftId(): String? =
+        if (artisanIds.isEmpty()) craftIds.firstOrNull()
+        else knownArtisans().firstOrNull { it.id == artisanIds.first() }?.craftId?.takeIf { it in craftIds }
+
+    fun handedCraftName(): String? = linkedCraftName(listOfNotNull(handedCraftId()), null, craftOptions, knownArtisans())
+
+    fun namesOf(ids: List<String>): String =
+        ids.mapNotNull { id -> linkedCraftName(listOf(id), null, craftOptions, knownArtisans()) }.joinToString(", ")
 
     fun reorderSelection(current: List<String>, next: Set<String>): List<String> =
         current.filter { it in next } + next.filterNot { it in current }
 
     fun syncArtisanHead(previousHead: String?, next: List<String>) {
-        val head = next.firstOrNull() ?: return
+        val head = next.firstOrNull()
         if (head == previousHead) return
         val row = picker.options.firstOrNull { it.id == head }
             ?: editing?.artisanLinks?.firstOrNull { it.artisanId == head }?.artisan
@@ -7353,8 +7389,8 @@ private fun ToolForm(
                 artisanId = row.id,
                 artisanName = row.name,
                 place = row.place,
-                craftId = craftIds.firstOrNull(),
-                craftName = carriedCraftName()
+                craftId = handedCraftId(),
+                craftName = handedCraftName()
             ),
             explicit = true
         )
@@ -7366,23 +7402,23 @@ private fun ToolForm(
         val previousArtisanHead = artisanIds.firstOrNull()
         val dropped = craftsChangeClearsArtisans(next, removed, artisanIds, picker.options)
         if (dropped.isNotEmpty()) artisanIds = artisanIds.filterNot { it in dropped }
+        craftsByHand = craftsByHand.filter { it in next } + next.filterNot { it in craftIds }
         craftIds = next
-        val joined = next.mapNotNull { cid -> craftOptions.firstOrNull { it.id == cid }?.name }.joinToString(", ")
-        if (joined.isNotEmpty()) craftName = joined
+        craftName = namesOf(next)
         syncArtisanHead(previousArtisanHead, artisanIds)
     }
 
     fun onArtisansChanged(selection: Set<String>) {
-        val previousHead = artisanIds.firstOrNull()
+        val previous = artisanIds
+        val previousHead = previous.firstOrNull()
         val next = reorderSelection(artisanIds, selection)
         artisanIds = next
-        val theirCrafts = next.mapNotNull { id -> picker.options.firstOrNull { it.id == id }?.craftId?.ifBlank { null } }
-        val added = theirCrafts.filterNot { it in craftIds }.distinct()
-        if (added.isNotEmpty()) {
-            craftIds = craftIds + added
-            val joined = craftIds.mapNotNull { cid -> craftOptions.firstOrNull { it.id == cid }?.name ?: picker.options.firstOrNull { it.craftId == cid }?.craft?.name }
-                .joinToString(", ")
-            if (joined.isNotEmpty()) craftName = joined
+        val stay = craftsAfterArtisans(craftIds, craftsByHand, previous, next, knownArtisans())
+        val theirCrafts = next.mapNotNull { id -> knownArtisans().firstOrNull { it.id == id }?.craftId?.ifBlank { null } }
+        val crafts = (stay + theirCrafts).distinct()
+        if (crafts != craftIds) {
+            craftIds = crafts
+            craftName = namesOf(crafts)
         }
         syncArtisanHead(previousHead, next)
     }
@@ -7413,8 +7449,8 @@ private fun ToolForm(
                 artisanId = artisanId.ifBlank { null },
                 artisanName = artisanName.blankToNull(),
                 place = place.blankToNull(),
-                craftId = craftId.ifBlank { null },
-                craftName = carriedCraftName()
+                craftId = handedCraftId(),
+                craftName = handedCraftName()
             ),
             toolkitName.trim(),
             another
@@ -7482,8 +7518,8 @@ private fun ToolForm(
                 artisanId = artisanId.ifBlank { null },
                 artisanName = body.artisanName,
                 place = body.place,
-                craftId = craftId.ifBlank { null },
-                craftName = carriedCraftName(),
+                craftId = handedCraftId(),
+                craftName = handedCraftName(),
                 workshopId = workshop.value(),
                 workshopName = workshop.workshops.firstOrNull { it.id == workshop.value() }?.title
             )
@@ -7616,7 +7652,7 @@ private fun ToolForm(
             stored = editing?.completeness,
             add = mapOf("photos" to toolPhotos)
         )
-        RegisterUnsavedGuard(dirty = dirty) { another = false; submit() }
+        RegisterUnsavedGuard(dirty = dirty, draft = draft) { another = false; submit() }
         media.draftInto(draft, "media")
         stages.draftInto(draft, "stages")
         workshop.draftInto(draft)
@@ -7690,7 +7726,7 @@ private fun ToolForm(
             onCheckedChange = { on ->
                 notOnRecord = on
                 artisanPickError = null
-                if (on) artisanIds = emptyList()
+                if (on) onArtisansChanged(emptySet())
             }
         )
         val craftListContext = LocalContext.current.applicationContext
@@ -7982,7 +8018,8 @@ private fun ProcessForm(
         enabled = !isEdit,
         applies = CarryPrefillDefaults.PROCESS_FORM,
         scopes = listOf(carryScope(CarryNode.ARTISAN, artisanListState, artisanOptions) { it.id }),
-        handoff = prefill
+        handoff = prefill,
+        filled = { listOf(artisanId, productId) }
     ) { carried ->
         carried.artisanId?.let { artisanId = it }
         carried.productId?.let { carriedProduct.value = it }
@@ -8224,7 +8261,7 @@ private fun ProcessForm(
     val dictates = recordDictationFor(RecordFormKind.PROCESS)
     RecordCard(title = if (isEdit) recordUpdateTitle("process") else "Document process") {
         DraftOfferCard(draft)
-        RegisterUnsavedGuard(dirty = dirty) { another = false; submit() }
+        RegisterUnsavedGuard(dirty = dirty, draft = draft) { another = false; submit() }
         preMedia.draftInto(draft, "preMedia")
         workshop.draftInto(draft)
         bindProcessSteps(draft, steps) { id -> editing?.steps?.firstOrNull { it.id == id }?.media.orEmpty() }
@@ -12299,9 +12336,19 @@ private fun QuestionnaireForm(
             ?: instruments.firstOrNull()?.id
     }
     val boundInstrumentId = workshop.workshops.firstOrNull { it.id == workshop.selectedId }?.questionnaireId
-    LaunchedEffect(boundInstrumentId, questionnaireId, isEdit) {
+    var boundBefore by remember(editing) { mutableStateOf<String?>(null) }.drafted(draft, "boundBefore")
+    val workshopKnown = workshop.selectedId.isEmpty() || workshop.workshops.any { it.id == workshop.selectedId }
+    LaunchedEffect(boundInstrumentId, questionnaireId, isEdit, workshopKnown, instruments) {
         if (isEdit || instrumentTouched) return@LaunchedEffect
-        val bound = boundInstrumentId ?: return@LaunchedEffect
+        val bound = boundInstrumentId
+        if (bound == null) {
+            if (!workshopKnown || instruments.isEmpty()) return@LaunchedEffect
+            val left = boundBefore ?: return@LaunchedEffect
+            boundBefore = null
+            if (questionnaireId == left) questionnaireId = (instruments.firstOrNull { it.isDefault } ?: instruments.first()).id
+            return@LaunchedEffect
+        }
+        boundBefore = bound
         if (bound == questionnaireId) return@LaunchedEffect
         questionnaireId = bound
     }
@@ -12345,7 +12392,8 @@ private fun QuestionnaireForm(
         enabled = !isEdit,
         applies = CarryPrefillDefaults.QUESTIONNAIRE_FORM,
         scopes = listOf(carryScope(CarryNode.ARTISAN, lookupState, artisans) { it.id }),
-        handoff = prefill
+        handoff = prefill,
+        filled = { selectedArtisans.toList() }
     ) { carried ->
         carried.artisanId?.let { selectedArtisans = setOf(it) }
         carried.workshopId?.let { workshop.applyCarried(it) }
@@ -12362,29 +12410,27 @@ private fun QuestionnaireForm(
     val acceptedMachine = remember(editing) { mutableStateListOf<String>() }
     val answers = remember(editing) { InterviewAnswers(editing?.responses.orEmpty()) }
     val media = rememberMediaCaptureState()
-    var artisanFilled by remember(editing?.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var artisanFilled by remember(editing?.id) { mutableStateOf<Map<String, String>>(emptyMap()) }.drafted(draft, "artisanFilled")
     var artisanFilledFrom by remember(editing?.id) { mutableStateOf<String?>(null) }
     var transcriptFilled by remember(editing?.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var autoPlace by remember(editing?.id) { mutableStateOf<String?>(null) }
+    var autoPlace by remember(editing?.id) { mutableStateOf<String?>(null) }.drafted(draft, "autoPlace")
     val headArtisanId = selectedArtisans.firstOrNull()
     LaunchedEffect(headArtisanId, questions) {
         if (isEdit) return@LaunchedEffect
         artisanFilled.forEach { (qid, value) -> if (answers[qid] == value) answers[qid] = "" }
-        val previousPlace = autoPlace
+        fun takePlace(offered: String) {
+            place = placeAfterArtisan(place, autoPlace, offered)
+            autoPlace = offered.takeIf { it.isNotEmpty() && it == place }
+        }
         if (headArtisanId == null) {
             artisanFilled = emptyMap(); artisanFilledFrom = null
-            if (previousPlace != null && place == previousPlace) place = ""
-            autoPlace = null
+            takePlace("")
             return@LaunchedEffect
         }
         val listed = artisanOptions.options.firstOrNull { it.id == headArtisanId }
         val detail = attempt { repository.artisan(headArtisanId) }.getOrNull()
             ?: listed?.let { artisanDetailFromListed(it) }
-        val theirPlace = (detail?.place ?: listed?.place).orEmpty().trim()
-        if (theirPlace.isNotEmpty() && (place.isBlank() || place == previousPlace)) {
-            place = theirPlace
-            autoPlace = theirPlace
-        }
+        takePlace((detail?.place ?: listed?.place).orEmpty().trim())
         if (detail == null) {
             artisanFilled = emptyMap(); artisanFilledFrom = null
             return@LaunchedEffect
@@ -13310,7 +13356,7 @@ private fun QuestionnaireForm(
         }
         val initialSig = remember(editing) { qSig() }
         val dirty = qSig() != initialSig || statedPlace.touched || media.stated.touched || workshop.isDirty() || qMedia.uris.isNotEmpty() || media.uris.isNotEmpty()
-        RegisterUnsavedGuard(dirty = dirty) { submit() }
+        RegisterUnsavedGuard(dirty = dirty, draft = draft) { submit() }
         media.draftInto(draft, "media")
         qMedia.draftInto(draft, "qMedia")
         workshop.draftInto(draft)

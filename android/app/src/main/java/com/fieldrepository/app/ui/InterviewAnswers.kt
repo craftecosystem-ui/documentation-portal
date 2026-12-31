@@ -24,7 +24,9 @@ class InterviewAnswers(saved: List<InterviewResponseDto> = emptyList()) {
     fun toDraft(): JsonElement? = DraftValues.encode(texts.toMap().filterValues { it.isNotEmpty() })
 
     fun fromDraft(element: JsonElement) {
-        (DraftValues.decode(element) as? Map<*, *>)?.forEach { (id, text) ->
+        val kept = DraftValues.decode(element) as? Map<*, *> ?: return
+        texts.clear()
+        kept.forEach { (id, text) ->
             if (id is String && text is String) texts[id] = text
         }
     }

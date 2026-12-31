@@ -372,6 +372,7 @@ export function ArtisanForm({ initial, onCreated, onQueued }: { initial?: Artisa
     enabled: !initial,
     scopes: [carryScope("craft", craftListState, craftOptions)],
     applies: ["craft", "workshop"],
+    filled: [craftId],
     onApply: (context) => {
       if (context.craftId) setCraftId(context.craftId);
       if (context.workshopId && !workshop.touched) workshop.setWorkshopId(context.workshopId);
@@ -1008,6 +1009,7 @@ export function ArtisanForm({ initial, onCreated, onQueued }: { initial?: Artisa
         onKeepEditing={() => setBackPromptOpen(false)}
         onDiscard={() => {
           setBackPromptOpen(false);
+          draft.clear();
           resetDirty();
           router.back();
         }}
