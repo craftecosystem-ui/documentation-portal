@@ -41,6 +41,7 @@ flowchart LR
 | 0.0.10 | 47 | 25 Dec 2026 | uploads that resume in the outbox's own job service; first published as 46 on 24 Dec |
 | 0.0.11 | 48 | 27 Dec 2026 | an upload that breaks off continues from the parts already sent, and a refused discard shows its reason |
 | 0.0.12 | 49 | 28 Dec 2026 | tracing can ignore surface texture, off unless somebody turns it on |
+| 0.0.13 | 50 | 31 Dec 2026 | dictation without a connection, and drafts that keep every field |
 
 The first line, 0.0.1 (code 22, 21 Oct 2026) to 0.0.16 (code 36, 9 Nov 2026), is in
 [RELEASE.md](RELEASE.md).
