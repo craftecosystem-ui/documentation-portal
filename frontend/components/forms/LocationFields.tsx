@@ -1194,24 +1194,24 @@ export function LocationFields({
                   Device location: {latitude}, {longitude} ({accuracyLabel(capturedMetres)}).
                 </CardNotice>
               ) : null}
-              {captureStatus === "denied" ? (
+              {captureStatus === "denied" && !hasCoordinate ? (
                 <CardNotice tone="warn" icon={<TriangleAlert className="h-4 w-4" aria-hidden />}>
                   Location is blocked. Use <strong>Pick on map</strong>, or allow location and press{" "}
                   <strong>Use current GPS</strong>.
                 </CardNotice>
               ) : null}
-              {captureStatus === "unavailable" ? (
+              {captureStatus === "unavailable" && !hasCoordinate ? (
                 <CardNotice tone="warn" icon={<TriangleAlert className="h-4 w-4" aria-hidden />}>
                   No location available. Use <strong>Pick on map</strong> or type coordinates.
                 </CardNotice>
               ) : null}
-              {captureStatus === "timeout" ? (
+              {captureStatus === "timeout" && !hasCoordinate ? (
                 <CardNotice tone="warn" icon={<TriangleAlert className="h-4 w-4" aria-hidden />}>
                   No fix yet. Step outside and press <strong>Use current GPS</strong>, or use{" "}
                   <strong>Pick on map</strong>.
                 </CardNotice>
               ) : null}
-              {captureStatus === "unsupported" ? (
+              {captureStatus === "unsupported" && !hasCoordinate ? (
                 <CardNotice tone="warn" icon={<TriangleAlert className="h-4 w-4" aria-hidden />}>
                   No location support. Use <strong>Pick on map</strong> or type coordinates.
                 </CardNotice>

@@ -124,7 +124,7 @@ fun RecorderControl(state: RecordingService.State.Recording, modifier: Modifier 
                         Box(Modifier.size(10.dp).clip(CircleShape).background(lineColor))
                         Text(
                             recorderLine(state), color = lineColor, fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.bodyMedium, maxLines = if (state.waitsForCall) 4 else 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                         )
                     }

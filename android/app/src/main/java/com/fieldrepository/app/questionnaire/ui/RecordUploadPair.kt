@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -42,18 +42,18 @@ fun RecordUploadPair(
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (height >= 52.dp) 12.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Button(
             onClick = onRecord,
-            modifier = Modifier.weight(1f).height(height).testTag("questionnaire.pair.record"),
-            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier.weight(1f).heightIn(min = height).testTag("questionnaire.pair.record"),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
         ) {
             Icon(Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text(recordLabel, style = text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(recordLabel, style = text, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (showUpload) FilledTonalButton(
             onClick = onUpload,
-            modifier = Modifier.weight(1f).height(height).testTag("questionnaire.pair.upload"),
-            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier.weight(1f).heightIn(min = height).testTag("questionnaire.pair.upload"),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             colors = ButtonDefaults.filledTonalButtonColors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -61,7 +61,7 @@ fun RecordUploadPair(
         ) {
             Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text(uploadLabel, style = text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(uploadLabel, style = text, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         trailing()
     }
