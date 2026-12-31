@@ -151,13 +151,13 @@ object UploadBatches {
     }
 }
 
-data class LeaveCounts(val uploading: Int, val failed: Int) {
-    val asks: Boolean get() = uploading > 0 || failed > 0
+data class LeaveCounts(val uploading: Int, val failed: Int, val recording: Boolean = false) {
+    val asks: Boolean get() = recording || uploading > 0 || failed > 0
 
     companion object {
         fun of(unit: SessionUnit?, recording: Boolean): LeaveCounts {
             val clips = unit?.steps.orEmpty().filter { it.kind == StepKind.CLIP }
-            return LeaveCounts(clips.count { it.state == StepState.PENDING } + if (recording) 1 else 0, clips.count { it.state == StepState.FAILED })
+            return LeaveCounts(clips.count { it.state == StepState.PENDING }, clips.count { it.state == StepState.FAILED }, recording)
         }
     }
 }

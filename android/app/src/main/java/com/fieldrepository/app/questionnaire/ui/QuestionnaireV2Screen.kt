@@ -157,7 +157,7 @@ internal fun localRow(unit: SessionUnit, names: Map<String, String>): SessionLis
     val people = QuestionnaireCopy.namesLine(ids.mapNotNull { names[it]?.trim()?.ifBlank { null } } + body.respondents.mapNotNull { it.name?.trim()?.ifBlank { null } })
     val crafts = body.crafts.orEmpty()
     return SessionListRow(
-        key = unit.clientKey,
+        key = unit.session,
         title = title,
         note = body.note,
         meta = listOfNotNull(crafts.joinToString(", ").ifBlank { null }, day?.let(QuestionnaireCopy::day), QuestionnaireCopy.s("upload.onDevice")).joinToString(" · "),
@@ -331,6 +331,7 @@ fun QuestionnaireHome(
     var refresh by remember { mutableIntStateOf(0) }
     var batteryAsk by remember { mutableStateOf(false) }
     var unsent by remember { mutableStateOf<List<String>>(emptyList()) }
+    var others by remember { mutableIntStateOf(0) }
     var localOpen by remember { mutableIntStateOf(0) }
     val names = remember(artisans) { artisans.associate { it.id to it.name } + v2.localArtisanNames() }
     val config by v2.config.collectAsState()
@@ -347,7 +348,7 @@ fun QuestionnaireHome(
         val active = (RecordingService.state.value as? RecordingService.State.Recording)?.draft?.clientClipKey
         val drafts = RecordingDrafts.all(v2.filesDir)
         RecoveryScanner.empty(drafts, active).forEach { RecordingDrafts.delete(v2.filesDir, it, keepAudio = false) }
-        recovered = RecoveryScanner.recoverable(drafts, active).firstOrNull()
+        recovered = RecoveryScanner.recoverableBy(meId, drafts, active, v2.outbox.units().associate { it.clientKey to it.ownerUserId }).firstOrNull()
     }
     LaunchedEffect(Unit) { batteryAsk = shouldAskBattery(context) }
 
@@ -362,7 +363,8 @@ fun QuestionnaireHome(
             kept = KeptPages(filters = filters)
             keptStatus = status
         }
-        val units = v2.outbox.units()
+        val units = v2.outbox.unitsOf(meId)
+        others = v2.heldForAnotherAccount()
         val search = filters.q
         val localAll = if (!filters.without("q").isEmpty) emptyList() else units.filter { it.sessionId == null }.mapNotNull { localRow(it, names) }
             .filter { search.isBlank() || it.title.contains(search, ignoreCase = true) || it.note.orEmpty().contains(search, ignoreCase = true) }
@@ -384,7 +386,7 @@ fun QuestionnaireHome(
         todayUploading = 0
         todaySections = 0
         if (card != null) {
-            val unit = units.firstOrNull { it.clientKey == card.key }
+            val unit = units.firstOrNull { it.session == card.key }
             todayUploading = unit?.pendingClips?.size ?: 0
             val qid = card.questionnaireId ?: unit?.questionnaireId
             val form = qid?.let { id -> withTimeoutOrNull(4_000) { attempt { loadInstrument(id) }.getOrNull() } }
@@ -416,7 +418,7 @@ fun QuestionnaireHome(
     }
 
     suspend fun openUnit(clientKey: String) {
-        val unit = v2.outbox.unit(clientKey)
+        val unit = v2.outbox.unit(clientKey)?.takeIf { it.isFor(meId) }
         val qid = unit?.questionnaireId ?: return
         instrument = loadInstrument(qid)
         noteOrigin()
@@ -426,9 +428,9 @@ fun QuestionnaireHome(
     fun openRow(row: SessionListRow, section: String? = null) {
         scope.launch {
             val s = row.session
-            if (s != null) v2.outbox.adoptSession(s, s.questionnaire?.id.orEmpty(), meId)
+            val unit = if (s != null) v2.outbox.adoptSession(s, s.questionnaire?.id.orEmpty(), meId) else v2.outbox.unitFor(row.key, meId)
             QuestionnaireV2Nav.openSection.value = section
-            openUnit(row.key)
+            openUnit(unit?.clientKey ?: row.key)
         }
     }
 
@@ -530,6 +532,7 @@ fun QuestionnaireHome(
                     Spacer(Modifier.height(fabClearance).testTag("questionnaire.listEnd"))
                 } else Column(Modifier.fillMaxWidth().verticalScroll(sessionsScroll).padding(16.dp).testTag("questionnaire.sessions"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (unsent.isNotEmpty()) UnsentBanner(unsent.size) { scope.launch { openUnit(unsent.first()) } }
+                    if (others > 0) HeldForAnotherAccountLine(others)
                     if (!showDeleted) today?.let { card ->
                         OpenTodayCard(
                             row = card,
@@ -808,6 +811,16 @@ internal fun OpenTodayCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HeldForAnotherAccountLine(entries: Int) {
+    Surface(color = MaterialTheme.field.warningContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Text(
+            QuestionnaireCopy.heldForAnotherAccount(entries), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.field.onWarningContainer, modifier = Modifier.padding(12.dp).testTag("questionnaire.heldForAnother")
+        )
     }
 }
 

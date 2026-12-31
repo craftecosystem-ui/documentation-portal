@@ -261,9 +261,9 @@ suspend fun runFieldScanAction(context: Context, action: ScanAction, meId: Strin
                     if (payload == null) {
                         ScanOutcome(ScanOutcomeKind.REFUSED, QuestionnaireCopy.s("join.noQr"))
                     } else {
-                        if (v2.outbox.unit(payload.clientKey) == null) v2.outbox.startSession(JoinQr.sessionCreate(payload, meId), meId)
+                        val unit = v2.outbox.startSession(JoinQr.sessionCreate(payload, meId), meId)
                         BackgroundSync.requestSoon(context)
-                        onTarget(ScanTarget.Session(payload.clientKey))
+                        onTarget(ScanTarget.Session(unit.clientKey))
                         null
                     }
                 }

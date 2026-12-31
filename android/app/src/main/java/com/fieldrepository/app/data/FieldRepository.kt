@@ -462,6 +462,7 @@ class FieldRepository(
 
     fun logout(context: Context? = null) {
         val signedOut = tokenStore.getUser()?.id
+        if (context != null) { val _ = attempt { com.fieldrepository.app.recording.RecordingService.stop(context, "leave") } }
         tokenStore.clear()
         if (context != null) SpeechKept.signingOut(context, signedOut)
         if (context != null) { val _ = attempt { NotificationSync.signOut(context, signedOut) } }

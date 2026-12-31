@@ -8,6 +8,15 @@ object RecoveryScanner {
             draft.clientClipKey != activeClipKey && !draft.queued && hasAudio(draft)
         }.sortedBy { it.deviceCapturedAt }
 
+    fun recoverableBy(userId: String?, drafts: List<RecordingDraft>, activeClipKey: String?, owners: Map<String, String?>): List<RecordingDraft> =
+        recoverable(drafts, activeClipKey).filter { it.isFor(userId, owners) }
+
+    fun ofOthers(userId: String?, drafts: List<RecordingDraft>, activeClipKey: String?, owners: Map<String, String?>): List<RecordingDraft> =
+        recoverable(drafts, activeClipKey).filterNot { it.isFor(userId, owners) }
+
+    private fun RecordingDraft.isFor(userId: String?, owners: Map<String, String?>): Boolean =
+        (recordedBy ?: owners[sessionKey]).let { it == null || userId == null || it == userId }
+
     fun empty(drafts: List<RecordingDraft>, activeClipKey: String?): List<RecordingDraft> =
         drafts.filter { it.clientClipKey != activeClipKey && !it.queued && !hasAudio(it) }
 

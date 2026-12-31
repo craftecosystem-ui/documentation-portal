@@ -100,8 +100,11 @@ data class SessionStep(
     val resultId: String? = null,
     val failureCode: String? = null,
     val conflicts: List<QAnswerResult> = emptyList(),
-    val respondentLocalIds: List<String> = emptyList()
+    val respondentLocalIds: List<String> = emptyList(),
+    val recordedBy: String? = null
 ) {
+    fun isFor(userId: String?): Boolean = recordedBy == null || userId == null || recordedBy == userId
+
     val isRefusedDiscard: Boolean get() = kind == StepKind.ABANDON && state != StepState.DONE && failure != null
 }
 
@@ -118,8 +121,15 @@ data class SessionUnit(
     val touchedAt: String? = null,
     val savedAnswerVersions: Map<String, Int> = emptyMap(),
     val respondentIds: Map<String, String> = emptyMap(),
-    val recordBy: String? = null
+    val recordBy: String? = null,
+    val sessionKey: String? = null
 ) {
+    val session: String get() = sessionKey ?: clientKey
+
+    fun isFor(userId: String?): Boolean = ownerUserId == null || userId == null || ownerUserId == userId
+
+    fun ofOthers(userId: String?): Boolean = hasUnsent && (!isFor(userId) || steps.any { it.state != StepState.DONE && !it.isFor(userId) })
+
     fun resolve(subjectId: String): String = artisanIds[subjectId] ?: respondentIds[subjectId] ?: subjectId
 
     fun ordered(): List<SessionStep> = steps.sortedWith(
@@ -284,6 +294,8 @@ class SessionOutbox(
         }
         fun newKey(): String = UUID.randomUUID().toString()
 
+        fun ownersKey(sessionKey: String, ownerUserId: String): String = "$sessionKey-" + ownerUserId.filter { it.isLetterOrDigit() || it == '-' }
+
         fun answerKey(artisanId: String, questionLineageId: String) = "$artisanId|$questionLineageId"
     }
 
@@ -308,6 +320,7 @@ class SessionOutbox(
         guestIds: List<String> = emptyList()
     ): SessionUnit {
         require(guestIds.size == body.respondents.size) { "one local id per guest" }
+        unitFor(body.clientKey, ownerUserId)?.let { return it }
         val now = clock().toString()
         val steps = localArtisans.map { (localId, artisanBody) ->
             SessionStep(newKey(), StepKind.ARTISAN, now, newKey(), bodyJson = artisanBody, localArtisanId = localId)
@@ -316,8 +329,8 @@ class SessionOutbox(
             bodyJson = outboxJson.encodeToString(QSessionCreate.serializer(), body), respondentLocalIds = guestIds
         )
         val unit = SessionUnit(
-            clientKey = body.clientKey, ownerUserId = ownerUserId, createdAt = now,
-            questionnaireId = body.questionnaireId, workshopId = body.workshopId, steps = steps
+            clientKey = keyFor(body.clientKey, ownerUserId), ownerUserId = ownerUserId, createdAt = now,
+            questionnaireId = body.questionnaireId, workshopId = body.workshopId, steps = steps, sessionKey = body.clientKey
         )
         store.write(unit)
         repeat(steps.size) { trackAction(ScreenAction.SAVE) }
@@ -326,17 +339,24 @@ class SessionOutbox(
 
     suspend fun adoptSession(session: QSession, questionnaireId: String, ownerUserId: String?): SessionUnit {
         val key = session.clientKey ?: session.id
-        store.read(key)?.let { known ->
-            return if (known.recordBy == session.recordBy) known else mutate(key) { it.copy(recordBy = session.recordBy) }
+        unitFor(key, ownerUserId)?.let { known ->
+            return if (known.recordBy == session.recordBy) known else mutate(known.clientKey) { it.copy(recordBy = session.recordBy) }
         }
         val unit = SessionUnit(
-            clientKey = key, ownerUserId = ownerUserId, createdAt = clock().toString(),
+            clientKey = keyFor(key, ownerUserId), ownerUserId = ownerUserId, createdAt = clock().toString(),
             questionnaireId = questionnaireId, workshopId = session.workshop?.id, sessionId = session.id,
-            touchedAt = clock().toString(), recordBy = session.recordBy
+            touchedAt = clock().toString(), recordBy = session.recordBy, sessionKey = key
         )
         store.write(unit)
         return unit
     }
+
+    suspend fun unitFor(sessionKey: String, ownerUserId: String?): SessionUnit? =
+        store.all().filter { it.session == sessionKey && it.isFor(ownerUserId) }
+            .let { found -> found.firstOrNull { it.ownerUserId == ownerUserId } ?: found.firstOrNull() }
+
+    private suspend fun keyFor(sessionKey: String, ownerUserId: String?): String =
+        if (ownerUserId == null || store.read(sessionKey) == null) sessionKey else ownersKey(sessionKey, ownerUserId)
 
     suspend fun reopen(known: SessionUnit): SessionUnit = lockFor(known.clientKey).withLock {
         store.read(known.clientKey) ?: known.copy(
@@ -378,9 +398,25 @@ class SessionOutbox(
         unit.copy(steps = unit.steps + SessionStep(newKey(), StepKind.PARTICIPANT, change.at ?: clock().toString(), newKey(), participant = change))
     }.also { trackAction(ScreenAction.SAVE) }
 
-    suspend fun addClip(clientKey: String, clip: ClipPayload) = mutate(clientKey) { unit ->
-        unit.copy(steps = unit.steps + SessionStep(newKey(), StepKind.CLIP, clip.recording.deviceCapturedAt, newKey(), clip = clip))
+    suspend fun addClip(clientKey: String, clip: ClipPayload, recordedBy: String? = null) = mutate(packageOf(clientKey, recordedBy)) { unit ->
+        unit.copy(steps = unit.steps + SessionStep(
+            newKey(), StepKind.CLIP, clip.recording.deviceCapturedAt, newKey(), clip = clip, recordedBy = recordedBy ?: unit.ownerUserId
+        ))
     }.also { trackAction(ScreenAction.UPLOAD) }
+
+    private suspend fun packageOf(clientKey: String, recordedBy: String?): String {
+        val held = store.read(clientKey)
+        if (held == null || held.isFor(recordedBy) || recordedBy == null || held.sessionId == null) return clientKey
+        unitFor(held.session, recordedBy)?.let { return it.clientKey }
+        val own = SessionUnit(
+            clientKey = ownersKey(held.session, recordedBy), ownerUserId = recordedBy, createdAt = clock().toString(),
+            questionnaireId = held.questionnaireId, workshopId = held.workshopId, sessionId = held.sessionId,
+            artisanIds = held.artisanIds, respondentIds = held.respondentIds, touchedAt = clock().toString(),
+            recordBy = held.recordBy, sessionKey = held.session
+        )
+        store.write(own)
+        return own.clientKey
+    }
 
     suspend fun removePendingParticipant(clientKey: String, artisanId: String): Boolean {
         var changed = false
@@ -503,6 +539,8 @@ class SessionOutbox(
 
     suspend fun units(): List<SessionUnit> = store.all()
 
+    suspend fun unitsOf(userId: String?): List<SessionUnit> = store.all().filter { it.isFor(userId) }
+
     @Volatile
     private var reported: Pair<Long, OutboxSnapshot>? = null
 
@@ -513,8 +551,9 @@ class SessionOutbox(
     }
 
     suspend fun waiting(ownerUserId: String?): Int = store.all()
-        .filterNot { it.ownerUserId != null && ownerUserId != null && it.ownerUserId != ownerUserId }
-        .sumOf { unit -> unit.steps.count { it.state == StepState.PENDING } }
+        .filter { it.isFor(ownerUserId) }
+        .sumOf { unit -> unit.steps.count { it.state == StepState.PENDING && it.isFor(ownerUserId) } }
+
     suspend fun unit(clientKey: String): SessionUnit? = store.read(clientKey)
 
     suspend fun retryStep(clientKey: String, stepId: String) = mutate(clientKey) { unit ->
@@ -585,36 +624,37 @@ class SessionOutbox(
 
     data class PassResult(val sent: Int, val failed: Int, val remaining: Int)
 
-    suspend fun sync(transport: SessionTransport, ownerUserId: String?): PassResult = sendQueued { syncPass(transport, ownerUserId) }
+    suspend fun sync(transport: SessionTransport, ownerUserId: String?, signedIn: () -> String? = { ownerUserId }): PassResult =
+        sendQueued { syncPass(transport, ownerUserId) { signedIn() == ownerUserId } }
 
-    private suspend fun syncPass(transport: SessionTransport, ownerUserId: String?): PassResult = passLock.withLock {
+    private suspend fun syncPass(transport: SessionTransport, ownerUserId: String?, same: () -> Boolean): PassResult = passLock.withLock {
         var sent = 0; var failed = 0; var remaining = 0
         for (unit in store.all()) {
-            if (unit.ownerUserId != null && ownerUserId != null && unit.ownerUserId != ownerUserId) continue
+            if (!unit.isFor(ownerUserId)) continue
             val result = try {
-                syncUnit(transport, unit.clientKey)
+                sendUnit(transport, unit.clientKey, ownerUserId, same)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (other: Exception) {
-                PassResult(0, 0, unit.steps.count { it.state == StepState.PENDING }.coerceAtLeast(1))
+                PassResult(0, 0, unit.steps.count { it.state == StepState.PENDING && it.isFor(ownerUserId) }.coerceAtLeast(1))
             }
             sent += result.sent; failed += result.failed; remaining += result.remaining
         }
         PassResult(sent, failed, remaining)
     }
 
-    suspend fun syncUnit(transport: SessionTransport, clientKey: String): PassResult = sendQueued { sendUnit(transport, clientKey) }
+    suspend fun syncUnit(transport: SessionTransport, clientKey: String): PassResult = sendQueued { sendUnit(transport, clientKey, null) { true } }
 
-    private suspend fun sendUnit(transport: SessionTransport, clientKey: String): PassResult {
+    private suspend fun sendUnit(transport: SessionTransport, clientKey: String, userId: String?, same: () -> Boolean): PassResult {
         var sent = 0
         var unit = store.read(clientKey) ?: return PassResult(0, 0, 0)
         for (abandon in unit.steps.filter { it.kind == StepKind.ABANDON && it.state == StepState.PENDING }) {
-            if (runOne(transport, clientKey, abandon.id)) sent++
+            if (same() && runOne(transport, clientKey, abandon.id)) sent++
         }
         unit = store.read(clientKey) ?: return PassResult(sent, 0, 0)
-        val ordered = unit.ordered().filterNot { it.kind == StepKind.ABANDON }
+        val ordered = unit.ordered().filter { it.kind != StepKind.ABANDON && it.isFor(userId) }
         var index = 0
-        while (index < ordered.size) {
+        while (index < ordered.size && same()) {
             val step = ordered[index]
             if (step.kind == StepKind.CLIP) {
                 val run = ordered.drop(index).takeWhile { it.kind == StepKind.CLIP }
@@ -624,7 +664,7 @@ class SessionOutbox(
                 if (unit.sessionId == null) break
                 val gate = Semaphore(concurrency())
                 val results = coroutineScope {
-                    todo.map { clipStep -> async { gate.withPermit { runClip(transport, clientKey, clipStep.id) } } }.awaitAll()
+                    todo.map { clipStep -> async { gate.withPermit { runClip(transport, clientKey, clipStep.id, same) } } }.awaitAll()
                 }
                 sent += results.count { it }
                 unit = store.read(clientKey) ?: return PassResult(sent, 0, 0)
@@ -643,7 +683,7 @@ class SessionOutbox(
         }
         unit = store.read(clientKey) ?: return PassResult(sent, 0, 0)
         val failed = unit.steps.count { it.state == StepState.FAILED }
-        val remaining = unit.steps.count { it.state == StepState.PENDING }
+        val remaining = unit.steps.count { it.state == StepState.PENDING && it.isFor(userId) }
         if (settled(unit)) store.delete(clientKey)
         return PassResult(sent, failed, remaining)
     }
@@ -710,7 +750,7 @@ class SessionOutbox(
                         val artisanId = unit.resolve(it.artisanId)
                         it.copy(
                             artisanId = artisanId,
-                            sessionId = if (it.sessionId.isBlank() || it.sessionId == unit.clientKey) sessionId else it.sessionId,
+                            sessionId = if (it.sessionId.isBlank() || it.sessionId == unit.clientKey || it.sessionId == unit.session) sessionId else it.sessionId,
                             baseVersion = listOfNotNull(unit.savedAnswerVersions[answerKey(artisanId, it.questionLineageId)], it.baseVersion).maxOrNull()
                         )
                     })
@@ -789,7 +829,8 @@ class SessionOutbox(
         return false
     }
 
-    private suspend fun runClip(transport: SessionTransport, clientKey: String, stepId: String): Boolean {
+    private suspend fun runClip(transport: SessionTransport, clientKey: String, stepId: String, same: () -> Boolean): Boolean {
+        if (!same()) return false
         val unit = store.read(clientKey) ?: return false
         val sessionId = unit.sessionId ?: return false
         val step = unit.steps.first { it.id == stepId }
@@ -803,6 +844,7 @@ class SessionOutbox(
             if (!clip.uploaded) {
                 clip = upload(transport, clientKey, stepId, sessionId, unit, clip, file)
             }
+            if (!same()) return false
             val recording = clip.recording.copy(
                 subjects = clip.recording.subjects.map { it.copy(artisanId = unit.resolve(it.artisanId)) }
             )

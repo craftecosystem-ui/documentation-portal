@@ -186,6 +186,20 @@ fun LeaveSessionPrompt(pending: Int, onStay: () -> Unit, failed: Int = 0, onLeav
 }
 
 @Composable
+fun LeaveRecordingPrompt(onStay: () -> Unit, onRecordOn: () -> Unit, onStop: () -> Unit) {
+    QuestionnairePrompt(
+        title = QuestionnaireCopy.s("leave.recordingTitle"),
+        body = QuestionnaireCopy.s("leave.recordingBody"),
+        buttons = listOf(
+            PromptButton(QuestionnaireCopy.s("leave.stay"), onClick = onStay),
+            PromptButton(QuestionnaireCopy.s("leave.recordOn"), onClick = onRecordOn),
+            PromptButton(QuestionnaireCopy.s("leave.stopRecording"), primary = true, onClick = onStop)
+        ),
+        onDismiss = onStay
+    )
+}
+
+@Composable
 fun UpdateBanner(onUpdate: () -> Unit) {
     Surface(color = MaterialTheme.field.surface100, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

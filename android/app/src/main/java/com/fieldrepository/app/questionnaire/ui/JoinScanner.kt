@@ -45,10 +45,9 @@ fun JoinScanner(v2: QuestionnaireV2, meId: String?, onJoined: (clientKey: String
     suspend fun joinFrom(text: String?) {
         val payload = text?.let(JoinQr::decode)
         if (payload == null) { onError(QuestionnaireCopy.s("join.noQr")); return }
-        val existing = v2.outbox.unit(payload.clientKey)
-        if (existing == null) v2.outbox.startSession(JoinQr.sessionCreate(payload, meId), meId)
+        val unit = v2.outbox.startSession(JoinQr.sessionCreate(payload, meId), meId)
         v2.requestSync()
-        onJoined(payload.clientKey)
+        onJoined(unit.clientKey)
     }
 
     fun fromBitmap(bitmap: Bitmap?) {

@@ -645,6 +645,10 @@ object QuestionnaireCopy {
         "session.removeArtisan" to "Remove an artisan",
         "session.deleteBody" to "This can't be undone.",
         "session.mergeBody" to "Its takes and answers move into the session you pick. This can't be undone.",
+        "leave.recordingTitle" to "Stop the recording?",
+        "leave.recordingBody" to "What you have recorded is kept either way. If it goes on, you can stop it here or in the notification.",
+        "leave.recordOn" to "Leave and record on",
+        "leave.stopRecording" to "Stop and leave",
         "session.mergeSendFirst" to "Send this session's takes and answers first, then merge.",
         "session.deleteSendFirst" to "Send this session's takes and answers first, then delete.",
         "session.discardWaiting" to "A take you discarded is also waiting to clear from the server. It is in the uploads.",
@@ -828,6 +832,9 @@ object QuestionnaireCopy {
     fun p2FirstTake(name: String, targetCode: String) = t("firstTakeFor", "name" to name, "target" to targetCode)
 
     fun alsoRecorded(date: LocalDate) = t("alsoRecordedOn", "date" to day(date))
+
+    fun heldForAnotherAccount(count: Int): String =
+        "${if (count == 1) "1 entry" else "$count entries"} captured on this phone by another account. Sign in as them to send ${if (count == 1) "it" else "them"} — nothing has been deleted."
 
     fun p3Title(label: String) = t("p3Title", "target" to label)
     fun p3Body(elapsedMs: Long) = t("p3Body", "duration" to elapsed(elapsedMs))

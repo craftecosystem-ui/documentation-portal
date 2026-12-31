@@ -277,7 +277,7 @@ fun SessionWorkspace(
             v2.coverage.apply(qid, workshopId, v2.api.snapshot(qid, workshopId, since), delta = since != null)
         }
         snapshotTakes = v2.coverage.get(qid, workshopId)?.snapshot?.takes.orEmpty()
-        overlay = CoverageCache.overlayFrom(v2.outbox.units(), qid)
+        overlay = CoverageCache.overlayFrom(v2.outbox.unitsOf(meId), qid)
     }
 
     fun withUnit(work: suspend (key: String) -> Unit) {
@@ -318,7 +318,7 @@ fun SessionWorkspace(
         if (UploadBatches.landed(before, fresh).isEmpty()) return@LaunchedEffect
         val sessionId = fresh.sessionId ?: detail?.id ?: return@LaunchedEffect
         attempt { v2.api.session(sessionId) }.onSuccess { detail = it }
-        overlay = CoverageCache.overlayFrom(v2.outbox.units(), fresh.questionnaireId)
+        overlay = CoverageCache.overlayFrom(v2.outbox.unitsOf(meId), fresh.questionnaireId)
     }
     LaunchedEffect(revealKey) {
         if (revealKey == null) return@LaunchedEffect
@@ -337,11 +337,7 @@ fun SessionWorkspace(
         if (state is RecordingService.State.Finished) { delay(600); reload() }
     }
     DisposableEffect(clientKey) {
-        onDispose {
-            val s = RecordingService.state.value
-            if (s is RecordingService.State.Recording && s.draft.sessionKey == clientKey) RecordingService.stop(context, "leave")
-            v2.requestSync()
-        }
+        onDispose { v2.requestSync() }
     }
 
     val frozen = remember(unit) {
@@ -407,7 +403,7 @@ fun SessionWorkspace(
     val awaitingDetail = !detailSettled && detail == null
     val headerSubline = listOfNotNull(crafts.joinToString(", ").ifBlank { null }, language?.ifBlank { null }, sessionDay?.let { QuestionnaireCopy.dayOrToday(it) }).joinToString(" · ")
     val joinQr = detail?.joinQr ?: unit?.let { u ->
-        frozen?.let { f -> JoinQr.encode(JoinQrPayload(clientKey = u.clientKey, questionnaireId = u.questionnaireId, workshopId = u.workshopId, sessionDate = f.sessionDate, participants = QSubjects.artisans(participantIds))) }
+        frozen?.let { f -> JoinQr.encode(JoinQrPayload(clientKey = u.session, questionnaireId = u.questionnaireId, workshopId = u.workshopId, sessionDate = f.sessionDate, participants = QSubjects.artisans(participantIds))) }
     }
     val pendingCount = unit?.uploadingClips?.size ?: 0
     val leaveCounts = LeaveCounts.of(unit, (recorderState as? RecordingService.State.Recording)?.draft?.sessionKey == clientKey)
@@ -469,7 +465,7 @@ fun SessionWorkspace(
                     targets = req.targets, subjects = subjects, label = req.label,
                     contentType = picked.mime, extension = picked.ext, continuationOfId = continuationOf, replacesRecordingId = replaces,
                     ackedRecordingIds = acked, finished = true, m4aPath = picked.path, durationMs = picked.durationMs,
-                    sha256 = picked.sha256, sizeBytes = picked.size, spokenLanguage = spoken.value
+                    sha256 = picked.sha256, sizeBytes = picked.size, spokenLanguage = spoken.value, recordedBy = meId
                 )
             }
             SpokenLanguageMemory.remember(context, spoken.value)
@@ -491,7 +487,7 @@ fun SessionWorkspace(
                 deviceCapturedAt = Instant.now().toString(), clockOffsetMs = ClientClock.offsetMs(), clockOffsetMeasuredAt = ClientClock.measuredAt(),
                 capturedAtSource = ClientClock.captureSource(), targets = req.targets, subjects = subjects,
                 label = req.label, continuationOfId = continuationOf, replacesRecordingId = replaces, ackedRecordingIds = acked,
-                spokenLanguage = spoken.value
+                spokenLanguage = spoken.value, recordedBy = meId
             )
             SpokenLanguageMemory.remember(context, spoken.value)
             RecordingDrafts.write(v2.filesDir, draft)
@@ -509,7 +505,7 @@ fun SessionWorkspace(
             val request = QCoverageCheckRequest(u.questionnaireId, ids, listOf(req.target), u.sessionId, null)
             val online: QCoverageCheckResponse? = withTimeoutOrNull(4_000) { attempt { v2.api.coverageCheck(request) }.getOrNull() }
             val response = online ?: v2.coverage.check(
-                request, u.workshopId, CoverageCache.overlayFrom(v2.outbox.units(), u.questionnaireId),
+                request, u.workshopId, CoverageCache.overlayFrom(v2.outbox.unitsOf(meId), u.questionnaireId),
                 CoverageCache.CheckContext(
                     sessionId = u.sessionId, sessionKey = u.clientKey, purpose = frozen?.purpose ?: "FIRST_SITTING",
                     rosterCount = roster.size, myUserId = meId,
@@ -1319,10 +1315,17 @@ fun SessionWorkspace(
             onDismiss = { discard = null }
         )
     }
-    if (leaving) LeaveSessionPrompt(leaveCounts.uploading, onStay = { leaving = false }, failed = leaveCounts.failed) {
+    if (leaving && leaveCounts.recording) LeaveRecordingPrompt(
+        onStay = { leaving = false },
+        onRecordOn = { leaving = false; onBack() },
+        onStop = {
+            leaving = false
+            RecordingService.stop(context, "leave")
+            onBack()
+        }
+    )
+    else if (leaving) LeaveSessionPrompt(leaveCounts.uploading, onStay = { leaving = false }, failed = leaveCounts.failed) {
         leaving = false
-        val s = RecordingService.state.value
-        if (s is RecordingService.State.Recording && s.draft.sessionKey == clientKey) RecordingService.stop(context, "leave")
         onBack()
     }
 }

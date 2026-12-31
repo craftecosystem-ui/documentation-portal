@@ -32,7 +32,8 @@ data class RecordingDraft(
     val sha256: String? = null,
     val sizeBytes: Long = 0,
     val queued: Boolean = false,
-    val spokenLanguage: String? = null
+    val spokenLanguage: String? = null,
+    val recordedBy: String? = null
 )
 
 object RecordingDrafts {
