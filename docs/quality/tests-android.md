@@ -255,7 +255,7 @@ Paths are under `android/app/src/test/java/com/fieldrepository/app/`.
 - `questionnaire/ui/ReadViewRulesTest.kt` (5 to 1, K5): Kept approve held back until the session can be approved (admin approve failure path); dropped history, event and status wording
 - `questionnaire/ui/SessionStaleRetryTest.kt` (7 to 3, K2): Kept stale-save merge without overwriting the server, same-field conflict sends nothing, other errors surface; dropped variants
 - `questionnaire/ui/SessionV2FeaturesTest.kt` (8 to 4, K2): Kept edit patch, editing a queued create, CSV name traversal strip and CSV route; dropped menu, counts and a duplicate of ApiClientEncodingTest
-- `questionnaire/ui/StartSheetRulesTest.kt` (10 to 2, K3): Kept safe config defaults when the server is silent and the per-portal workshop field in the create body; dropped start sheet UI rules
+- `questionnaire/ui/StartSheetRulesTest.kt` (10 to 2, K3): Kept safe config defaults when the server is silent and the per-portal workshop field in the create body; dropped start sheet UI rules. Six now: a workshop's place, state and district go with it, an address chosen by hand is saved with the place when there are no coordinates, and a start that cannot be pressed says what is missing
 - `questionnaire/ui/UploadFeedbackModelsTest.kt` (10 to 1, K1): Kept who may change a take's sections (server flag, uploader, admin); dropped upload feedback UI and the older-server role variant
 - `recording/MicLockTest.kt` (3 to 1, K5): Kept one recorder holding the microphone; dropped failure-cause wording
 - `recording/RecordingRulesTest.kt` (5 to 4, K2): Kept take target/roster, PRESENT-not-removed, phone hash equals server hash, admin-only replace; recovery duplicate of RecoveryScannerTest

@@ -146,10 +146,33 @@ data class StartForm(
         )
     }
 
+    val missing: String? get() = when {
+        questionnaireId.isBlank() -> "start.missingForm"
+        date == null -> "start.missingDate"
+        !canStart -> "start.missingArtisan"
+        else -> null
+    }
+
+    fun placeToSave(workshop: QWorkshopOption?): String {
+        val typed = place.trim()
+        if (location != null) return typed
+        val theirState = (workshop?.state ?: addressFromWorkshop.state).trim()
+        val theirDistrict = (workshop?.district ?: addressFromWorkshop.district).trim()
+        val state = statedPlace.state.trim()
+        val district = statedPlace.district.trim()
+        val repeats = (state.isEmpty() || state.equals(theirState, ignoreCase = true)) &&
+            (district.isEmpty() || district.equals(theirDistrict, ignoreCase = true))
+        val chosen = listOf(statedPlace.village.trim()) +
+            (if (repeats) emptyList() else listOf(district, state)) + statedPlace.pincode.trim()
+        val named = typed.split(",").map { it.trim().lowercase() }.toMutableSet()
+        val added = chosen.filter { it.isNotEmpty() && named.add(it.lowercase()) }
+        return (listOf(typed) + added).filter { it.isNotEmpty() }.joinToString(", ").take(SESSION_PLACE_MAX)
+    }
+
     fun titlePreview(workshop: QWorkshopOption?, artisans: Map<String, QArtisanOption>, meName: String?): String = Naming.sessionTitle(
         Naming.SessionFields(
             sessionDate = date,
-            place = place.ifBlank { null },
+            place = placeToSave(workshop).ifBlank { null },
             workshopDistrict = workshop?.district ?: workshop?.place,
             workshopCraft = workshop?.craft,
             participantCrafts = artisanIds.map { artisans[it]?.craft },
@@ -158,7 +181,7 @@ data class StartForm(
         )
     )
 
-    fun toCreate(clientKey: String, me: String?, now: Instant): QSessionCreate = QSessionCreate(
+    fun toCreate(clientKey: String, me: String?, now: Instant, workshop: QWorkshopOption? = null): QSessionCreate = QSessionCreate(
         clientKey = clientKey,
         questionnaireId = questionnaireId,
         workshopId = workshopId.ifBlank { null }.takeUnless { QuestionnairePortal.FILES_UNDER_DESIGN_WORKSHOP },
@@ -166,7 +189,7 @@ data class StartForm(
         sessionDate = date!!.toString(),
         startedAt = now.toString(),
         purpose = purpose,
-        place = place.ifBlank { null },
+        place = placeToSave(workshop).ifBlank { null },
         languageCode = languageCode.ifBlank { null },
         languageOther = languageOther.ifBlank { null }?.takeIf { languageCode == "other" },
         note = note.trim().take(80).ifBlank { null },
@@ -420,6 +443,19 @@ fun SessionStartSheet(
         onDismiss()
     }
 
+    val sheet = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+    var leaving by remember { mutableStateOf(false) }
+
+    fun leave() {
+        if (restored || registered.isNotEmpty() || form.begun(prefillArtisanIds, LocalDate.now(Naming.IST), workshop?.place, deviceAddress)) leaving = true else dismiss()
+    }
+
+    fun keepDraft() {
+        val ownIds = registered.map { it.first }
+        stored?.save(StoredStart(Instant.now().toString(), form.copy(artisanIds = form.artisanIds.filterNot { it in ownIds }), formTouched))
+        onDismiss()
+    }
+
     fun startOver() {
         stored?.clear()
         restored = false
@@ -439,7 +475,7 @@ fun SessionStartSheet(
                 id to QuestionnairePortal.artisanCreateJson(a, form.workshopId)
             }
             attempt {
-                v2.outbox.startSession(form.toCreate(key, meId, Instant.now()), meId, localArtisans = locals, guestIds = form.guests.map { it.localId })
+                v2.outbox.startSession(form.toCreate(key, meId, Instant.now(), workshop), meId, localArtisans = locals, guestIds = form.guests.map { it.localId })
             }
                 .onSuccess {
                     registered.filter { (id, _) -> id in form.artisanIds }.forEach { (id, a) -> v2.rememberLocalArtisan(id, a.name.trim()) }
@@ -451,7 +487,7 @@ fun SessionStartSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = ::dismiss, sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))) {
+    ModalBottomSheet(onDismissRequest = ::leave, sheetState = sheet) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -634,9 +670,26 @@ fun SessionStartSheet(
                             }
                         }) { Text(QuestionnaireCopy.s("start.submit")) }
                     }
+                    form.missing?.let {
+                        Text(QuestionnaireCopy.s(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted, modifier = Modifier.testTag("q-start-missing"))
+                    }
                 }
             }
         }
+    }
+
+    if (leaving) {
+        val stay = { leaving = false; scope.launch { sheet.show() }; Unit }
+        QuestionnairePrompt(
+            title = QuestionnaireCopy.s("start.leaveTitle"),
+            body = QuestionnaireCopy.s("start.leaveBody"),
+            buttons = listOf(
+                PromptButton(QuestionnaireCopy.s("p13.discard"), onClick = ::dismiss),
+                PromptButton(QuestionnaireCopy.s("start.keepDraft"), onClick = ::keepDraft),
+                PromptButton(QuestionnaireCopy.s("start.keepEditing"), primary = true, onClick = stay)
+            ),
+            onDismiss = stay
+        )
     }
 
     if (registering) RegisterArtisanDialog(onDismiss = { registering = false }) { artisan ->

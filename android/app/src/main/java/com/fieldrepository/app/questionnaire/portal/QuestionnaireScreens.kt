@@ -25,6 +25,7 @@ import com.fieldrepository.app.forms.FormsNav
 import com.fieldrepository.app.forms.FormsV2
 import com.fieldrepository.app.forms.FormsTab
 import com.fieldrepository.app.questionnaire.data.QArtisanOption
+import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
 import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
 import com.fieldrepository.app.questionnaire.ui.ArtisanQuestionnaireRecord
 import com.fieldrepository.app.questionnaire.ui.QuestionnaireHome
@@ -118,5 +119,5 @@ fun LocationRequest.session(): QSessionLocation = QSessionLocation(
 
 fun sessionLocationCard(repository: FieldRepository): SessionLocationCard = { value, editing, kept, onChange ->
     val stated = remember(kept) { StatedPlaceState(kept) }
-    LocationFieldsSection(repository = repository, value = value?.request(), onChange = { onChange(it?.session()) }, required = false, isEdit = editing, heading = "Session location", stated = stated)
+    LocationFieldsSection(repository = repository, value = value?.request(), onChange = { onChange(it?.session()) }, required = false, isEdit = editing, heading = "Session location", withoutLocation = QuestionnaireCopy.s(if (editing) "session.addressNeedsLocation" else "start.addressWithoutLocation"), stated = stated)
 }

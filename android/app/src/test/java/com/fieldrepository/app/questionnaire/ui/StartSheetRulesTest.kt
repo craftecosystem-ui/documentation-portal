@@ -74,4 +74,27 @@ class StartSheetRulesTest {
         assertEquals(kachchh, StartForm(statedPlace = device).withWorkshop(bhuj, device).statedPlace)
         assertEquals("a chosen address is no device address", device, StartForm(statedPlace = device).withWorkshop(bhuj).statedPlace)
     }
+
+    @Test
+    fun anAddressChosenByHandIsSavedWithThePlaceWhenThereAreNoCoordinates() {
+        val alpha = QWorkshopOption(id = "w1", title = "Alpha Visit", place = "Alphapur", district = "Kachchh", state = "Gujarat")
+        val beta = QWorkshopOption(id = "w2", title = "Beta Visit", place = "Betapur", district = "Dharwad", state = "Karnataka")
+        fun placeOf(form: StartForm, workshop: QWorkshopOption? = null) =
+            form.copy(questionnaireId = "f1", artisanIds = listOf("a1")).toCreate("k", null, Instant.EPOCH, workshop).place
+        val byHand = StatedPlace(state = "Gujarat", district = "Kachchh", village = "Nirona")
+        assertEquals("Nirona, Kachchh, Gujarat", placeOf(StartForm(statedPlace = byHand)))
+        assertEquals("nirona, Kachchh, Gujarat, 370465", placeOf(StartForm(place = "nirona", statedPlace = byHand.copy(pincode = "370465"))))
+        assertEquals("Nirona", placeOf(StartForm(place = "Nirona", statedPlace = byHand, location = QSessionLocation(latitude = 23.4, longitude = 69.5, state = "Gujarat"))))
+        assertEquals("Alphapur", placeOf(StartForm().withWorkshop(alpha), alpha))
+        assertEquals("Alphapur", placeOf(StartForm().withWorkshop(alpha)))
+        assertEquals("Betapur, Kachchh, Gujarat", placeOf(StartForm(statedPlace = byHand.copy(village = "")).withWorkshop(beta), beta))
+        assertEquals("Alphapur", placeOf(StartForm(statedPlace = byHand.copy(village = "")).withWorkshop(alpha), alpha))
+    }
+
+    @Test
+    fun aStartThatCannotBePressedSaysWhatIsMissing() {
+        assertEquals("start.missingForm", StartForm().missing)
+        assertEquals("start.missingArtisan", StartForm(questionnaireId = "f1").missing)
+        assertNull(StartForm(questionnaireId = "f1", artisanIds = listOf("a1")).missing)
+    }
 }

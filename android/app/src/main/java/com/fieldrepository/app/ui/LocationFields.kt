@@ -422,6 +422,7 @@ internal fun LocationFieldsSection(
     onVillageChange: ((String) -> Unit)? = null,
     onMessage: (String) -> Unit = {},
     heading: String = ARTISAN_LOCATION_HEADING,
+    withoutLocation: String = "Add a location below — the address saves with it.",
     inherit: InheritedPlace? = null,
     stated: StatedPlaceState = remember { StatedPlaceState() }
 ) {
@@ -883,7 +884,7 @@ internal fun LocationFieldsSection(
         if (value == null && !place.isEmpty) {
             GroupNotice(
                 warn = true,
-                text = "Add a location below — the address saves with it."
+                text = withoutLocation
             )
         }
 
