@@ -2,7 +2,7 @@
 
 import { Link as LinkIcon } from "lucide-react";
 
-import { AddressMismatch } from "@/components/questionnaire/AddressMismatch";
+import { AddressMismatch, AddressWatch, type AddressHere } from "@/components/questionnaire/AddressMismatch";
 import { LocationFields, type LocationInitialValues } from "@/components/forms/LocationFields";
 import { locationFromForm } from "@/lib/forms";
 import type { SessionLocation } from "@/lib/questionnaire/api";
@@ -40,7 +40,7 @@ export function locationInitial(location: SessionLocation | null | undefined): L
   };
 }
 
-export function placeFromLocation(place: string, location: SessionLocation | null): string {
+export function placeFromLocation(place: string, location: Pick<SessionLocation, "village" | "district" | "state"> | null): string {
   const typed = place.trim();
   if (typed || !location) return typed;
   return [location.village, location.district, location.state].filter((part) => part && String(part).trim()).slice(0, 2).join(", ").slice(0, PLACE_MAX);
@@ -61,7 +61,8 @@ export function SessionPlaceField({
   disabled,
   onDirty,
   provenance = null,
-  workshop = null
+  workshop = null,
+  onAddress
 }: {
   id: string;
   place: string;
@@ -72,6 +73,7 @@ export function SessionPlaceField({
   onDirty?: () => void;
   provenance?: string | null;
   workshop?: PortalWorkshop | null;
+  onAddress?: (here: AddressHere) => void;
 }) {
   return (
     <div className="grid min-w-0 gap-3" data-session-place>
@@ -101,7 +103,12 @@ export function SessionPlaceField({
         required={false}
         subjectLabel="this session"
         onDirty={onDirty}
-        addressNote={workshop ? (here, take) => <AddressMismatch here={here} workshop={workshop} onTake={take} /> : undefined}
+        addressNote={(here, take) => (
+          <>
+            {onAddress ? <AddressWatch here={here} onAddress={onAddress} /> : null}
+            {workshop ? <AddressMismatch here={here} workshop={workshop} onTake={take} /> : null}
+          </>
+        )}
         {...workshopAddress(workshop)}
       />
     </div>

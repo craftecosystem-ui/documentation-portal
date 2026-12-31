@@ -8,6 +8,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { ConsentQuestion } from "@/components/questionnaire/ConsentQuestion";
 import { loadInstrumentQuestions } from "@/components/questionnaire/instrumentQuestions";
 import { PromptDialog } from "@/components/questionnaire/Prompts";
+import { addressMismatch, workshopTown, type AddressHere } from "@/components/questionnaire/AddressMismatch";
 import { placeFromLocation, SessionPlaceField, sessionLocationFromForm } from "@/components/questionnaire/SessionPlaceField";
 import { enqueueUnit, onSessionLanded, useSessionQueue } from "@/components/questionnaire/useSessionQueue";
 import { SearchInput } from "@/components/SearchInput";
@@ -152,10 +153,6 @@ export function sessionCreateBody(form: StartSheetState, clientKey: string, now 
 
 export type Provenance = { questionnaire: boolean; place: boolean; crafts: string | null; spoken: string | null };
 
-export function workshopPlace(workshop: Pick<PortalWorkshop, "locality" | "district"> | null | undefined): string {
-  return (workshop?.locality ?? "").trim() || (workshop?.district ?? "").trim();
-}
-
 const BOUND_REASONS = new Set(["PRIMARY_BINDING", "ONLY_BINDING"]);
 
 export function provenanceOf(input: {
@@ -284,6 +281,8 @@ export function SessionStartSheet({
   const [questionnaireTouched, setQuestionnaireTouched] = useState(Boolean(initialQuestionnaireId));
   const [placeAuto, setPlaceAuto] = useState<string | null>(null);
   const placeAutoRef = useRef<string | null>(null);
+  const placeByHand = useRef(false);
+  const [addressHere, setAddressHere] = useState<AddressHere | null>(null);
   const [adding, setAdding] = useState<null | "artisan" | "guest">(null);
 
   const set = <K extends keyof StartSheetState>(key: K, value: StartSheetState[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -489,17 +488,20 @@ export function SessionStartSheet({
   const settling = slotsLoading || !settled;
 
   const workshop = workshops.find((w) => w.id === form.workshopId) ?? null;
-  const autoPlace = workshopPlace(workshop);
+  const elsewhere = addressHere && addressMismatch(addressHere, workshop) ? addressHere : null;
+  const autoPlace = elsewhere ? "" : workshopTown(workshop);
+  const placeShown = form.place.trim() || placeFromLocation("", elsewhere);
   useEffect(() => {
     const previous = placeAutoRef.current;
+    const byHand = placeByHand.current;
     placeAutoRef.current = autoPlace || null;
     setPlaceAuto(autoPlace || null);
-    setForm((f) => (f.place.trim() && f.place !== previous ? f : f.place === autoPlace ? f : { ...f, place: autoPlace }));
+    setForm((f) => (f.place.trim() && (byHand || f.place !== previous) ? f : f.place === autoPlace ? f : { ...f, place: autoPlace }));
   }, [autoPlace]);
   const chosen = form.artisanIds.map((id) => artisans.find((a) => a.id === id)).filter((a): a is Artisan => Boolean(a));
   const preview = useMemo(
-    () => sessionTitle(titlePreviewInput({ sessionDate: form.sessionDate, place: form.place, workshop, artisans: chosen })),
-    [form.sessionDate, form.place, workshop, chosen]
+    () => sessionTitle(titlePreviewInput({ sessionDate: form.sessionDate, place: placeShown, workshop, artisans: chosen })),
+    [form.sessionDate, placeShown, workshop, chosen]
   );
 
   const workshopOptions = [{ value: FIELD_VISIT, label: NO_WORKSHOP_LABEL }, ...workshops.map((w) => ({ value: w.id, label: w.title }))];
@@ -770,7 +772,17 @@ export function SessionStartSheet({
           ) : null}
         </div>
 
-        <SessionPlaceField id={ids.place} place={form.place} onPlace={(v) => set("place", v)} provenance={provenance.place ? qs("fromThisWorkshop") : null} workshop={workshop} />
+        <SessionPlaceField
+          id={ids.place}
+          place={form.place}
+          onPlace={(v) => {
+            placeByHand.current = v.trim() !== "";
+            set("place", v);
+          }}
+          provenance={provenance.place ? qs("fromThisWorkshop") : null}
+          workshop={workshop}
+          onAddress={setAddressHere}
+        />
 
         <div className="grid gap-4 md:grid-cols-2">
           <div className="grid gap-1">

@@ -87,7 +87,7 @@ class StartSheetRulesTest {
         assertEquals("Nirona", placeOf(StartForm(place = "Nirona", statedPlace = byHand, location = QSessionLocation(latitude = 23.4, longitude = 69.5, state = "Gujarat"))))
         assertEquals("Alphapur", placeOf(StartForm().withWorkshop(alpha), alpha))
         assertEquals("Alphapur", placeOf(StartForm().withWorkshop(alpha)))
-        assertEquals("Betapur, Kachchh, Gujarat", placeOf(StartForm(statedPlace = byHand.copy(village = "")).withWorkshop(beta), beta))
+        assertEquals("Kachchh, Gujarat", placeOf(StartForm(statedPlace = byHand.copy(village = "")).withWorkshop(beta), beta))
         assertEquals("Alphapur", placeOf(StartForm(statedPlace = byHand.copy(village = "")).withWorkshop(alpha), alpha))
     }
 
@@ -149,5 +149,86 @@ class StartSheetRulesTest {
         assertNull("a kept draft does not ask again", reopened.addressMismatch(alpha))
         assertEquals("another workshop is another question", "Karnataka", kept.withWorkshop(beta).addressMismatch(beta)?.theirState)
         assertEquals("so is another state", "Kerala", kept.copy(statedPlace = StatedPlace(state = "Kerala")).addressMismatch(alpha)?.state)
+    }
+
+    private val alphaVisit = QWorkshopOption(id = "w1", title = "Alpha Visit", place = "Alphapur", district = "Kachchh", state = "Gujarat")
+    private val betaVisit = QWorkshopOption(id = "w2", title = "Beta Visit", place = "Betapur", district = "Dharwad", state = "Karnataka")
+    private val jaipur = StatedPlace(state = "Rajasthan", district = "Jaipur")
+
+    private fun savedPlace(form: StartForm, workshop: QWorkshopOption?): String? =
+        form.copy(questionnaireId = "f1", artisanIds = listOf("a1")).toCreate("k", null, Instant.EPOCH, workshop).place
+
+    private fun titleOf(form: StartForm, workshop: QWorkshopOption?): String =
+        form.copy(date = LocalDate.of(2026, 12, 31)).titlePreview(workshop, emptyMap(), null)
+
+    @Test
+    fun theTownOfAWorkshopNeverStandsBesideTheAddressOfAnotherPlace() {
+        val before = StartForm(statedPlace = jaipur).withWorkshop(alphaVisit)
+        assertEquals("", before.place)
+        assertEquals("Jaipur, Rajasthan", savedPlace(before, alphaVisit))
+        assertTrue(titleOf(before, alphaVisit), "Jaipur-Rajasthan" in titleOf(before, alphaVisit))
+        assertFalse("Alphapur" in titleOf(before, alphaVisit))
+
+        val filled = StartForm().withWorkshop(alphaVisit)
+        assertEquals("Alphapur", filled.place)
+        val after = filled.withWhere(SessionWhere(filled.place, null, jaipur), alphaVisit)
+        assertEquals("", after.place)
+        assertEquals("Alphapur", after.withWhere(SessionWhere(after.place, null, StatedPlace(state = "Gujarat")), alphaVisit).place)
+        val kept = after.copy(addressKept = after.addressMismatch(alphaVisit))
+        assertEquals("Jaipur, Rajasthan", savedPlace(kept, alphaVisit))
+        val taken = kept.withWorkshopAddress(alphaVisit)
+        assertEquals("Alphapur", taken.place)
+        assertEquals("Alphapur", savedPlace(taken, alphaVisit))
+
+        val located = filled.withWhere(SessionWhere(filled.place, QSessionLocation(latitude = 26.8, longitude = 75.5, state = "Rajasthan", district = "Jaipur", village = "Bagru"), StatedPlace()), alphaVisit)
+        assertEquals("Bagru, Jaipur, Rajasthan", savedPlace(located, alphaVisit))
+        assertTrue("Bagru-Jaipur-Rajasthan" in titleOf(located, alphaVisit))
+
+        assertEquals("another workshop does not bring its town either", "", after.withWorkshop(betaVisit).place)
+        val fits = QWorkshopOption(id = "w4", title = "Bagru Visit", place = "Bagru", district = "Jaipur", state = "Rajasthan")
+        assertEquals("one that fits does", "Bagru", after.withWorkshop(fits).place)
+    }
+
+    @Test
+    fun aTypedTownIsNeverTouched() {
+        val typed = StartForm(statedPlace = jaipur).let { it.withWhere(SessionWhere("Alphapur", null, jaipur), null) }
+        assertEquals("Alphapur", typed.withWorkshop(alphaVisit).place)
+        assertEquals("Alphapur, Jaipur, Rajasthan", savedPlace(typed.withWorkshop(alphaVisit), alphaVisit))
+        assertEquals("Alphapur", typed.withWorkshop(betaVisit).withWorkshopAddress(betaVisit).place)
+        val retyped = StartForm(statedPlace = jaipur).withWorkshop(alphaVisit).withWhere(SessionWhere("Alphapur", null, jaipur), alphaVisit)
+        assertEquals("Alphapur", retyped.place)
+        val cleared = StartForm().withWorkshop(alphaVisit).withWhere(SessionWhere("", null, StatedPlace(state = "Gujarat", district = "Kachchh")), alphaVisit)
+        assertEquals("a cleared box is not filled under the finger", "", cleared.place)
+        assertEquals("Betapur", cleared.withWorkshop(betaVisit).place)
+    }
+
+    @Test
+    fun aDraftOpenedAgainFollowsTheSameRule() {
+        val now = Instant.parse("2026-12-31T08:00:00Z")
+        fun opened(form: StartForm): StartForm {
+            val text = QuestionnairePortal.json.encodeToString(StoredStart.serializer(), StoredStart(now.toString(), form.copy(date = LocalDate.of(2026, 12, 31))))
+            return QuestionnairePortal.json.decodeFromString(StoredStart.serializer(), text).reopened(now).withTownOf(alphaVisit)
+        }
+        val mixed = StartForm(workshopId = "w1", place = "Alphapur", placeFromWorkshop = "Alphapur", statedPlace = jaipur)
+        assertEquals("a draft kept with the mixture loses it", "Jaipur, Rajasthan", savedPlace(opened(mixed), alphaVisit))
+        val out = StartForm(statedPlace = jaipur).withWorkshop(alphaVisit)
+        assertEquals("", opened(out).place)
+        assertEquals("Alphapur", opened(out).withWorkshopAddress(alphaVisit).place)
+        val typed = out.withWhere(SessionWhere("Alphapur", null, jaipur), alphaVisit)
+        assertEquals("Alphapur", opened(typed).place)
+    }
+
+    @Test
+    fun anEditedAddressTakesTheTownOfTheWorkshopWithIt() {
+        val kachchh = QSessionLocation(latitude = 23.2, longitude = 69.6, state = "Gujarat", district = "Kachchh")
+        val rajasthan = kachchh.copy(state = "Rajasthan", district = "Jaipur")
+        val saved = SessionEdit.of("2026-12-31", null, "Alphapur", null, null, null, kachchh)
+        assertEquals("", placeAfterEdit(saved, rajasthan, alphaVisit))
+        assertEquals("Jaipur, Rajasthan", rajasthan.addressLine())
+        assertEquals("Alphapur", placeAfterEdit(saved, kachchh, alphaVisit))
+        assertEquals("Alphapur", placeAfterEdit(saved, null, alphaVisit))
+        assertEquals("Alphapur", placeAfterEdit(saved, rajasthan, null))
+        assertEquals("Bhuj", placeAfterEdit(saved.copy(place = "Bhuj"), rajasthan, alphaVisit))
+        assertEquals("what was saved so is not changed by another edit", "Alphapur", placeAfterEdit(saved.copy(location = rajasthan), rajasthan, alphaVisit))
     }
 }

@@ -84,6 +84,26 @@ class SpeechHeardTest {
     }
 
     @Test
+    fun speechAfterTheLastWrittenWordIsSaidAndTheTextStays() {
+        val leadIn = speechLeadIn().size / SPEECH_SAMPLE_RATE.toDouble()
+        fun seconds(count: Double, level: Float) = List((count * 10).toInt()) { FloatArray(SPEECH_SAMPLE_RATE / 10) { level } }
+        val words = (0 until 10).map { SpokenWord("शब्द", it / 2.0 + leadIn, it / 2.0 + 0.5 + leadIn, false) }
+        val text = "शब्द शब्द"
+        fun hear(vararg after: List<FloatArray>) =
+            speechHeard(seconds(5.0, 0.1f) + after.toList().flatten(), SpeechReading(text, words = words)) { error("The text was read again.") }
+
+        val missing = SpeechHeard.Words(text, SpeechDoubt.LITTLE_WRITTEN)
+        assertEquals("The words end at 5 seconds and the speech at 12.", missing, hear(seconds(7.0, 0.1f)))
+        assertEquals("After a pause.", missing, hear(seconds(3.0, 0.001f), seconds(4.0, 0.08f)))
+        assertEquals("A pause in the lost part hid it.", missing, hear(seconds(1.2, 0.1f), seconds(2.0, 0.001f), seconds(1.2, 0.1f)))
+
+        val whole = SpeechHeard.Words(text)
+        assertEquals(whole, hear())
+        assertEquals("A breath or a knock at the end is no speech.", whole, hear(seconds(1.5, 0.1f)))
+        assertEquals("A quiet room is no speech.", whole, hear(seconds(30.0, 0.04f)))
+    }
+
+    @Test
     fun aSavedDictationIsNamedAsEveryOtherFile() {
         val name = speechRecordingName(Instant.parse("2026-12-30T22:42:00Z"))
         assertTrue(name, name.endsWith("_2026-12-31_0412_Dictation_Recording.wav"))

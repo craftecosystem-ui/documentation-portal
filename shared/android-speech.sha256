@@ -1,7 +1,7 @@
 19a1f116e45a61958737bea32100aaca7bd85d57a6b7356d32aee6b910cd3ab8  NOTICE
 231e16aa0654cb59a296ae734b4968ea28a13add648dc4a62b6614079e30153b  android/app/src/androidTest/java/<pkg>/speech/SpeechOnDeviceTest.kt
 31cd182f680583e7d76d0536ebee7af28e0bfb31069ff62ec183a6382774fb93  android/app/src/main/java/<pkg>/speech/SpeechChoice.kt
-b4d6f12ab556e631824bf8a3ff28c06ba20ed1f4ef225acf2bf70a503eb42ffe  android/app/src/main/java/<pkg>/speech/SpeechHeard.kt
+56a1646cc169b93b77364f272820d0322dfbbe937e17e7472cb098a1ef00be51  android/app/src/main/java/<pkg>/speech/SpeechHeard.kt
 493813c4cbcdc360a294fae08e32f54a881a6f05dc35becea9a64af060ad15ee  android/app/src/main/java/<pkg>/speech/SpeechKept.kt
 8da0e8a65ae4299d8c4372524fad677155ea4514075adf49c28e96dd68b65d3b  android/app/src/main/java/<pkg>/speech/SpeechLanguages.kt
 a20f62c432eedf47f660e03d56e0a991374141c788df1d7c3dc9d7523be07bf2  android/app/src/main/java/<pkg>/speech/SpeechPackFetch.kt
@@ -13,7 +13,7 @@ e1e554c04a5f6665547002516bd2e961f48d504152bf8d93140a888fc43240cd  android/app/sr
 f640b00b68181461c775c2b2409983820c8ef5163cbf75a21007ec221bedfeb9  android/app/src/main/java/<pkg>/speech/SpeechShelf.kt
 8b346a9fcc7e21b998fe40f1526d152f0b594f5642ff5e7b3ece7aa69d500b40  android/app/src/main/java/<pkg>/speech/SpeechUnheardDialog.kt
 e104928abb461a4c0b44cdc2dd25d22df4d2340abc3afeaf5367b41d114cac8d  android/app/src/main/java/<pkg>/speech/SpeechWriteDown.kt
-44af01b352e441100d8d7cf9f3732b382a1485b6342e37b331cd60897ce1c210  android/app/src/test/java/<pkg>/speech/SpeechHeardTest.kt
+28be756944f65ec2316aca6bfd2dab73362dbb286edfbf27d59dd0557409fd4d  android/app/src/test/java/<pkg>/speech/SpeechHeardTest.kt
 ae2eed08217541365d35def1a8fce2ac791c1ddabce39fa65fbed00c7fe0b2ce  android/app/src/test/java/<pkg>/speech/SpeechPackStoreTest.kt
 12ef8ada812cc3b67d9ded4a9b258433f9d248b92acd5ea1c6a5de3f6a9ef723  android/app/src/test/java/<pkg>/speech/SpeechPacksTest.kt
 81e3f99389db09d72dda1bf3a0b83016d6ef805e0df026fda922248e55fcef1d  android/speech-engine/measure/fetch_clips.py

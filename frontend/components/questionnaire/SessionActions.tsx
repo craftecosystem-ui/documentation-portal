@@ -7,6 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useAdminView } from "@/components/AdminViewProvider";
 import { FieldDialog } from "@/components/dialogs/FieldDialog";
+import { placeAfterEdit, type AddressHere } from "@/components/questionnaire/AddressMismatch";
 import { locationChanged, placeFromLocation, SessionPlaceField, sessionLocationFromForm } from "@/components/questionnaire/SessionPlaceField";
 import { deleteSessionAfterDiscards } from "@/components/questionnaire/useSessionQueue";
 import { SpokenLanguagePicker, type SpokenLanguageChoice } from "@/components/transcript/SpokenLanguagePicker";
@@ -20,7 +21,8 @@ import { listResource } from "@/lib/api";
 import { contractError, questionnaireApi, type RecordBy, type Respondent, type Session, type SessionLocation } from "@/lib/questionnaire/api";
 import { qs, type QsKey } from "@/lib/questionnaire/qs";
 import { encodeQr, qrSvgPath } from "@/lib/qrEncode";
-import { searchPeople } from "@/lib/questionnairePortal";
+import { readStartLists } from "@/lib/questionnaire/startSheetCache";
+import { listWorkshops, searchPeople, type PortalWorkshop } from "@/lib/questionnairePortal";
 import type { Artisan } from "@/lib/types";
 
 type Panel = null | "researcher" | "guest" | "edit" | "continue" | "merge" | "delete" | "join" | "removeArtisan" | { register: Respondent } | { editGuest: Respondent };
@@ -617,7 +619,24 @@ function EditSession({
 }) {
   const placeId = useId();
   const formRef = useRef<HTMLFormElement | null>(null);
-  const [place, setPlace] = useState(session.place ?? "");
+  const [typedPlace, setTypedPlace] = useState<string | null>(null);
+  const [addressHere, setAddressHere] = useState<AddressHere | null>(null);
+  const [workshop, setWorkshop] = useState<PortalWorkshop | null>(null);
+  const workshopId = session.workshop?.id ?? session.designWorkshopId;
+  useEffect(() => {
+    if (!workshopId) return;
+    let cancelled = false;
+    void listWorkshops()
+      .catch(() => readStartLists().workshops)
+      .then((items) => {
+        if (!cancelled) setWorkshop(items.find((w) => w.id === workshopId) ?? null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workshopId]);
+  const savedAddress = { state: session.location?.state ?? "", district: session.location?.district ?? "" };
+  const place = typedPlace ?? placeAfterEdit(session.place ?? "", savedAddress, addressHere, workshop);
   const [crafts, setCrafts] = useState<string[]>(session.crafts ?? []);
   const fromArtisans = (session.crafts ?? []).filter((c) => !(session.craftsByHand ?? []).includes(c));
   const [note, setNote] = useState(session.note ?? "");
@@ -627,7 +646,7 @@ function EditSession({
       <div className="grid gap-3">
         <CalendarField label={qs("fieldDate")} value={date} onChange={setDate} clearable={false} required />
         <form ref={formRef} className="grid gap-3" onSubmit={(event) => event.preventDefault()}>
-          <SessionPlaceField id={placeId} place={place} onPlace={setPlace} saved={session.location ?? null} editing disabled={busy} />
+          <SessionPlaceField id={placeId} place={place} onPlace={setTypedPlace} saved={session.location ?? null} editing disabled={busy} onAddress={setAddressHere} />
         </form>
         <div className="grid gap-1 text-sm" data-session-crafts-field>
           <span className="field-label">{qs("fieldCrafts")}</span>

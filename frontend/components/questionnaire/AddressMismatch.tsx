@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { qs } from "@/lib/questionnaire/qs";
 import type { PortalWorkshop } from "@/lib/questionnairePortal";
 
 export type StateAndDistrict = { state: string; district: string };
+export type AddressHere = StateAndDistrict & { village: string };
 
 function unlike(mine: string, theirs: string): boolean {
   return mine !== "" && theirs !== "" && mine.toLowerCase() !== theirs.toLowerCase();
@@ -25,6 +26,25 @@ export function addressMismatch(here: StateAndDistrict, workshop: PortalWorkshop
     sentence: qs("addressDiffers", { here: line(mine), workshop: workshop.title.trim(), there: line(theirs) }),
     theirs
   };
+}
+
+export function workshopTown(workshop: Pick<PortalWorkshop, "locality" | "district"> | null | undefined): string {
+  return (workshop?.locality ?? "").trim() || (workshop?.district ?? "").trim();
+}
+
+export function placeAfterEdit(saved: string, before: StateAndDistrict, now: StateAndDistrict | null, workshop: PortalWorkshop | null): string {
+  const town = workshopTown(workshop);
+  if (!town || saved.trim() !== town || !now) return saved;
+  if (now.state.trim() === before.state.trim() && now.district.trim() === before.district.trim()) return saved;
+  return addressMismatch(now, workshop) ? "" : saved;
+}
+
+export function AddressWatch({ here, onAddress }: { here: AddressHere; onAddress: (here: AddressHere) => void }) {
+  const { state, district, village } = here;
+  useEffect(() => {
+    onAddress({ state, district, village });
+  }, [state, district, village, onAddress]);
+  return null;
 }
 
 export function AddressMismatch({

@@ -123,6 +123,14 @@ data class AddressMismatch(
     fun sentence(workshopTitle: String): String =
         QuestionnaireCopy.addressDiffers(line(district, state), workshopTitle.trim(), line(theirDistrict, theirState))
 
+    companion object {
+        fun between(here: StatedPlace, workshop: QWorkshopOption): AddressMismatch = AddressMismatch(
+            workshopId = workshop.id,
+            state = here.state.trim(), district = here.district.trim(),
+            theirState = workshop.state?.trim().orEmpty(), theirDistrict = workshop.district?.trim().orEmpty()
+        )
+    }
+
     private fun unlike(mine: String, theirs: String): Boolean =
         mine.isNotEmpty() && theirs.isNotEmpty() && !mine.equals(theirs, ignoreCase = true)
 
@@ -149,38 +157,48 @@ data class StartForm(
     val statedPlace: StatedPlace = StatedPlace(),
     val placeFromWorkshop: String = "",
     val addressFromWorkshop: StatedPlace = StatedPlace(),
-    val addressKept: AddressMismatch? = null
+    val addressKept: AddressMismatch? = null,
+    val placeByHand: Boolean = false
 ) {
     val canStart: Boolean get() = questionnaireId.isNotBlank() && date != null && (artisanIds.isNotEmpty() || guests.any { it.input().name != null || it.kind == RespondentKind.SELF.wire })
 
     val subjectIds: List<String> get() = artisanIds + guests.map { it.localId }
 
     fun withWorkshop(w: QWorkshopOption?, device: StatedPlace? = null): StartForm {
-        val theirs = w?.place.orEmpty()
         val now = location?.stated() ?: statedPlace
         val address = addressAfterWorkshop(now, addressFromWorkshop, w, device)
         val taken = StatedPlace(state = w?.state?.trim().orEmpty(), district = w?.district?.trim().orEmpty())
             .takeIf { !it.isEmpty && it.state == address.state && it.district == address.district } ?: StatedPlace()
         return copy(
             workshopId = w?.id.orEmpty(),
-            place = if (place.isBlank() || place == placeFromWorkshop) theirs else place,
-            placeFromWorkshop = theirs,
+            placeByHand = placeByHand && place.isNotBlank(),
             location = location?.withAddress(address),
             statedPlace = if (location == null) address else if (statedPlace == addressFromWorkshop) taken else statedPlace,
             addressFromWorkshop = taken
-        )
+        ).withTownOf(w)
     }
 
-    fun addressMismatch(workshop: QWorkshopOption?): AddressMismatch? {
-        if (workshop == null) return null
-        val here = location?.stated() ?: statedPlace
-        val found = AddressMismatch(
-            workshopId = workshop.id,
-            state = here.state.trim(), district = here.district.trim(),
-            theirState = workshop.state?.trim().orEmpty(), theirDistrict = workshop.district?.trim().orEmpty()
-        )
-        return found.takeIf { it.differs && it != addressKept }
+    fun withTownOf(workshop: QWorkshopOption?): StartForm {
+        val town = workshop?.place.orEmpty()
+        val own = placeByHand || (place.isNotBlank() && place != placeFromWorkshop)
+        return copy(place = if (own) place else if (elsewhereThan(workshop)) "" else town, placeFromWorkshop = town)
     }
+
+    fun withWhere(where: SessionWhere, workshop: QWorkshopOption?): StartForm {
+        val next = copy(
+            place = where.place, location = where.location, statedPlace = where.statedPlace,
+            placeByHand = placeByHand || where.place != place
+        )
+        return if (workshop == null) next else next.withTownOf(workshop)
+    }
+
+    private fun elsewhereThan(workshop: QWorkshopOption?): Boolean = mismatchWith(workshop)?.differs == true
+
+    private fun mismatchWith(workshop: QWorkshopOption?): AddressMismatch? =
+        workshop?.let { AddressMismatch.between(location?.stated() ?: statedPlace, it) }
+
+    fun addressMismatch(workshop: QWorkshopOption?): AddressMismatch? =
+        mismatchWith(workshop)?.takeIf { it.differs && it != addressKept }
 
     fun withWorkshopAddress(workshop: QWorkshopOption): StartForm {
         val theirs = StatedPlace(state = workshop.state?.trim().orEmpty(), district = workshop.district?.trim().orEmpty())
@@ -188,8 +206,9 @@ data class StartForm(
             statedPlace = theirs,
             location = location?.withAddress(theirs)?.copy(subjectLatitude = null, subjectLongitude = null),
             addressFromWorkshop = theirs,
-            addressKept = null
-        )
+            addressKept = null,
+            placeByHand = placeByHand && place.isNotBlank()
+        ).withTownOf(workshop)
     }
 
     val missing: String? get() = when {
@@ -200,8 +219,8 @@ data class StartForm(
     }
 
     fun placeToSave(workshop: QWorkshopOption?): String {
-        val typed = place.trim()
-        if (location != null) return typed
+        val typed = (if (workshop == null) this else withTownOf(workshop)).place.trim()
+        if (location != null) return if (typed.isEmpty() && elsewhereThan(workshop)) location.addressLine() else typed
         val theirState = (workshop?.state ?: addressFromWorkshop.state).trim()
         val theirDistrict = (workshop?.district ?: addressFromWorkshop.district).trim()
         val state = statedPlace.state.trim()
@@ -296,6 +315,9 @@ internal fun addressAfterWorkshop(now: StatedPlace, taken: StatedPlace, w: QWork
     return if (free) now.copy(state = state, district = district) else now.copy(state = ownState, district = ownDistrict)
 }
 
+internal fun QSessionLocation.addressLine(): String =
+    listOf(village, district, state).mapNotNull { it?.trim()?.ifBlank { null } }.joinToString(", ").take(SESSION_PLACE_MAX)
+
 internal fun QSessionLocation.withAddress(address: StatedPlace): QSessionLocation = copy(
     state = address.state.ifBlank { null },
     district = address.district.ifBlank { null },
@@ -305,7 +327,7 @@ internal fun QSessionLocation.withAddress(address: StatedPlace): QSessionLocatio
 
 internal fun placeFromWorkshop(form: StartForm, workshop: QWorkshopOption?): Boolean {
     val auto = workshop?.place?.trim().orEmpty()
-    return auto.isNotEmpty() && form.place.trim() == auto
+    return auto.isNotEmpty() && !form.placeByHand && form.place.trim() == auto
 }
 
 internal fun formFromWorkshop(form: StartForm, resolved: String?, touched: Boolean): Boolean =
@@ -439,6 +461,9 @@ fun SessionStartSheet(
                 file.save(StoredStart(Instant.now().toString(), keep, chosen))
             }
         }
+    }
+    LaunchedEffect(workshop, round) {
+        if (workshop != null) form = form.withTownOf(workshop)
     }
     LaunchedEffect(form.workshopId) {
         resolving = true
@@ -688,8 +713,8 @@ fun SessionStartSheet(
                     Column(Modifier.fillMaxWidth()) { key(round) { SessionPlaceField(
                         value = SessionWhere(form.place, form.location, form.statedPlace),
                         label = QuestionnaireCopy.s("start.place"),
-                        onChange = { update -> val where = update(SessionWhere(form.place, form.location, form.statedPlace)); form = form.copy(place = where.place, location = where.location, statedPlace = where.statedPlace) },
-                        trailingIcon = { PlaceFromDevice(onPlace = { if (!inert) form = form.copy(place = it) }, onError = onError) },
+                        onChange = { update -> val where = update(SessionWhere(form.place, form.location, form.statedPlace)); form = form.withWhere(where, workshop) },
+                        trailingIcon = { PlaceFromDevice(onPlace = { if (!inert) form = form.copy(place = it, placeByHand = true) }, onError = onError) },
                         provenance = QuestionnaireCopy.t("fromThisWorkshop").takeIf { placeFromWorkshop(form, workshop) }
                     ) }
                         AddressMismatchNotice(

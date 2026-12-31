@@ -36,11 +36,12 @@ fun speechHeard(
     readAgain: () -> SpeechReading,
 ): SpeechHeard {
     first.text.trim().takeIf { it.isNotEmpty() }?.let { text ->
+        val words = inTheSound(first.words)
         val doubt = when {
             atTheMicrophone != null -> atTheMicrophone
             first.failure != null -> SpeechDoubt.ENGINE_STOPPED
             microphoneWasSilent(sound) -> SpeechDoubt.MICROPHONE_SILENT
-            littleWritten(sound, first.words) -> SpeechDoubt.LITTLE_WRITTEN
+            littleWritten(sound, words) || endUnwritten(sound, words) -> SpeechDoubt.LITTLE_WRITTEN
             else -> null
         }
         return SpeechHeard.Words(text, doubt)
@@ -92,16 +93,35 @@ private const val WATCHED_SECONDS = 15.0
 
 private const val FEWEST_WORDS = 5
 
-internal fun littleWritten(sound: List<FloatArray>, words: List<SpokenWord>): Boolean {
-    if (words.isEmpty()) return false
+private const val UNWRITTEN_END_SECONDS = 2.0
+
+private fun levels(sound: List<FloatArray>): List<Pair<Double, Double>> {
     var end = 0.0
-    val blocks = sound.filter { it.isNotEmpty() }.map { block ->
+    return sound.filter { it.isNotEmpty() }.map { block ->
         end += block.size / SPEECH_SAMPLE_RATE.toDouble()
         end to sqrt(block.sumOf { it.toDouble() * it } / block.size)
     }
-    val starts = words.map { it.startSeconds }.sorted()
+}
+
+private fun loudFrom(blocks: List<Pair<Double, Double>>, words: List<SpokenWord>): Double? {
     val spoken = blocks.filter { (at, _) -> words.any { at > it.startSeconds && at <= it.endSeconds + 0.1 } }.map { it.second }.sorted()
-    val loud = (spoken.getOrNull(spoken.size / 2) ?: return false) / 2
+    return spoken.getOrNull(spoken.size / 2)?.div(2)
+}
+
+internal fun endUnwritten(sound: List<FloatArray>, words: List<SpokenWord>): Boolean {
+    val lastEnd = words.maxOfOrNull { it.endSeconds } ?: return false
+    val blocks = levels(sound)
+    val loud = loudFrom(blocks, words) ?: return false
+    var from = 0.0
+    val heard = blocks.sumOf { (at, level) -> (if (from >= lastEnd && level >= loud) at - from else 0.0).also { from = at } }
+    return heard >= UNWRITTEN_END_SECONDS
+}
+
+internal fun littleWritten(sound: List<FloatArray>, words: List<SpokenWord>): Boolean {
+    if (words.isEmpty()) return false
+    val blocks = levels(sound)
+    val starts = words.map { it.startSeconds }.sorted()
+    val loud = loudFrom(blocks, words) ?: return false
     var heard = 0.0
     val blockSeconds = blocks.first().first
     val loudUntil = blocks.map { (at, level) ->
@@ -122,6 +142,11 @@ internal fun littleWritten(sound: List<FloatArray>, words: List<SpokenWord>): Bo
 private const val LEAD_IN_SAMPLES = 4_800
 
 private const val LEAD_IN_LEVEL = 0.001
+
+private const val LEAD_IN_SECONDS = LEAD_IN_SAMPLES / SPEECH_SAMPLE_RATE.toDouble()
+
+private fun inTheSound(words: List<SpokenWord>): List<SpokenWord> =
+    words.map { it.copy(startSeconds = it.startSeconds - LEAD_IN_SECONDS, endSeconds = it.endSeconds - LEAD_IN_SECONDS) }
 
 internal fun speechLeadIn(): FloatArray {
     val soft = Random(1)

@@ -348,7 +348,7 @@ export function LocationFields({
   subjectLabel?: string;
   statedPlace?: string | null;
   prefillFrom?: StatedAddressSource | null;
-  addressNote?: (here: { state: string; district: string }, take: (address: { state: string; district: string }) => void) => React.ReactNode;
+  addressNote?: (here: { state: string; district: string; village: string }, take: (address: { state: string; district: string }) => void) => React.ReactNode;
 }) {
   const mapRef = useRef<HTMLDivElement | null>(null);
   const mapInstance = useRef<maplibregl.Map | null>(null);
@@ -1114,7 +1114,7 @@ export function LocationFields({
           </Field>
         </div>
 
-        {addressNote?.({ state: stateName, district }, takeAddress)}
+        {addressNote?.({ state: stateName, district, village }, takeAddress)}
 
         {zoneProblem ? (
           <CardNotice tone="warn" icon={<TriangleAlert className="h-4 w-4" aria-hidden />}>
