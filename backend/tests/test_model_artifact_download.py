@@ -71,13 +71,13 @@ def _speech_pack() -> SpeechPackArtifact:
     )
 
 
-def _person(role: str = "DESIGNER") -> SimpleNamespace:
+def _person(role: str) -> SimpleNamespace:
     return SimpleNamespace(id=f"user-{role.lower()}", email=f"{role}@example.test", role=role)
 
 
 @pytest.fixture
 def caller() -> dict[str, Any]:
-    return {"user": _person("DESIGNER")}
+    return {"user": _person("RESEARCHER")}
 
 
 @pytest.fixture
@@ -163,6 +163,21 @@ async def test_a_speech_pack_is_offered_and_resumed_while_the_image_models_are_o
     assert row["files"][0]["sha256"] == _sha(IMAGE_BYTES)
     assert resumed.status_code == 206
     assert resumed.content == IMAGE_BYTES[100:]
+
+
+@pytest.mark.parametrize("role", sorted(deps.ROLE_RANK, key=deps.ROLE_RANK.__getitem__))
+async def test_every_role_gets_the_speech_packs(
+    client: httpx.AsyncClient, store: Path, caller: dict[str, Any], role: str
+):
+    (store / "test-speech-pack").mkdir()
+    (store / "test-speech-pack" / "hi.tzf.gz").write_bytes(IMAGE_BYTES)
+    caller["user"] = _person(role)
+    async with client as c:
+        listing = await c.get("/api/model-artifacts")
+        download = await c.get(_url("test-speech-pack", "hi.tzf.gz"))
+    assert [row["artifactId"] for row in listing.json()["artifacts"]] == ["test-speech-pack"]
+    assert download.status_code == 200
+    assert download.content == IMAGE_BYTES
 
 
 @pytest.mark.parametrize(

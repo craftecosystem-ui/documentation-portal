@@ -139,7 +139,7 @@ no key is skipped wherever it sits.
 
 | Surface | Files | Cases | Runner |
 |---|---|---|---|
-| Backend unit (`backend/tests/`) | 268 | 1334 `def test_` | `python -m pytest -q` from `backend/` |
+| Backend unit (`backend/tests/`) | 268 | 1335 `def test_` | `python -m pytest -q` from `backend/` |
 | Web end-to-end (`frontend/e2e/`) | 149 | 495 `test(` | Playwright, `frontend/playwright.config.ts` |
 | Android unit (`android/app/src/test/`) | 173 | 515 `@Test` | `./gradlew :app:testDebugUnitTest` from `android/` |
 | Android instrumented | 43 | 100 `@Test` | needs a device; on demand only (`.github/workflows/android-emulator.yml`), never a gate |
@@ -163,7 +163,7 @@ fidelity gate` and `Android gate`, and does not enforce them on administrators. 
 | `frontend/app` | 105 | 18,573 | 105 | 18,573 |
 | `frontend/components` | 435 | 83,598 | 435 | 83,598 |
 | `frontend/lib` | 269 | 53,829 | 269 | 53,829 |
-| `android/app/src/main/java` | 476 | 128,678 | 476 | 128,678 |
+| `android/app/src/main/java` | 476 | 128,685 | 476 | 128,685 |
 
 Two columns because the two numbers get quoted interchangeably and disagree by however much work is
 uncommitted. **Tracked** is `git ls-files`, which is the figure to use in a write-up — it is

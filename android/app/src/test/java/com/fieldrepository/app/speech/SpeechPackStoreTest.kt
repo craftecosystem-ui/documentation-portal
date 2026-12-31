@@ -204,6 +204,11 @@ class SpeechPackStoreTest {
         status = 401
         val refused = runCatching { fetch(pack.model) }.exceptionOrNull()
         assertEquals(speechRefusal(401), refused?.message)
+        assertFalse(speechRefusedForGood(refused as SpeechPackProblem))
+        status = 403
+        val forGood = runCatching { fetch(pack.model) }.exceptionOrNull() as SpeechPackProblem
+        assertEquals(speechRefusal(403), forGood.message)
+        assertTrue("A refused account was still offered to try again.", speechRefusedForGood(forGood))
         assertEquals("What had arrived was thrown away.", 1_000L, store.keptBytes(pack))
 
         store.part(pack, pack.model).writeBytes(ByteArray(pack.model.packedBytes.toInt()))

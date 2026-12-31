@@ -47,7 +47,7 @@ are never offered with it. Urdu and Assamese are in the dictation menu only when
 Each pack is a model (`<group>.tzf.gz`) and the Silero voice detector (`silero_vad.onnx.gz`).
 
 - **Server.** `SPEECH_PACK_ARTIFACTS` in `backend/app/services/model_artifacts.py` lists the packs beside
-  the trace models, and `/api/model-artifacts/{id}/files/{name}` serves them to signed-in people, with
+  the trace models, and `/api/model-artifacts/{id}/files/{name}` serves them to signed-in people of every role, with
   Range, after checking size and SHA-256. `TRACE_IMAGE_MODELS_ENABLED` does not hide them.
 - **Deploy.** `backend/app/scripts/provision_model_artifacts.py` fetches them from the private model bucket,
   under `model-artifacts/<artifactId>/`, in the deploy step that also fetches the trace models. That step is
@@ -59,7 +59,7 @@ Each pack is a model (`<group>.tzf.gz`) and the Silero voice detector (`silero_v
   After 15 seconds without a byte, or when the connection is lost, the card says "Waiting for the connection",
   and the download goes on by itself from the bytes already kept, after pauses of 2, 8, 20 and 60 seconds. The
   fifth failure in a row without a new byte stops it at Resume; a refusal, a wrong file or a full phone stops
-  it at once. After a restart of the phone or the app it goes on when the app is opened.
+  it at once, and an account the server refuses is not offered to try again. After a restart of the phone or the app it goes on when the app is opened.
 
 ## While a person speaks
 

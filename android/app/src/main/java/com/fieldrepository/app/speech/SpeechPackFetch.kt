@@ -79,7 +79,7 @@ suspend fun fetchSpeechFile(
     val request = Request.Builder().url(url)
     if (kept > 0L) request.header("Range", "bytes=$kept-")
     calls.newCall(request.build()).receive { response ->
-        speechRefusal(response.code)?.let { throw SpeechPackProblem(it) }
+        speechRefusal(response.code)?.let { throw SpeechPackProblem(it, forThisAccount = response.code == 403) }
         val resumed = response.code == 206 && response.header("Content-Range").orEmpty().startsWith("bytes $kept-")
         if (response.code == 206 && !resumed) throw SpeechPackProblem(SPEECH_PACK_WRONG_FILE)
         var total = if (resumed) kept else 0L

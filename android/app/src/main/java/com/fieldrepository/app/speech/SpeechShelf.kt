@@ -37,6 +37,7 @@ data class SpeechPackStatus(
     val problem: String? = null,
     val waiting: Boolean = false,
     val lost: Boolean = false,
+    val refusedAccount: String? = null,
 )
 
 object SpeechShelf {
@@ -146,6 +147,7 @@ object SpeechShelf {
                 store.want(pack, false)
                 SpeechPackStatus(
                     SpeechPackStage.ABSENT, store.keptBytes(pack), pack.packedBytes, speechPackProblem(failure),
+                    refusedAccount = if (speechRefusedForGood(failure)) SpeechKept.account(app) else null,
                 )
             }
         }
@@ -247,6 +249,8 @@ object SpeechShelf {
         AppScope.io.launch { val _ = attempt { store(context).remove(pack) } }
     }
 }
+
+internal fun speechRefusedForGood(failure: Exception): Boolean = (failure as? SpeechPackProblem)?.forThisAccount == true
 
 internal fun speechPackProblem(failure: Exception): String = when {
     failure is SpeechPackProblem -> failure.message.orEmpty()

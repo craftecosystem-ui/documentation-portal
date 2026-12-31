@@ -6,7 +6,7 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 
-class SpeechPackProblem(message: String) : Exception(message)
+class SpeechPackProblem(message: String, val forThisAccount: Boolean = false) : Exception(message)
 
 const val SPEECH_PACK_WRONG_FILE: String =
     "What arrived was not the expected file, so nothing was installed. Try again; if it happens twice, tell your admin."

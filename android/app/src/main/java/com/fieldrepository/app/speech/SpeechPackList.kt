@@ -122,6 +122,7 @@ private fun PhoneFirstSwitch(language: SpeechLanguage) {
 private fun SpeechPackCard(pack: SpeechPack) {
     val context = LocalContext.current.applicationContext
     val status = SpeechShelf.status(pack)
+    val refused = status.refusedAccount != null && status.refusedAccount == SpeechKept.account(context)
     val names = SpeechShelf.languagesOf(pack).joinToString(", ") { it.name }
     val muted = MaterialTheme.field.muted
     val small = MaterialTheme.typography.bodySmall
@@ -170,7 +171,9 @@ private fun SpeechPackCard(pack: SpeechPack) {
                         status.problem != null -> "Try again"
                         else -> "Download"
                     }
-                    Button(onClick = { SpeechShelf.install(context, pack) }, Modifier.saying(action)) { Text(action) }
+                    if (!refused) {
+                        Button(onClick = { SpeechShelf.install(context, pack) }, Modifier.saying(action)) { Text(action) }
+                    }
                     if (begun) {
                         OutlinedButton(
                             onClick = { SpeechShelf.stop(context, pack, keepWhatArrived = false) },
