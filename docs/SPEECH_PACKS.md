@@ -16,7 +16,8 @@ the ways in order, and the next one is used when one cannot serve the language:
 4. The app's own speech pack, when it did not go first.
 
 Each language with its pack on the phone has a switch in Settings, "write on the phone first". It begins on for
-Hindi, Urdu, Punjabi and Assamese, and off for Marathi, Gujarati, Odia, Tamil, Telugu and English.
+Hindi, Urdu, Punjabi and Assamese, and off for Marathi, Gujarati, Odia, Tamil, Telugu,
+Kannada, Malayalam and English.
 
 A language that is not switched on, or whose pack is not on the phone, is dictated exactly as before. If the
 engine fails for a language, that language goes to the second way until the app is started again.
@@ -25,8 +26,8 @@ engine fails for a language, that language goes to the second way until the app 
 
 The list is `SPEECH_LANGUAGES` in `speech/SpeechLanguages.kt`, one row per language, the same in both
 portals. A row can be switched on only with a measured score beside it; without one the app stops at start.
-Ten are on: Hindi, Urdu, Punjabi, Marathi, Gujarati, Odia, Assamese, Tamil, Telugu and English; their scores
-stand in the list. Bengali, Kannada and Malayalam wait for theirs. Assamese is measured at 20.4 % word errors
+Twelve are on: Hindi, Urdu, Punjabi, Marathi, Gujarati, Odia, Assamese, Tamil, Telugu, Kannada, Malayalam and
+English; their scores stand in the list. Bengali waits for its own. Assamese is measured at 20.4 % word errors
 over 349 sentences, where the sherpa-onnx engine has 45.4 %. Tamil is measured at 27.4 % word errors; some of its recordings say
 the sentence two or three times where the reference has it once, and without the 13 most affected it is 23.0 %.
 The engine recognises Hindi, Marathi, Urdu, Bengali, Gujarati, Punjabi, Odia, Assamese, Tamil, Telugu,
@@ -69,11 +70,12 @@ Malayalam and Punjabi it is on by analogy and not measured; Gujarati and Telugu 
 other measurements are in designer-portal's page on hosting the speech models.
 
 When nobody speaks, the field has to stay empty. Read live with the usual width of search (beam 4), Gujarati
-wrote "હા" ("yes") into 40 of 40 sounds without speech, and Odia a word into 4 of 40. Both are read live with
-beam 1 (`liveBeam` in `speech/SpeechLanguages.kt`), which wrote nothing there and brings Gujarati from 17.1 to
-17.7 % word errors. Punjabi and Assamese are read the same way as a precaution. The second reading, from the
-whole recording, keeps beam 4: in Gujarati and Odia it wrote nothing into the same sounds. A device test gives
-every language that is on silence and two levels of room sound, and wants an empty field.
+wrote "હા" ("yes") into 40 of 40 sounds without speech and into 37 of 40 pauses after speech, Odia a word into
+4 and 13, Malayalam into 0 and 1. Gujarati, Odia, Punjabi, Assamese and Malayalam are therefore read live with
+beam 1 (`liveBeam` in `speech/SpeechLanguages.kt`): it wrote nothing in either place and costs up to one point
+of word errors. The second reading, from the whole recording, keeps beam 4. Read this way, no language that is
+on wrote anything into the 40 sounds. The pauses are not measured in Hindi, Marathi, Urdu, Tamil and English. A
+device test gives every language that is on silence and two levels of room sound, and wants an empty field.
 
 When the app was killed while someone spoke, a line on every screen says how long the unfinished dictation is,
 with "Write it down now" and "Keep for later", only for the account that spoke it. The text is offered to copy

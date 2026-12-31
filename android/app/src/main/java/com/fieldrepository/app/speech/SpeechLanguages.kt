@@ -48,17 +48,17 @@ val SPEECH_LANGUAGES: List<SpeechLanguage> = listOf(
     ),
     SpeechLanguage(
         "pa-IN", "Punjabi", "pa", "tinyasr-gu-bn-pa-si-or-as-0b8ad96c",
-        switchedOn = true, score = SpeechScore(17.2, 6.9, "FLEURS test, read live", 279, 6_980),
+        switchedOn = true, score = SpeechScore(17.8, 7.2, "FLEURS test, read live", 279, 6_980),
         liveBeam = 1,
     ),
     SpeechLanguage(
         "or-IN", "Odia", "or", "tinyasr-gu-bn-pa-si-or-as-0b8ad96c",
-        switchedOn = true, score = SpeechScore(20.0, 4.9, "FLEURS test, read live", 334, 6_588),
+        switchedOn = true, score = SpeechScore(20.8, 5.4, "FLEURS test, read live", 334, 6_588),
         phoneFirst = false, liveBeam = 1,
     ),
     SpeechLanguage(
         "as-IN", "Assamese", "as", "tinyasr-gu-bn-pa-si-or-as-0b8ad96c",
-        switchedOn = true, score = SpeechScore(19.4, 5.5, "FLEURS test, read live", 349, 6_734),
+        switchedOn = true, score = SpeechScore(20.4, 5.9, "FLEURS test, read live", 349, 6_734),
         liveBeam = 1,
     ),
     SpeechLanguage(
@@ -71,8 +71,16 @@ val SPEECH_LANGUAGES: List<SpeechLanguage> = listOf(
         switchedOn = true, score = SpeechScore(22.3, 6.7, "FLEURS test, read live", 302, 5_081),
         phoneFirst = false,
     ),
-    SpeechLanguage("kn-IN", "Kannada", "kn", "tinyasr-ta-te-kn-ml-0b8ad96c"),
-    SpeechLanguage("ml-IN", "Malayalam", "ml", "tinyasr-ta-te-kn-ml-0b8ad96c"),
+    SpeechLanguage(
+        "kn-IN", "Kannada", "kn", "tinyasr-ta-te-kn-ml-0b8ad96c",
+        switchedOn = true, score = SpeechScore(18.3, 5.0, "FLEURS test, read live", 344, 5_555),
+        phoneFirst = false,
+    ),
+    SpeechLanguage(
+        "ml-IN", "Malayalam", "ml", "tinyasr-ta-te-kn-ml-0b8ad96c",
+        switchedOn = true, score = SpeechScore(20.7, 5.2, "FLEURS test, read live", 344, 5_129),
+        phoneFirst = false, liveBeam = 1,
+    ),
     SpeechLanguage(
         "en-IN", "English", "en", "tinyasr-en-es-it-pt-0b8ad96c",
         switchedOn = true, score = SpeechScore(17.9, 8.8, "Common Voice 17 test, South Asian speakers, read live", 344, 3_254),
