@@ -221,7 +221,7 @@ class SpeechOnDeviceTest {
     }
 
     private fun openCopies(): List<Int> =
-        context.getSystemService(ActivityManager::class.java).appTasks.map { it.taskInfo }
+        context.getSystemService(ActivityManager::class.java).appTasks.mapNotNull { it.taskInfo }
             .filter { it.baseActivity?.className == MainActivity::class.java.name }
             .map { it.numActivities }
 

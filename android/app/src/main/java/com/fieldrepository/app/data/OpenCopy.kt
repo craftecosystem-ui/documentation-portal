@@ -29,6 +29,6 @@ fun Activity.handedToTheOpenCopy(): Boolean {
 
 @Suppress("DEPRECATION")
 private fun Activity.holdsAnotherCopy(task: ActivityManager.AppTask): Boolean = attempt {
-    val about = task.taskInfo
+    val about = task.taskInfo ?: return@attempt false
     about.id != -1 && about.id != taskId && about.baseActivity == componentName
 }.getOrDefault(false)
