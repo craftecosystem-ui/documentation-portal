@@ -133,20 +133,7 @@ private fun LocationRequest.withMeta(vararg pairs: Pair<String, JsonPrimitive?>)
 private fun metaText(value: String): JsonPrimitive? =
     value.trim().takeIf { it.isNotEmpty() }?.let { JsonPrimitive(it) }
 
-private data class StatedPlace(
-    val state: String = "",
-    val district: String = "",
-    val village: String = "",
-    val pincode: String = "",
-    val pinLat: String = "",
-    val pinLng: String = ""
-) {
-    val isEmpty: Boolean
-        get() = state.isBlank() && district.isBlank() && village.isBlank() && pincode.isBlank() &&
-            pinLat.isBlank() && pinLng.isBlank()
-}
-
-private fun LocationRequest.statedPlace(): StatedPlace = StatedPlace(
+internal fun LocationRequest.statedPlace(): StatedPlace = StatedPlace(
     state = state.orEmpty(),
     district = district?.trim().orEmpty().ifEmpty { meta(LOCATION_META_DISTRICT) },
     village = village?.trim().orEmpty().ifEmpty { meta(LOCATION_META_VILLAGE) },
@@ -415,7 +402,7 @@ internal fun locationSubtitle(heading: String): String {
 }
 
 @Composable
-fun LocationFieldsSection(
+internal fun LocationFieldsSection(
     repository: FieldRepository,
     value: LocationRequest?,
     onChange: (LocationRequest?) -> Unit,
@@ -427,14 +414,12 @@ fun LocationFieldsSection(
     onVillageChange: ((String) -> Unit)? = null,
     onMessage: (String) -> Unit = {},
     heading: String = ARTISAN_LOCATION_HEADING,
-    inherit: InheritedPlace? = null
+    inherit: InheritedPlace? = null,
+    stated: StatedPlaceState = remember { StatedPlaceState() }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val reference = rememberAddressReference(repository)
-    var parked by remember { mutableStateOf(StatedPlace()) }
-    var inherited by remember { mutableStateOf<Pair<InheritedPlace, InheritResult>?>(null) }
-    var inheritPrevious by remember { mutableStateOf(StatedPlace()) }
     var expanded by remember { mutableStateOf(false) }
     var pincodeProblemShown by remember { mutableStateOf(false) }
     var showArtisanMap by remember { mutableStateOf(false) }
@@ -450,42 +435,36 @@ fun LocationFieldsSection(
     var coordinateState by remember { mutableStateOf("") }
     var sessionPoint by remember { mutableStateOf<Pair<Double, Double>?>(null) }
 
-    val place = value?.statedPlace() ?: parked
+    val place = value?.statedPlace() ?: stated.parked
     val pincodeProblem = pincodeValidationError(place.pincode)
     val showPincodeProblem = pincodeProblem != null &&
         (pincodeProblemShown || place.pincode.length == PINCODE_LENGTH)
     val districts = districtOptions(place.state, place.district, reference)
     val districtsKnown = reference.districts?.byState?.isNotEmpty() == true
 
-    fun setPlace(next: StatedPlace) {
+    fun setPlace(next: StatedPlace, chosen: Boolean = true) {
+        if (chosen) stated.touched = true
         appliedNowStale = false
         autofill = null
         val current = latest.value
-        if (current == null) parked = next else onChange(current.withStatedPlace(next))
+        if (current == null) stated.parked = next else onChange(current.withStatedPlace(next))
     }
 
-    LaunchedEffect(inherit) {
+    LaunchedEffect(inherit, stated.round) {
         val source = inherit ?: return@LaunchedEffect
-        var held = latest.value?.statedPlace() ?: parked
-        inherited?.let { (_, before) ->
-            held = held.copy(
-                state = if ("state" in before.filled && held.state == before.state) inheritPrevious.state else held.state,
-                district = if ("district" in before.filled && held.district == before.district) inheritPrevious.district else held.district,
-                village = if ("village" in before.filled && held.village == before.village) inheritPrevious.village else held.village,
-                pincode = if ("pincode" in before.filled && held.pincode == before.pincode) inheritPrevious.pincode else held.pincode
-            )
-        }
+        val held = stated.withoutInherited(latest.value?.statedPlace() ?: stated.parked)
+        if (!stated.takesArtisanPlace(held)) return@LaunchedEffect
         val result = inheritStatedAddress(held.state, held.district, held.village, source, held.pincode)
         if (result.filled.isEmpty()) return@LaunchedEffect
-        inheritPrevious = held
-        inherited = source to result
-        setPlace(held.copy(state = result.state, district = result.district, village = result.village, pincode = result.pincode))
+        stated.inheritPrevious = held
+        stated.inherited = source to result
+        setPlace(held.copy(state = result.state, district = result.district, village = result.village, pincode = result.pincode), chosen = false)
         onVillageChange?.let { if ("village" in result.filled) it(result.village) }
     }
 
     fun emitCoordinate(next: LocationRequest?) {
         if (next == null) {
-            parked = place
+            stated.parked = place
             sessionPoint = null
             onChange(null)
             return
@@ -500,7 +479,7 @@ fun LocationFieldsSection(
     }
 
     fun applyPlace(fresh: PlaceSuggestion, intent: PlaceIntent): AppliedWrite {
-        val held = latest.value?.statedPlace() ?: parked
+        val held = latest.value?.statedPlace() ?: stated.parked
         val previous = held.geocodable()
         val overwrite = intent == PlaceIntent.Explicit
         val touched = mutableListOf<PlaceField>()
@@ -534,14 +513,14 @@ fun LocationFieldsSection(
         if (touched.isEmpty()) return write
         applied = applied.crediting(touched, next.geocodable())
         pincodeProblemShown = false
-        setPlace(next)
+        setPlace(next, chosen = overwrite)
         autofill = write
         return write
     }
 
     fun undoAutofill() {
         val write = autofill ?: return
-        val held = latest.value?.statedPlace() ?: parked
+        val held = latest.value?.statedPlace() ?: stated.parked
         applied = applied.crediting(write.fields, PlaceSuggestion())
         setPlace(
             held.copy(
@@ -569,7 +548,7 @@ fun LocationFieldsSection(
 
             when (intent) {
                 PlaceIntent.Explicit -> {
-                    val held = latest.value?.statedPlace() ?: parked
+                    val held = latest.value?.statedPlace() ?: stated.parked
                     if (held.pinLat != trimCoordinate(lat) || held.pinLng != trimCoordinate(lng)) {
                         return@launch
                     }
@@ -583,7 +562,7 @@ fun LocationFieldsSection(
             }
 
             if (fresh.isEmpty) {
-                val held = latest.value?.statedPlace() ?: parked
+                val held = latest.value?.statedPlace() ?: stated.parked
                 val stale = !applied.isEmpty && (
                     (applied.state.isNotBlank() && held.state == applied.state) ||
                         (applied.district.isNotBlank() && held.district == applied.district) ||
@@ -621,7 +600,7 @@ fun LocationFieldsSection(
     }
 
     fun clearApplied() {
-        val held = latest.value?.statedPlace() ?: parked
+        val held = latest.value?.statedPlace() ?: stated.parked
         setPlace(
             held.copy(
                 state = if (held.state == applied.state) "" else held.state,
@@ -650,7 +629,7 @@ fun LocationFieldsSection(
             subtitle = locationSubtitle(heading)
         )
 
-        inherited?.let { (source, result) ->
+        stated.inherited?.let { (source, result) ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -666,17 +645,17 @@ fun LocationFieldsSection(
                 ActionRow {
                     OutlinedButton(
                         onClick = {
-                            val held = latest.value?.statedPlace() ?: parked
-                            inherited = null
+                            val held = latest.value?.statedPlace() ?: stated.parked
+                            stated.inherited = null
                             setPlace(
                                 held.copy(
-                                    state = if ("state" in result.filled) inheritPrevious.state else held.state,
-                                    district = if ("district" in result.filled) inheritPrevious.district else held.district,
-                                    village = if ("village" in result.filled) inheritPrevious.village else held.village,
-                                    pincode = if ("pincode" in result.filled) inheritPrevious.pincode else held.pincode
+                                    state = if ("state" in result.filled) stated.inheritPrevious.state else held.state,
+                                    district = if ("district" in result.filled) stated.inheritPrevious.district else held.district,
+                                    village = if ("village" in result.filled) stated.inheritPrevious.village else held.village,
+                                    pincode = if ("pincode" in result.filled) stated.inheritPrevious.pincode else held.pincode
                                 )
                             )
-                            if ("village" in result.filled) onVillageChange?.invoke(inheritPrevious.village)
+                            if ("village" in result.filled) onVillageChange?.invoke(stated.inheritPrevious.village)
                         },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) { Text("Undo") }

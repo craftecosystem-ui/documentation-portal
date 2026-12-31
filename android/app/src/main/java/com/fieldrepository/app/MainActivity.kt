@@ -648,6 +648,7 @@ import com.fieldrepository.app.ui.LocationFieldsSection
 import com.fieldrepository.app.ui.artisanLocationRequirementError
 import com.fieldrepository.app.ui.ARTISAN_LOCATION_HEADING
 import com.fieldrepository.app.ui.InheritedPlace
+import com.fieldrepository.app.ui.StatedPlaceState
 import com.fieldrepository.app.ui.MediaThumb
 import com.fieldrepository.app.ui.MediaViewerDialog
 import com.fieldrepository.app.ui.ProvenanceSection
@@ -3797,6 +3798,7 @@ internal class MediaCaptureState {
     var uris by mutableStateOf<List<Uri>>(emptyList())
     var location by mutableStateOf<LocationRequest?>(null)
     var measurementUri by mutableStateOf<Uri?>(null)
+    val stated = StatedPlaceState()
 
     val stagedDeferred = mutableMapOf<Uri, Deferred<StagedMedia?>>()
     var staged by mutableStateOf<Map<Uri, StagedMedia>>(emptyMap())
@@ -3814,6 +3816,7 @@ internal class MediaCaptureState {
     fun reset() {
         uris = emptyList()
         location = null
+        stated.reset()
         measurementUri = null
         stagedDeferred.clear()
         staged = emptyMap()
@@ -3995,7 +3998,8 @@ private fun LocationAddressEditor(
     isEdit: Boolean = false,
     showRequirementError: Boolean = false,
     heading: String = ARTISAN_LOCATION_HEADING,
-    inherit: InheritedPlace? = null
+    inherit: InheritedPlace? = null,
+    stated: StatedPlaceState
 ) {
     LocationFieldsSection(
         repository = repository,
@@ -4006,7 +4010,8 @@ private fun LocationAddressEditor(
         showRequirementError = showRequirementError,
         onMessage = onMessage,
         heading = heading,
-        inherit = inherit
+        inherit = inherit,
+        stated = stated
     )
 }
 
@@ -5127,7 +5132,8 @@ private fun MediaCaptureSection(
             onChange = { media.location = it },
             onMessage = onMessage,
             heading = locationHeading,
-            inherit = inheritPlace
+            inherit = inheritPlace,
+            stated = media.stated
         )
         if (enableMeasurement) {
             HorizontalDivider()
@@ -5945,7 +5951,7 @@ private fun CraftForm(
     val initialSig = remember(editing) { listOf(name, localName, subCategoryId, stateOfOrigin.sorted().joinToString(","), stateOfPractice.sorted().joinToString(","), giStatus, description).joinToString("") }
     val dirty = !saving && (
         listOf(name, localName, subCategoryId, stateOfOrigin.sorted().joinToString(","), stateOfPractice.sorted().joinToString(","), giStatus, description).joinToString("") != initialSig ||
-            workshop.isDirty() || media.uris.isNotEmpty() || media.measurementUri != null
+            workshop.isDirty() || media.uris.isNotEmpty() || media.measurementUri != null || media.stated.touched
     )
 
     val dictates = recordDictationFor(RecordFormKind.CRAFT)
@@ -6344,7 +6350,7 @@ internal fun ArtisanForm(
     val initialSig = remember(editing) { formSignature() }
     val dirty = !saving && (
         formSignature() != initialSig ||
-            workshop.isDirty() || media.uris.isNotEmpty() || media.measurementUri != null
+            workshop.isDirty() || media.uris.isNotEmpty() || media.measurementUri != null || media.stated.touched
     )
 
     val dictates = recordDictationFor(RecordFormKind.ARTISAN)
@@ -6712,7 +6718,7 @@ private fun WorkshopForm(
     val dirty = !saving && (
         listOf(title, place, description, notes, status, startDate?.toString() ?: "", endDate?.toString() ?: "",
             selectedArtisans.sorted().joinToString(","), selectedCrafts.sorted().joinToString(",")).joinToString("") != initialSig ||
-            media.uris.isNotEmpty() || media.measurementUri != null
+            media.uris.isNotEmpty() || media.measurementUri != null || media.stated.touched
     )
 
     if (!isEdit && repository.cachedUser()?.isAdminUser() == true) {
@@ -7011,7 +7017,7 @@ private fun ProductForm(
     }
     val initialSig = remember(editing) { productSig() }
     val dirty = !saving && (
-        productSig() != initialSig || workshop.isDirty() || media.uris.isNotEmpty() || media.measurementUri != null
+        productSig() != initialSig || workshop.isDirty() || media.uris.isNotEmpty() || media.measurementUri != null || media.stated.touched
     )
 
     val dictates = recordDictationFor(RecordFormKind.PRODUCT)
@@ -7581,7 +7587,7 @@ private fun ToolForm(
     val initialSig = remember(editing) { toolSig() }
     val dirty = !saving && (
         toolSig() != initialSig || workshop.isDirty() ||
-            media.uris.isNotEmpty() || media.measurementUri != null || stages.uris.isNotEmpty()
+            media.uris.isNotEmpty() || media.measurementUri != null || media.stated.touched || stages.uris.isNotEmpty()
     )
 
     val dictates = recordDictationFor(RecordFormKind.TOOL)
@@ -8206,7 +8212,7 @@ private fun ProcessForm(
     val initialSig = remember(editing) { procSig() }
     val dirty = !saving && (
         procSig() != initialSig || workshop.isDirty() ||
-            preMedia.uris.isNotEmpty() || steps.any { it.media.uris.isNotEmpty() }
+            preMedia.uris.isNotEmpty() || preMedia.stated.touched || steps.any { it.media.uris.isNotEmpty() || it.media.stated.touched }
     )
 
     val dictates = recordDictationFor(RecordFormKind.PROCESS)
@@ -11540,6 +11546,8 @@ private fun AndroidMediaForm(
     var restoredEntryId by remember { mutableStateOf<String?>(null) }
     var caption by remember { mutableStateOf("") }.drafted(draft, "caption")
     var location by remember { mutableStateOf<LocationRequest?>(null) }.drafted(draft, "location")
+    val statedPlace = remember { StatedPlaceState() }
+    statedPlace.draftInto(draft, "location") { location }
     var uploading by remember { mutableStateOf(false) }
     var uploadStatus by remember { mutableStateOf(ActionStatus.IDLE) }
     var uploadFraction by remember { mutableStateOf(0f) }
@@ -11611,7 +11619,7 @@ private fun AndroidMediaForm(
         })
         FormDraftAutosave(
             draft,
-            dirty = !uploading && (selectedUris.isNotEmpty() || mediaTitle.isNotBlank() || caption.isNotBlank()),
+            dirty = !uploading && (selectedUris.isNotEmpty() || mediaTitle.isNotBlank() || caption.isNotBlank() || statedPlace.touched),
             label = mediaTitle.ifBlank { caption }
         )
         Text(
@@ -11705,7 +11713,8 @@ private fun AndroidMediaForm(
                 readLastKnownLocation(context)
             },
             onChange = { location = it },
-            onMessage = { localMessage = it }
+            onMessage = { localMessage = it },
+            stated = statedPlace
         )
         if (selectedUris.isNotEmpty()) {
             Column(
@@ -11783,6 +11792,7 @@ private fun AndroidMediaForm(
                             selectedUris = emptyList()
                             mediaTitle = ""
                             caption = ""
+                            statedPlace.touched = false
                             localMessage = null
                             uploadStatus = ActionStatus.SUCCESS
                             batchQueued = true
@@ -11846,6 +11856,7 @@ private fun AndroidMediaForm(
                             selectedUris = emptyList()
                             mediaTitle = ""
                             caption = ""
+                            statedPlace.touched = false
                             localMessage = null
                             uploadStatus = ActionStatus.SUCCESS
                             refreshMedia()
@@ -11865,6 +11876,7 @@ private fun AndroidMediaForm(
                             selectedUris = emptyList()
                             mediaTitle = ""
                             caption = ""
+                            statedPlace.touched = false
                             localMessage = null
                             uploadStatus = ActionStatus.SUCCESS
                             batchQueued = true
@@ -12261,6 +12273,8 @@ private fun QuestionnaireForm(
     var language by remember(editing) { mutableStateOf(editing?.language.orEmpty()) }.drafted(draft, "language")
     var notes by remember(editing) { mutableStateOf(editing?.notes ?: "") }.drafted(draft, "notes")
     var capturedLocation by remember(editing) { mutableStateOf(editing?.location?.toRequest()) }.drafted(draft, "capturedLocation")
+    val statedPlace = remember(editing) { StatedPlaceState() }
+    statedPlace.draftInto(draft, "capturedLocation") { capturedLocation }
     val workshop = rememberWorkshopPicker(repository, isEdit, editing?.workshopId, editing, runningOnly = true)
     var instruments by remember { mutableStateOf<List<QuestionnaireDto>>(emptyList()) }
     var questionnaireId by remember(editing) { mutableStateOf(editing?.questionnaireId) }.drafted(draft, "questionnaireId")
@@ -12675,7 +12689,8 @@ private fun QuestionnaireForm(
             onUseGps = { readLastKnownLocation(context) },
             onChange = { capturedLocation = it },
             onMessage = onError,
-            inherit = artisans.firstOrNull { it.id in selectedArtisans }.inheritedPlace(isEdit)
+            inherit = artisans.firstOrNull { it.id in selectedArtisans }.inheritedPlace(isEdit),
+            stated = statedPlace
         )
         CompletenessAnchor("answers") {
             Text("Tap a section to answer it.", color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -13109,7 +13124,7 @@ private fun QuestionnaireForm(
                             media.reset(); qMedia.reset(); questionAudio = emptyMap()
                             title = ""; selectedArtisans = emptySet(); place = ""; language = ""; notes = ""
                             status = defaultCreateStatus(repository.cachedUser()?.role)
-                            capturedLocation = null; answers.clear()
+                            capturedLocation = null; statedPlace.reset(); answers.clear()
                             workshop.markSaved()
                             saveState = SaveState.SAVED
                             delay(SAVED_CONFIRM_MS)
@@ -13272,6 +13287,7 @@ private fun QuestionnaireForm(
                         notes = ""
                         status = defaultCreateStatus(repository.cachedUser()?.role)
                         capturedLocation = null
+                        statedPlace.reset()
                         answers.clear()
                         workshop.markSaved()
                     }
@@ -13287,7 +13303,7 @@ private fun QuestionnaireForm(
                 answers.signature()).joinToString("")
         }
         val initialSig = remember(editing) { qSig() }
-        val dirty = qSig() != initialSig || workshop.isDirty() || qMedia.uris.isNotEmpty() || media.uris.isNotEmpty()
+        val dirty = qSig() != initialSig || statedPlace.touched || media.stated.touched || workshop.isDirty() || qMedia.uris.isNotEmpty() || media.uris.isNotEmpty()
         RegisterUnsavedGuard(dirty = dirty) { submit() }
         media.draftInto(draft, "media")
         qMedia.draftInto(draft, "qMedia")
@@ -15052,6 +15068,7 @@ private fun MediaCaptureState.draftInto(draft: FormDraft, key: String) {
         val decoded = DraftValues.decode(el)
         if (decoded == null || decoded is LocationRequest) location = decoded as LocationRequest?
     })
+    stated.draftInto(draft, key) { location }
 }
 
 private fun WorkshopPickerState.draftInto(draft: FormDraft) {
@@ -15074,7 +15091,8 @@ private fun bindProcessSteps(
                     "notes" to kotlinx.serialization.json.JsonPrimitive(step.notes),
                     "recordAdditional" to kotlinx.serialization.json.JsonPrimitive(step.recordAdditional),
                     "uris" to FormDraft.encodeUris(step.media.uris),
-                    "location" to (DraftValues.encode(step.media.location) ?: kotlinx.serialization.json.JsonNull)
+                    "location" to (DraftValues.encode(step.media.location) ?: kotlinx.serialization.json.JsonNull),
+                    "place" to (DraftValues.encode(step.media.stated.kept(step.media.location)) ?: kotlinx.serialization.json.JsonNull)
                 )
             )
         })
@@ -15095,6 +15113,7 @@ private fun bindProcessSteps(
                 recordAdditional = text("recordAdditional") == "true"
                 o["uris"]?.let { FormDraft.decodeUris(it) }?.let { media.uris = it }
                 o["location"]?.let { DraftValues.decode(it) }?.let { if (it is LocationRequest) media.location = it }
+                o["place"]?.let { media.stated.restoreFrom(DraftValues.decode(it)) }
             }
         }
         steps.clear()

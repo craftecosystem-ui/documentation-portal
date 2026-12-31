@@ -135,13 +135,13 @@ fun FormDetailScreen(
     LaunchedEffect(formId, refresh) {
         loading = true
         if (local) {
-            form = v2.outbox.localForms().firstOrNull { it.id == formId }
+            form = v2.outbox.localForms(user?.id).firstOrNull { it.id == formId }
             if (form == null) v2.outbox.resolveFormId(formId)?.let { onOpenForm(it); return@LaunchedEffect }
         } else {
             val fetched = attempt { v2.api.form(formId) }.getOrNull()
             if (fetched != null && user != null) v2.cache.putDetail(user.id, fetched)
             form = fetched ?: v2.cache.detail(user?.id, formId)
-            pending = v2.outbox.pendingSectionsOf(formId)
+            pending = v2.outbox.pendingSectionsOf(formId, user?.id)
             bindings = attempt { v2.api.bindings(formId).bindings }.getOrDefault(bindings)
         }
         loading = false
@@ -279,7 +279,7 @@ fun FormDetailScreen(
         scope.launch {
             val sent = !local && ConnectivityObserver.isOnline(context) &&
                 attempt { v2.api.createSection(java.util.UUID.randomUUID().toString(), QSectionCreate(formId, code, title)) }.isSuccess
-            if (!sent) { v2.outbox.queueSection(formId, code, title, null); BackgroundSync.requestSoon(context) }
+            if (!sent) { v2.outbox.queueSection(formId, code, title, null, user?.id); BackgroundSync.requestSoon(context) }
             refresh++
         }
     }
@@ -289,7 +289,7 @@ fun FormDetailScreen(
             scope.launch {
                 val sent = !FormQueue.isLocal(section.id) && ConnectivityObserver.isOnline(context) &&
                     attempt { v2.api.createQuestion(java.util.UUID.randomUUID().toString(), QQuestionCreate(section.id, prompt, help.ifBlank { null }, required)) }.isSuccess
-                if (!sent) { v2.outbox.queueQuestion(section.id, prompt, help, required, null); BackgroundSync.requestSoon(context) }
+                if (!sent) { v2.outbox.queueQuestion(section.id, prompt, help, required, null, ownerUserId = user?.id); BackgroundSync.requestSoon(context) }
                 refresh++
             }
         }

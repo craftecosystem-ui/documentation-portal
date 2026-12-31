@@ -331,6 +331,8 @@ Paths are under `android/app/src/test/java/com/fieldrepository/app/`.
 - `explorer/SharedExplorerTreeTest.kt` (2, K3): Sole guard of shared/android-explorer.sha256 and DR/FR parity of the explorer tree; explorer_android.py --check does not run in CI
 - `forms/ExportsTest.kt` (3, K1): Corpus and annexure gates by role plus export routes and server file names (B29, A12, C10)
 - `forms/FormAuthoringTest.kt` (5, K2): Offline form outbox order, idempotency keys, per-account queue, reuse copy and .frwq bundle format (this is forms/, not ui/FormAuthoringTest)
+- `forms/FormOwnersTest.kt` (9): two accounts on one phone each see, send, retry and discard only their own forms, also from a waiting file written by 0.0.12
+- `ui/StatedPlaceStateTest.kt` (7): state and district chosen without a pin come back from a draft and an artisan's place does not replace them
 - `forms/WorkbookTest.kt` (4, K3): Workbook download and upload routes, multipart ASCII file part and re-upload rights
 - `questionnaire/data/ApiClientEncodingTest.kt` (7, K3): Request bodies for presign, complete, session create/patch, answers, consent and recording patch, and the session read, against the server's shape
 - `questionnaire/data/MissingOutboxFileTest.kt` (1, K2): A queued take whose file is gone fails cleanly into the tray and is never presigned or completed

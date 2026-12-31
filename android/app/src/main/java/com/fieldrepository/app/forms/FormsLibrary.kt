@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -101,7 +103,8 @@ fun FormsLibraryList(
     onTab: (FormTab) -> Unit,
     onKind: (String?) -> Unit,
     onAction: (String) -> Unit,
-    onOpen: (QForm) -> Unit
+    onOpen: (QForm) -> Unit,
+    othersWaiting: Int = 0
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SegmentedChoice(
@@ -125,6 +128,13 @@ fun FormsLibraryList(
         if (!online) Text(FormsCopy.NEEDS_CONNECTION + " for workbooks.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted)
         val shown = FormLibrary.tab(forms, tab, user?.id, kind)
         val local = if (tab == FormTab.MINE) localForms.filter { kind == null || it.kind == kind } else emptyList()
+        if (othersWaiting > 0) Text(
+            FormsCopy.heldForOthers(othersWaiting),
+            color = MaterialTheme.field.onWarningContainer,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.fillMaxWidth().testTag("forms.others")
+                .background(MaterialTheme.field.warningContainer, RoundedCornerShape(12.dp)).padding(12.dp)
+        )
         if (shown.isEmpty() && local.isEmpty()) Text(FormsCopy.NO_FORMS, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.field.muted)
         local.forEach { FormRow(it, local = true) { onOpen(it) } }
         shown.forEach { FormRow(it, local = false) { onOpen(it) } }
@@ -146,6 +156,7 @@ fun FormsTab(
     var kind by rememberKept("forms.kind") { null as String? }
     var forms by rememberKept("forms.rows") { emptyList<QForm>() }
     var localForms by rememberKept("forms.localRows") { emptyList<QForm>() }
+    var othersWaiting by remember { mutableIntStateOf(0) }
     var workshops by rememberKept("forms.workshops") { emptyList<QWorkshopOption>() }
     val pageScroll = LocalFormsScroll.current
     var listScrollAt by rememberKept("forms.listScrollAt") { 0 }
@@ -171,13 +182,14 @@ fun FormsTab(
     val sessionsV2 = remember { QuestionnaireV2.get(context) }
     val (formFilters, setFormFilters) = rememberKeptFilters(sessionsV2, FilterStore.FORMS)
 
-    LaunchedEffect(refresh, formFilters) {
+    LaunchedEffect(refresh, formFilters, user?.id) {
         loading = true
         val narrowed = !formFilters.isEmpty
         val fetched = attempt { v2.api.forms(activeOnly = false, filters = formFilters.without("kind").toParams()) }.getOrNull()
         if (fetched != null && user != null && !narrowed) v2.cache.putList(user.id, fetched)
         forms = fetched ?: v2.cache.read(user?.id)?.forms.orEmpty()
-        localForms = v2.outbox.localForms()
+        localForms = v2.outbox.localForms(user?.id)
+        othersWaiting = v2.outbox.othersWaiting(user?.id)
         if (workshops.isEmpty()) workshops = attempt { QuestionnairePortal.workshops(context) }.getOrDefault(emptyList())
         loading = false
     }
@@ -240,7 +252,8 @@ fun FormsTab(
                         }
                     }
                 },
-                onOpen = { openForm(it.id) }
+                onOpen = { openForm(it.id) },
+                othersWaiting = othersWaiting
             )
         }
     }

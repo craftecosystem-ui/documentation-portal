@@ -162,6 +162,8 @@ object FormsCopy {
     const val NOT_NOW = "Not now"
     const val ADD = "Add"
     const val BUNDLE_ADDED = "Added to Mine. It sends when there's a signal."
+    fun heldForOthers(n: Int): String =
+        "${if (n == 1) "1 entry" else "$n entries"} captured on this phone by another account. Sign in as them to send ${if (n == 1) "it" else "them"} — nothing has been deleted."
     const val BUNDLE_ALREADY = "You've added this form already."
     const val SESSION_DELETE_BODY = "Admins can restore it from Deleted sessions."
     const val ADD_RECORDING = "Add a recording?"

@@ -23,7 +23,10 @@ class FormsV2 private constructor(context: Context) {
     val transport: FormTransport = ApiFormTransport(liveApi)
     val cache = FormLibraryCache(File(app.noBackupFilesDir, "questionnaire-forms.json"))
 
-    suspend fun sync(): FormPassResult = outbox.sync(transport, tokens.getUser()?.id)
+    suspend fun sync(): FormPassResult {
+        val userId = tokens.getUser()?.id
+        return outbox.sync(transport, userId) { tokens.getUser()?.id == userId }
+    }
 
     companion object {
         @Volatile private var instance: FormsV2? = null

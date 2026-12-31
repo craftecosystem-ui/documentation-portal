@@ -48,7 +48,7 @@ class FormAuthoringTest {
         outbox.queueQuestion(section, "Which dye?", null, isRequired = true, sortOrder = null)
         assertTrue(FormQueue.isLocal(form))
         assertNull("not landed: no server id yet", outbox.resolveFormId(form))
-        val local = outbox.localForms().single()
+        val local = outbox.localForms("p1").single()
         assertEquals("Toolkit", local.title)
         assertEquals(1, local.questionCount)
 
@@ -62,7 +62,7 @@ class FormAuthoringTest {
         assertEquals("the keys minted when queued are the ones sent", keysBefore.toSet(), server.keys.toSet())
         assertEquals("F1", outbox.resolveFormId(form))
         assertTrue(outbox.queue().steps.isEmpty())
-        assertTrue(outbox.localForms().isEmpty())
+        assertTrue(outbox.localForms("p1").isEmpty())
     }
 
     @QFeature("A15")
@@ -76,7 +76,7 @@ class FormAuthoringTest {
         assertEquals(1, pass.failed)
         assertEquals(StepState.FAILED, outbox.queue().steps.first { it.localId == form }.state)
         assertEquals("the section waits for its form", StepState.PENDING, outbox.queue().steps.first { it.localId != form }.state)
-        outbox.discard(outbox.queue().steps.first { it.localId == form }.id)
+        outbox.discard(outbox.queue().steps.first { it.localId == form }.id, "p1")
         assertTrue("discarding the form discards what hangs from it", outbox.queue().steps.isEmpty())
     }
 
@@ -144,7 +144,9 @@ class FormAuthoringTest {
         val outbox = FormAuthoringOutbox(InMemoryFormQueueStore())
         assertNotNull(outbox.queueBundle(read.bundle, "p2"))
         assertNull("the same bundle twice is added once", outbox.queueBundle(read.bundle, "p2"))
-        assertEquals(1, outbox.localForms().size)
+        assertEquals(1, outbox.localForms("p2").size)
+        assertNotNull("another account may still add it", outbox.queueBundle(read.bundle, "p1"))
+        assertEquals(1, outbox.localForms("p2").size)
     }
 
     private fun gzip(text: String): ByteArray = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(text.toByteArray()) } }.toByteArray()
