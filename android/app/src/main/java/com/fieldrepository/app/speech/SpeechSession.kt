@@ -200,6 +200,7 @@ private suspend fun readLive(
     val spoken = SpokenSoFar()
     val whole = attempt {
         engine.live(settings).use { live ->
+            speechLeadIn().takeIf { it.isNotEmpty() }?.let { val _ = spoken.take(live.push(it)) }
             for (block in blocks) onText(spoken.take(live.push(block)))
             spoken.take(live.finish())
         }

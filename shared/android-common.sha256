@@ -16,6 +16,7 @@ a2b733682572c8d47d68727e0023b693283a88141e07b9082e4737a7cfcbceea  android/app/sr
 6f3ef7c3761daa57f09f2e9d02a23b218522b1c28d7708a227457975bfa0efd6  android/app/src/main/java/<pkg>/data/ManifestStream.kt
 c5bd87d3d8289525310d5ec31d54a856c854807ce9ae8b2f7a1c51fe05a3438d  android/app/src/main/java/<pkg>/data/Naming.kt
 7e4e5bdb8abc1dc87574717c417da85d75d70ceb17d530bffe46ff3f82c802e2  android/app/src/main/java/<pkg>/data/OidcAuthClient.kt
+779405a9d8a6bf0921cf9d5431180db186632a7e30e44ebfe96e09495066817a  android/app/src/main/java/<pkg>/data/OpenCopy.kt
 6491fb8edf8932bb405366f946ea08dddb09dbe5d720053bafdc4ad9eff5f940  android/app/src/main/java/<pkg>/data/OutboxPartResume.kt
 9e81ffa75fac34d9add1605c56c5407d4f2cf92da233dfce7d0a934f89cf10db  android/app/src/main/java/<pkg>/data/PartUploads.kt
 78eb4db00881cd7e04557b30fef74491ec9b7c36886a739be4460d0f96743e64  android/app/src/main/java/<pkg>/data/PasswordChangeRequired.kt

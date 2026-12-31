@@ -4,6 +4,7 @@ import com.fieldrepository.app.data.Naming
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.Instant
+import java.util.Random
 
 sealed interface SpeechHeard {
     data class Words(val text: String, val toCheck: Boolean) : SpeechHeard
@@ -23,6 +24,15 @@ fun speechHeard(
     val again = readAgain()
     again.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let { return SpeechHeard.Words(it, toCheck = true) }
     return SpeechHeard.NothingUnderstood(sound, again.exceptionOrNull() ?: first.exceptionOrNull())
+}
+
+private const val LEAD_IN_SAMPLES = 0
+
+private const val LEAD_IN_LEVEL = 0.001
+
+internal fun speechLeadIn(): FloatArray {
+    val soft = Random(1)
+    return FloatArray(LEAD_IN_SAMPLES) { (soft.nextGaussian() * LEAD_IN_LEVEL).toFloat() }
 }
 
 internal const val SPEECH_WAVE_HEADER_BYTES: Int = 44

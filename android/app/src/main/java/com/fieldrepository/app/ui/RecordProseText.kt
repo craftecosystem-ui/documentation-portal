@@ -1,6 +1,7 @@
 package com.fieldrepository.app.ui
 
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.speech.SpeechPackPlace
 import com.fieldrepository.app.ui.richtext.Align
 import com.fieldrepository.app.ui.richtext.BlockKind
 import com.fieldrepository.app.ui.richtext.EMPTY_RICH_DOC
@@ -28,22 +29,20 @@ data class RecordDictationConditions(
     val networkRecogniser: Boolean,
     val online: Boolean,
     val deviceRefusedLanguage: Boolean,
-    val packReady: Boolean = false,
-    val packRefusedLanguage: Boolean = false,
+    val speechPack: SpeechPackPlace = SpeechPackPlace.ABSENT,
     val packToFetch: Boolean = false,
 )
 
 fun recordDictationRungs(conditions: RecordDictationConditions): List<RecordDictationRung> =
     buildList {
-        if (conditions.packReady && !conditions.packRefusedLanguage) {
-            add(RecordDictationRung.APP_SPEECH_PACK)
-        }
+        if (conditions.speechPack == SpeechPackPlace.FIRST) add(RecordDictationRung.APP_SPEECH_PACK)
         if (conditions.onDeviceEngine && !conditions.deviceRefusedLanguage) {
             add(RecordDictationRung.ON_DEVICE_PACK)
         }
         if (conditions.networkRecogniser && conditions.online) {
             add(RecordDictationRung.NETWORK_RECOGNISER)
         }
+        if (conditions.speechPack == SpeechPackPlace.LAST) add(RecordDictationRung.APP_SPEECH_PACK)
     }
 
 fun recordDictationNothingLeftSentence(conditions: RecordDictationConditions): String {
@@ -138,6 +137,8 @@ private val RECORD_PACK_ONLY_LANGUAGES: List<RecordDictationLanguage> = listOf(
     RecordDictationLanguage("as-IN", "অসমীয়া — Assamese"),
     RecordDictationLanguage("ur-IN", "اردو — Urdu"),
 )
+
+val RECORD_DICTATION_TAGS: List<String> = (RECORD_DICTATION_LANGUAGES + RECORD_PACK_ONLY_LANGUAGES).map { it.tag }
 
 fun recordDictationChoices(packTags: Set<String>): List<RecordDictationLanguage> =
     RECORD_DICTATION_LANGUAGES + RECORD_PACK_ONLY_LANGUAGES.filter { it.tag in packTags }

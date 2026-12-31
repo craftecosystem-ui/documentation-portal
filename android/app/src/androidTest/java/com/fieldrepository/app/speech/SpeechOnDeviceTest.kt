@@ -1,6 +1,9 @@
 package com.fieldrepository.app.speech
 
+import android.app.Activity
 import android.app.ActivityManager
+import android.content.Intent
+import android.net.Uri
 import android.os.Debug
 import android.os.Handler
 import android.os.Looper
@@ -8,7 +11,10 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import com.fieldrepository.app.BuildConfig
+import com.fieldrepository.app.MainActivity
 import com.fieldrepository.app.data.TokenStore
 import com.fieldrepository.app.data.UserDto
 import kotlinx.coroutines.CompletableDeferred
@@ -175,5 +181,38 @@ class SpeechOnDeviceTest {
         }
         signIn(null)
         say("memory before twenty dictations $before MB, after ${memory()} MB")
+    }
+
+    @Test
+    fun openingTheAppAgainFindsTheSameScreenAndLanguage() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        fun resumed(): Activity? {
+            var top: Activity? = null
+            instrumentation.runOnMainSync {
+                top = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull()
+            }
+            return top
+        }
+        val first = instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        val chooser = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        instrumentation.runOnMainSync { first.startActivityForResult(chooser, 1) }
+        val leaving = SystemClock.elapsedRealtime() + 15_000
+        while (resumed() != null && SystemClock.elapsedRealtime() < leaving) SystemClock.sleep(100)
+        assertEquals("The file chooser did not come to the front.", null, resumed())
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org/opened-by-a-link"))
+                .setClass(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        val until = SystemClock.elapsedRealtime() + 15_000
+        while (resumed() !== first && SystemClock.elapsedRealtime() < until) SystemClock.sleep(100)
+        assertTrue("A second copy of the app lies over the first.", resumed() === first)
+        instrumentation.runOnMainSync { first.finish() }
+
+        SpeechChoice.choose(context, "or-IN")
+        assertEquals("or-IN", SpeechChoice.last(context, listOf("hi-IN", "or-IN")))
+        assertEquals("hi-IN", SpeechChoice.last(context, listOf("hi-IN", "bn-IN")))
     }
 }

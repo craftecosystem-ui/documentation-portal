@@ -207,6 +207,7 @@ import com.fieldrepository.app.ui.appSearchRecordingItems
 import com.fieldrepository.app.ui.appSearchRemoteItems
 import com.fieldrepository.app.ui.RemoteRecordScreen
 import com.fieldrepository.app.ui.appSearchScreenItems
+import com.fieldrepository.app.data.handedToTheOpenCopy
 import com.fieldrepository.app.speech.SpeechShelf
 import com.fieldrepository.app.ui.appSearchSettingItems
 import com.fieldrepository.app.ui.closeAppMenu
@@ -700,6 +701,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && handedToTheOpenCopy()) return
         ScreenTracker.start(applicationContext)
         lifecycle.addObserver(ScreenTracker.lifecycle)
         takePasswordLink(intent, restored = savedInstanceState != null)

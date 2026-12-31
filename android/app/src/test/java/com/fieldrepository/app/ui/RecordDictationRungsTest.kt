@@ -1,5 +1,6 @@
 package com.fieldrepository.app.ui
 
+import com.fieldrepository.app.speech.SpeechPackPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -31,15 +32,26 @@ class RecordDictationRungsTest {
                 RecordDictationRung.ON_DEVICE_PACK,
                 RecordDictationRung.NETWORK_RECOGNISER,
             ),
-            recordDictationRungs(phone.copy(packReady = true)),
+            recordDictationRungs(phone.copy(speechPack = SpeechPackPlace.FIRST)),
         )
     }
 
     @Test
-    fun `a pack whose engine failed gives way to the phone's recognisers`() {
-        val rungs = recordDictationRungs(phone.copy(packReady = true, packRefusedLanguage = true))
-        assertFalse(RecordDictationRung.APP_SPEECH_PACK in rungs)
-        assertEquals(2, rungs.size)
+    fun `a pack that is not to go first writes when nothing else can`() {
+        assertEquals(
+            listOf(
+                RecordDictationRung.ON_DEVICE_PACK,
+                RecordDictationRung.NETWORK_RECOGNISER,
+                RecordDictationRung.APP_SPEECH_PACK,
+            ),
+            recordDictationRungs(phone.copy(speechPack = SpeechPackPlace.LAST)),
+        )
+        assertEquals(
+            listOf(RecordDictationRung.APP_SPEECH_PACK),
+            recordDictationRungs(
+                phone.copy(speechPack = SpeechPackPlace.LAST, onDeviceEngine = false, networkRecogniser = false),
+            ),
+        )
     }
 
     @Test

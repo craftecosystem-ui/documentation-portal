@@ -9,9 +9,14 @@ Offline dictation. Nothing is downloaded without that tap, and the size is shown
 `recordDictationRungs` in `android/app/src/main/java/com/fieldrepository/app/ui/RecordProseText.kt` lists
 the ways in order, and the next one is used when one cannot serve the language:
 
-1. The app's own speech pack, when the language is switched on and its pack is on the phone.
+1. The app's own speech pack, when the language is switched on, its pack is on the phone, and there is no
+   connection or the person lets the phone write that language first.
 2. The phone's on-device recogniser.
 3. The phone's network recogniser, with a connection.
+4. The app's own speech pack, when it did not go first.
+
+Each language with its pack on the phone has a switch in Settings, "write on the phone first". It begins on for
+Hindi and Urdu, and off for Marathi and English.
 
 A language that is not switched on, or whose pack is not on the phone, is dictated exactly as before. If the
 engine fails for a language, that language goes to the second way until the app is started again.
@@ -20,6 +25,7 @@ engine fails for a language, that language goes to the second way until the app 
 
 The list is `SPEECH_LANGUAGES` in `speech/SpeechLanguages.kt`, one row per language, the same in both
 portals. A row can be switched on only with a measured score beside it; without one the app stops at start.
+Hindi, Urdu, Marathi and English are on; their scores stand in the list. The other nine wait for theirs.
 The engine recognises Hindi, Marathi, Urdu, Bengali, Gujarati, Punjabi, Odia, Assamese, Tamil, Telugu,
 Kannada, Malayalam and English. It has no Nepali, Sanskrit, Konkani, Manipuri, Kashmiri or Sindhi, so they
 are never offered with it. Urdu and Assamese are in the dictation menu only when their pack is on the phone.

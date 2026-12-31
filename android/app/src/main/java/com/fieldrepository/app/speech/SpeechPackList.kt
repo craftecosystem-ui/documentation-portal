@@ -10,8 +10,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.speech.portal.SaveRecording
 import com.fieldrepository.app.ui.AudioPlayer
 import com.fieldrepository.app.ui.FieldLinearProgressIndicator
+import com.fieldrepository.app.ui.FieldSwitch
 import com.fieldrepository.app.ui.Text
 import com.fieldrepository.app.ui.field
 import java.io.File
@@ -82,6 +86,34 @@ private fun KeptRecordings(kept: List<File>) {
 }
 
 @Composable
+private fun PhoneFirstSwitch(language: SpeechLanguage) {
+    val context = LocalContext.current.applicationContext
+    var first by remember(language) { mutableStateOf(SpeechChoice.phoneFirst(context, language)) }
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("${language.name}: write on the phone first", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                if (first) "Also with internet." else "Only without internet, or when nothing else answers.",
+                color = MaterialTheme.field.muted,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        FieldSwitch(
+            checked = first,
+            onCheckedChange = {
+                first = it
+                SpeechChoice.choosePhoneFirst(context, language, it)
+            },
+            modifier = Modifier.semantics { contentDescription = "${language.name}: write on the phone first" },
+        )
+    }
+}
+
+@Composable
 private fun SpeechPackCard(pack: SpeechPack) {
     val context = LocalContext.current.applicationContext
     val status = SpeechShelf.status(pack)
@@ -113,6 +145,14 @@ private fun SpeechPackCard(pack: SpeechPack) {
         }
         status.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = small) }
         val begun = status.stage == SpeechPackStage.ABSENT && status.moved > 0L
+        if (status.stage == SpeechPackStage.ABSENT) {
+            Text(
+                "Dictation then stays on this phone, without the craft words the server knows.",
+                color = MaterialTheme.field.body,
+                style = small,
+            )
+        }
+        if (status.stage == SpeechPackStage.READY) SpeechShelf.languagesOf(pack).forEach { PhoneFirstSwitch(it) }
         if (begun) Text("${speechSize(status.moved)} has arrived and is kept.", color = muted, style = small)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when (status.stage) {

@@ -59,6 +59,11 @@ object SpeechShelf {
 
     fun hasRefused(tag: String): Boolean = refused[tag] == true
 
+    fun place(context: Context, tag: String, online: Boolean): SpeechPackPlace {
+        val language = languages.firstOrNull { it.tag == tag } ?: return SpeechPackPlace.ABSENT
+        return speechPackPlace(serves(tag) && !hasRefused(tag), online, SpeechChoice.phoneFirst(context, language))
+    }
+
     fun readyTags(): Set<String> = languages.map { it.tag }.filter { serves(it) }.toSet()
 
     internal fun refuse(tag: String) {

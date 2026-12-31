@@ -27,6 +27,14 @@ class SpeechPacksTest {
     }
 
     @Test
+    fun aPackWritesFirstUnlessThePersonOrTheTableSaysOnlyWithoutInternet() {
+        assertEquals(SpeechPackPlace.ABSENT, speechPackPlace(answers = false, online = false, phoneFirst = true))
+        assertEquals(SpeechPackPlace.FIRST, speechPackPlace(answers = true, online = true, phoneFirst = true))
+        assertEquals(SpeechPackPlace.LAST, speechPackPlace(answers = true, online = true, phoneFirst = false))
+        assertEquals(SpeechPackPlace.FIRST, speechPackPlace(answers = true, online = false, phoneFirst = false))
+    }
+
+    @Test
     fun theEmulatorProcessorCountsOnlyInTheTryOutBuild() {
         assertTrue(speechEngineRunsOn(listOf("armeabi-v7a"), tryOut = false))
         assertFalse(speechEngineRunsOn(listOf("x86_64"), tryOut = false))

@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.fieldrepository.app.data.ConnectivityObserver
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.speech.SpeechChoice
 import com.fieldrepository.app.speech.SpeechShelf
 import com.fieldrepository.app.speech.SpeechUnheardDialog
 import com.fieldrepository.app.speech.rememberSpeechSession
@@ -57,8 +58,6 @@ import com.fieldrepository.app.ui.richtext.RichTextEditor
 import com.fieldrepository.app.ui.richtext.fromJson
 import com.fieldrepository.app.ui.richtext.toJson
 import kotlinx.serialization.json.JsonElement
-
-private var lastRecordDictationTag: String = RECORD_DICTATION_LANGUAGES.first().tag
 
 private enum class RecordDictationState {
     IDLE,
@@ -116,7 +115,7 @@ internal fun RecordDictationButton(
     val context = LocalContext.current
     var state by remember { mutableStateOf(RecordDictationState.IDLE) }
     var showLanguages by remember { mutableStateOf(false) }
-    var tag by remember { mutableStateOf(lastRecordDictationTag) }
+    var tag by remember { mutableStateOf(SpeechChoice.last(context, RECORD_DICTATION_TAGS)) }
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
 
     val packSession = rememberSpeechSession()
@@ -133,8 +132,7 @@ internal fun RecordDictationButton(
         networkRecogniser = RecordSpeechServices.networkEngine(context),
         online = ConnectivityObserver.isOnline(context),
         deviceRefusedLanguage = RecordEngineRefusals.has(tag),
-        packReady = SpeechShelf.serves(tag),
-        packRefusedLanguage = SpeechShelf.hasRefused(tag),
+        speechPack = SpeechShelf.place(context, tag, ConnectivityObserver.isOnline(context)),
         packToFetch = SpeechShelf.languages.any { it.tag == tag } && !SpeechShelf.serves(tag),
     )
 
@@ -387,7 +385,7 @@ internal fun RecordDictationButton(
                         onSelect = { chosen ->
                             if (chosen.isNotBlank()) {
                                 tag = chosen
-                                lastRecordDictationTag = chosen
+                                SpeechChoice.choose(context, chosen)
                             }
                             showLanguages = false
                         }
