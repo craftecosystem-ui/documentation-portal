@@ -8,6 +8,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useAdminView } from "@/components/AdminViewProvider";
 import { FieldDialog } from "@/components/dialogs/FieldDialog";
 import { placeAfterEdit, type AddressHere } from "@/components/questionnaire/AddressMismatch";
+import { useLeaveAsking } from "@/components/questionnaire/LeaveAsking";
 import { locationChanged, PLACE_MAX, placeFromLocation, placeWithAddress, SessionPlaceField, sessionLocationFromForm } from "@/components/questionnaire/SessionPlaceField";
 import { deleteSessionAfterDiscards } from "@/components/questionnaire/useSessionQueue";
 import { SpokenLanguagePicker, type SpokenLanguageChoice } from "@/components/transcript/SpokenLanguagePicker";
@@ -534,29 +535,33 @@ function GuestForm({
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const { leave, question } = useLeaveAsking(name !== (initial?.name ?? "") || notes !== (initial?.notes ?? ""), onClose);
   return (
-    <FieldDialog open onClose={onClose} title={title} busy={busy}>
-      <div className="grid gap-3">
-        <label className="grid gap-1 text-sm">
-          <span className="field-label">{qs("fieldGuestName")}</span>
-          <input className="field-input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} data-guest-name-edit />
-        </label>
-        <label className="grid gap-1 text-sm">
-          <span className="field-label">{qs("guestNotes")}</span>
-          <textarea className="field-input min-h-16" value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
-        </label>
-        {retract ? <p className="text-xs text-ink-500">{qs("retractHint")}</p> : null}
-        {error ? <p className="text-sm text-error-600">{error}</p> : null}
-      </div>
-      <ButtonRow className="mt-4">
-        <button type="button" className="field-button-secondary" onClick={onClose}>
-          {qs("cancel")}
-        </button>
-        <button type="button" className="field-button" disabled={busy || (!retract && !name.trim())} onClick={() => onSave(name.trim(), notes.trim() || null)}>
-          {qs("save")}
-        </button>
-      </ButtonRow>
-    </FieldDialog>
+    <>
+      <FieldDialog open onClose={leave} title={title} busy={busy}>
+        <div className="grid gap-3">
+          <label className="grid gap-1 text-sm">
+            <span className="field-label">{qs("fieldGuestName")}</span>
+            <input className="field-input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} data-guest-name-edit />
+          </label>
+          <label className="grid gap-1 text-sm">
+            <span className="field-label">{qs("guestNotes")}</span>
+            <textarea className="field-input min-h-16" value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
+          </label>
+          {retract ? <p className="text-xs text-ink-500">{qs("retractHint")}</p> : null}
+          {error ? <p className="text-sm text-error-600">{error}</p> : null}
+        </div>
+        <ButtonRow className="mt-4">
+          <button type="button" className="field-button-secondary" onClick={leave}>
+            {qs("cancel")}
+          </button>
+          <button type="button" className="field-button" disabled={busy || (!retract && !name.trim())} onClick={() => onSave(name.trim(), notes.trim() || null)}>
+            {qs("save")}
+          </button>
+        </ButtonRow>
+      </FieldDialog>
+      {question}
+    </>
   );
 }
 
@@ -642,60 +647,80 @@ function EditSession({
   const fromArtisans = (session.crafts ?? []).filter((c) => !(session.craftsByHand ?? []).includes(c));
   const [note, setNote] = useState(session.note ?? "");
   const [date, setDate] = useState(session.sessionDate ?? "");
+  const [touched, setTouched] = useState(false);
+  const { leave, question } = useLeaveAsking(
+    touched ||
+      (addressHere !== null && addressHere.village !== (session.location?.village ?? "")) ||
+      place !== (session.place ?? "") ||
+      note !== (session.note ?? "") ||
+      date !== (session.sessionDate ?? "") ||
+      crafts.join("|") !== (session.crafts ?? []).join("|"),
+    onClose
+  );
   return (
-    <FieldDialog open onClose={onClose} title={qs("editSession")} busy={busy}>
-      <div className="grid gap-3">
-        <CalendarField label={qs("fieldDate")} value={date} onChange={setDate} clearable={false} required />
-        <form ref={formRef} className="grid gap-3" onSubmit={(event) => event.preventDefault()}>
-          <SessionPlaceField id={placeId} place={place} onPlace={setTypedPlace} saved={session.location ?? null} editing disabled={busy} onAddress={setAddressHere} />
-          {tooLong && placeWithAddress(place, addressHere).length > PLACE_MAX ? <p role="alert" className="text-sm text-error-600">{qs("addressTooLong")}</p> : null}
-        </form>
-        <div className="grid gap-1 text-sm" data-session-crafts-field>
-          <span className="field-label">{qs("fieldCrafts")}</span>
-          <SearchableMultiSelect values={crafts} onChange={setCrafts} options={crafts.map((c) => ({ value: c, label: c }))} searchable ariaLabel={qs("fieldCrafts")} />
-        </div>
-        {spoken ? (
-          <div data-session-spoken-language>
-            <SpokenLanguagePicker value={spoken.value} onChange={spoken.choose} suggestion={spoken.suggestion} />
+    <>
+      <FieldDialog open onClose={leave} title={qs("editSession")} busy={busy}>
+        <div className="grid gap-3">
+          <CalendarField label={qs("fieldDate")} value={date} onChange={setDate} clearable={false} required />
+          <form
+            ref={formRef}
+            className="grid gap-3"
+            onSubmit={(event) => event.preventDefault()}
+            onInput={(event) => {
+              if (event.target instanceof Node && event.currentTarget.contains(event.target) && (event.target as HTMLElement).id !== placeId) setTouched(true);
+            }}
+          >
+            <SessionPlaceField id={placeId} place={place} onPlace={setTypedPlace} saved={session.location ?? null} editing disabled={busy} onDirty={() => setTouched(true)} onAddress={setAddressHere} />
+          </form>
+          <div className="grid gap-1 text-sm" data-session-crafts-field>
+            <span className="field-label">{qs("fieldCrafts")}</span>
+            <SearchableMultiSelect values={crafts} onChange={setCrafts} options={crafts.map((c) => ({ value: c, label: c }))} searchable ariaLabel={qs("fieldCrafts")} />
           </div>
-        ) : null}
-        <label className="grid gap-1 text-sm">
-          <span className="field-label">{qs("fieldNote")}</span>
-          <input className="field-input" value={note} maxLength={80} onChange={(e) => setNote(e.target.value)} />
-        </label>
-        {error ? <p className="text-sm text-error-600">{error}</p> : null}
-      </div>
-      <ButtonRow className="mt-4">
-        <button type="button" className="field-button-secondary" onClick={onClose}>
-          {qs("cancel")}
-        </button>
-        <button
-          type="button"
-          className="field-button"
-          disabled={busy || !date}
-          onClick={() => {
-            if (formRef.current && !formRef.current.reportValidity()) return;
-            const location = formRef.current ? sessionLocationFromForm(new FormData(formRef.current)) : null;
-            const placeToSave = location ? placeFromLocation(place, location) : placeWithAddress(place, addressHere);
-            if (placeToSave.length > PLACE_MAX) {
-              setTooLong(true);
-              return;
-            }
-            setTooLong(false);
-            onSave({
-              version: session.version,
-              place: placeToSave || null,
-              note: note.trim() || null,
-              ...(date && date !== session.sessionDate ? { sessionDate: date } : {}),
-              ...(locationChanged(session.location ?? null, location) ? { location } : {}),
-              ...(crafts.join("|") !== (session.crafts ?? []).join("|") ? { crafts, craftsByHand: crafts.filter((c) => !fromArtisans.includes(c)) } : {})
-            });
-          }}
-        >
-          {qs("save")}
-        </button>
-      </ButtonRow>
-    </FieldDialog>
+          {spoken ? (
+            <div data-session-spoken-language>
+              <SpokenLanguagePicker value={spoken.value} onChange={spoken.choose} suggestion={spoken.suggestion} />
+            </div>
+          ) : null}
+          <label className="grid gap-1 text-sm">
+            <span className="field-label">{qs("fieldNote")}</span>
+            <input className="field-input" value={note} maxLength={80} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          {error ? <p className="text-sm text-error-600">{error}</p> : null}
+        </div>
+        {tooLong && placeWithAddress(place, addressHere).length > PLACE_MAX ? <p role="alert" className="mt-3 text-sm text-error-600">{qs("addressTooLong")}</p> : null}
+        <ButtonRow className="mt-4">
+          <button type="button" className="field-button-secondary" onClick={leave}>
+            {qs("cancel")}
+          </button>
+          <button
+            type="button"
+            className="field-button"
+            disabled={busy || !date}
+            onClick={() => {
+              if (formRef.current && !formRef.current.reportValidity()) return;
+              const location = formRef.current ? sessionLocationFromForm(new FormData(formRef.current)) : null;
+              const placeToSave = location ? placeFromLocation(place, location) : placeWithAddress(place, addressHere);
+              if (placeToSave.length > PLACE_MAX) {
+                setTooLong(true);
+                return;
+              }
+              setTooLong(false);
+              onSave({
+                version: session.version,
+                place: placeToSave || null,
+                note: note.trim() || null,
+                ...(date && date !== session.sessionDate ? { sessionDate: date } : {}),
+                ...(locationChanged(session.location ?? null, location) ? { location } : {}),
+                ...(crafts.join("|") !== (session.crafts ?? []).join("|") ? { crafts, craftsByHand: crafts.filter((c) => !fromArtisans.includes(c)) } : {})
+              });
+            }}
+          >
+            {qs("save")}
+          </button>
+        </ButtonRow>
+      </FieldDialog>
+      {question}
+    </>
   );
 }
 

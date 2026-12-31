@@ -838,9 +838,10 @@ fun GuestDialog(title: String, initialName: String, initialNotes: String, onDism
     var name by remember { mutableStateOf(initialName) }
     var notes by remember { mutableStateOf(initialNotes) }
     var missing by remember { mutableStateOf(false) }
+    val leave = askingToLeave(name != initialName || notes != initialNotes, onDismiss)
     QuestionnairePromptContent(
         title = title,
-        onDismiss = onDismiss,
+        onDismiss = leave,
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -855,7 +856,7 @@ fun GuestDialog(title: String, initialName: String, initialNotes: String, onDism
             }
         },
         buttons = listOf(
-            PromptButton(QuestionnaireCopy.s("session.cancel"), onClick = onDismiss),
+            PromptButton(QuestionnaireCopy.s("session.cancel"), onClick = leave),
             PromptButton(QuestionnaireCopy.s("save"), primary = true) {
                 if (SessionOutbox.tidyName(name).isBlank() && initialName.isBlank()) missing = true else onSave(name, notes)
             }

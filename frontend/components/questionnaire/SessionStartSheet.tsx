@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "@/components/AuthProvider";
 import { ConsentQuestion } from "@/components/questionnaire/ConsentQuestion";
+import { useLeaveAsking } from "@/components/questionnaire/LeaveAsking";
 import { loadInstrumentQuestions } from "@/components/questionnaire/instrumentQuestions";
 import { PromptDialog } from "@/components/questionnaire/Prompts";
 import { addressMismatch, standsAlone, workshopTown, type AddressHere } from "@/components/questionnaire/AddressMismatch";
@@ -918,40 +919,44 @@ function GuestDialog({ onClose, onSave }: { onClose: () => void; onSave: (name: 
   const [notes, setNotes] = useState("");
   const nameId = useId();
   const notesId = useId();
+  const { leave, question } = useLeaveAsking(Boolean(name || notes), onClose);
   return (
-    <FieldDialog open onClose={onClose} title={qs("modeSomeoneElse")}>
-      <div className="grid gap-3">
-        <div className="grid gap-1">
-          <label htmlFor={nameId} className="field-label">
-            {qs("fieldGuestName")}
-          </label>
-          <input
-            id={nameId}
-            className="field-input"
-            value={name}
-            maxLength={120}
-            autoComplete="off"
-            placeholder={qs("guestNamePlaceholder")}
-            onChange={(e) => setName(e.target.value)}
-            data-guest-name
-          />
+    <>
+      <FieldDialog open onClose={leave} title={qs("modeSomeoneElse")}>
+        <div className="grid gap-3">
+          <div className="grid gap-1">
+            <label htmlFor={nameId} className="field-label">
+              {qs("fieldGuestName")}
+            </label>
+            <input
+              id={nameId}
+              className="field-input"
+              value={name}
+              maxLength={120}
+              autoComplete="off"
+              placeholder={qs("guestNamePlaceholder")}
+              onChange={(e) => setName(e.target.value)}
+              data-guest-name
+            />
+          </div>
+          <div className="grid gap-1">
+            <label htmlFor={notesId} className="field-label">
+              {qs("guestNotes")}
+            </label>
+            <textarea id={notesId} className="field-input min-h-16" value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
+          </div>
         </div>
-        <div className="grid gap-1">
-          <label htmlFor={notesId} className="field-label">
-            {qs("guestNotes")}
-          </label>
-          <textarea id={notesId} className="field-input min-h-16" value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
-        </div>
-      </div>
-      <ButtonRow className="mt-4">
-        <button type="button" className="field-button-secondary" onClick={onClose}>
-          {qs("cancel")}
-        </button>
-        <button type="button" className="field-button" disabled={!name.trim()} onClick={() => onSave(name.trim(), notes.trim())} data-guest-save>
-          {qs("save")}
-        </button>
-      </ButtonRow>
-    </FieldDialog>
+        <ButtonRow className="mt-4">
+          <button type="button" className="field-button-secondary" onClick={leave}>
+            {qs("cancel")}
+          </button>
+          <button type="button" className="field-button" disabled={!name.trim()} onClick={() => onSave(name.trim(), notes.trim())} data-guest-save>
+            {qs("save")}
+          </button>
+        </ButtonRow>
+      </FieldDialog>
+      {question}
+    </>
   );
 }
 

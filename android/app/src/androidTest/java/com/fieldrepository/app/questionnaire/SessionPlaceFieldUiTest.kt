@@ -18,17 +18,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import com.fieldrepository.app.questionnaire.data.QSessionLocation
 import com.fieldrepository.app.questionnaire.ui.EditSessionDialog
 import com.fieldrepository.app.questionnaire.ui.LocalSessionLocationCard
@@ -129,5 +132,60 @@ class SessionPlaceFieldUiTest {
             assertEquals("Bhuj, Nirona, Kachchh, Gujarat", row.place)
             compose.onNodeWithTag("q-place-text").assertTextContains("Bhuj, Nirona, Kachchh, Gujarat")
         }
+        val long = "B".repeat(190)
+        compose.onNodeWithTag("q-place-text").performTextReplacement(long)
+        compose.onNodeWithText("Type the address").performClick()
+        compose.onNodeWithTag("q-place-text").performScrollTo()
+        compose.onNodeWithText("Save").performClick()
+        compose.waitForIdle()
+        assertEquals("A place that is too long was saved.", 2, round)
+        compose.onNodeWithText("The place is too long with this address. Shorten the place.").assertIsDisplayed()
+        compose.onNodeWithTag("q-place-text").assertIsDisplayed().assertTextContains(long)
+    }
+
+    @Test fun aTouchBesideTheEditOrBackNeverLosesWhatWasTyped() {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val typed = StatedPlace(state = "Gujarat", district = "Kachchh", village = "Nirona")
+        var closed by mutableIntStateOf(0)
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalSessionLocationCard provides { _, _, kept, _, _ -> TextButton(onClick = { kept.value = typed }) { Text("Type the address") } }) {
+                    key(closed) { EditSessionDialog(SessionEdit.of("2026-12-31", "FIRST_SITTING", "Bhuj", "hi", null, null), onDismiss = { closed += 1 }) {} }
+                }
+            }
+        }
+        fun settle() {
+            device.waitForIdle()
+            compose.waitForIdle()
+        }
+        fun asked(what: String) {
+            settle()
+            assertEquals("$what closed the window.", 0, closed)
+            compose.onNodeWithText("Unsaved changes").assertExists("$what did not ask.")
+            compose.onNodeWithText("Keep editing").performClick()
+            settle()
+            compose.onNodeWithText("Unsaved changes").assertDoesNotExist()
+        }
+        compose.onNodeWithText("Type the address").performClick()
+        settle()
+        device.click(4, device.displayHeight / 2)
+        settle()
+        assertEquals("A touch beside the window closed it.", 0, closed)
+        compose.onNodeWithText("Unsaved changes").assertDoesNotExist()
+        device.pressBack()
+        asked("Back")
+        compose.onNodeWithText("Cancel").performClick()
+        asked("Cancel")
+        device.pressBack()
+        settle()
+        compose.onNodeWithText("Discard").performClick()
+        settle()
+        assertEquals("Discard did not close the window.", 1, closed)
+        device.pressBack()
+        settle()
+        assertEquals("Back did not close an unchanged window.", 2, closed)
+        compose.onNodeWithText("Cancel").performClick()
+        settle()
+        assertEquals("Cancel did not close an unchanged window.", 3, closed)
     }
 }

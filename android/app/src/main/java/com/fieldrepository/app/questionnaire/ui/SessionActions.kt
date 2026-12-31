@@ -255,49 +255,52 @@ fun EditSessionDialog(initial: SessionEdit, onDismiss: () -> Unit, workshop: QWo
     val place = if (placeByHand) form.place else placeAfterEdit(opened, form.location, workshop, statedPlace)
     val placeToSave = editedPlace(opened, place, placeByHand, form.location, statedPlace)
     var tooLong by remember { mutableStateOf(false) }
+    val leave = askingToLeave(form != opened || !statedPlace.isEmpty, onDismiss)
     QuestionnairePromptContent(
         title = QuestionnaireCopy.t("editSession"),
-        onDismiss = onDismiss,
+        onDismiss = leave,
         content = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                CalendarField(label = QuestionnaireCopy.s("start.date"), value = form.date, onValueChange = { form = form.copy(date = it) }, clearable = false)
-                Text(QuestionnaireCopy.s("start.purpose"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SessionPurpose.entries.map { it.wire }.forEach { p ->
-                        FilterChip(selected = form.purpose == p, onClick = { form = form.copy(purpose = p) }, label = { Text(QuestionnaireCopy.purposeLabel(p)) })
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CalendarField(label = QuestionnaireCopy.s("start.date"), value = form.date, onValueChange = { form = form.copy(date = it) }, clearable = false)
+                    Text(QuestionnaireCopy.s("start.purpose"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SessionPurpose.entries.map { it.wire }.forEach { p ->
+                            FilterChip(selected = form.purpose == p, onClick = { form = form.copy(purpose = p) }, label = { Text(QuestionnaireCopy.purposeLabel(p)) })
+                        }
                     }
+                    SessionPlaceField(
+                        value = SessionWhere(place, form.location, statedPlace),
+                        label = QuestionnaireCopy.s("start.place"),
+                        onChange = { update -> val where = update(SessionWhere(place, form.location, statedPlace)); if (where.place != place) placeByHand = true; form = form.copy(place = where.place, location = where.location); statedPlace = where.statedPlace },
+                        editing = true
+                    )
+                    SearchableMultiSelectField(
+                        label = QuestionnaireCopy.s("start.crafts"),
+                        options = form.crafts.map { SelectOption(it, it) },
+                        selected = form.crafts.toSet()
+                    ) { chosen -> form = form.copy(crafts = form.crafts.filter { it in chosen }) }
+                    SearchableSelectField(
+                        label = QuestionnaireCopy.s("start.language"), options = SESSION_LANGUAGES, selectedValue = form.languageCode, includeNone = false, searchable = true
+                    ) { form = form.copy(languageCode = it) }
+                    if (form.languageCode == "other") OutlinedTextField(
+                        value = form.languageOther, onValueChange = { form = form.copy(languageOther = it.take(40)) },
+                        label = { Text(QuestionnaireCopy.s("start.languageOther")) }, singleLine = true, modifier = Modifier.fillMaxWidth()
+                    )
+                    extra()
+                    OutlinedTextField(
+                        value = form.note, onValueChange = { form = form.copy(note = it.take(80)) },
+                        label = { Text(QuestionnaireCopy.s("start.note")) }, supportingText = { Text("${form.note.length}/80") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth()
+                    )
                 }
-                SessionPlaceField(
-                    value = SessionWhere(place, form.location, statedPlace),
-                    label = QuestionnaireCopy.s("start.place"),
-                    onChange = { update -> val where = update(SessionWhere(place, form.location, statedPlace)); if (where.place != place) placeByHand = true; form = form.copy(place = where.place, location = where.location); statedPlace = where.statedPlace },
-                    editing = true
-                )
                 if (tooLong && placeToSave.length > SESSION_PLACE_MAX) Text(
                     QuestionnaireCopy.s("session.addressTooLong"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error
-                )
-                SearchableMultiSelectField(
-                    label = QuestionnaireCopy.s("start.crafts"),
-                    options = form.crafts.map { SelectOption(it, it) },
-                    selected = form.crafts.toSet()
-                ) { chosen -> form = form.copy(crafts = form.crafts.filter { it in chosen }) }
-                SearchableSelectField(
-                    label = QuestionnaireCopy.s("start.language"), options = SESSION_LANGUAGES, selectedValue = form.languageCode, includeNone = false, searchable = true
-                ) { form = form.copy(languageCode = it) }
-                if (form.languageCode == "other") OutlinedTextField(
-                    value = form.languageOther, onValueChange = { form = form.copy(languageOther = it.take(40)) },
-                    label = { Text(QuestionnaireCopy.s("start.languageOther")) }, singleLine = true, modifier = Modifier.fillMaxWidth()
-                )
-                extra()
-                OutlinedTextField(
-                    value = form.note, onValueChange = { form = form.copy(note = it.take(80)) },
-                    label = { Text(QuestionnaireCopy.s("start.note")) }, supportingText = { Text("${form.note.length}/80") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         buttons = listOf(
-            PromptButton(QuestionnaireCopy.s("session.cancel"), onClick = onDismiss),
+            PromptButton(QuestionnaireCopy.s("session.cancel"), onClick = leave),
             PromptButton(QuestionnaireCopy.s("save"), primary = true) {
                 if (placeToSave.length > SESSION_PLACE_MAX) tooLong = true else onSave(form.copy(place = placeToSave))
             }

@@ -1684,6 +1684,7 @@ private fun takeRow(t: QSnapshotTake, detail: QSessionDetail?, paused: Boolean, 
 fun QuestionnairePromptContent(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit, buttons: List<PromptButton>) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = buttons.isEmpty()),
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = { content() },
         confirmButton = { if (buttons.isNotEmpty()) PromptButtons(buttons) }

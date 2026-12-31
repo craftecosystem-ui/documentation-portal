@@ -24,6 +24,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -69,6 +73,21 @@ fun QuestionnairePrompt(title: String, body: String, buttons: List<PromptButton>
         }
         PromptButtons(buttons)
     }
+}
+
+@Composable
+internal fun askingToLeave(changed: Boolean, onDismiss: () -> Unit): () -> Unit {
+    var asking by remember { mutableStateOf(false) }
+    if (asking) QuestionnairePrompt(
+        title = QuestionnaireCopy.s("start.leaveTitle"),
+        body = QuestionnaireCopy.s("session.leaveBody"),
+        buttons = listOf(
+            PromptButton(QuestionnaireCopy.s("p13.discard"), onClick = onDismiss),
+            PromptButton(QuestionnaireCopy.s("start.keepEditing"), primary = true) { asking = false }
+        ),
+        onDismiss = { asking = false }
+    )
+    return { if (changed) asking = true else onDismiss() }
 }
 
 @Composable

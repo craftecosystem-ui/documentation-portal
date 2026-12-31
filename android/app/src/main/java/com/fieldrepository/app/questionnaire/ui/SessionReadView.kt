@@ -178,14 +178,15 @@ fun SessionReadView(
     }
     if (returning) {
         var notes by remember { mutableStateOf("") }
+        val leave = askingToLeave(notes.isNotEmpty()) { returning = false }
         QuestionnairePromptContent(
             title = QuestionnaireCopy.s("read.return"),
-            onDismiss = { returning = false },
+            onDismiss = leave,
             content = {
                 OutlinedTextField(value = notes, onValueChange = { notes = it.take(2000) }, label = { Text(QuestionnaireCopy.s("read.returnNote")) }, modifier = Modifier.fillMaxWidth())
             },
             buttons = listOf(
-                PromptButton(QuestionnaireCopy.s("session.cancel")) { returning = false },
+                PromptButton(QuestionnaireCopy.s("session.cancel"), onClick = leave),
                 PromptButton(QuestionnaireCopy.s("read.return"), primary = true) {
                     if (notes.isBlank()) return@PromptButton
                     returning = false

@@ -146,7 +146,14 @@ test("an address typed in an edit without coordinates is there when the edit is 
   }
 
   await open();
+  await place.fill("N".repeat(190));
   await field("village").fill("Nirona");
+  await field("pincode").fill("370001");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByText("The place is too long with this address. Shorten the place.")).toBeInViewport();
+  await expect(place).toHaveValue("N".repeat(190));
+  expect(patches()).toHaveLength(3);
+  await place.fill("Bhuj, Nirona, 370001");
   await openCapturedAt(page);
   await field("latitude").fill("23.2");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -271,4 +278,46 @@ test("a point the device measured stays beside the workshop's address, and the p
   await expect(place.locator('input[name="capturedAt"]')).toHaveValue(taken);
   await expect(place.locator('input[name="accuracy"]')).toHaveValue("5.00");
   await expect(place.locator("[data-address-and-point]")).toHaveText("The address is from the workshop. The point was measured here by this device.");
+});
+
+test("closing Edit details asks before it throws away what was typed, and closes at once when nothing was", async ({ page }) => {
+  const fake = new QuestionnaireFake();
+  Object.assign(fake.sessions[0], { place: "Nirona", location: null });
+  await fake.install(page);
+  await serveAddressReference(page);
+  await page.goto("/questionnaire/sessions/s-1");
+  const dialog = page.getByRole("dialog", { name: "Edit details" });
+  const question = page.getByRole("alertdialog", { name: "Unsaved changes" });
+  const village = dialog.locator('input[name="village"]');
+  const open = async () => {
+    await page.getByRole("button", { name: "Session options" }).click();
+    await page.locator("[data-session-actions]").getByRole("menuitem", { name: "Edit details" }).click();
+    await expect(village).toBeVisible();
+  };
+  const ways = {
+    escape: () => page.keyboard.press("Escape"),
+    beside: () => page.mouse.click(5, 300),
+    cancel: () => dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+  };
+
+  for (const close of Object.values(ways)) {
+    await open();
+    await close();
+    await expect(dialog).toHaveCount(0);
+    await expect(question).toHaveCount(0);
+  }
+
+  await open();
+  await village.fill("Sanganer");
+  for (const close of Object.values(ways)) {
+    await close();
+    await expect(question).toBeVisible();
+    await question.getByRole("button", { name: "Keep editing" }).click();
+    await expect(question).toHaveCount(0);
+    await expect(village).toHaveValue("Sanganer");
+  }
+  await page.keyboard.press("Escape");
+  await question.getByRole("button", { name: "Discard" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(fake.calledWith("PATCH", "/questionnaire/sessions/s-1")).toHaveLength(0);
 });

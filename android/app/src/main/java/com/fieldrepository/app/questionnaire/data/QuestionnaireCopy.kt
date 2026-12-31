@@ -644,6 +644,7 @@ object QuestionnaireCopy {
         "session.edit" to "Edit session",
         "session.addressNeedsLocation" to "Without a location below, this address is saved with the place. A pin needs a location.",
         "session.addressTooLong" to "The place is too long with this address. Shorten the place.",
+        "session.leaveBody" to "What you changed here is not saved yet.",
         "session.removeArtisan" to "Remove an artisan",
         "session.deleteBody" to "This can't be undone.",
         "session.mergeBody" to "Its takes and answers move into the session you pick. This can't be undone.",

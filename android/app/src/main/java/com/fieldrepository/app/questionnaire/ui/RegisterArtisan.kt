@@ -49,9 +49,11 @@ fun RegisterArtisanDialog(
 ) {
     var form by remember { mutableStateOf(initial) }
     var tried by remember { mutableStateOf(false) }
+    val opened = remember { initial }
+    val leave = askingToLeave(form != opened, onDismiss)
     QuestionnairePromptContent(
         title = QuestionnaireCopy.s("artisan.register"),
-        onDismiss = onDismiss,
+        onDismiss = leave,
         content = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = form.name, onValueChange = { form = form.copy(name = it) }, label = { Text(QuestionnaireCopy.s("artisan.name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -70,7 +72,7 @@ fun RegisterArtisanDialog(
             }
         },
         buttons = listOf(
-            PromptButton(QuestionnaireCopy.s("session.cancel"), onClick = onDismiss),
+            PromptButton(QuestionnaireCopy.s("session.cancel"), onClick = leave),
             PromptButton(action, primary = true) { tried = true; if (form.valid) onRegister(form) }
         )
     )
