@@ -35,6 +35,7 @@ import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
 import com.fieldrepository.app.questionnaire.data.RecordBy
 import com.fieldrepository.app.questionnaire.data.SessionOutbox
 import com.fieldrepository.app.questionnaire.data.SessionPurpose
+import com.fieldrepository.app.ui.StatedPlace
 import com.fieldrepository.app.ui.CalendarField
 import com.fieldrepository.app.ui.SearchableMultiSelectField
 import com.fieldrepository.app.ui.SearchableSelectField
@@ -223,6 +224,7 @@ fun SessionConflictPrompt(fields: List<SessionFieldDiff>, onDismiss: () -> Unit)
 @Composable
 fun EditSessionDialog(initial: SessionEdit, onDismiss: () -> Unit, extra: @Composable () -> Unit = {}, onSave: (SessionEdit) -> Unit) {
     var form by remember { mutableStateOf(initial) }
+    var statedPlace by remember { mutableStateOf(StatedPlace()) }
     QuestionnairePromptContent(
         title = QuestionnaireCopy.t("editSession"),
         onDismiss = onDismiss,
@@ -236,9 +238,9 @@ fun EditSessionDialog(initial: SessionEdit, onDismiss: () -> Unit, extra: @Compo
                     }
                 }
                 SessionPlaceField(
-                    value = SessionWhere(form.place, form.location),
+                    value = SessionWhere(form.place, form.location, statedPlace),
                     label = QuestionnaireCopy.s("start.place"),
-                    onChange = { update -> val where = update(SessionWhere(form.place, form.location)); form = form.copy(place = where.place, location = where.location) },
+                    onChange = { update -> val where = update(SessionWhere(form.place, form.location, statedPlace)); form = form.copy(place = where.place, location = where.location); statedPlace = where.statedPlace },
                     editing = true
                 )
                 SearchableMultiSelectField(

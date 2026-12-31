@@ -2,6 +2,7 @@ package com.fieldrepository.app.questionnaire.portal
 
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.ui.LocationFieldsSection
+import com.fieldrepository.app.ui.StatedPlaceState
 import com.fieldrepository.app.questionnaire.ui.SessionLocationCard
 import com.fieldrepository.app.questionnaire.data.QSessionLocation
 import com.fieldrepository.app.data.FieldRepository
@@ -109,6 +110,7 @@ fun LocationRequest.session(): QSessionLocation = QSessionLocation(
     subjectLatitude = subjectLatitude, subjectLongitude = subjectLongitude, capturedAt = capturedAt
 )
 
-fun sessionLocationCard(repository: FieldRepository): SessionLocationCard = { value, editing, onChange ->
-    LocationFieldsSection(repository = repository, value = value?.request(), onChange = { onChange(it?.session()) }, required = false, isEdit = editing, heading = "Session location")
+fun sessionLocationCard(repository: FieldRepository): SessionLocationCard = { value, editing, kept, onChange ->
+    val stated = remember(kept) { StatedPlaceState(kept) }
+    LocationFieldsSection(repository = repository, value = value?.request(), onChange = { onChange(it?.session()) }, required = false, isEdit = editing, heading = "Session location", stated = stated)
 }

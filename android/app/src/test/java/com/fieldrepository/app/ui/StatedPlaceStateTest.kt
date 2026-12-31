@@ -16,13 +16,11 @@ class StatedPlaceStateTest {
         restoreFrom(DraftValues.decode(DraftValues.encode(before.kept(location))!!))
     }
 
+    private val noAddress = InheritedPlace("Sita Devi", "a3", null, null, null)
+    private val nobody = InheritedPlace("", "", null, null, null)
+
     private fun StatedPlaceState.inherit(from: InheritedPlace) {
-        val held = withoutInherited(parked)
-        if (!takesArtisanPlace(held)) return
-        val result = inheritStatedAddress(held.state, held.district, held.village, from, held.pincode)
-        inheritPrevious = held
-        inherited = from to result
-        parked = held.copy(state = result.state, district = result.district, village = result.village, pincode = result.pincode)
+        follow(from, parked)?.let { parked = it }
     }
 
     @Test
@@ -96,5 +94,64 @@ class StatedPlaceStateTest {
         assertTrue(form.parked.isEmpty)
         assertNull(form.inherited)
         assertTrue(form.round > round)
+    }
+
+    @Test
+    fun `an artisan without an address empties the place of the one before`() {
+        for (next in listOf(noAddress, nobody)) {
+            val form = StatedPlaceState().apply { inherit(ramesh); inherit(next) }
+            assertTrue(form.parked.isEmpty)
+            assertNull(form.inherited)
+            form.inherit(meena)
+            assertEquals("Kutch", form.parked.district)
+        }
+    }
+
+    @Test
+    fun `after a kill the place of the one before is still emptied`() {
+        val back = afterAKill(StatedPlaceState().apply { inherit(ramesh) })
+        back.inherit(noAddress)
+        assertTrue(back.parked.isEmpty)
+    }
+
+    @Test
+    fun `what the person typed or chose stays when the artisan changes`() {
+        val typed = StatedPlaceState().apply { inherit(ramesh); parked = parked.copy(village = "Sanganer", pincode = "302029") }
+        typed.inherit(noAddress)
+        assertEquals(StatedPlace(village = "Sanganer", pincode = "302029"), typed.parked)
+        val own = StatedPlaceState().apply { parked = StatedPlace(state = "Gujarat", district = "Kutch"); inherit(noAddress) }
+        assertEquals(StatedPlace(state = "Gujarat", district = "Kutch"), own.parked)
+    }
+
+    @Test
+    fun `a district changed by hand keeps the state it lies in`() {
+        val form = StatedPlaceState().apply { inherit(ramesh); parked = parked.copy(district = "Ajmer") }
+        form.inherit(noAddress)
+        assertEquals(StatedPlace(state = "Rajasthan", district = "Ajmer"), form.parked)
+    }
+
+    @Test
+    fun `two artisans' addresses are never mixed, nor with typed words`() {
+        val form = StatedPlaceState().apply { inherit(ramesh); parked = parked.copy(village = "Sanganer") }
+        form.inherit(meena)
+        assertEquals(StatedPlace(village = "Sanganer"), form.parked)
+        assertNull(form.inherited)
+    }
+
+    @Test
+    fun `a list of artisans that has not come yet empties nothing`() {
+        val back = afterAKill(StatedPlaceState().apply { inherit(ramesh) })
+        back.inherit(InheritedPlace("", "a1", null, null, null))
+        assertEquals("Jaipur", back.parked.district)
+    }
+
+    @Test
+    fun `an address taken back is not filled in again for the same artisan`() {
+        val form = StatedPlaceState().apply { inherit(ramesh); inherited = null; undone = "a1"; parked = StatedPlace() }
+        val back = afterAKill(form)
+        back.inherit(ramesh)
+        assertTrue(back.parked.isEmpty)
+        back.inherit(meena)
+        assertEquals("Gujarat", back.parked.state)
     }
 }

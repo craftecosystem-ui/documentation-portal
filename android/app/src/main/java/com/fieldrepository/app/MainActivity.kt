@@ -2697,8 +2697,8 @@ private fun HomeScreen(
             is Screen.WorkshopSetup -> WorkshopSetupScreen(
                 api = WorkshopSetupPortal.api(LocalContext.current),
                 selfId = user.id,
-                placeStep = { location, onLocation, showError ->
-                    WorkshopSetupPlaceStep(repository, location, onLocation, showError, onMessage = { showMessage(it, AppMessageTone.SUCCESS) })
+                placeStep = { location, kept, onLocation, showError ->
+                    WorkshopSetupPlaceStep(repository, location, kept, onLocation, showError, onMessage = { showMessage(it, AppMessageTone.SUCCESS) })
                 },
                 onOpenWorkshop = { id ->
                     message = null
@@ -3929,18 +3929,17 @@ private fun newRecordLocationError(
     heading: String = ARTISAN_LOCATION_HEADING
 ): String? = if (isEdit) null else artisanLocationRequirementError(current, heading)
 
-private fun ArtisanDto?.inheritedPlace(isEdit: Boolean): InheritedPlace? {
-    val artisan = this ?: return null
+private fun List<ArtisanDto>.placeOf(artisanId: String?, isEdit: Boolean): InheritedPlace? {
     if (isEdit) return null
+    val artisan = firstOrNull { it.id == artisanId }
+        ?: return InheritedPlace(fromName = "", sourceId = artisanId.orEmpty(), state = null, district = null, village = null)
     val loc = artisan.location
-    val village = loc?.village?.takeIf { it.isNotBlank() } ?: artisan.place.takeIf { it.isNotBlank() }
-    if (loc?.state.isNullOrBlank() && loc?.district.isNullOrBlank() && village == null && loc?.pincode.isNullOrBlank()) return null
     return InheritedPlace(
         fromName = artisan.name,
         sourceId = artisan.id,
         state = loc?.state,
         district = loc?.district,
-        village = village,
+        village = loc?.village?.takeIf { it.isNotBlank() } ?: artisan.place.takeIf { it.isNotBlank() },
         pincode = loc?.pincode
     )
 }
@@ -7200,7 +7199,7 @@ private fun ProductForm(
             RecordMediaSection(repository = repository, context = context, linkedType = "product", recordId = editing.id, onError = onError)
         }
         CompletenessAnchor("photo") {
-            MediaCaptureSection(repository = repository, media = media, inheritPlace = picker.options.firstOrNull { it.id == artisanId }.inheritedPlace(isEdit), onMessage = onError, onError = onError)
+            MediaCaptureSection(repository = repository, media = media, inheritPlace = picker.options.placeOf(artisanId, isEdit), onMessage = onError, onError = onError)
         }
         SaveRefusalNote(refusal)
         SaveButtons(
@@ -7776,7 +7775,7 @@ private fun ToolForm(
             RecordMediaSection(repository = repository, context = context, linkedType = "tool", recordId = editing.id, onError = onError)
         }
         CompletenessAnchor("photo") {
-            MediaCaptureSection(repository = repository, media = media, inheritPlace = picker.options.firstOrNull { it.id == artisanIds.firstOrNull() }.inheritedPlace(isEdit), onMessage = onError, onError = onError)
+            MediaCaptureSection(repository = repository, media = media, inheritPlace = picker.options.placeOf(artisanIds.firstOrNull(), isEdit), onMessage = onError, onError = onError)
         }
         SaveRefusalNote(refusal)
         SaveButtons(
@@ -12689,7 +12688,7 @@ private fun QuestionnaireForm(
             onUseGps = { readLastKnownLocation(context) },
             onChange = { capturedLocation = it },
             onMessage = onError,
-            inherit = artisans.firstOrNull { it.id in selectedArtisans }.inheritedPlace(isEdit),
+            inherit = artisans.placeOf(artisans.firstOrNull { it.id in selectedArtisans }?.id ?: selectedArtisans.firstOrNull(), isEdit),
             stated = statedPlace
         )
         CompletenessAnchor("answers") {

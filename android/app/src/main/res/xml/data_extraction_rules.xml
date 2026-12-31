@@ -8,6 +8,8 @@
         <exclude domain="database" path="androidx.work.workdb-wal" />
         <exclude domain="file" path="questionnaire-recordings/" />
         <exclude domain="file" path="questionnaire-outbox/" />
+        <exclude domain="file" path="questionnaire-start-drafts/" />
+        <exclude domain="file" path="workshop-setup-drafts/" />
         <exclude domain="file" path="drafts/" />
         <exclude domain="file" path="drafts-media/" />
         <exclude domain="file" path="field-captures/" />
@@ -28,6 +30,8 @@
         <exclude domain="database" path="androidx.work.workdb-shm" />
         <exclude domain="database" path="androidx.work.workdb-wal" />
         <exclude domain="file" path="questionnaire-outbox/" />
+        <exclude domain="file" path="questionnaire-start-drafts/" />
+        <exclude domain="file" path="workshop-setup-drafts/" />
         <exclude domain="file" path="drafts/" />
         <exclude domain="file" path="drafts-media/" />
         <exclude domain="file" path="field-captures/" />

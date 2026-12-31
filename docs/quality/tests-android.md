@@ -332,7 +332,9 @@ Paths are under `android/app/src/test/java/com/fieldrepository/app/`.
 - `forms/ExportsTest.kt` (3, K1): Corpus and annexure gates by role plus export routes and server file names (B29, A12, C10)
 - `forms/FormAuthoringTest.kt` (5, K2): Offline form outbox order, idempotency keys, per-account queue, reuse copy and .frwq bundle format (this is forms/, not ui/FormAuthoringTest)
 - `forms/FormOwnersTest.kt` (9): two accounts on one phone each see, send, retry and discard only their own forms, also from a waiting file written by 0.0.12
-- `ui/StatedPlaceStateTest.kt` (7): state and district chosen without a pin come back from a draft and an artisan's place does not replace them
+- `ui/StatedPlaceStateTest.kt` (14): state and district chosen without a pin come back from a draft and an artisan's place does not replace them; an artisan without an address empties the place of the one before, typed words stay
+- `questionnaire/ui/StartDraftsTest.kt` (8): a session not yet started comes back after a kill, one per person; the point is taken afresh, and a place of another day is not taken over
+- `workshopsetup/data/WorkshopSetupDraftTest.kt` (2): a draft written by 0.0.12 opens, and a state without a pin comes back
 - `forms/WorkbookTest.kt` (4, K3): Workbook download and upload routes, multipart ASCII file part and re-upload rights
 - `questionnaire/data/ApiClientEncodingTest.kt` (7, K3): Request bodies for presign, complete, session create/patch, answers, consent and recording patch, and the session read, against the server's shape
 - `questionnaire/data/MissingOutboxFileTest.kt` (1, K2): A queued take whose file is gone fails cleanly into the tray and is never presigned or completed

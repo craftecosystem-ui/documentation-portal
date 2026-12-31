@@ -1,13 +1,16 @@
 package com.fieldrepository.app.ui
 
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.fieldrepository.app.data.DraftValues
 import com.fieldrepository.app.data.LocationRequest
+import kotlinx.serialization.Serializable
 
-internal data class StatedPlace(
+@Serializable
+data class StatedPlace(
     val state: String = "",
     val district: String = "",
     val village: String = "",
@@ -20,25 +23,42 @@ internal data class StatedPlace(
             pinLat.isBlank() && pinLng.isBlank()
 }
 
-internal class StatedPlaceState {
-    var parked by mutableStateOf(StatedPlace())
+internal class StatedPlaceState(parkedIn: MutableState<StatedPlace> = mutableStateOf(StatedPlace())) {
+    var parked by parkedIn
     var inherited by mutableStateOf<Pair<InheritedPlace, InheritResult>?>(null)
     var inheritPrevious by mutableStateOf(StatedPlace())
     var touched by mutableStateOf(false)
     var round by mutableIntStateOf(0)
         private set
-    private var fromDraft = false
+    var undone: String? = null
 
-    fun takesArtisanPlace(held: StatedPlace): Boolean =
-        !fromDraft || (held.state.isBlank() && held.district.isBlank())
+    fun follow(source: InheritedPlace, current: StatedPlace, fromDevice: Set<String> = emptySet()): StatedPlace? {
+        val last = inherited
+        if (last != null && last.first.sourceId == source.sourceId) return null
+        val own = withoutInherited(current)
+        val offered = inheritStatedAddress("", "", "", source)
+        val free = listOf("state" to own.state, "district" to own.district, "village" to own.village, "pincode" to own.pincode)
+            .all { (field, value) -> value.isBlank() || field in fromDevice }
+        if (offered.filled.isEmpty() || !free || source.sourceId == undone) {
+            inherited = null
+            inheritPrevious = StatedPlace()
+            return own.takeIf { it != current }
+        }
+        undone = null
+        inheritPrevious = own
+        inherited = source to offered
+        return own.copy(state = offered.state, district = offered.district, village = offered.village, pincode = offered.pincode)
+    }
 
-    fun withoutInherited(held: StatedPlace): StatedPlace {
-        val before = inherited?.second ?: return held
-        return held.copy(
-            state = if ("state" in before.filled && held.state == before.state) inheritPrevious.state else held.state,
-            district = if ("district" in before.filled && held.district == before.district) inheritPrevious.district else held.district,
-            village = if ("village" in before.filled && held.village == before.village) inheritPrevious.village else held.village,
-            pincode = if ("pincode" in before.filled && held.pincode == before.pincode) inheritPrevious.pincode else held.pincode
+    private fun withoutInherited(current: StatedPlace): StatedPlace {
+        val before = inherited?.second ?: return current
+        fun free(field: String, now: String, then: String) = if (field in before.filled && now == then) "" else now
+        val district = free("district", current.district, before.district)
+        return current.copy(
+            state = if (district.isNotBlank()) current.state else free("state", current.state, before.state),
+            district = district,
+            village = free("village", current.village, before.village),
+            pincode = free("pincode", current.pincode, before.pincode)
         )
     }
 
@@ -47,7 +67,7 @@ internal class StatedPlaceState {
         inherited = null
         inheritPrevious = StatedPlace()
         touched = false
-        fromDraft = false
+        undone = null
         round++
     }
 
@@ -56,7 +76,7 @@ internal class StatedPlaceState {
         val chosen = mapOf(
             STATE to place.state, DISTRICT to place.district, "village" to place.village,
             "pincode" to place.pincode, "pinLat" to place.pinLat, "pinLng" to place.pinLng,
-            "touched" to touched.toString()
+            "touched" to touched.toString(), "undone" to undone.orEmpty()
         )
         val (source, filled) = inherited ?: return chosen
         return chosen + mapOf(
@@ -68,9 +88,9 @@ internal class StatedPlaceState {
 
     fun restore(kept: Map<String, String>) {
         fun text(key: String) = kept[key].orEmpty()
-        fromDraft = true
         parked = StatedPlace(text(STATE), text(DISTRICT), text("village"), text("pincode"), text("pinLat"), text("pinLng"))
         touched = text("touched") == "true"
+        undone = text("undone").ifBlank { null }
         inheritPrevious = StatedPlace()
         val filled = text("filled").split(",").filter { it.isNotBlank() }
         inherited = if (filled.isEmpty()) null else InheritedPlace(

@@ -51,6 +51,7 @@ eba8faf36fb1496b3eaecdd66de9ca99977af10b593e291450311288b8798d58  android/app/sr
 cf92e1ab18d3f9c578ce3c1abe8e94200692c1512ad756b162fb3793c4609091  android/app/src/main/java/<pkg>/ui/FieldSwitch.kt
 b40a6c6096374a828f80a4bad25ffe7b6587edd6daa57c5be6bb5d675acf9fee  android/app/src/main/java/<pkg>/ui/FieldText.kt
 ed561d051cc5ae3858d89f5fd0575701bb88fed44d75a58fe499db9b0926063e  android/app/src/main/java/<pkg>/ui/IndiaOutline.kt
+23922c78f23559ec2e903d642a86b28730bd406cab3d803883837359e98b7437  android/app/src/main/java/<pkg>/ui/KeptPlace.kt
 5d7e5d1e9c00b4733729f8329e9ddb3503075cca26400d2b2dd0d31a00ae7c8f  android/app/src/main/java/<pkg>/ui/ListReach.kt
 30165c9bba1160bab47e101c76db892b36b099e098b2ad0bf340c54f6c4a7fdc  android/app/src/main/java/<pkg>/ui/MapZoom.kt
 993ad1398c9ab8d81b6218a2a5117f07bc6c442d43f46b907041edea805db0e6  android/app/src/main/java/<pkg>/ui/NotificationsScreen.kt
@@ -72,7 +73,7 @@ b132998551fbceafa62c2b97beaadc2a321b196ca4002380ce85c8b11395c85d  android/app/sr
 7e08225256a5d5a736bd1b42fce112255263ac682bcb0887708bd5d3582e3402  android/app/src/main/java/<pkg>/ui/WalkthroughScreen.kt
 894089ad6f2ede27e4d59f8977062e358731a1baf7388f947e7b75b23faa5e05  android/app/src/main/java/<pkg>/workshopsetup/data/SetupDraftFile.kt
 0ad1343827ce155fce3306b61209d1b0ba4de41cbe9d403a953797b26e0581f4  android/app/src/main/java/<pkg>/workshopsetup/data/WorkshopSetupApi.kt
-bb18208459b73cd26b1ed0ba34a76af916c5c6863cbd95ae9c55c634bba65515  android/app/src/main/java/<pkg>/workshopsetup/data/WorkshopSetupDraft.kt
+462ae1c4a1c89e0140f3129133babc5c43ae97195bf5aed1699e0d01f20654d4  android/app/src/main/java/<pkg>/workshopsetup/data/WorkshopSetupDraft.kt
 387fc08ace4e7ea17f760a10a718b54f65fc8c9fd604e3a849ba4606cf722fc7  android/app/src/main/java/<pkg>/workshopsetup/ui/PlaceholderBadge.kt
 9a61d74b7dee2e27e2347e493611cf19e63da042242bcc11cd7991f697d0f28d  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupAnnounceStep.kt
 2d13e8b9bd074f802f2a3556c5b02e0eb032f5305a1273a4f1bce2edb96ef8f0  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupDoneCard.kt
@@ -80,5 +81,6 @@ f79a608c9e536590d8bbeab5aae1db1e14a81dab1be64fa070941e401c917680  android/app/sr
 c8bff0d995b25279aa524e1057dcbd8027bf0db4e72fe6e0949381e736586935  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupQuestionnaireStep.kt
 2abfda0e4a6accc21fcf0b9b8f11ae8c4db0873b54fbd840eb009eefdb22a21b  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupSteps.kt
 219afb8fd6f61f6ee77bfe2fdc9f6dd85cc92782cbcb43491efc8ae81972d82a  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupTeamStep.kt
-5d31d93388a1a946b6b467250833ecf2a0be94e6f20ed7a38dd2aa39490994c3  android/app/src/main/java/<pkg>/workshopsetup/ui/WorkshopSetupScreen.kt
+8317fbd97bd741c409f1b1c87971f2f27aa0e20f3b98a0078c0c51cf4a77c7e0  android/app/src/main/java/<pkg>/workshopsetup/ui/WorkshopSetupScreen.kt
 2b9ec5f7632907f3134cda0328c2aa4203eb8a828817f9f25f616ac71195dbfc  android/app/src/test/java/<pkg>/data/NoteRowsTest.kt
+314612e6bf36e1e119fe9a42b3d95844e0d4508288bffbaf151a1e3b3669d1ea  android/app/src/test/java/<pkg>/workshopsetup/data/WorkshopSetupDraftTest.kt

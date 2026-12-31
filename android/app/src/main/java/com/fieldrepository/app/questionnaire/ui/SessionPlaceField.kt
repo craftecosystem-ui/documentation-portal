@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,15 +34,17 @@ import com.fieldrepository.app.data.PlaceHit
 import com.fieldrepository.app.questionnaire.data.QSessionLocation
 import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
 import com.fieldrepository.app.ui.ActionRow
+import com.fieldrepository.app.ui.KeptPlace
 import com.fieldrepository.app.ui.MapPickerDialog
 import com.fieldrepository.app.ui.PlaceSearchOverlay
+import com.fieldrepository.app.ui.StatedPlace
 import com.fieldrepository.app.ui.field
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-data class SessionWhere(val place: String = "", val location: QSessionLocation? = null)
+data class SessionWhere(val place: String = "", val location: QSessionLocation? = null, val statedPlace: StatedPlace = StatedPlace())
 
-typealias SessionLocationCard = @Composable (value: QSessionLocation?, editing: Boolean, onChange: (QSessionLocation?) -> Unit) -> Unit
+typealias SessionLocationCard = @Composable (value: QSessionLocation?, editing: Boolean, kept: MutableState<StatedPlace>, onChange: (QSessionLocation?) -> Unit) -> Unit
 
 val LocalSessionLocationCard = staticCompositionLocalOf<SessionLocationCard?> { null }
 
@@ -84,6 +87,9 @@ fun SessionPlaceField(
 ) {
     val card = LocalSessionLocationCard.current
     if (card != null) {
+        val where by rememberUpdatedState(value)
+        val change by rememberUpdatedState(onChange)
+        val kept = remember { KeptPlace({ where.statedPlace }, { next -> change { it.copy(statedPlace = next) } }) }
         Column(modifier.fillMaxWidth().testTag("q-place"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = value.place,
@@ -94,7 +100,7 @@ fun SessionPlaceField(
                 trailingIcon = trailingIcon
             )
             provenance?.let { ProvenanceTag(it) }
-            card(value.location, editing) { next -> onChange { where -> where.copy(location = next) } }
+            card(value.location, editing, kept) { next -> onChange { where -> where.copy(location = next) } }
         }
         return
     }

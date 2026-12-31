@@ -16,6 +16,7 @@ class BackupStoresTest {
         val stores = listOf(
             "drafts/", "drafts-media/", "field-captures/", "outbox/", "transcripts/",
             "questionnaire-consent-queue.json", "questionnaire-forms-outbox.json", "questionnaire-recordings/",
+            "questionnaire-start-drafts/", "workshop-setup-drafts/",
         )
         for ((name, rules) in listOf("cloud-backup" to cloud, "device-transfer" to transfer, "full-backup-content" to legacy)) {
             for (store in stores) {

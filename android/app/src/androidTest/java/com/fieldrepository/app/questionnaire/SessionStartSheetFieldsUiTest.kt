@@ -48,7 +48,7 @@ class SessionStartSheetFieldsUiTest {
 
     private val here = QSessionLocation(latitude = 26.8105, longitude = 75.5466, accuracy = 12.0, village = "Bagru", district = "Jaipur", state = "Rajasthan")
 
-    private val card: SessionLocationCard = { value, editing, onChange ->
+    private val card: SessionLocationCard = { value, editing, _, onChange ->
         Text(if (value == null) "Captured at: waiting" else "Captured at ${value.latitude}, ${value.longitude}", modifier = Modifier.testTag("fake.captured.$editing"))
         LaunchedEffect(Unit) { if (!editing && value == null) onChange(here) }
     }

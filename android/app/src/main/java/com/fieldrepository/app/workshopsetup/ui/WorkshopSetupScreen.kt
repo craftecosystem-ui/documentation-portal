@@ -20,7 +20,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +48,8 @@ import com.fieldrepository.app.data.userMessage
 import com.fieldrepository.app.ui.ActionRow
 import com.fieldrepository.app.ui.LoadFailedCard
 import com.fieldrepository.app.ui.Text
+import com.fieldrepository.app.ui.KeptPlace
+import com.fieldrepository.app.ui.StatedPlace
 import com.fieldrepository.app.workshopsetup.data.SetupDraftFile
 import com.fieldrepository.app.workshopsetup.data.SetupPersonDto
 import com.fieldrepository.app.workshopsetup.data.SetupPreviewDto
@@ -104,7 +108,7 @@ fun WorkshopSetupScreen(
     api: WorkshopSetupApi,
     selfId: String?,
     anyone: Boolean,
-    placeStep: @Composable (location: LocationRequest?, onChange: (LocationRequest?) -> Unit, showError: Boolean) -> Unit,
+    placeStep: @Composable (location: LocationRequest?, kept: MutableState<StatedPlace>, onChange: (LocationRequest?) -> Unit, showError: Boolean) -> Unit,
     onOpenWorkshop: (String) -> Unit,
     unsavedGuard: @Composable (dirty: Boolean, keep: () -> Unit, discard: () -> Unit) -> Unit,
 ) {
@@ -386,7 +390,10 @@ fun WorkshopSetupScreen(
                 Text(steps[stepIndex].label, display = true, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
                 when (steps[stepIndex]) {
                     SetupStep.VISIT -> SetupVisitStep(draft = draft, showErrors = showErrors, onChange = ::update)
-                    SetupStep.PLACE -> placeStep(draft.location, { update(draft.copy(location = it)) }, showErrors)
+                    SetupStep.PLACE -> key(draft.clientKey) {
+                        val kept = remember { KeptPlace({ draft.statedPlace }, { update(draft.copy(statedPlace = it)) }) }
+                        placeStep(draft.location, kept, { update(draft.copy(location = it)) }, showErrors)
+                    }
                     SetupStep.CRAFTS -> SetupCraftsStep(draft = draft, crafts = sources?.crafts.orEmpty(), onChange = ::update)
                     SetupStep.QUESTIONNAIRE -> SetupQuestionnaireStep(
                         draft = draft,

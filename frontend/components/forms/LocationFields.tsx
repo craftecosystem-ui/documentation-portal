@@ -21,7 +21,7 @@ import { ButtonRow } from "@/components/ui/ButtonRow";
 import {
   EMPTY_STATED,
   prefillStillStands,
-  statedPrefillFor,
+  statedOnSourceChange,
   type StatedAddress,
   type StatedAddressSource
 } from "@/components/forms/statedPrefill";
@@ -426,16 +426,16 @@ export function LocationFields({
   }, [statedPrefill]);
   const prefillKey = prefillFrom?.key ?? null;
   useEffect(() => {
-    if (!prefillFrom) return;
     const device = autofillRef.current?.mode === "passive" ? autofillRef.current.applied : [];
-    const next = statedPrefillFor(prefillFrom, statedNowRef.current, statedPrefillRef.current?.values ?? null, device);
-    if (!next) return;
+    const change = statedOnSourceChange(prefillFrom, statedNowRef.current, statedPrefillRef.current?.values ?? null, device);
+    if (!change) return;
+    const next = change.values;
     setStateName(next.state);
     setDistrict(next.district);
     setVillage(next.village);
     setPincode(next.pincode);
-    setAutofill(null);
-    setStatedPrefill({ label: prefillFrom.label, values: next });
+    if (change.prefilled) setAutofill(null);
+    setStatedPrefill(change.prefilled && prefillFrom ? { label: prefillFrom.label, values: next } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefillKey]);
   const prefillShown = statedPrefill !== null && prefillStillStands(statedNow, statedPrefill.values);

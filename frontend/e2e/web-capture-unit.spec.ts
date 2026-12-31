@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import { lookupKind, lookupStart } from "@/components/forms/artisanLookupRules";
-import { prefillStillStands, statedFromSource, statedPrefillFor, type StatedAddress } from "@/components/forms/statedPrefill";
+import { prefillStillStands, statedFromSource, statedOnSourceChange, statedPrefillFor, type StatedAddress } from "@/components/forms/statedPrefill";
 import { failedFilesOf } from "@/components/media/failedUploads";
 import { stripIdentity } from "@/lib/formDrafts";
 import { ARTISAN_FIELD_OPTIONS } from "@/lib/questionArtisanFields";
@@ -53,6 +53,19 @@ test("the artisan's address fills an empty card, and a typed field blocks it", (
   expect(prefillStillStands(filled!, filled)).toBe(true);
   expect(prefillStillStands({ ...filled!, village: "x" }, filled)).toBe(false);
   expect(statedFromSource({ key: "k", label: "l", pincode: "30 30 07x" }).pincode).toBe("303007");
+});
+
+test("an artisan without an address empties the place of the one before, and typed words stay", () => {
+  const filled = statedOnSourceChange(BAGRU, EMPTY, null)!;
+  expect(filled.prefilled).toBe(true);
+  const last = filled.values;
+  expect(statedOnSourceChange(null, last, last)).toEqual({ values: EMPTY, prefilled: false });
+  expect(statedOnSourceChange(null, { ...last, village: "Sanganer" }, last)?.values).toEqual({ ...EMPTY, village: "Sanganer" });
+  expect(statedOnSourceChange(null, { ...last, district: "Ajmer" }, last)?.values).toEqual({ ...EMPTY, state: "Rajasthan", district: "Ajmer" });
+  expect(statedOnSourceChange(null, { ...EMPTY, state: "Gujarat" }, null)).toBeNull();
+  const bhuj = { key: "a-2", label: "Sita", state: "Gujarat", district: "Kachchh", village: "Bhuj" };
+  expect(statedOnSourceChange(bhuj, { ...last, village: "Sanganer" }, last)).toEqual({ values: { ...EMPTY, village: "Sanganer" }, prefilled: false });
+  expect(statedOnSourceChange({ ...BAGRU, key: "a-3", label: "Mohan" }, last, last)).toEqual({ values: last, prefilled: true });
 });
 
 test("a retry sends exactly the files that failed, duplicates included", () => {

@@ -41,6 +41,27 @@ export function statedPrefillFor(
   return offered;
 }
 
+function withoutPrefill(current: StatedAddress, last: StatedAddress): StatedAddress {
+  const kept = (field: StatedField) => (current[field] === last[field] ? "" : current[field]);
+  const district = kept("district");
+  return { state: district ? current.state : kept("state"), district, village: kept("village"), pincode: kept("pincode") };
+}
+
+export function statedOnSourceChange(
+  source: StatedAddressSource | null | undefined,
+  current: StatedAddress,
+  lastPrefill: StatedAddress | null,
+  deviceFilled: readonly string[] = []
+): { values: StatedAddress; prefilled: boolean } | null {
+  const filled = statedPrefillFor(source, current, lastPrefill, deviceFilled);
+  if (filled) return { values: filled, prefilled: true };
+  if (!lastPrefill) return null;
+  if (source && prefillStillStands(current, statedFromSource(source)) && FIELDS.some((field) => current[field])) {
+    return { values: current, prefilled: true };
+  }
+  return { values: withoutPrefill(current, lastPrefill), prefilled: false };
+}
+
 export function prefillStillStands(current: StatedAddress, prefill: StatedAddress | null): boolean {
   return prefill !== null && FIELDS.every((field) => current[field] === prefill[field]);
 }

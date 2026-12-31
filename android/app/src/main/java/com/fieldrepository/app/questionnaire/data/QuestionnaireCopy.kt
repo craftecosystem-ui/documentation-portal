@@ -645,6 +645,8 @@ object QuestionnaireCopy {
         "session.removeArtisan" to "Remove an artisan",
         "session.deleteBody" to "This can't be undone.",
         "session.mergeBody" to "Its takes and answers move into the session you pick. This can't be undone.",
+        "start.restored" to "Restored the session you had not started yet.",
+        "start.over" to "Start over",
         "leave.recordingTitle" to "Stop the recording?",
         "leave.recordingBody" to "What you have recorded is kept either way. If it goes on, you can stop it here or in the notification.",
         "leave.recordOn" to "Leave and record on",

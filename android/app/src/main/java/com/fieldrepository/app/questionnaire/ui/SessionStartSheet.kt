@@ -30,12 +30,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,16 +80,23 @@ import com.fieldrepository.app.ui.LocalInputInert
 import com.fieldrepository.app.ui.SearchableMultiSelectField
 import com.fieldrepository.app.ui.SearchableSelectField
 import com.fieldrepository.app.ui.SelectOption
+import com.fieldrepository.app.ui.StatedPlace
 import com.fieldrepository.app.ui.field
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.time.LocalDate
 
+private const val START_SAVE_DELAY_MS = 400L
+
 internal val SESSION_LANGUAGES: List<SelectOption> = SharedLanguages.labels.map { (code, label) -> SelectOption(code, label) }
 
+@Serializable
 data class StartGuest(val localId: String, val name: String, val kind: String = RespondentKind.GUEST.wire, val notes: String = "") {
     fun input(): QRespondentInput = QRespondentInput(
         name = SessionOutbox.tidyName(name).ifBlank { null },
@@ -95,10 +105,11 @@ data class StartGuest(val localId: String, val name: String, val kind: String = 
     )
 }
 
+@Serializable
 data class StartForm(
     val workshopId: String = "",
     val questionnaireId: String = "",
-    val date: LocalDate? = LocalDate.now(Naming.IST),
+    @Serializable(with = DayAsText::class) val date: LocalDate? = LocalDate.now(Naming.IST),
     val group: Boolean = false,
     val artisanIds: List<String> = emptyList(),
     val guests: List<StartGuest> = emptyList(),
@@ -110,7 +121,8 @@ data class StartForm(
     val note: String = "",
     val crafts: List<String> = emptyList(),
     val craftsByHand: List<String> = emptyList(),
-    val recordBy: String = RecordBy.SECTION.wire
+    val recordBy: String = RecordBy.SECTION.wire,
+    val statedPlace: StatedPlace = StatedPlace()
 ) {
     val canStart: Boolean get() = questionnaireId.isNotBlank() && date != null && (artisanIds.isNotEmpty() || guests.any { it.input().name != null || it.kind == RespondentKind.SELF.wire })
 
@@ -259,12 +271,15 @@ fun SessionStartSheet(
         artisans.associateBy { it.id } + scoped.orEmpty().associateBy { it.id } +
             registered.associate { (id, a) -> id to QArtisanOption(id = id, name = a.name.trim(), place = a.place.trim(), craft = a.craftName.trim().ifBlank { null }) }
     }
-    var form by remember {
-        mutableStateOf(StartForm(
-            questionnaireId = startFormFor(prefillFormId, "", forms),
-            artisanIds = prefillArtisanIds, group = prefillArtisanIds.size > 1
-        ))
-    }
+    fun freshForm() = StartForm(
+        questionnaireId = startFormFor(prefillFormId, "", forms),
+        artisanIds = prefillArtisanIds, group = prefillArtisanIds.size > 1
+    )
+    var form by remember { mutableStateOf(freshForm()) }
+    val stored = remember { meId?.let { StartDraftFile(v2.filesDir, it, prefillArtisanIds, prefillFormId) } }
+    var restored by remember { mutableStateOf(false) }
+    var round by remember { mutableIntStateOf(0) }
+    var deviceAddress by remember { mutableStateOf<StatedPlace?>(null) }
     var bound by remember { mutableStateOf(emptySet<String>()) }
     var resolvedForm by remember { mutableStateOf<String?>(null) }
     val consent = remember { mutableStateMapOf<String, String?>() }
@@ -277,6 +292,27 @@ fun SessionStartSheet(
     LaunchedEffect(workshops, defaultWorkshopId) {
         if (workshopTouched || form.workshopId.isNotBlank()) return@LaunchedEffect
         mostRecentRecordableWorkshop(workshops, defaultWorkshopId)?.let { form = form.withWorkshop(it) }
+    }
+    LaunchedEffect(stored) {
+        val file = stored ?: return@LaunchedEffect
+        file.load()?.let { kept ->
+            form = kept.reopened(Instant.now())
+            workshopTouched = true
+            formTouched = formTouched || kept.formChosen
+            restored = true
+            round++
+        }
+        snapshotFlow { Triple(form, registered, formTouched) }.collectLatest { (now, own, chosen) ->
+            val address = now.location?.stated()
+            if (deviceAddress == null && address != null && !address.isEmpty) deviceAddress = address
+            delay(START_SAVE_DELAY_MS)
+            val ownIds = own.map { it.first }
+            val keep = now.copy(artisanIds = now.artisanIds.filterNot { it in ownIds })
+            val place = workshops.firstOrNull { it.id == now.workshopId }?.place
+            if (restored || now.begun(prefillArtisanIds, LocalDate.now(Naming.IST), place, deviceAddress)) {
+                file.save(StoredStart(Instant.now().toString(), keep, chosen))
+            }
+        }
     }
     LaunchedEffect(form.workshopId) {
         resolving = true
@@ -340,6 +376,23 @@ fun SessionStartSheet(
     val settling = slotsLoading || !settled
     val inert by rememberUpdatedState(settling)
 
+    fun dismiss() {
+        stored?.clear(last = true)
+        onDismiss()
+    }
+
+    fun startOver() {
+        stored?.clear()
+        restored = false
+        registered = emptyList()
+        formTouched = prefillFormId != null
+        workshopTouched = false
+        deviceAddress = null
+        val fresh = freshForm()
+        form = mostRecentRecordableWorkshop(workshops, defaultWorkshopId)?.let { fresh.withWorkshop(it) } ?: fresh
+        round++
+    }
+
     fun create() {
         val key = SessionOutbox.newKey()
         scope.launch {
@@ -351,6 +404,7 @@ fun SessionStartSheet(
             }
                 .onSuccess {
                     registered.filter { (id, _) -> id in form.artisanIds }.forEach { (id, a) -> v2.rememberLocalArtisan(id, a.name.trim()) }
+                    stored?.clear(last = true)
                     v2.requestSync(); onStarted(key)
                 }
                 .onFailure { onError(QuestionnaireCopy.s("error.startSession")) }
@@ -358,12 +412,16 @@ fun SessionStartSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))) {
+    ModalBottomSheet(onDismissRequest = ::dismiss, sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(QuestionnaireCopy.s("sessions.new"), style = MaterialTheme.typography.titleLarge)
+            if (restored) Row(Modifier.fillMaxWidth().testTag("q-start-restored"), verticalAlignment = Alignment.CenterVertically) {
+                Text(QuestionnaireCopy.s("start.restored"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.body, modifier = Modifier.weight(1f))
+                TextButton(onClick = ::startOver) { Text(QuestionnaireCopy.s("start.over")) }
+            }
             SearchableSelectField(
                 label = QuestionnaireCopy.s("start.workshop"),
                 options = listOf(SelectOption("", QuestionnaireCopy.s("start.fieldVisit"))) + workshops.map { SelectOption(it.id, it.title, it.place) },
@@ -489,13 +547,13 @@ fun SessionStartSheet(
                             }
                         }
                     }
-                    SessionPlaceField(
-                        value = SessionWhere(form.place, form.location),
+                    key(round) { SessionPlaceField(
+                        value = SessionWhere(form.place, form.location, form.statedPlace),
                         label = QuestionnaireCopy.s("start.place"),
-                        onChange = { update -> val where = update(SessionWhere(form.place, form.location)); form = form.copy(place = where.place, location = where.location) },
+                        onChange = { update -> val where = update(SessionWhere(form.place, form.location, form.statedPlace)); form = form.copy(place = where.place, location = where.location, statedPlace = where.statedPlace) },
                         trailingIcon = { PlaceFromDevice(onPlace = { if (!inert) form = form.copy(place = it) }, onError = onError) },
                         provenance = QuestionnaireCopy.t("fromThisWorkshop").takeIf { placeFromWorkshop(form, workshop) }
-                    )
+                    ) }
                     SearchableSelectField(
                         label = QuestionnaireCopy.s("start.language"),
                         options = SESSION_LANGUAGES,
@@ -566,7 +624,7 @@ fun SessionStartSheet(
         OpenMatchPrompt(
             body = QuestionnaireCopy.p1Body(lead, match.participants.map { QuestionnaireCopy.firstName(it.name) }, started),
             onNew = { openMatch = null; starting = true; create() },
-            onJoin = { openMatch = null; onJoined(match) },
+            onJoin = { openMatch = null; stored?.clear(last = true); onJoined(match) },
             onDismiss = { openMatch = null }
         )
     }

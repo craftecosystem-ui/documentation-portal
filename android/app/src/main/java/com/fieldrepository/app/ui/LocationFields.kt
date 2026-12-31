@@ -452,14 +452,11 @@ internal fun LocationFieldsSection(
 
     LaunchedEffect(inherit, stated.round) {
         val source = inherit ?: return@LaunchedEffect
-        val held = stated.withoutInherited(latest.value?.statedPlace() ?: stated.parked)
-        if (!stated.takesArtisanPlace(held)) return@LaunchedEffect
-        val result = inheritStatedAddress(held.state, held.district, held.village, source, held.pincode)
-        if (result.filled.isEmpty()) return@LaunchedEffect
-        stated.inheritPrevious = held
-        stated.inherited = source to result
-        setPlace(held.copy(state = result.state, district = result.district, village = result.village, pincode = result.pincode), chosen = false)
-        onVillageChange?.let { if ("village" in result.filled) it(result.village) }
+        val current = latest.value?.statedPlace() ?: stated.parked
+        val fromDevice = autofill?.takeIf { it.intent == PlaceIntent.Passive }?.fields?.map { it.label }?.toSet().orEmpty()
+        val next = stated.follow(source, current, fromDevice) ?: return@LaunchedEffect
+        setPlace(next, chosen = false)
+        if (next.village != current.village) onVillageChange?.invoke(next.village)
     }
 
     fun emitCoordinate(next: LocationRequest?) {
@@ -647,6 +644,7 @@ internal fun LocationFieldsSection(
                         onClick = {
                             val held = latest.value?.statedPlace() ?: stated.parked
                             stated.inherited = null
+                            stated.undone = source.sourceId
                             setPlace(
                                 held.copy(
                                     state = if ("state" in result.filled) stated.inheritPrevious.state else held.state,
