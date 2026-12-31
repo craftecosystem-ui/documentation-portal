@@ -26,7 +26,7 @@ for _ in $(seq 1 20); do
   adb logcat -d -b all | grep -q 'lowmemorykiller: Kill' || break
 done
 adb logcat -c
-adb shell am instrument -w -e class "$package.speech.SpeechOnDeviceTest" "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/instrument.txt"
+adb shell am instrument -w -e class "$package.speech.SpeechOnDeviceTest,$package.ui.LateNoteUiTest" "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/instrument.txt"
 adb logcat -d -v raw -s SPEECHAPP | tee "$out/speech.txt"
 adb logcat -d -b all | grep -E 'lowmemorykiller: Kill|AndroidRuntime|FATAL' | tail -40 > "$out/faults.txt" || true
 grep -Eq '^OK \([0-9]+ tests?\)' "$out/instrument.txt"

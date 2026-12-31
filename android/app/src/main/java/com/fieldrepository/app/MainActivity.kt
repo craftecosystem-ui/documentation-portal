@@ -155,6 +155,10 @@ import com.fieldrepository.app.ui.recordViewTitle
 import com.fieldrepository.app.ui.rememberFormDraft
 import com.fieldrepository.app.ui.FormDraftAutosave
 import com.fieldrepository.app.ui.DraftOfferCard
+import com.fieldrepository.app.data.joinNotes
+import com.fieldrepository.app.data.noteRowsFor
+import com.fieldrepository.app.ui.InterviewAnswers
+import com.fieldrepository.app.ui.sectionsToFetch
 import com.fieldrepository.app.data.DraftStore
 import com.fieldrepository.app.data.StandardValues
 import com.fieldrepository.app.data.countNoun
@@ -6324,6 +6328,8 @@ private fun ArtisanForm(
     val dictates = recordDictationFor(RecordFormKind.ARTISAN)
     val artisanPhotos = rememberImageCount(media.uris)
     RecordCard(title = if (isEdit) recordUpdateTitle("artisan") else "Add artisan") {
+        media.draftInto(draft, "media")
+        workshop.draftInto(draft)
         DraftOfferCard(draft)
         if (!lookupSettled) {
             ArtisanLookupCard(
@@ -6352,8 +6358,6 @@ private fun ArtisanForm(
             add = mapOf("photos" to artisanPhotos)
         )
         RegisterUnsavedGuard(dirty = dirty) { another = false; submit() }
-        media.draftInto(draft, "media")
-        workshop.draftInto(draft)
         FormDraftAutosave(draft, dirty, label = name)
         if (adminView && editing != null) {
             ProvenanceSection(meta = editing.extraMetadata, createdByName = editing.createdBy?.name)
@@ -12257,8 +12261,12 @@ private fun QuestionnaireForm(
         val bound = boundInstrumentId ?: return@LaunchedEffect
         if (bound == questionnaireId) return@LaunchedEffect
         questionnaireId = bound
-        attempt { onRefreshSections(bound) }
-            .onFailure { onError(it.apiErrorMessage("Couldn't load this workshop's questionnaire")) }
+    }
+    val shownQuestionnaireId = sections.firstOrNull()?.questionnaireId
+    LaunchedEffect(questionnaireId, shownQuestionnaireId) {
+        val wanted = sectionsToFetch(isEdit, questionnaireId, shownQuestionnaireId) ?: return@LaunchedEffect
+        attempt { onRefreshSections(wanted) }
+            .onFailure { onError(it.apiErrorMessage("Couldn't load that questionnaire's sections")) }
     }
     val instrumentOptions = remember(instruments, editing, questionnaireId, boundInstrumentId) {
         val rows = instruments.toMutableList()
@@ -12309,11 +12317,7 @@ private fun QuestionnaireForm(
     val titleFocus = remember { FocusRequester() }
     val questions = remember(sections) { sections.flatMap { it.questions }.filter { it.isActive } }
     val acceptedMachine = remember(editing) { mutableStateListOf<String>() }
-    val answers = remember(questions, editing) {
-        questions.associate { q ->
-            q.id to mutableStateOf(editing?.responses?.firstOrNull { it.questionId == q.id }?.answerText ?: "")
-        }
-    }
+    val answers = remember(editing) { InterviewAnswers(editing?.responses.orEmpty()) }
     val media = rememberMediaCaptureState()
     var artisanFilled by remember(editing?.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var artisanFilledFrom by remember(editing?.id) { mutableStateOf<String?>(null) }
@@ -12322,7 +12326,7 @@ private fun QuestionnaireForm(
     val headArtisanId = selectedArtisans.firstOrNull()
     LaunchedEffect(headArtisanId, questions) {
         if (isEdit) return@LaunchedEffect
-        artisanFilled.forEach { (qid, value) -> answers[qid]?.let { if (it.value == value) it.value = "" } }
+        artisanFilled.forEach { (qid, value) -> if (answers[qid] == value) answers[qid] = "" }
         val previousPlace = autoPlace
         if (headArtisanId == null) {
             artisanFilled = emptyMap(); artisanFilledFrom = null
@@ -12344,8 +12348,8 @@ private fun QuestionnaireForm(
         }
         val me = repository.cachedUser()
         val fills = artisanPrefill(questions, detail, me?.name?.takeIf { it.isNotBlank() } ?: me?.email)
-            .filterKeys { answers[it]?.value.isNullOrBlank() }
-        fills.forEach { (qid, value) -> answers[qid]?.value = value }
+            .filterKeys { answers[it].isBlank() }
+        fills.forEach { (qid, value) -> answers[qid] = value }
         artisanFilled = fills
         artisanFilledFrom = detail.name.takeIf { fills.isNotEmpty() }
     }
@@ -12530,7 +12534,7 @@ private fun QuestionnaireForm(
             stored = editing?.completeness,
             add = mapOf(
                 "artisans" to selectedArtisans.size,
-                "answers" to answers.values.count { it.value.isNotBlank() },
+                "answers" to questions.count { answers[it.id].isNotBlank() },
                 "recordings" to interviewRecordings
             )
         )
@@ -12570,10 +12574,6 @@ private fun QuestionnaireForm(
         ) { picked ->
             instrumentTouched = true
             questionnaireId = picked
-            scope.launch {
-                attempt { onRefreshSections(picked) }
-                    .onFailure { onError(it.apiErrorMessage("Couldn't load that questionnaire's sections")) }
-            }
         }
         if (isEdit) {
             Text(
@@ -12657,7 +12657,7 @@ private fun QuestionnaireForm(
         CompletenessAnchor("answers") {
             Text("Tap a section to answer it.", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
-        val standingFills = artisanFilled.filter { (qid, value) -> answers[qid]?.value == value }
+        val standingFills = artisanFilled.filter { (qid, value) -> answers[qid] == value }
         if (standingFills.isNotEmpty()) {
             Column(
                 modifier = Modifier
@@ -12673,17 +12673,17 @@ private fun QuestionnaireForm(
                 )
                 ActionRow {
                     OutlinedButton(onClick = {
-                        standingFills.forEach { (qid, _) -> answers[qid]?.value = "" }
+                        standingFills.forEach { (qid, _) -> answers[qid] = "" }
                         artisanFilled = emptyMap()
                     }) { Text("Undo") }
                 }
             }
         }
-        val transcriptOffers = questions.mapNotNull { q -> transcriptOffer(answers[q.id]?.value, clipTranscripts[q.id])?.let { q.id to it } }
+        val transcriptOffers = questions.mapNotNull { q -> transcriptOffer(answers[q.id], clipTranscripts[q.id])?.let { q.id to it } }
         if (transcriptOffers.size > 1) {
             ActionRow {
                 OutlinedButton(onClick = {
-                    transcriptOffers.forEach { (qid, text) -> answers[qid]?.value = text }
+                    transcriptOffers.forEach { (qid, text) -> answers[qid] = text }
                     transcriptFilled = transcriptFilled + transcriptOffers
                     onError("${plural(transcriptOffers.size, "answer")} taken from the recordings. Check them before saving.")
                 }) { Text("Use ${transcriptOffers.size} transcripts as answers") }
@@ -12697,7 +12697,7 @@ private fun QuestionnaireForm(
                 val sectionRecorded = (questionAudio["section:${section.id}"]?.isNotEmpty() == true) ||
                     sectionSavedMedia.any { it.caption?.trim()?.startsWith("Section audio:") == true }
                 val answeredCount = if (sectionRecorded) activeQuestions.size else activeQuestions.count { q ->
-                    val hasText = (answers[q.id]?.value?.trim().orEmpty()).isNotEmpty()
+                    val hasText = answers[q.id].trim().isNotEmpty()
                     val hasLiveClip = questionAudio[q.id]?.isNotEmpty() == true
                     val hasSavedClip = sectionSavedMedia.any { m ->
                         val cap = m.caption?.trim().orEmpty()
@@ -12751,7 +12751,7 @@ private fun QuestionnaireForm(
                                     sectionId = section.id,
                                     questions = activeQuestions.map { it.id to "${it.sortOrder}. ${it.prompt}" },
                                 ) { kept ->
-                                    kept.forEach { (id, text) -> answers[id]?.let { state -> state.value = text } }
+                                    kept.forEach { (id, text) -> answers[id] = text }
                                     acceptedMachine.addAll(kept.keys)
                                 }
                             }
@@ -12772,12 +12772,12 @@ private fun QuestionnaireForm(
                                 }
                                 val recordedAnswer = editing?.responses
                                     ?.firstOrNull { it.questionId == question.id }?.answerText
-                                val currentAnswer = answers[question.id]?.value.orEmpty()
+                                val currentAnswer = answers[question.id]
                                 val fromTranscript = transcriptFilled[question.id]?.let { it == currentAnswer } == true
                                 val fromArtisan = artisanFilled[question.id]?.let { it == currentAnswer } == true
                                 if (answerBoxVisible(hideAnswers, recordedAnswer) || fromTranscript || fromArtisan) {
                                     TextInput("Answer", currentAnswer, minLines = 3) { value ->
-                                        answers[question.id]?.let { state -> state.value = value }
+                                        answers[question.id] = value
                                         lastEditedSectionId = section.id
                                     }
                                     when {
@@ -12788,7 +12788,7 @@ private fun QuestionnaireForm(
                                 transcriptOffer(currentAnswer, clipTranscripts[question.id])?.let { offered ->
                                     ActionRow {
                                         OutlinedButton(onClick = {
-                                            answers[question.id]?.value = offered
+                                            answers[question.id] = offered
                                             transcriptFilled = transcriptFilled + (question.id to offered)
                                             lastEditedSectionId = section.id
                                         }) { Text("Use as answer") }
@@ -12964,7 +12964,7 @@ private fun QuestionnaireForm(
                     saveState = SaveState.SAVING
                     val now = Instant.now().toString()
                     val responsesToSend = questions.mapNotNull { question ->
-                        val current = answers[question.id]?.value?.trim().orEmpty()
+                        val current = answers[question.id].trim()
                         val initial = editing?.responses?.firstOrNull { it.questionId == question.id }?.answerText?.trim().orEmpty()
                         if (current.isNotBlank() && current != initial) {
                             QuestionnaireResponseRequest(
@@ -13086,7 +13086,7 @@ private fun QuestionnaireForm(
                             media.reset(); qMedia.reset(); questionAudio = emptyMap()
                             title = ""; selectedArtisans = emptySet(); place = ""; language = ""; notes = ""
                             status = defaultCreateStatus(repository.cachedUser()?.role)
-                            capturedLocation = null; answers.values.forEach { it.value = "" }
+                            capturedLocation = null; answers.clear()
                             workshop.markSaved()
                             saveState = SaveState.SAVED
                             delay(SAVED_CONFIRM_MS)
@@ -13249,7 +13249,7 @@ private fun QuestionnaireForm(
                         notes = ""
                         status = defaultCreateStatus(repository.cachedUser()?.role)
                         capturedLocation = null
-                        answers.values.forEach { it.value = "" }
+                        answers.clear()
                         workshop.markSaved()
                     }
                     saveState = SaveState.SAVED
@@ -13261,7 +13261,7 @@ private fun QuestionnaireForm(
             val carriedArtisan = carry.offer?.context?.artisanId ?: prefill?.artisanId
             listOf(title, place, language, notes, status,
                 selectedArtisans.filterNot { it == carriedArtisan }.sorted().joinToString(","),
-                answers.entries.joinToString("|") { "${it.key}=${it.value.value}" }).joinToString("")
+                answers.signature()).joinToString("")
         }
         val initialSig = remember(editing) { qSig() }
         val dirty = qSig() != initialSig || workshop.isDirty() || qMedia.uris.isNotEmpty() || media.uris.isNotEmpty()
@@ -13269,7 +13269,7 @@ private fun QuestionnaireForm(
         media.draftInto(draft, "media")
         qMedia.draftInto(draft, "qMedia")
         workshop.draftInto(draft)
-        bindQuestionnaireAnswers(draft, answers)
+        draft.bindCustom("answers", answers::toDraft, answers::fromDraft)
         draft.bindCustom("questionAudio", { FormDraft.encodeUriMap(questionAudio) }, { el -> FormDraft.decodeUriMap(el)?.let { questionAudio = it } })
         FormDraftAutosave(draft, dirty, label = title)
         SaveButton(
@@ -15034,16 +15034,6 @@ private fun WorkshopPickerState.draftInto(draft: FormDraft) {
     })
 }
 
-private fun bindQuestionnaireAnswers(draft: FormDraft, answers: Map<String, MutableState<String>>) {
-    draft.bindCustom("answers", {
-        DraftValues.encode(answers.mapValues { it.value.value }.filterValues { it.isNotEmpty() })
-    }, { el ->
-        (DraftValues.decode(el) as? Map<*, *>)?.forEach { (id, text) ->
-            if (id is String && text is String) answers[id]?.value = text
-        }
-    })
-}
-
 private fun bindProcessSteps(
     draft: FormDraft,
     steps: androidx.compose.runtime.snapshots.SnapshotStateList<ProcessStepUi>,
@@ -15262,23 +15252,17 @@ private fun NumberedListInput(
     }
 }
 
-private const val NOTE_SEPARATOR = "\n\n"
-
-private fun splitNotes(value: String?): List<String> =
-    value?.split(Regex("\\n\\s*\\n"))?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
-
-private fun joinNotes(items: List<String>): String =
-    items.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(NOTE_SEPARATOR)
-
 @Composable
-private fun MultiNoteInput(
+internal fun MultiNoteInput(
     label: String = "Notes",
     value: String,
     resetKey: Any? = null,
     dictate: Boolean = true,
     onValueChange: (String) -> Unit,
 ) {
-    var rows by remember(resetKey) { mutableStateOf(splitNotes(value).ifEmpty { listOf("") }) }
+    var rows by remember(resetKey) { mutableStateOf(noteRowsFor(emptyList(), value)) }
+    val current = noteRowsFor(rows, value)
+    if (current != rows) rows = current
     fun emit(updated: List<String>) {
         val next = updated.ifEmpty { listOf("") }
         rows = next

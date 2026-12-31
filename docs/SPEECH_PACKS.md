@@ -16,7 +16,7 @@ the ways in order, and the next one is used when one cannot serve the language:
 4. The app's own speech pack, when it did not go first.
 
 Each language with its pack on the phone has a switch in Settings, "write on the phone first". It begins on for
-Hindi and Urdu, and off for Marathi and English.
+Hindi, Urdu and Punjabi, and off for Marathi, Gujarati, Telugu and English.
 
 A language that is not switched on, or whose pack is not on the phone, is dictated exactly as before. If the
 engine fails for a language, that language goes to the second way until the app is started again.
@@ -25,7 +25,8 @@ engine fails for a language, that language goes to the second way until the app 
 
 The list is `SPEECH_LANGUAGES` in `speech/SpeechLanguages.kt`, one row per language, the same in both
 portals. A row can be switched on only with a measured score beside it; without one the app stops at start.
-Hindi, Urdu, Marathi and English are on; their scores stand in the list. The other nine wait for theirs.
+Seven are on: Hindi, Urdu, Punjabi, Marathi, Gujarati, Telugu and English; their scores stand in the list.
+The other six wait for theirs.
 The engine recognises Hindi, Marathi, Urdu, Bengali, Gujarati, Punjabi, Odia, Assamese, Tamil, Telugu,
 Kannada, Malayalam and English. It has no Nepali, Sanskrit, Konkani, Manipuri, Kashmiri or Sindhi, so they
 are never offered with it. Urdu and Assamese are in the dictation menu only when their pack is on the phone.
@@ -63,6 +64,9 @@ The sound is written to the app's private storage, outside backups, while the pe
 was not written down, needs checking, or was interrupted after two seconds or more stays there until it is
 deleted, also when the app is closed. Settings, Offline dictation lists it, only for the account that spoke it.
 Signing out says how many stay on the phone.
+
+One dictation ends after four minutes. Its words are written, and the app says so and asks to tap the
+microphone to go on.
 
 ## Shared with the designer portal
 

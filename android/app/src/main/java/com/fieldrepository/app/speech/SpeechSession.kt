@@ -32,6 +32,9 @@ private const val LONGEST_DICTATION_MILLIS = 4 * 60 * 1000L
 
 private const val BLOCK_SAMPLES = 1_600
 
+const val SPEECH_LONGEST_REACHED: String =
+    "That was the longest one dictation can be, and it is written down. Tap the microphone to go on."
+
 const val SPEECH_NOTHING_RECORDED: String = "Nothing was recorded. Tap the microphone and speak."
 
 data class SpeechUnheard(val recording: File?, val engineStopped: Boolean, val toCheck: String? = null)
@@ -41,12 +44,15 @@ class SpeechSession internal constructor(
     private val context: Context,
     private val scope: CoroutineScope,
     private val recorder: SpeechSource = SpeechRecorder(),
+    private val longestMillis: Long = LONGEST_DICTATION_MILLIS,
 ) {
     private val account = SpeechKept.account(context)
 
     private var job: Job? = null
 
     private var tape: SpeechTape? = null
+
+    private var reachedTheLimit = false
 
     var unheard by mutableStateOf<SpeechUnheard?>(null)
         private set
@@ -87,6 +93,7 @@ class SpeechSession internal constructor(
                     onEnd()
                     onText(heard.text)
                     if (heard.toCheck) unheard = SpeechUnheard(recording, engineStopped = false, toCheck = heard.text)
+                    if (reachedTheLimit) onProblem(SPEECH_LONGEST_REACHED)
                 }
 
                 is SpeechHeard.NothingUnderstood -> {
@@ -145,7 +152,7 @@ class SpeechSession internal constructor(
         val kept = mutableListOf<FloatArray>()
         val capture = launch(Dispatchers.IO) {
             try {
-                recorder.read(LONGEST_DICTATION_MILLIS, BLOCK_SAMPLES) { block ->
+                recorder.read(longestMillis, BLOCK_SAMPLES) { block ->
                     kept += block
                     val _ = blocks.trySend(block)
                     running?.write(block)
@@ -169,6 +176,7 @@ class SpeechSession internal constructor(
                 if (first.isFailure) recorder.requestStop()
                 capture.join()
                 ensureActive()
+                reachedTheLimit = kept.sumOf { it.size.toLong() } >= longestMillis * SPEECH_SAMPLE_RATE / 1000L
                 speechHeard(kept, first) { attempt { readWhole(opened.getOrThrow(), settings, kept) } }
             } finally {
                 opened.getOrNull()?.close()

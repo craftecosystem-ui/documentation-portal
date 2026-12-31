@@ -40,12 +40,23 @@ val SPEECH_LANGUAGES: List<SpeechLanguage> = listOf(
         switchedOn = true, score = SpeechScore(13.9, 4.9, "FLEURS test, read live", 230, 6_585),
     ),
     SpeechLanguage("bn-IN", "Bengali", "bn", "tinyasr-bn-0b8ad96c"),
-    SpeechLanguage("gu-IN", "Gujarati", "gu", "tinyasr-gu-bn-pa-si-or-as-0b8ad96c"),
-    SpeechLanguage("pa-IN", "Punjabi", "pa", "tinyasr-gu-bn-pa-si-or-as-0b8ad96c"),
+    SpeechLanguage(
+        "gu-IN", "Gujarati", "gu", "tinyasr-gu-bn-pa-si-or-as-0b8ad96c",
+        switchedOn = true, score = SpeechScore(17.1, 4.7, "FLEURS test, read live", 349, 7_333),
+        phoneFirst = false,
+    ),
+    SpeechLanguage(
+        "pa-IN", "Punjabi", "pa", "tinyasr-gu-bn-pa-si-or-as-0b8ad96c",
+        switchedOn = true, score = SpeechScore(17.2, 6.9, "FLEURS test, read live", 279, 6_980),
+    ),
     SpeechLanguage("or-IN", "Odia", "or", "tinyasr-gu-bn-pa-si-or-as-0b8ad96c"),
     SpeechLanguage("as-IN", "Assamese", "as", "tinyasr-gu-bn-pa-si-or-as-0b8ad96c"),
     SpeechLanguage("ta-IN", "Tamil", "ta", "tinyasr-ta-te-kn-ml-0b8ad96c"),
-    SpeechLanguage("te-IN", "Telugu", "te", "tinyasr-ta-te-kn-ml-0b8ad96c"),
+    SpeechLanguage(
+        "te-IN", "Telugu", "te", "tinyasr-ta-te-kn-ml-0b8ad96c",
+        switchedOn = true, score = SpeechScore(22.3, 6.7, "FLEURS test, read live", 302, 5_081),
+        phoneFirst = false,
+    ),
     SpeechLanguage("kn-IN", "Kannada", "kn", "tinyasr-ta-te-kn-ml-0b8ad96c"),
     SpeechLanguage("ml-IN", "Malayalam", "ml", "tinyasr-ta-te-kn-ml-0b8ad96c"),
     SpeechLanguage(

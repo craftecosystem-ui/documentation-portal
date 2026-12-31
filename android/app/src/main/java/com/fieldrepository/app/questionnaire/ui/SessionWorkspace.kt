@@ -1580,6 +1580,12 @@ internal fun AnswerEditor(
 ) {
     var answerFor by remember(question.lineageId) { mutableStateOf(ALL_ARTISANS) }
     var answer by remember(question.lineageId, answerFor) { mutableStateOf(currentText(answerForIds(roster, answerFor))) }
+    var untouched by remember(question.lineageId, answerFor) { mutableStateOf(answer) }
+    val saved = currentText(answerForIds(roster, answerFor))
+    LaunchedEffect(saved) {
+        if (answer == untouched) answer = saved
+        untouched = saved
+    }
     var note by remember(question.lineageId, answerFor) { mutableStateOf("") }
     var noting by remember(question.lineageId) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("questionnaire.answer.${question.displayCode}"), verticalArrangement = Arrangement.spacedBy(8.dp)) {

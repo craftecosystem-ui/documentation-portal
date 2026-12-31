@@ -46,8 +46,9 @@ private class SoundFromFile(private val samples: FloatArray, private val paced: 
     override fun read(limitMillis: Long, blockSamples: Int, onBlock: (FloatArray) -> Unit) {
         val started = SystemClock.elapsedRealtime()
         var at = 0
-        while (at < samples.size && !stopped) {
-            val end = minOf(at + blockSamples, samples.size)
+        val until = minOf(samples.size.toLong(), limitMillis * SPEECH_SAMPLE_RATE / 1000L).toInt()
+        while (at < until && !stopped) {
+            val end = minOf(at + blockSamples, until)
             if (paced) SystemClock.sleep((started + end * 1000L / SPEECH_SAMPLE_RATE - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
             onBlock(samples.copyOfRange(at, end))
             at = end
@@ -173,6 +174,15 @@ class SpeechOnDeviceTest {
             SpeechKept.recordings("asha").filter { it != recording }.forEach { SpeechKept.delete(context, "asha", it) }
         }
         withTimeout(10_000) { while (SpeechKept.recordings("asha").isNotEmpty()) delay(100) }
+
+        val longest = CompletableDeferred<String>()
+        var written = ""
+        val limited = SpeechSession(context, scope, SoundFromFile(clip("hi_in-1"), paced = false), longestMillis = 3_000)
+        withContext(Dispatchers.Main) {
+            limited.start("hi-IN", {}, {}, {}, { written = it }, { val _ = longest.complete(it) })
+        }
+        assertEquals(SPEECH_LONGEST_REACHED, withTimeout(60_000) { longest.await() })
+        assertTrue("The words before the limit were not written.", written.isNotEmpty())
 
         val sentences = listOf("hi_in-1", "hi_in-2", "hi_in-3").map { clip(it) }
         val before = memory()
