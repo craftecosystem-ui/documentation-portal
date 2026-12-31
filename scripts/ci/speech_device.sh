@@ -5,9 +5,9 @@ apks="$1"; out="$2"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 serve="$(mktemp -d)"
 mkdir -p "$out"
-KEEP_PACKED=1 bash "$root/scripts/ci/fetch_tinyasr_models.sh" "$serve/models" hi-mr-ur.tzf bn.tzf gu-bn-pa-si-or-as.tzf silero_vad.onnx
+KEEP_PACKED=1 bash "$root/scripts/ci/fetch_tinyasr_models.sh" "$serve/models" hi-mr-ur.tzf bn.tzf gu-bn-pa-si-or-as.tzf ta-te-kn-ml.tzf en-es-it-pt.tzf silero_vad.onnx
 python3 "$root/android/speech-engine/measure/fetch_clips.py" "$serve/clips" hi_in:3 bn_in:1 or_in:1
-for group in hi-mr-ur bn gu-bn-pa-si-or-as; do
+for group in hi-mr-ur bn gu-bn-pa-si-or-as ta-te-kn-ml en-es-it-pt; do
   files="$serve/api/model-artifacts/tinyasr-$group-0b8ad96c/files"
   mkdir -p "$files"
   cp "$serve/models/$group.tzf.gz" "$serve/models/silero_vad.onnx.gz" "$files/"

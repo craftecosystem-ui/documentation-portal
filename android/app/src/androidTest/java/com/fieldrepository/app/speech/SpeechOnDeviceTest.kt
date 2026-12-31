@@ -36,7 +36,10 @@ import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Random
 import java.util.UUID
+import kotlin.math.PI
+import kotlin.math.sin
 
 private class SoundFromFile(private val samples: FloatArray, private val paced: Boolean) : SpeechSource {
     @Volatile private var stopped = false
@@ -136,6 +139,15 @@ class SpeechOnDeviceTest {
         return session to text
     }
 
+    private fun roomSound(level: Double): FloatArray {
+        val random = Random(7)
+        var low = 0.0
+        return FloatArray(8 * SPEECH_SAMPLE_RATE) {
+            low = 0.98 * low + level * random.nextGaussian()
+            (low + 2 * level * sin(2 * PI * 50 * it / SPEECH_SAMPLE_RATE)).toFloat()
+        }
+    }
+
     private fun memory(): Long = Debug.getPss() / 1024L
 
     @Test
@@ -159,6 +171,21 @@ class SpeechOnDeviceTest {
 
         fun signIn(account: String?) =
             TokenStore(context).setUser(account?.let { UserDto(id = it, email = "$it@example.org", name = it, role = "DESIGNER") })
+        val invented = mutableListOf<String>()
+        val unspoken = mapOf(
+            "silence" to FloatArray(4 * SPEECH_SAMPLE_RATE),
+            "a quiet room" to roomSound(level = 0.0005),
+            "a loud room" to roomSound(level = 0.005),
+        )
+        SPEECH_LANGUAGES.filter { it.switchedOn }.forEach { language ->
+            if (SpeechShelf.installedFor(language.tag) == null) install(language.tag)
+            unspoken.forEach { (sound, samples) ->
+                val (session, words) = dictate(language.tag, samples, paced = false)
+                if (words.isNotEmpty()) invented += "${language.name}, $sound: $words"
+                withContext(Dispatchers.Main) { session.deleteUnheard() }
+            }
+        }
+        assertEquals("Words were written though nobody spoke.", emptyList<String>(), invented)
         signIn("asha")
         val (quiet, silence) = dictate("hi-IN", FloatArray(4 * SPEECH_SAMPLE_RATE), paced = false)
         assertEquals("", silence)

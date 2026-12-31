@@ -217,7 +217,7 @@ private suspend fun hear(
     val settings = SpeechSettings(language.engineLanguage)
     try {
         val first = attempt {
-            readLive(opened.getOrThrow(), settings, blocks, spoken) { withContext(Dispatchers.Main) { onSpoken() } }
+            readLive(opened.getOrThrow(), settings.copy(beam = language.liveBeam), blocks, spoken) { withContext(Dispatchers.Main) { onSpoken() } }
         }
         val sound = wholeSound(first.isFailure)
         ensureActive()

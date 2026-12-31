@@ -16,6 +16,7 @@ data class SpeechLanguage(
     val switchedOn: Boolean = false,
     val score: SpeechScore? = null,
     val phoneFirst: Boolean = true,
+    val liveBeam: Int = 4,
 ) {
     init {
         require(!switchedOn || score != null) {
@@ -42,21 +43,23 @@ val SPEECH_LANGUAGES: List<SpeechLanguage> = listOf(
     SpeechLanguage("bn-IN", "Bengali", "bn", "tinyasr-bn-0b8ad96c"),
     SpeechLanguage(
         "gu-IN", "Gujarati", "gu", "tinyasr-gu-bn-pa-si-or-as-0b8ad96c",
-        switchedOn = true, score = SpeechScore(17.1, 4.7, "FLEURS test, read live", 349, 7_333),
-        phoneFirst = false,
+        switchedOn = true, score = SpeechScore(17.7, 5.0, "FLEURS test, read live", 349, 7_333),
+        phoneFirst = false, liveBeam = 1,
     ),
     SpeechLanguage(
         "pa-IN", "Punjabi", "pa", "tinyasr-gu-bn-pa-si-or-as-0b8ad96c",
         switchedOn = true, score = SpeechScore(17.2, 6.9, "FLEURS test, read live", 279, 6_980),
+        liveBeam = 1,
     ),
     SpeechLanguage(
         "or-IN", "Odia", "or", "tinyasr-gu-bn-pa-si-or-as-0b8ad96c",
         switchedOn = true, score = SpeechScore(20.0, 4.9, "FLEURS test, read live", 334, 6_588),
-        phoneFirst = false,
+        phoneFirst = false, liveBeam = 1,
     ),
     SpeechLanguage(
         "as-IN", "Assamese", "as", "tinyasr-gu-bn-pa-si-or-as-0b8ad96c",
         switchedOn = true, score = SpeechScore(19.4, 5.5, "FLEURS test, read live", 349, 6_734),
+        liveBeam = 1,
     ),
     SpeechLanguage(
         "ta-IN", "Tamil", "ta", "tinyasr-ta-te-kn-ml-0b8ad96c",
