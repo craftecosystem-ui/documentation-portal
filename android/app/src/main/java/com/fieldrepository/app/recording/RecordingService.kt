@@ -19,10 +19,10 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.fieldrepository.app.MainActivity
 import com.fieldrepository.app.R
 import com.fieldrepository.app.data.AppScope
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.data.openAppIntent
 import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
 import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -203,7 +203,7 @@ class RecordingService : Service() {
 
     private fun buildNotification(s: State.Recording): Notification {
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            this, 0, openAppIntent(),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         fun action(action: String, request: Int) = PendingIntent.getService(

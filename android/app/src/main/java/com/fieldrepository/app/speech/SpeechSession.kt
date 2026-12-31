@@ -1,11 +1,14 @@
 package com.fieldrepository.app.speech
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -20,8 +23,10 @@ import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -31,6 +36,8 @@ import java.io.File
 private const val LONGEST_DICTATION_MILLIS = 4 * 60 * 1000L
 
 private const val BLOCK_SAMPLES = 1_600
+
+private const val PIECE_MILLIS = 2_000L
 
 const val SPEECH_LONGEST_REACHED: String =
     "That was the longest one dictation can be, and it is written down. Tap the microphone to go on."
@@ -45,6 +52,7 @@ class SpeechSession internal constructor(
     private val scope: CoroutineScope,
     private val recorder: SpeechSource = SpeechRecorder(),
     private val longestMillis: Long = LONGEST_DICTATION_MILLIS,
+    private val onScreen: Boolean = false,
 ) {
     private val account = SpeechKept.account(context)
 
@@ -53,6 +61,15 @@ class SpeechSession internal constructor(
     private var tape: SpeechTape? = null
 
     private var reachedTheLimit = false
+
+    internal var handed by mutableIntStateOf(0)
+        private set
+
+    internal var shown = 0
+
+    private var handedAt = 0L
+
+    private val fieldIsCurrent: Boolean get() = !onScreen || shown == handed
 
     var unheard by mutableStateOf<SpeechUnheard?>(null)
         private set
@@ -74,24 +91,35 @@ class SpeechSession internal constructor(
             return
         }
         val (language, pack) = installed
-        val running = account?.let { SpeechKept.begin(context, it) }
+        val running = account?.let { SpeechKept.begin(context, it, tag) }
         tape = running
         job = scope.launch {
-            val heard = listen(language, pack, running, onPartial, onWriting)
+            val spoken = SpokenSoFar()
+            val heard = listen(language, pack, running, spoken, onWriting) {
+                val piece = if (fieldIsCurrent && SystemClock.elapsedRealtime() - handedAt >= PIECE_MILLIS) spoken.piece() else ""
+                if (piece.isNotEmpty()) {
+                    onText(piece)
+                    handed += 1
+                    handedAt = SystemClock.elapsedRealtime()
+                }
+                onPartial(spoken.rest())
+            }
+            while (!fieldIsCurrent) delay(50)
             tape = null
             onPartial("")
+            val words = (heard as? SpeechHeard.Words)?.let { if (it.toCheck) it.text else spoken.rest() }.orEmpty()
+            if (words.isNotEmpty()) onText(words)
             val recording = if (account == null || running == null) {
                 null
             } else if (heard is SpeechHeard.NothingUnderstood || heard is SpeechHeard.Words && heard.toCheck) {
                 SpeechKept.finish(context, account, running)
             } else {
-                SpeechKept.discard(account, running)
+                withContext(NonCancellable) { SpeechKept.discard(account, running) }
                 null
             }
             when (heard) {
                 is SpeechHeard.Words -> {
                     onEnd()
-                    onText(heard.text)
                     if (heard.toCheck) unheard = SpeechUnheard(recording, engineStopped = false, toCheck = heard.text)
                     if (reachedTheLimit) onProblem(SPEECH_LONGEST_REACHED)
                 }
@@ -122,9 +150,9 @@ class SpeechSession internal constructor(
         if (account != null && left != null) SpeechKept.leave(context, account, left, ending)
     }
 
-    suspend fun keep(sound: FloatArray, engineStopped: Boolean) {
+    suspend fun keep(sound: FloatArray, engineStopped: Boolean, tag: String? = null) {
         val recording = account?.let { owner ->
-            val whole = SpeechKept.begin(context, owner)
+            val whole = SpeechKept.begin(context, owner, tag)
             withContext(Dispatchers.IO) { whole.write(sound) }
             SpeechKept.finish(context, owner, whole)
         }
@@ -145,8 +173,9 @@ class SpeechSession internal constructor(
         language: SpeechLanguage,
         pack: SpeechPack,
         running: SpeechTape?,
-        onPartial: (String) -> Unit,
+        spoken: SpokenSoFar,
         onWriting: () -> Unit,
+        onSpoken: () -> Unit,
     ): SpeechHeard = coroutineScope {
         val blocks = Channel<FloatArray>(Channel.UNLIMITED)
         val kept = mutableListOf<FloatArray>()
@@ -163,57 +192,109 @@ class SpeechSession internal constructor(
             }
             withContext(Dispatchers.Main) { onWriting() }
         }
-        withContext(Dispatchers.Default) {
-            val opened = attempt {
-                val folder = SpeechShelf.store(context).folder(pack)
-                SpeechEngine(File(folder, pack.model.name), File(folder, pack.voiceDetector.name))
-            }
-            val settings = SpeechSettings(language.engineLanguage)
-            try {
-                val first = attempt {
-                    readLive(opened.getOrThrow(), settings, blocks) { withContext(Dispatchers.Main) { onPartial(it) } }
-                }
-                if (first.isFailure) recorder.requestStop()
-                capture.join()
-                ensureActive()
-                reachedTheLimit = kept.sumOf { it.size.toLong() } >= longestMillis * SPEECH_SAMPLE_RATE / 1000L
-                speechHeard(kept, first) { attempt { readWhole(opened.getOrThrow(), settings, kept) } }
-            } finally {
-                opened.getOrNull()?.close()
-            }
+        hear(context, language, pack, blocks, spoken, onSpoken) { engineStopped ->
+            if (engineStopped) recorder.requestStop()
+            capture.join()
+            reachedTheLimit = kept.sumOf { it.size.toLong() } >= longestMillis * SPEECH_SAMPLE_RATE / 1000L
+            kept
         }
     }
 }
 
-private class SpokenSoFar {
+private suspend fun hear(
+    context: Context,
+    language: SpeechLanguage,
+    pack: SpeechPack,
+    blocks: Channel<FloatArray>,
+    spoken: SpokenSoFar,
+    onSpoken: () -> Unit,
+    wholeSound: suspend (engineStopped: Boolean) -> List<FloatArray>,
+): SpeechHeard = withContext(Dispatchers.Default) {
+    val opened = attempt {
+        val folder = SpeechShelf.store(context).folder(pack)
+        SpeechEngine(File(folder, pack.model.name), File(folder, pack.voiceDetector.name))
+    }
+    val settings = SpeechSettings(language.engineLanguage)
+    try {
+        val first = attempt {
+            readLive(opened.getOrThrow(), settings, blocks, spoken) { withContext(Dispatchers.Main) { onSpoken() } }
+        }
+        val sound = wholeSound(first.isFailure)
+        ensureActive()
+        speechHeard(sound, first) { attempt { readWhole(opened.getOrThrow(), settings, sound) } }
+    } finally {
+        opened.getOrNull()?.close()
+    }
+}
+
+internal suspend fun writeDownRecording(
+    context: Context,
+    tag: String,
+    recording: File,
+    onPartial: (String) -> Unit,
+): SpeechHeard? {
+    val (language, pack) = SpeechShelf.installedFor(tag) ?: return null
+    val sound = withContext(Dispatchers.IO) {
+        speechWaveBlocks(recording.readBytes(), BLOCK_SAMPLES)
+    }
+    val blocks = Channel<FloatArray>(Channel.UNLIMITED)
+    sound.forEach { val _ = blocks.trySend(it) }
+    val _ = blocks.close()
+    val spoken = SpokenSoFar()
+    return hear(context, language, pack, blocks, spoken, { onPartial(spoken.rest()) }) { sound }
+}
+
+internal class SpokenSoFar {
     private val settled = mutableListOf<SpokenWord>()
 
     private var draft = ""
 
-    fun take(update: SpeechUpdate): String {
+    private var handed = 0
+
+    fun take(update: SpeechUpdate) {
         settled += update.settled
         update.draft?.let { draft = it }
-        return listOf(settledText(), draft).filter { it.isNotEmpty() }.joinToString(" ")
     }
 
-    fun settledText(): String = spokenText(settled)
+    fun forgetDraft() {
+        draft = ""
+    }
+
+    fun whole(): String = joined(spokenText(settled), draft)
+
+    fun rest(): String = joined(spokenText(settled.drop(handed)), draft)
+
+    fun piece(): String {
+        val end = settled.indexOfLast { !it.joinsPrevious }
+        if (end <= handed) return ""
+        return spokenText(settled.subList(handed, end)).also { handed = end }
+    }
+
+    private fun joined(vararg parts: String) = parts.filter { it.isNotEmpty() }.joinToString(" ")
 }
 
 private suspend fun readLive(
     engine: SpeechEngine,
     settings: SpeechSettings,
     blocks: Channel<FloatArray>,
-    onText: suspend (String) -> Unit,
+    spoken: SpokenSoFar,
+    onSpoken: suspend () -> Unit,
 ): String {
-    val spoken = SpokenSoFar()
     val whole = attempt {
         engine.live(settings).use { live ->
-            speechLeadIn().takeIf { it.isNotEmpty() }?.let { val _ = spoken.take(live.push(it)) }
-            for (block in blocks) onText(spoken.take(live.push(block)))
+            speechLeadIn().takeIf { it.isNotEmpty() }?.let { spoken.take(live.push(it)) }
+            for (block in blocks) {
+                spoken.take(live.push(block))
+                onSpoken()
+            }
             spoken.take(live.finish())
+            spoken.whole()
         }
     }
-    return whole.getOrElse { failure -> spoken.settledText().ifEmpty { throw failure } }
+    return whole.getOrElse { failure ->
+        spoken.forgetDraft()
+        spoken.whole().ifEmpty { throw failure }
+    }
 }
 
 private fun readWhole(engine: SpeechEngine, settings: SpeechSettings, sound: List<FloatArray>): String {
@@ -222,9 +303,10 @@ private fun readWhole(engine: SpeechEngine, settings: SpeechSettings, sound: Lis
         sound.forEach { recording.push(it) }
         recording.finish()
         while (true) {
-            val _ = spoken.take(recording.next() ?: break)
+            spoken.take(recording.next() ?: break)
         }
-        spoken.settledText()
+        spoken.forgetDraft()
+        spoken.whole()
     }
 }
 
@@ -232,7 +314,9 @@ private fun readWhole(engine: SpeechEngine, settings: SpeechSettings, sound: Lis
 fun rememberSpeechSession(): SpeechSession {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    val session = remember(context, scope) { SpeechSession(context, scope) }
+    val session = remember(context, scope) { SpeechSession(context, scope, onScreen = true) }
+    val handed = session.handed
+    SideEffect { session.shown = handed }
     LaunchedEffect(Unit) { SpeechShelf.look(context) }
     DisposableEffect(session) { onDispose { session.cancel() } }
     return session

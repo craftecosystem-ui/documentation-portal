@@ -52,7 +52,7 @@ class InterviewAnswersTest {
 
     @Test
     fun `a new artisan's photographs and workshop are bound before the draft is offered`() {
-        val form = main.substringAfter("private fun ArtisanForm(").substringBefore("private fun WorkshopForm(")
+        val form = main.substringAfter("internal fun ArtisanForm(").substringBefore("private fun WorkshopForm(")
         val offered = form.indexOf("DraftOfferCard(draft)")
         assertTrue(offered > 0)
         assertTrue(form.indexOf("media.draftInto(draft, \"media\")") in 1 until offered)

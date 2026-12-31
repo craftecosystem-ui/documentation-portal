@@ -13,9 +13,9 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.fieldrepository.app.MainActivity
 import com.fieldrepository.app.R
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.data.openAppIntent
 
 class LegacyRecordingService : Service() {
 
@@ -46,7 +46,7 @@ class LegacyRecordingService : Service() {
 
     private fun notification(): Notification {
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            this, 0, openAppIntent(),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)

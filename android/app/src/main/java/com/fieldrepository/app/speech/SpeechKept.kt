@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -23,10 +24,34 @@ private const val SHORTEST_KEPT_SAMPLES = 2 * SPEECH_SAMPLE_RATE
 
 private const val UNFINISHED = "part"
 
+private const val CUT_OFF = "-cut"
+
+private val KEPT_NAME = Regex("dictation-(?:([a-z]{2,3}-[A-Z]{2})-)?(\\d{13})-.+")
+
+internal data class SpeechKeptFacts(val tag: String?, val spokenAt: Instant, val seconds: Long, val cutOff: Boolean)
+
+internal fun speechKeptFacts(recording: File): SpeechKeptFacts {
+    val named = KEPT_NAME.matchEntire(recording.nameWithoutExtension)
+    return SpeechKeptFacts(
+        tag = named?.groupValues?.get(1)?.ifEmpty { null },
+        spokenAt = Instant.ofEpochMilli(named?.groupValues?.get(2)?.toLong() ?: recording.lastModified()),
+        seconds = (recording.length() - SPEECH_WAVE_HEADER_BYTES).coerceAtLeast(0L) / (SPEECH_SAMPLE_RATE * 2),
+        cutOff = recording.nameWithoutExtension.endsWith(CUT_OFF),
+    )
+}
+
 internal class SpeechKeptFolder(private val root: File) {
     private fun of(account: String) = File(root, UUID.nameUUIDFromBytes(account.toByteArray()).toString())
 
-    fun begin(account: String) = SpeechTape(File(of(account), "dictation-${UUID.randomUUID()}.$UNFINISHED"))
+    fun begin(account: String, tag: String? = null, at: Instant = Instant.now()): SpeechTape {
+        val named = listOfNotNull("dictation", tag, at.toEpochMilli(), UUID.randomUUID()).joinToString("-")
+        return SpeechTape(File(of(account), "$named.$UNFINISHED"))
+    }
+
+    fun settle(recording: File) {
+        val settled = File(recording.parentFile, "${recording.nameWithoutExtension.removeSuffix(CUT_OFF)}.wav")
+        if (settled != recording) { val _ = recording.renameTo(settled) }
+    }
 
     fun recordings(account: String): List<File> {
         val folder = of(account)
@@ -35,8 +60,8 @@ internal class SpeechKeptFolder(private val root: File) {
         }
         folder.listFiles().orEmpty()
             .filter { it.extension == UNFINISHED && !SpeechTape.isRunning(it) }
-            .forEach { val _ = attempt { finishSpeechWave(it) } }
-        return folder.listFiles().orEmpty().filter { it.extension == "wav" }.sortedBy { it.lastModified() }
+            .forEach { val _ = attempt { finishSpeechWave(it, cutOff = true) } }
+        return folder.listFiles().orEmpty().filter { it.extension == "wav" }.sortedBy { speechKeptFacts(it).spokenAt }
     }
 }
 
@@ -97,15 +122,18 @@ internal class SpeechTape(private val unfinished: File) {
     }
 }
 
-private fun finishSpeechWave(unfinished: File): File {
+private fun finishSpeechWave(unfinished: File, cutOff: Boolean = false): File {
+    val spoken = unfinished.lastModified()
     val bytes = (unfinished.length() - SPEECH_WAVE_HEADER_BYTES).toInt() / 2 * 2
     if (bytes <= 0) {
         check(unfinished.delete())
         error("The recording is empty.")
     }
     RandomAccessFile(unfinished, "rw").use { it.write(speechWaveHeader(bytes)) }
-    val finished = File(unfinished.parentFile, "${unfinished.nameWithoutExtension}.wav")
+    val mark = if (cutOff && bytes / 2 >= SHORTEST_KEPT_SAMPLES) CUT_OFF else ""
+    val finished = File(unfinished.parentFile, "${unfinished.nameWithoutExtension}$mark.wav")
     check(unfinished.renameTo(finished))
+    val _ = finished.setLastModified(spoken)
     return finished
 }
 
@@ -133,8 +161,8 @@ object SpeechKept {
         withContext(Dispatchers.Main) { listed[account] = found }
     }
 
-    internal fun begin(context: Context, account: String): SpeechTape =
-        folder(context).begin(account).also { underWay += account to it }
+    internal fun begin(context: Context, account: String, tag: String?): SpeechTape =
+        folder(context).begin(account, tag).also { underWay += account to it }
 
     internal suspend fun finish(context: Context, account: String, tape: SpeechTape): File? {
         val recording = withContext(Dispatchers.IO) { tape.finish() }
@@ -152,6 +180,13 @@ object SpeechKept {
         AppScope.io.launch {
             ending?.join()
             if (tape.worthKeeping) { val _ = finish(context, account, tape) } else discard(account, tape)
+        }
+    }
+
+    internal fun settle(context: Context, account: String, recording: File) {
+        AppScope.io.launch {
+            folder(context).settle(recording)
+            look(context, account)
         }
     }
 

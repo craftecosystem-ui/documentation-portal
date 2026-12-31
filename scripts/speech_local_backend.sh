@@ -16,9 +16,12 @@ services:
   api:
     environment:
       MODEL_ARTIFACT_DIR: /speech-packs
+      AADHAAR_FINGERPRINT_KEY: ${AADHAAR_FINGERPRINT_KEY:-}
     volumes:
       - ./speech-packs/served:/speech-packs:ro
 Y
+AADHAAR_FINGERPRINT_KEY="$(openssl rand -base64 32)"
+export AADHAAR_FINGERPRINT_KEY
 compose() { docker compose -f docker-compose.yml -f speech-packs/compose.yml "$@"; }
 compose --profile migrate run --rm migrate
 compose --profile api up -d --wait api

@@ -13,6 +13,7 @@ import com.fieldrepository.app.data.attempt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -28,10 +29,15 @@ data class SpeechPackStatus(
     val moved: Long = 0L,
     val total: Long = 0L,
     val problem: String? = null,
+    val waiting: Boolean = false,
 )
 
 object SpeechShelf {
     private const val PROGRESS_STEP_MILLIS = 250L
+
+    private const val STANDSTILL_MILLIS = 15_000L
+
+    private val movedAt = ConcurrentHashMap<String, Long>()
 
     private val statuses = mutableStateMapOf<String, SpeechPackStatus>()
 
@@ -103,7 +109,12 @@ object SpeechShelf {
             statuses[pack.id] = try {
                 store.spaceProblem(pack)?.let { throw SpeechPackProblem(it) }
                 store.prepare(pack)
-                fetch(app, store, pack)
+                val watch = launch { sayWhenItStandsStill(pack) }
+                try {
+                    fetch(app, store, pack)
+                } finally {
+                    watch.cancelAndJoin()
+                }
                 progress(pack, SpeechPackStage.CHECKING, pack.bytes).let { report ->
                     store.unpack(pack) { moved ->
                         work.ensureActive()
@@ -119,6 +130,16 @@ object SpeechShelf {
                     SpeechPackStage.ABSENT, store.keptBytes(pack), pack.packedBytes, speechPackProblem(failure),
                 )
             }
+        }
+    }
+
+    private suspend fun sayWhenItStandsStill(pack: SpeechPack) {
+        movedAt[pack.id] = SystemClock.elapsedRealtime()
+        while (true) {
+            delay(1_000)
+            val still = SystemClock.elapsedRealtime() - (movedAt[pack.id] ?: 0L) >= STANDSTILL_MILLIS
+            val now = status(pack)
+            if (now.stage == SpeechPackStage.FETCHING && now.waiting != still) statuses[pack.id] = now.copy(waiting = still)
         }
     }
 
@@ -143,6 +164,7 @@ object SpeechShelf {
         var last = 0L
         return { moved ->
             val now = SystemClock.elapsedRealtime()
+            movedAt[pack.id] = now
             if (now - last >= PROGRESS_STEP_MILLIS) {
                 last = now
                 statuses[pack.id] = SpeechPackStatus(stage, moved, total)

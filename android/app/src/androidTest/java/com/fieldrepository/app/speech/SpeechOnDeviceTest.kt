@@ -17,6 +17,7 @@ import com.fieldrepository.app.BuildConfig
 import com.fieldrepository.app.MainActivity
 import com.fieldrepository.app.data.TokenStore
 import com.fieldrepository.app.data.UserDto
+import com.fieldrepository.app.data.openAppIntent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,8 +33,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.UUID
 
 private class SoundFromFile(private val samples: FloatArray, private val paced: Boolean) : SpeechSource {
     @Volatile private var stopped = false
@@ -68,6 +71,8 @@ class SpeechOnDeviceTest {
     private val afterThis = Handler(Looper.getMainLooper())
     private val server = BuildConfig.DEFAULT_API_BASE_URL.removeSuffix("api/")
 
+    private var latestPieces = 0
+
     private fun say(line: String) {
         val _ = Log.i("SPEECHAPP", line)
     }
@@ -96,6 +101,7 @@ class SpeechOnDeviceTest {
     private suspend fun dictate(tag: String, samples: FloatArray, paced: Boolean): Pair<SpeechSession, String> {
         val ended = CompletableDeferred<String>()
         var words = ""
+        var pieces = 0
         var partials = 0
         val started = SystemClock.elapsedRealtime()
         val processor = Process.getElapsedCpuTime()
@@ -106,22 +112,27 @@ class SpeechOnDeviceTest {
                 onPartial = { if (it.isNotEmpty()) partials += 1 },
                 onWriting = {},
                 onEnd = { val _ = afterThis.post { val _ = ended.complete(words) } },
-                onText = { words = it },
+                onText = {
+                    words = "$words $it".trim()
+                    pieces += 1
+                },
                 onProblem = { val _ = ended.completeExceptionally(AssertionError(it)) },
             )
         }
         val text = withTimeout(240_000) { ended.await() }
         val seconds = samples.size / SPEECH_SAMPLE_RATE.toDouble()
         say(
-            "$tag paced=$paced audio=%.2fs wall=%.2fs processorPerAudio=%.3f partials=%d memory=%dMB | %s".format(
+            "$tag paced=$paced audio=%.2fs wall=%.2fs processorPerAudio=%.3f partials=%d pieces=%d memory=%dMB | %s".format(
                 seconds,
                 (SystemClock.elapsedRealtime() - started) / 1000.0,
                 (Process.getElapsedCpuTime() - processor) / 1000.0 / seconds,
                 partials,
+                pieces,
                 memory(),
                 text,
             ),
         )
+        latestPieces = pieces
         return session to text
     }
 
@@ -175,14 +186,30 @@ class SpeechOnDeviceTest {
         }
         withTimeout(10_000) { while (SpeechKept.recordings("asha").isNotEmpty()) delay(100) }
 
+        val minute = listOf("hi_in-1", "hi_in-2", "hi_in-3").map { clip(it) }.reduce(FloatArray::plus)
+        val _ = dictate("hi-IN", minute, paced = true)
+        assertTrue("No words were written before the end of a long dictation.", latestPieces > 1)
+
+        val folder = File(context.noBackupFilesDir, "speech-kept/${UUID.nameUUIDFromBytes("asha".toByteArray())}")
+        File(folder, "dictation-hi-IN-1767139200000-killed.part").writeBytes(speechWaveHeader(0) + speechWaveSamples(minute))
+        SpeechKept.look(context, "ravi")
+        assertTrue("Another account was told of it.", SpeechKept.recordings("ravi").isEmpty())
+        SpeechKept.look(context, "asha")
+        val killed = SpeechKept.recordings("asha").single { speechKeptFacts(it).cutOff }
+        val written = writeDownRecording(context, checkNotNull(speechKeptFacts(killed).tag), killed) {}
+        assertTrue("The killed dictation was not written down: $written", written is SpeechHeard.Words)
+        say("killed dictation written down | ${(written as SpeechHeard.Words).text}")
+        withContext(Dispatchers.Main) { SpeechKept.delete(context, "asha", killed) }
+        withTimeout(10_000) { while (SpeechKept.recordings("asha").isNotEmpty()) delay(100) }
+
         val longest = CompletableDeferred<String>()
-        var written = ""
+        var beforeTheLimit = ""
         val limited = SpeechSession(context, scope, SoundFromFile(clip("hi_in-1"), paced = false), longestMillis = 3_000)
         withContext(Dispatchers.Main) {
-            limited.start("hi-IN", {}, {}, {}, { written = it }, { val _ = longest.complete(it) })
+            limited.start("hi-IN", {}, {}, {}, { beforeTheLimit += it }, { val _ = longest.complete(it) })
         }
         assertEquals(SPEECH_LONGEST_REACHED, withTimeout(60_000) { longest.await() })
-        assertTrue("The words before the limit were not written.", written.isNotEmpty())
+        assertTrue("The words before the limit were not written.", beforeTheLimit.isNotEmpty())
 
         val sentences = listOf("hi_in-1", "hi_in-2", "hi_in-3").map { clip(it) }
         val before = memory()
@@ -192,6 +219,11 @@ class SpeechOnDeviceTest {
         signIn(null)
         say("memory before twenty dictations $before MB, after ${memory()} MB")
     }
+
+    private fun openCopies(): List<Int> =
+        context.getSystemService(ActivityManager::class.java).appTasks.map { it.taskInfo }
+            .filter { it.baseActivity?.className == MainActivity::class.java.name }
+            .map { it.numActivities }
 
     @Test
     fun openingTheAppAgainFindsTheSameScreenAndLanguage() {
@@ -207,18 +239,21 @@ class SpeechOnDeviceTest {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
         val chooser = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-        instrumentation.runOnMainSync { first.startActivityForResult(chooser, 1) }
-        val leaving = SystemClock.elapsedRealtime() + 15_000
-        while (resumed() != null && SystemClock.elapsedRealtime() < leaving) SystemClock.sleep(100)
-        assertEquals("The file chooser did not come to the front.", null, resumed())
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org/opened-by-a-link"))
-                .setClass(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-        val until = SystemClock.elapsedRealtime() + 15_000
-        while (resumed() !== first && SystemClock.elapsedRealtime() < until) SystemClock.sleep(100)
-        assertTrue("A second copy of the app lies over the first.", resumed() === first)
+        val link = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org/data"))
+            .setClass(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        listOf("a link" to link, "the recorder's notification" to context.openAppIntent()).forEach { (way, intent) ->
+            instrumentation.runOnMainSync { first.startActivityForResult(chooser, 1) }
+            val leaving = SystemClock.elapsedRealtime() + 15_000
+            while (resumed() != null && SystemClock.elapsedRealtime() < leaving) SystemClock.sleep(100)
+            assertEquals("The file chooser did not come to the front.", null, resumed())
+            context.startActivity(intent)
+            val until = SystemClock.elapsedRealtime() + 15_000
+            while (resumed() !== first && SystemClock.elapsedRealtime() < until) SystemClock.sleep(100)
+            assertTrue("A second copy of the app lies over the first after $way.", resumed() === first)
+            while (openCopies() != listOf(1) && SystemClock.elapsedRealtime() < until) SystemClock.sleep(100)
+            assertEquals("One task with one activity after $way.", listOf(1), openCopies())
+        }
         instrumentation.runOnMainSync { first.finish() }
 
         SpeechChoice.choose(context, "or-IN")

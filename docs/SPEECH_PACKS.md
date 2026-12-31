@@ -16,7 +16,8 @@ the ways in order, and the next one is used when one cannot serve the language:
 4. The app's own speech pack, when it did not go first.
 
 Each language with its pack on the phone has a switch in Settings, "write on the phone first". It begins on for
-Hindi, Urdu and Punjabi, and off for Marathi, Gujarati, Telugu and English.
+Hindi, Urdu and Punjabi, and off for Marathi, Gujarati, Odia, Tamil,
+Telugu and English.
 
 A language that is not switched on, or whose pack is not on the phone, is dictated exactly as before. If the
 engine fails for a language, that language goes to the second way until the app is started again.
@@ -25,8 +26,9 @@ engine fails for a language, that language goes to the second way until the app 
 
 The list is `SPEECH_LANGUAGES` in `speech/SpeechLanguages.kt`, one row per language, the same in both
 portals. A row can be switched on only with a measured score beside it; without one the app stops at start.
-Seven are on: Hindi, Urdu, Punjabi, Marathi, Gujarati, Telugu and English; their scores stand in the list.
-The other six wait for theirs.
+Nine are on: Hindi, Urdu, Punjabi, Marathi, Gujarati, Odia, Tamil, Telugu and English; their scores stand in
+the list. The other four wait for theirs. Tamil is measured at 27.4 % word errors; some of its recordings say
+the sentence two or three times where the reference has it once, and without the 13 most affected it is 23.0 %.
 The engine recognises Hindi, Marathi, Urdu, Bengali, Gujarati, Punjabi, Odia, Assamese, Tamil, Telugu,
 Kannada, Malayalam and English. It has no Nepali, Sanskrit, Konkani, Manipuri, Kashmiri or Sindhi, so they
 are never offered with it. Urdu and Assamese are in the dictation menu only when their pack is on the phone.
@@ -53,6 +55,20 @@ Each pack is a model (`<group>.tzf.gz`) and the Silero voice detector (`silero_v
 - **Phone.** The app holds the pins itself: the SHA-256 and size of the packed file and of the unpacked one.
   It checks free space first, resumes a stopped download, checks the packed file, unpacks it, checks the
   result, and only then calls the pack ready. A file that does not match is deleted and nothing is installed.
+  After 15 seconds without a byte the card says "Waiting for the connection".
+
+## While a person speaks
+
+Words that no longer change go into the field about every two seconds, and the form's draft keeps them, so an
+app that is killed loses at most the last ones. This holds for the speech packs; the phone's own recogniser
+hands its words over at the end. Every live reading begins with 0.3 seconds of very soft noise, because the
+engine can miss speech that begins at once. Of 529 pieces cut short in seven languages, 15 that came back
+empty gave text with it and 2 good ones became empty; it brought no words into silence, and no whole sentence
+became empty. The other measurements are in designer-portal's page on hosting the speech models.
+
+When the app was killed while someone spoke, a line on every screen says how long the unfinished dictation is,
+with "Write it down now" and "Keep for later", only for the account that spoke it. The text is offered to copy
+and never put into a field by itself, because its first part may already be there.
 
 ## When nothing was understood
 
@@ -62,7 +78,7 @@ written" and offers to play the recording, save it, speak again or delete it.
 
 The sound is written to the app's private storage, outside backups, while the person speaks. A recording that
 was not written down, needs checking, or was interrupted after two seconds or more stays there until it is
-deleted, also when the app is closed. Settings, Offline dictation lists it, only for the account that spoke it.
+deleted, also when the app is closed. Settings, Offline dictation lists it with "Write it down now", only for the account that spoke it.
 Signing out says how many stay on the phone.
 
 One dictation ends after four minutes. Its words are written, and the app says so and asks to tap the

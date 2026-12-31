@@ -17,7 +17,7 @@ a2b733682572c8d47d68727e0023b693283a88141e07b9082e4737a7cfcbceea  android/app/sr
 c5bd87d3d8289525310d5ec31d54a856c854807ce9ae8b2f7a1c51fe05a3438d  android/app/src/main/java/<pkg>/data/Naming.kt
 d5d3b2069cf74aa3310547a7c4fec5acab14d3f590a8bd012f84e9cd921f04bb  android/app/src/main/java/<pkg>/data/NoteRows.kt
 7e4e5bdb8abc1dc87574717c417da85d75d70ceb17d530bffe46ff3f82c802e2  android/app/src/main/java/<pkg>/data/OidcAuthClient.kt
-779405a9d8a6bf0921cf9d5431180db186632a7e30e44ebfe96e09495066817a  android/app/src/main/java/<pkg>/data/OpenCopy.kt
+fce6ba27f5b697f4669300654c5f488677c5750b3319b573f4aa111a692e7952  android/app/src/main/java/<pkg>/data/OpenCopy.kt
 6491fb8edf8932bb405366f946ea08dddb09dbe5d720053bafdc4ad9eff5f940  android/app/src/main/java/<pkg>/data/OutboxPartResume.kt
 9e81ffa75fac34d9add1605c56c5407d4f2cf92da233dfce7d0a934f89cf10db  android/app/src/main/java/<pkg>/data/PartUploads.kt
 78eb4db00881cd7e04557b30fef74491ec9b7c36886a739be4460d0f96743e64  android/app/src/main/java/<pkg>/data/PasswordChangeRequired.kt
@@ -81,4 +81,4 @@ c8bff0d995b25279aa524e1057dcbd8027bf0db4e72fe6e0949381e736586935  android/app/sr
 2abfda0e4a6accc21fcf0b9b8f11ae8c4db0873b54fbd840eb009eefdb22a21b  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupSteps.kt
 219afb8fd6f61f6ee77bfe2fdc9f6dd85cc92782cbcb43491efc8ae81972d82a  android/app/src/main/java/<pkg>/workshopsetup/ui/SetupTeamStep.kt
 5d31d93388a1a946b6b467250833ecf2a0be94e6f20ed7a38dd2aa39490994c3  android/app/src/main/java/<pkg>/workshopsetup/ui/WorkshopSetupScreen.kt
-b2ff49eb1b5aa2fcdb311c881a6aef04ebfa83c908834e617b0a4ed72f9880b9  android/app/src/test/java/<pkg>/data/NoteRowsTest.kt
+2b9ec5f7632907f3134cda0328c2aa4203eb8a828817f9f25f616ac71195dbfc  android/app/src/test/java/<pkg>/data/NoteRowsTest.kt

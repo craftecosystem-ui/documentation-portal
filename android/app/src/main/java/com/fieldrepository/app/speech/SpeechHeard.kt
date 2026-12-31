@@ -26,7 +26,7 @@ fun speechHeard(
     return SpeechHeard.NothingUnderstood(sound, again.exceptionOrNull() ?: first.exceptionOrNull())
 }
 
-private const val LEAD_IN_SAMPLES = 0
+private const val LEAD_IN_SAMPLES = 4_800
 
 private const val LEAD_IN_LEVEL = 0.001
 
@@ -48,6 +48,14 @@ internal fun speechWaveSamples(block: FloatArray): ByteArray {
     val bytes = ByteBuffer.allocate(block.size * 2).order(ByteOrder.LITTLE_ENDIAN)
     block.forEach { bytes.putShort((it * 32_768f).toInt().coerceIn(-32_768, 32_767).toShort()) }
     return bytes.array()
+}
+
+internal fun speechWaveBlocks(wave: ByteArray, blockSamples: Int): List<FloatArray> {
+    val sound = ByteBuffer.wrap(wave).order(ByteOrder.LITTLE_ENDIAN)
+    val samples = (wave.size - SPEECH_WAVE_HEADER_BYTES).coerceAtLeast(0) / 2
+    return (0 until samples step blockSamples).map { from ->
+        FloatArray(minOf(blockSamples, samples - from)) { sound.getShort(SPEECH_WAVE_HEADER_BYTES + (from + it) * 2) / 32_768f }
+    }
 }
 
 fun speechRecordingName(at: Instant): String =

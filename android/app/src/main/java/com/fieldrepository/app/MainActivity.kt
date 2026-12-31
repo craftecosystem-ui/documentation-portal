@@ -157,7 +157,10 @@ import com.fieldrepository.app.ui.FormDraftAutosave
 import com.fieldrepository.app.ui.DraftOfferCard
 import com.fieldrepository.app.data.joinNotes
 import com.fieldrepository.app.data.noteRowsFor
+import com.fieldrepository.app.speech.CutOffDictationNote
+import com.fieldrepository.app.speech.rememberCutOffDictations
 import com.fieldrepository.app.ui.InterviewAnswers
+import com.fieldrepository.app.ui.WorkshopChoice
 import com.fieldrepository.app.ui.sectionsToFetch
 import com.fieldrepository.app.data.DraftStore
 import com.fieldrepository.app.data.StandardValues
@@ -1120,8 +1123,10 @@ private fun RepositoryApp(
     val islandClearance = remember { mutableStateOf(0.dp) }
     var bannerStackHeight by remember { mutableStateOf(0.dp) }
     val rootImeOpen by com.fieldrepository.app.ui.rememberIslandImeVisible()
+    val dictationAccount = user?.takeUnless { mustChangePasswordBlocks(it) || usageConsentBlocks(it) }?.id
+    val cutOffDictations = rememberCutOffDictations(dictationAccount)
     val bannersShown = user != null && !usageConsentBlocks(user) && !rootImeOpen &&
-        (pendingUploads > 0 || !online || serverUnreachable || signInInMemory)
+        (pendingUploads > 0 || !online || serverUnreachable || signInInMemory || cutOffDictations.isNotEmpty())
     val bannerReserve = remember { mutableStateOf(0.dp) }
     bannerReserve.value = bannerClearance(bannerStackHeight, bannersShown)
     val rootDensity = LocalDensity.current
@@ -1376,6 +1381,7 @@ private fun RepositoryApp(
                     .onSizeChanged { bannerStackHeight = with(rootDensity) { it.height.toDp() } },
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                CutOffDictationNote(dictationAccount, cutOffDictations, Modifier.fillMaxWidth())
                 if (!online) {
                     OfflineNotice(modifier = Modifier.fillMaxWidth())
                 } else if (serverUnreachable) {
@@ -4318,6 +4324,7 @@ internal class WorkshopPickerState(
     var workshops by mutableStateOf<List<WorkshopDetailDto>>(emptyList())
     var selectedId by mutableStateOf(initialId)
     var baselineId by mutableStateOf(initialId)
+    private var restored = false
 
     var settled by mutableStateOf(!defaultWalkPending)
         private set
@@ -4340,16 +4347,29 @@ internal class WorkshopPickerState(
 
     fun isDirty(): Boolean = selectedId != baselineId
 
+    internal fun choice(): WorkshopChoice = WorkshopChoice(selectedId, baselineId, restored)
+
+    internal fun restoreDraft(kept: Any?) {
+        val back = choice().restored(kept)
+        selectedId = back.selectedId
+        baselineId = back.baselineId
+        restored = back.restored
+    }
+
     fun applyDefault(id: String) {
         selectedId = id
         baselineId = id
+    }
+
+    fun applyCarried(id: String) {
+        if (choice().takesCarried()) applyDefault(id)
     }
 
     suspend fun applyMostRecentSubmittable(list: List<WorkshopDetailDto>, runningOnly: Boolean = false) {
         if (list.isEmpty()) return
         for (workshop in list.take(DEFAULT_PROBE_LIMIT)) {
             val answer = answerFor(workshop.id)
-            if (selectedId.isNotBlank()) return
+            if (!choice().takesDefault()) return
             val running = !runningOnly ||
                 workshopWindowState(answer, workshop) == WorkshopWindowState.IN_WINDOW
             if ((answer == null || answer.canSubmit) && running) {
@@ -4357,11 +4377,12 @@ internal class WorkshopPickerState(
                 return
             }
         }
-        if (selectedId.isBlank() && !runningOnly) applyDefault(list.first().id)
+        if (choice().takesDefault() && !runningOnly) applyDefault(list.first().id)
     }
 
     fun markSaved() {
         baselineId = selectedId
+        restored = false
     }
 
     var recheck by mutableStateOf(0)
@@ -4434,7 +4455,7 @@ internal fun rememberWorkshopPicker(
         attempt { repository.workshopsByOccurrence() }
             .onSuccess { list ->
                 state.workshops = list
-                if (!isEdit && state.selectedId.isBlank()) {
+                if (!isEdit && state.choice().takesDefault()) {
                     state.applyMostRecentSubmittable(list, runningOnly)
                 }
             }
@@ -6001,7 +6022,7 @@ private fun CraftForm(
 }
 
 @Composable
-private fun ArtisanForm(
+internal fun ArtisanForm(
     repository: FieldRepository,
     crafts: List<CraftDto>,
     lookupState: CarryScopeState = CarryScopeState.PENDING,
@@ -6073,7 +6094,7 @@ private fun ArtisanForm(
         handoff = prefill
     ) { carried ->
         carried.craftId?.let { craftId = it }
-        carried.workshopId?.let { if (!workshop.isDirty()) workshop.applyDefault(it) }
+        carried.workshopId?.let { workshop.applyCarried(it) }
     }
     fun clearCarriedContext() {
         carry.change()
@@ -6316,8 +6337,9 @@ private fun ArtisanForm(
     }
     fun formSignature(): String = listOf(
         name, localName, gender, phone, email, place, address, notes, aadhaar,
-        pehchanAvailable.toString(), pehchanNumber, joinNumbered(dosItems), joinNumbered(dontsItems),
-        craftId.exceptCarried(carry.offer?.context?.craftId ?: prefill?.craftId), status
+        dateOfBirth.toString(), craftStartDate.toString(), experienceYears, experienceMonths,
+        aadhaarNotShared.toString(), pehchanAvailable.toString(), pehchanNumber, joinNumbered(dosItems), joinNumbered(dontsItems),
+        craftId.exceptCarried(carry.offer?.context?.craftId ?: prefill?.craftId), status, newConsents.saved().toString()
     ).joinToString(" ")
     val initialSig = remember(editing) { formSignature() }
     val dirty = !saving && (
@@ -6839,7 +6861,7 @@ private fun ProductForm(
         carried.artisanId?.let { artisanId = it }
         carried.artisanName?.let { artisanName = it }
         carried.place?.let { place = it }
-        carried.workshopId?.let { if (!workshop.isDirty()) workshop.applyDefault(it) }
+        carried.workshopId?.let { workshop.applyCarried(it) }
     }
     fun clearCarriedContext() {
         carry.change()
@@ -6984,6 +7006,7 @@ private fun ProductForm(
             artisanName.exceptCarried(carried?.artisanName), place.exceptCarried(carried?.place),
             productType, marketDemand, timeTaken, size,
             length, breadth, height, costOfMaking, sellingPrice, rawMaterials, mainTools, functionUse, remarks,
+            notOnRecord.toString(),
             status, craftId.exceptCarried(carried?.craftId), artisanId.exceptCarried(carried?.artisanId)).joinToString("")
     }
     val initialSig = remember(editing) { productSig() }
@@ -7281,7 +7304,7 @@ private fun ToolForm(
         carried.artisanId?.let { id -> if (id.isNotBlank()) artisanIds = listOf(id) }
         carried.artisanName?.let { artisanName = it }
         carried.place?.let { place = it }
-        carried.workshopId?.let { if (!workshop.isDirty()) workshop.applyDefault(it) }
+        carried.workshopId?.let { workshop.applyCarried(it) }
     }
     fun clearCarriedContext() {
         carry.change()
@@ -7549,9 +7572,9 @@ private fun ToolForm(
         val carried = carry.offer?.context ?: prefill?.toCarryContext()
         listOf(toolkitName, localName, englishName, craftName.exceptCarried(carried?.craftName),
             artisanName.exceptCarried(carried?.artisanName), place.exceptCarried(carried?.place),
-            processUsedIn, material,
-            yearsInUse, height, width, length, breadth, thickness, weight, radius, maker, traditionType,
-            replacementCost, suggestions, remarks, status,
+            processUsedIn, material, materialFamily,
+            yearsInUse, height, heightInches, width, length, breadth, thickness, weight, radius, maker, traditionType,
+            replacementCost, suggestions, remarks, status, notOnRecord.toString(),
             craftIds.joinToString(",").exceptCarried(carried?.craftId),
             artisanIds.joinToString(",").exceptCarried(carried?.artisanId)).joinToString("")
     }
@@ -7951,7 +7974,7 @@ private fun ProcessForm(
     ) { carried ->
         carried.artisanId?.let { artisanId = it }
         carried.productId?.let { carriedProduct.value = it }
-        carried.workshopId?.let { if (!workshop.isDirty()) workshop.applyDefault(it) }
+        carried.workshopId?.let { workshop.applyCarried(it) }
     }
     fun clearCarriedContext() {
         carry.change()
@@ -12305,7 +12328,7 @@ private fun QuestionnaireForm(
         handoff = prefill
     ) { carried ->
         carried.artisanId?.let { selectedArtisans = setOf(it) }
-        carried.workshopId?.let { if (!workshop.isDirty()) workshop.applyDefault(it) }
+        carried.workshopId?.let { workshop.applyCarried(it) }
     }
     fun clearCarriedContext() {
         carry.change()
@@ -15022,6 +15045,9 @@ private fun <T> MutableState<T>.drafted(draft: FormDraft, key: String): MutableS
 
 private fun MediaCaptureState.draftInto(draft: FormDraft, key: String) {
     draft.bindCustom("$key.uris", { FormDraft.encodeUris(uris) }, { el -> FormDraft.decodeUris(el)?.let { uris = it } })
+    draft.bindCustom("$key.measurement", { FormDraft.encodeUris(listOfNotNull(measurementUri)) }, { el ->
+        FormDraft.decodeUris(el)?.let { measurementUri = it.firstOrNull() }
+    })
     draft.bindCustom("$key.location", { DraftValues.encode(location) }, { el ->
         val decoded = DraftValues.decode(el)
         if (decoded == null || decoded is LocationRequest) location = decoded as LocationRequest?
@@ -15029,9 +15055,7 @@ private fun MediaCaptureState.draftInto(draft: FormDraft, key: String) {
 }
 
 private fun WorkshopPickerState.draftInto(draft: FormDraft) {
-    draft.bindCustom("workshop", { DraftValues.encode(selectedId) }, { el ->
-        (DraftValues.decode(el) as? String)?.let { selectedId = it }
-    })
+    draft.bindCustom("workshop", { DraftValues.encode(choice().kept()) }, { restoreDraft(DraftValues.decode(it)) })
 }
 
 private fun bindProcessSteps(

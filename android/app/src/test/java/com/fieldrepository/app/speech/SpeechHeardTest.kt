@@ -1,5 +1,7 @@
 package com.fieldrepository.app.speech
 
+import com.craftecosystem.speech.SpeechUpdate
+import com.craftecosystem.speech.SpokenWord
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -83,5 +85,44 @@ class SpeechHeardTest {
 
         assertTrue(speechKeptAtSignOut(1).startsWith("1 recorded dictation stays"))
         assertTrue(speechKeptAtSignOut(2).startsWith("2 recorded dictations stay"))
+    }
+
+    @Test
+    fun wordsGoIntoTheFieldInPiecesAndEachWordOnlyOnce() {
+        fun word(text: String, joins: Boolean = false) = SpokenWord(text, 0.0, 0.0, joins)
+        val spoken = SpokenSoFar()
+        spoken.take(SpeechUpdate(listOf(word("one"), word("two")), "thr"))
+        assertEquals("one", spoken.piece())
+        assertEquals("two thr", spoken.rest())
+        assertEquals("The last word may still be joined to the next.", "", spoken.piece())
+        spoken.take(SpeechUpdate(listOf(word(",", joins = true), word("three")), ""))
+        assertEquals("two,", spoken.piece())
+        assertEquals("three", spoken.rest())
+        assertEquals("one two, three", spoken.whole())
+    }
+
+    @Test
+    fun aDictationCutOffByAKillIsMarkedNamedByTheTimeItWasSpokenAndSettledOnce() {
+        val folder = SpeechKeptFolder(Files.createTempDirectory("speech-cut").toFile())
+        val spokenAt = Instant.parse("2026-12-30T23:52:00Z")
+        val finished = folder.begin("asha", "hi-IN", spokenAt).apply { write(FloatArray(5 * SPEECH_SAMPLE_RATE)) }.finish()
+        assertEquals(SpeechKeptFacts("hi-IN", spokenAt, 5L, cutOff = false), speechKeptFacts(checkNotNull(finished)))
+
+        val killed = File(finished.parentFile, "dictation-mr-IN-${spokenAt.toEpochMilli() + 1}-x.part")
+        killed.writeBytes(speechWaveHeader(0) + speechWaveSamples(FloatArray(31 * SPEECH_SAMPLE_RATE)))
+        val cut = folder.recordings("asha").last()
+        assertEquals(SpeechKeptFacts("mr-IN", spokenAt.plusMillis(1), 31L, cutOff = true), speechKeptFacts(cut))
+        assertEquals("A dictation of 31 seconds was not finished.", speechCutOffSentence(31))
+        assertTrue("Another account was told of it.", folder.recordings("ravi").isEmpty())
+
+        folder.settle(cut)
+        assertEquals(listOf(false, false), folder.recordings("asha").map { speechKeptFacts(it).cutOff })
+        assertEquals(listOf(5L, 31L), folder.recordings("asha").map { speechKeptFacts(it).seconds })
+    }
+
+    @Test
+    fun aKeptRecordingIsReadBackAsItWasSpoken() {
+        val wave = speechWaveHeader(8) + sound.map(::speechWaveSamples).reduce(ByteArray::plus)
+        assertArrayEquals(floatArrayOf(0f, 0.5f, -0.5f, -1f), speechWaveBlocks(wave, 3).reduce(FloatArray::plus), 0.0001f)
     }
 }

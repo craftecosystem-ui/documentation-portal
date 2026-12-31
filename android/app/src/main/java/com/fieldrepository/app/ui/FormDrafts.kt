@@ -110,14 +110,9 @@ class FormDraft internal constructor(
     }
 
     companion object {
-        fun encodeUris(uris: List<Uri>): JsonElement =
-            JsonObject(mapOf("t" to JsonPrimitive("uris"), "v" to JsonArray(uris.map { JsonPrimitive(it.toString()) })))
+        fun encodeUris(uris: List<Uri>): JsonElement = draftFiles(uris.map { it.toString() })
 
-        fun decodeUris(element: JsonElement): List<Uri>? = attempt {
-            val obj = element.jsonObject
-            if (obj["t"]?.jsonPrimitive?.contentOrNull != "uris") return null
-            obj["v"]!!.jsonArray.map { Uri.parse(it.jsonPrimitive.content) }
-        }.getOrNull()
+        fun decodeUris(element: JsonElement): List<Uri>? = draftFilesBack(element)?.map { Uri.parse(it) }
 
         fun encodeUriMap(map: Map<String, List<Uri>>): JsonElement =
             JsonObject(

@@ -15,6 +15,15 @@ class NoteRowsTest {
     }
 
     @Test
+    fun aSavedRecordsNoteGivesWayToTheUnsavedOneRestoredAfterIt() {
+        val fromTheServer = noteRowsFor(emptyList(), "server note")
+        assertEquals(listOf("server note"), fromTheServer)
+        val restored = noteRowsFor(fromTheServer, "server note, and what was added")
+        assertEquals(listOf("server note, and what was added"), restored)
+        assertEquals("server note, and what was added. More", joinNotes(restored.map { "$it. More" }))
+    }
+
+    @Test
     fun anEmptyRowAndAHalfTypedWordStayWhileOneWrites() {
         listOf(listOf("first", ""), listOf("", "second"), listOf("first ", "")).forEach { rows ->
             assertSame(rows, noteRowsFor(rows, joinNotes(rows)))

@@ -30,7 +30,8 @@ import com.fieldrepository.app.ui.FieldSwitch
 import com.fieldrepository.app.ui.Text
 import com.fieldrepository.app.ui.field
 import java.io.File
-import java.time.Instant
+
+internal const val SPEECH_WAITING: String = "Waiting for the connection"
 
 internal fun speechStageLabel(stage: SpeechPackStage): String = when (stage) {
     SpeechPackStage.LOOKING -> "Looking"
@@ -71,10 +72,11 @@ private fun KeptRecordings(kept: List<File>) {
     )
     kept.forEach { recording ->
         key(recording.path) {
-            val name = speechRecordingName(Instant.ofEpochMilli(recording.lastModified()))
+            val name = speechRecordingName(speechKeptFacts(recording).spokenAt)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(name, color = MaterialTheme.field.muted, style = MaterialTheme.typography.bodySmall)
                 AudioPlayer(Uri.fromFile(recording), Modifier)
+                WriteDownButton(account, recording, name)
                 SaveRecording(recording, name)
                 OutlinedButton(
                     onClick = { SpeechKept.delete(context, account, recording) },
@@ -129,7 +131,7 @@ private fun SpeechPackCard(pack: SpeechPack) {
         ) {
             Text(names, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Text(
-                speechStageLabel(status.stage),
+                if (status.waiting) SPEECH_WAITING else speechStageLabel(status.stage),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = if (status.stage == SpeechPackStage.READY) MaterialTheme.field.success else muted,
                 style = small,

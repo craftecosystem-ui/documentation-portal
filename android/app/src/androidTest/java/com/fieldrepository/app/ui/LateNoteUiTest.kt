@@ -1,22 +1,28 @@
 package com.fieldrepository.app.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.fieldrepository.app.ArtisanForm
 import com.fieldrepository.app.MultiNoteInput
 import com.fieldrepository.app.data.ApiClient
+import com.fieldrepository.app.data.ArtisanDetailDto
 import com.fieldrepository.app.data.DraftStore
 import com.fieldrepository.app.data.DraftValues
 import com.fieldrepository.app.data.FieldRepository
@@ -32,7 +38,9 @@ import java.time.Instant
 
 private const val KIND = "late-note-test"
 
-private const val RECORD = "one"
+private const val ARTISAN = "artisan"
+
+private const val RECORD = "late-note"
 
 private const val SPOKEN = "a minute of speech"
 
@@ -46,12 +54,22 @@ class LateNoteUiTest {
     private val account = repository.cachedUser()?.id ?: "signed-out"
 
     @After
-    fun forgetTheDraft() {
-        val _ = runBlocking { DraftStore.delete(context, account, KIND, "rec-$RECORD") }
+    fun forgetTheDrafts() = runBlocking {
+        listOf(KIND, ARTISAN).forEach { DraftStore.delete(context, account, it, "rec-$RECORD") }
     }
 
-    private fun keptNote(): String = runBlocking {
-        DraftStore.read(context, account, KIND, "rec-$RECORD")?.fields?.get("notes")?.let { DraftValues.decode(it) as? String }.orEmpty()
+    private fun keepDraft(kind: String, fields: Map<String, Any>) = runBlocking {
+        DraftStore.write(
+            context, account,
+            FormDraftFile(
+                formKind = kind, recordKey = "rec-$RECORD", savedAt = Instant.now().toString(),
+                fields = fields.mapValues { DraftValues.encode(it.value)!! }
+            )
+        )
+    }
+
+    private fun keptNote(kind: String = KIND): String = runBlocking {
+        DraftStore.read(context, account, kind, "rec-$RECORD")?.fields?.get("notes")?.let { DraftValues.decode(it) as? String }.orEmpty()
     }
 
     private fun field(text: String) = compose.onAllNodes(hasSetTextAction() and hasText(text, substring = true))
@@ -76,15 +94,7 @@ class LateNoteUiTest {
 
     @Test
     fun aRestoredDraftShowsItsNoteAndTypingAddsToIt() {
-        runBlocking {
-            DraftStore.write(
-                context, account,
-                FormDraftFile(
-                    formKind = KIND, recordKey = "rec-$RECORD", savedAt = Instant.now().toString(),
-                    fields = mapOf("notes" to DraftValues.encode(SPOKEN)!!)
-                )
-            )
-        }
+        keepDraft(KIND, mapOf("notes" to SPOKEN))
         var open by mutableStateOf(true)
         compose.setContent { FieldRepositoryTheme(darkTheme = false) { if (open) Form() } }
         continueTheDraft()
@@ -98,6 +108,33 @@ class LateNoteUiTest {
         continueTheDraft()
         waitForField("typed later")
         waitForField(SPOKEN)
+    }
+
+    @Test
+    fun aSavedArtisanShowsWhatWasChangedSinceTheLastSaveInEveryField() {
+        keepDraft(
+            ARTISAN,
+            mapOf(
+                "name" to "Asha Devi", "address" to "new lane", "notes" to "server note $SPOKEN",
+                "dosItems" to listOf("dry in the shade", "stack loosely"),
+            ),
+        )
+        val saved = ArtisanDetailDto(
+            id = RECORD, name = "Asha", address = "old lane", notes = "server note", dos = "dry in the shade",
+        )
+        compose.setContent {
+            FieldRepositoryTheme(darkTheme = false) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ArtisanForm(repository, emptyList(), editing = saved, onDone = {}, onError = {})
+                }
+            }
+        }
+        waitForField("old lane")
+        continueTheDraft()
+        listOf("server note $SPOKEN", "Asha Devi", "new lane", "stack loosely").forEach(::waitForField)
+        field(SPOKEN)[0].performScrollTo().performTextInput("typed later ")
+        compose.waitUntil(10_000) { "typed later" in keptNote(ARTISAN) }
+        listOf("server note", SPOKEN).forEach { assertTrue("Typing erased $it: ${keptNote(ARTISAN)}", it in keptNote(ARTISAN)) }
     }
 
     @Test
