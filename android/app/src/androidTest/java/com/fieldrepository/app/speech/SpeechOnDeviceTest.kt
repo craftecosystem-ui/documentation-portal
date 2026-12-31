@@ -242,7 +242,17 @@ class SpeechOnDeviceTest {
         val link = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org/data"))
             .setClass(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        listOf("a link" to link, "the recorder's notification" to context.openAppIntent()).forEach { (way, intent) ->
+        val file = Uri.parse("content://${context.packageName}.fileprovider/none/form.dpwq")
+        val launcher = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+        listOf(
+            "a link" to link,
+            "a link in a window of its own" to Intent(link).addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
+            "a link opened as a document" to Intent(link).addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT),
+            "a questionnaire file" to Intent(link).setData(file),
+            "a shared questionnaire file" to Intent(link).setAction(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, file),
+            "the recorder's notification" to context.openAppIntent(),
+            "a notice" to launcher.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        ).forEach { (way, intent) ->
             instrumentation.runOnMainSync { first.startActivityForResult(chooser, 1) }
             val leaving = SystemClock.elapsedRealtime() + 15_000
             while (resumed() != null && SystemClock.elapsedRealtime() < leaving) SystemClock.sleep(100)
