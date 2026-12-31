@@ -65,7 +65,11 @@ object RecordingNotice {
     fun endedWithTheApp(context: Context): Boolean =
         context.getSharedPreferences(KEPT, Context.MODE_PRIVATE).getBoolean(ENDED_WITH_THE_APP, false)
 
-    fun shows(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    fun shows(context: Context): Boolean {
+        val manager = NotificationManagerCompat.from(context)
+        val channel = manager.getNotificationChannelCompat(RecordingService.CHANNEL_ID)
+        return manager.areNotificationsEnabled() && channel?.importance != NotificationManagerCompat.IMPORTANCE_NONE
+    }
 
     fun mayAsk(sdk: Int, shows: Boolean, asked: Boolean): Boolean = sdk >= Build.VERSION_CODES.TIRAMISU && !shows && !asked
 

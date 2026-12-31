@@ -30,4 +30,8 @@ adb shell am instrument -w -e class "$package.speech.SpeechOnDeviceTest,$package
 adb logcat -d -v raw -s SPEECHAPP | tee "$out/speech.txt"
 adb logcat -d -b all | grep -E 'lowmemorykiller: Kill|AndroidRuntime|FATAL' | tail -40 > "$out/faults.txt" || true
 grep -Eq '^OK \([0-9]+ tests?\)' "$out/instrument.txt"
+adb shell pm revoke "$package" android.permission.POST_NOTIFICATIONS
+adb shell am instrument -w -r -e class "$package.questionnaire.RecordingBarUiTest" "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/recording-bar.txt"
+grep -Eq '^OK \(1 test\)' "$out/recording-bar.txt"
+if grep 'STATUS_CODE: -[1-4]' "$out/recording-bar.txt"; then exit 1; fi
 { echo '```'; cat "$out/speech.txt"; echo '```'; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

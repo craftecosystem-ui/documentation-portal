@@ -225,16 +225,19 @@ class RecordingService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val paused = s.pausedAt != null
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_notification)
+        val plain = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_recording)
+            .setContentText(applicationInfo.loadLabel(packageManager))
             .setContentTitle(if (s.waitsForCall) WAITS_FOR_CALL else QuestionnaireCopy.notification(s.draft.label, s.elapsedMs()))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setSilent(true)
             .setContentIntent(open)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(0, QuestionnaireCopy.s(if (paused) "recorder.resume" else "recorder.pause"), action(if (paused) ACTION_RESUME else ACTION_PAUSE, 1))
-            .addAction(0, QuestionnaireCopy.s("recorder.stop"), action(ACTION_STOP, 2))
+            .addAction(if (paused) R.drawable.ic_recording_resume else R.drawable.ic_recording_pause, QuestionnaireCopy.s(if (paused) "recorder.resume" else "recorder.pause"), action(if (paused) ACTION_RESUME else ACTION_PAUSE, 1))
+            .addAction(R.drawable.ic_recording_stop, QuestionnaireCopy.s("recorder.stop"), action(ACTION_STOP, 2))
+            .build()
+        return Notification.Builder.recoverBuilder(this, plain)
+            .setStyle(Notification.MediaStyle().setShowActionsInCompactView(0, 1))
             .build()
     }
 
@@ -277,7 +280,8 @@ class RecordingService : Service() {
         const val ACTION_STOP = "com.fieldrepository.app.recording.STOP"
         const val EXTRA_CLIP = "clientClipKey"
         const val EXTRA_REASON = "reason"
-        private const val CHANNEL_ID = "questionnaire-recording"
+        internal const val CHANNEL_ID = "recording-in-view"
+        private const val FORMER_CHANNEL_ID = "questionnaire-recording"
         private const val NOTIFICATION_ID = 7301
 
         private val _state = MutableStateFlow<State>(State.Idle)
@@ -306,10 +310,17 @@ class RecordingService : Service() {
             if (_state.value is State.Finished) _state.value = State.Idle
         }
 
-        private fun ensureChannel(context: Context) {
+        internal fun ensureChannel(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            val _ = attempt { manager.deleteNotificationChannel(FORMER_CHANNEL_ID) }
             if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Recording", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Recording", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    setShowBadge(false)
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+            )
         }
     }
 }

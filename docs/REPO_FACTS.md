@@ -163,7 +163,7 @@ fidelity gate` and `Android gate`, and does not enforce them on administrators. 
 | `frontend/app` | 105 | 18,587 | 105 | 18,587 |
 | `frontend/components` | 435 | 83,884 | 435 | 83,884 |
 | `frontend/lib` | 269 | 53,938 | 269 | 53,938 |
-| `android/app/src/main/java` | 482 | 130,190 | 482 | 130,190 |
+| `android/app/src/main/java` | 482 | 130,197 | 482 | 130,197 |
 
 Two columns because the two numbers get quoted interchangeably and disagree by however much work is
 uncommitted. **Tracked** is `git ls-files`, which is the figure to use in a write-up — it is

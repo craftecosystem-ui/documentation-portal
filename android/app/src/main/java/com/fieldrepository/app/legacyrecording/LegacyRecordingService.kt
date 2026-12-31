@@ -1,8 +1,6 @@
 package com.fieldrepository.app.legacyrecording
 
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
@@ -16,6 +14,7 @@ import androidx.core.content.ContextCompat
 import com.fieldrepository.app.R
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.openAppIntent
+import com.fieldrepository.app.recording.RecordingService
 
 class LegacyRecordingService : Service() {
 
@@ -26,7 +25,7 @@ class LegacyRecordingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        ensureChannel(this)
+        RecordingService.ensureChannel(this)
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), type)
         return START_NOT_STICKY
@@ -49,12 +48,12 @@ class LegacyRecordingService : Service() {
             this, 0, openAppIntent(),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_notification)
+        return NotificationCompat.Builder(this, RecordingService.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_recording)
+            .setContentText(applicationInfo.loadLabel(packageManager))
             .setContentTitle(TITLE)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setSilent(true)
             .setContentIntent(open)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
@@ -62,7 +61,6 @@ class LegacyRecordingService : Service() {
 
     companion object {
         const val TITLE = "Recording interview"
-        private const val CHANNEL_ID = "questionnaire-recording"
         private const val NOTIFICATION_ID = 7302
 
         fun start(context: Context) {
@@ -72,12 +70,6 @@ class LegacyRecordingService : Service() {
         fun stop(context: Context) {
             if (LegacyTake.active) return
             val _ = attempt { context.stopService(Intent(context, LegacyRecordingService::class.java)) }
-        }
-
-        private fun ensureChannel(context: Context) {
-            val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Recording", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         }
     }
 }
