@@ -33,7 +33,7 @@ class FormFieldsKeptTest {
     fun everyFieldOfTheToolFormIsKeptAndCounts() = everyFieldIsKeptAndCounts(
         "ToolForm", atLeast = 31,
         notFields = setOf("seededCraftIds", "seededArtisanIds", "craftOptions", "markers"),
-        keptOnly = setOf("mirrorArmed"),
+        keptOnly = setOf("mirrorArmed", "craftsByHand"),
     )
 
     @Test
