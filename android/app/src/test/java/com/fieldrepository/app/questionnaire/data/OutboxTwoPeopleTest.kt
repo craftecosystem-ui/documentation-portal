@@ -58,7 +58,6 @@ class OutboxTwoPeopleTest {
         assertEquals("the first one's package is not touched", before, first.readText())
         assertEquals("c-1", own.session)
         assertEquals("the same package again, not a third", own.clientKey, outbox.adoptSession(session, "q", "bina").clientKey)
-        assertEquals("c-1", outbox.adoptSession(session, "q", "asha").clientKey)
 
         assertEquals(listOf(own.clientKey), outbox.unitsOf("bina").map { it.clientKey })
         assertEquals(listOf("c-1"), outbox.unitsOf("asha").map { it.clientKey })
@@ -71,6 +70,7 @@ class OutboxTwoPeopleTest {
         assertFalse("the first one's take waits for them", "complete:k-old" in server.calls)
         assertEquals(before, first.readText())
 
+        assertEquals("c-1", outbox.adoptSession(session, "q", "asha").clientKey)
         outbox.sync(server, "asha")
         assertTrue("a package of the released app goes as before", "complete:k-old" in server.calls)
     }
