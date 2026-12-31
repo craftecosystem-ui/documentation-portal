@@ -9,6 +9,8 @@ on:
       - "scripts/ci/fetch_tinyasr_models.sh"
       - "scripts/ci/speech_device.sh"
       - "scripts/speech_local_backend.sh"
+      - "backend/Dockerfile"
+      - "docker-compose.yml"
       - "backend/app/services/model_artifacts.py"
       - ".github/workflows/speech-try-out.yml"
   workflow_dispatch:
@@ -62,10 +64,24 @@ jobs:
           retention-days: 5
 
   app:
-    name: Field Repository with the speech packs, for trying out
+    name: Field Repository with the speech packs, ${{ matrix.build }}, for trying out
     needs: engine
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - build: debug
+            tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
+            apk: debug/app-debug.apk
+            title: Try-Out-Build
+            artifact: field-repository-try-out
+          - build: release
+            tasks: ":app:assembleRelease"
+            apk: release/app-release-unsigned.apk
+            title: Try-Out-Shrunk-Unsigned-Build
+            artifact: field-repository-try-out-shrunk-unsigned
     defaults:
       run:
         working-directory: android
@@ -109,21 +125,28 @@ jobs:
       - name: Build without the production address, with every language on
         run: |
           set -euo pipefail
-          printf 'apiBaseUrl=http://10.0.2.2:8000/api/\nspeechTryOut=true\n' >> local.properties
-          install -D -m 644 "$RUNNER_TEMP/x86_64/libcraft_speech.so" app/src/debug/jniLibs/x86_64/libcraft_speech.so
+          printf 'apiBaseUrl=http://10.0.2.2:8000/api/\nspeechTryOut=true\nreleaseAllAbis=true\n' >> local.properties
+          install -D -m 644 app/src/debug/res/xml/network_security_config.xml app/src/release/res/xml/network_security_config.xml
+          install -D -m 644 "$RUNNER_TEMP/x86_64/libcraft_speech.so" app/src/${{ matrix.build }}/jniLibs/x86_64/libcraft_speech.so
           chmod +x gradlew
-          bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" :app:assembleDebug :app:assembleDebugAndroidTest --console=plain --stacktrace
+          bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" ${{ matrix.tasks }} --console=plain --stacktrace
       - name: Check the address and the processors
         run: |
           set -euo pipefail
           version="$(sed -n 's/^val appVersionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)"
           production="$(sed -n 's#^ *"https://\([a-z0-9]*\)\.cloudfront\.net/api/"$#\1#p' app/build.gradle.kts | tr -d '\r')"
           test -n "$production"
-          apk="FieldRepository_Android-App_Try-Out-Build_v${version}.apk"
+          apk="FieldRepository_Android-App_${{ matrix.title }}_v${version}.apk"
           mkdir -p "$RUNNER_TEMP/app" "$RUNNER_TEMP/device" "$RUNNER_TEMP/dex"
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app/$apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/device/field-repository-try-out.apk"
-          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/device/field-repository-try-out-test.apk"
+          cp "app/build/outputs/apk/${{ matrix.apk }}" "$RUNNER_TEMP/app/$apk"
+          if [ "${{ matrix.build }}" = debug ]; then
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/device/field-repository-try-out.apk"
+            cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/device/field-repository-try-out-test.apk"
+          else
+            for class in SpeechNative SpeechEngineException; do
+              grep -q "^com.craftecosystem.speech.$class -> com.craftecosystem.speech.$class:" app/build/outputs/mapping/release/mapping.txt
+            done
+          fi
           cd "$RUNNER_TEMP/app"
           unzip -q "$apk" '*.dex' -d "$RUNNER_TEMP/dex"
           grep -q '10.0.2.2:8000/api/' "$RUNNER_TEMP"/dex/*.dex
@@ -134,11 +157,12 @@ jobs:
       - name: Upload the try-out APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: field-repository-try-out
+          name: ${{ matrix.artifact }}
           path: ${{ runner.temp }}/app
           if-no-files-found: error
           retention-days: 14
       - name: Upload the app and its test for the emulator job
+        if: ${{ matrix.build == 'debug' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: speech-device-apks
@@ -149,6 +173,7 @@ jobs:
   device:
     name: Packs fetched, unpacked and read on Android 13, 2 cores, ${{ matrix.memory }} MB
     needs: app
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:

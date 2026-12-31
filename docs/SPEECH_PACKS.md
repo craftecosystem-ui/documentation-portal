@@ -73,11 +73,14 @@ TinyASR source. `scripts/ci/fetch_trace_runtime.sh` fetches it from the private 
 ## The try-out build
 
 `.github/workflows/speech-try-out.yml` builds a debug APK for an emulator: the address is
-`http://10.0.2.2:8000/api/`, every language is on (`speechTryOut=true` in `android/local.properties`), and
-the x86_64 library is built from the same engine source. The job fails if the production address is in the
-APK. Its job `device` installs the app on an Android 13 emulator with two cores, once with 3 GB and once with
-4 GB of memory, downloads three packs from a server on the runner, dictates public sentences, and runs
-`SpeechOnDeviceTest`. A release build never has every language on: `SPEECH_TRY_OUT` is read in the debug build type only.
+`http://10.0.2.2:8000/api/`, every language is on (`speechTryOut=true` in `android/local.properties`), and the
+x86_64 library is built from the same engine source. The job fails if the production address is in the APK. Its
+job `device` installs the app on an Android 13 emulator with two cores, once with 3 GB and once with 4 GB of
+memory, downloads three packs from a server on the runner, dictates public sentences, and runs
+`SpeechOnDeviceTest`. It also builds the app shrunk by R8, as a release is, and leaves it unsigned, because the
+build refuses to sign a release with the debug key on a runner. Whoever tries it signs it on their own machine:
+`apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android <file>`. `speechTryOut` beside the release
+key stops the build, so a published app never has every language on.
 
 `scripts/speech_local_backend.sh` starts the API in Docker on port 8000 with the five packs and one local
 account, and prints how to sign in. The workflow's job `backend` runs it, signs in and fetches every pack in two

@@ -1,4 +1,5 @@
 import hashlib
+import re
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,11 @@ PLAN = (_planned("teed-test", "model.fp32.onnx", GOOD), _planned("ort-test", "or
 BODIES = {PLAN[0].key: GOOD, PLAN[1].key: OTHER}
 URLS = {planned.key: f"https://bucket.example/{planned.key}?signed" for planned in PLAN}
 PLENTY = 1 << 40
+
+
+def _speech_sources() -> Path:
+    main = Path(__file__).resolve().parents[2] / "android/app/src/main/java"
+    return next(main.glob("com/*/*/speech"))
 
 
 class Store:
@@ -70,12 +76,25 @@ def test_fetched_bytes_that_do_not_match_the_pin_are_refused_and_never_go_live(
     assert [p.name for p in live.parent.iterdir()] == ["model.fp32.onnx"]
 
 
-def test_the_speech_packs_are_planned_under_the_packed_names_the_phone_asks_for():
-    planned = {entry.key for entry in planned_files()}
-    for pack in SPEECH_PACK_ARTIFACTS:
-        group = pack.artifact_id.removeprefix("tinyasr-").removesuffix("-0b8ad96c")
-        folder = f"model-artifacts/{pack.artifact_id}"
-        assert {f"{folder}/{group}.tzf.gz", f"{folder}/silero_vad.onnx.gz"} <= planned
+def test_the_server_plans_exactly_the_speech_packs_the_app_was_built_with():
+    kotlin = (_speech_sources() / "SpeechPacks.kt").read_text(encoding="utf-8")
+    revision = re.search(r'MODEL_REVISION = "(\w+)"', kotlin)[1]
+    packed = r'packedSha256 = "(\w+)",\s+packedBytes = ([\d_]+)L'
+    detector = re.search(r'name = "([\w.]+)",[^)]*?' + packed, kotlin)
+    expected = set()
+    for group, sha256, size in re.findall(r'group = "([^"]+)",[^)]*?' + packed, kotlin):
+        folder = f"tinyasr-{group}-{revision}"
+        expected.add(PlannedFile(folder, f"{group}.tzf.gz", sha256, int(size)))
+        expected.add(PlannedFile(folder, f"{detector[1]}.gz", detector[2], int(detector[3])))
+    assert len(expected) == 10
+    assert set(planned_files(SPEECH_PACK_ARTIFACTS)) == expected
+
+
+def test_the_server_names_the_languages_of_the_app_s_one_list():
+    kotlin = (_speech_sources() / "SpeechLanguages.kt").read_text(encoding="utf-8")
+    listed = {(pack, tag) for tag, pack in re.findall(r'SpeechLanguage\(\s*"([^"]+)"[^)]*?"(tinyasr-[^"]+)"', kotlin)}
+    assert len(listed) == 13
+    assert {(a.artifact_id, tag) for a in SPEECH_PACK_ARTIFACTS for tag in a.languages} == listed
 
 
 def test_a_refused_file_stops_the_run_before_the_next_one(tmp_path: Path):

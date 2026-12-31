@@ -297,6 +297,8 @@ cannot quietly win. Do not rely on that; do not mount it.
 | minio | 9000 / 9001 | 9000 / 9001 | |
 | redis | **56379** | 6379 | Same reasoning as PostgreSQL |
 
+Every port is published on `127.0.0.1` only, because the passwords here are public; an emulator on the same
+machine still reaches the API at `10.0.2.2`. `HOST_ADDRESS=0.0.0.0` opens them to the network.
 `API_HOST_PORT` and `WEB_HOST_PORT` override the first two. Because they also feed the web image's
 build args, changing `API_HOST_PORT` needs `--build`.
 

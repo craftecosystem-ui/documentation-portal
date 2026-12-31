@@ -30,7 +30,10 @@ FROM builder AS prisma
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
-RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libatomic1 \
+ && rm -rf /var/lib/apt/lists/* \
+ && ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
  && node --version \
  && npm --version
@@ -43,9 +46,10 @@ ENV PRISMA_BINARY_CACHE_DIR=/opt/prisma-engines \
 ENV DATABASE_URL=postgresql://placeholder:placeholder@127.0.0.1:5432/placeholder
 
 COPY backend/prisma ./prisma
+COPY backend/scripts/generate_prisma_client.py ./scripts/generate_prisma_client.py
 
 RUN python -m prisma py fetch \
- && python -m prisma generate --schema=./prisma/schema.prisma \
+ && python scripts/generate_prisma_client.py --schema=./prisma/schema.prisma \
  && python -c "from prisma import Prisma; Prisma; print('prisma client import OK')"
 
 RUN mkdir -p /opt/prisma-engine \

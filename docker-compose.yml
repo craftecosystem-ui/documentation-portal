@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: field_repository
     ports:
-      - "55432:5432"
+      - "${HOST_ADDRESS:-127.0.0.1}:55432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -24,8 +24,8 @@ services:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "${HOST_ADDRESS:-127.0.0.1}:9000:9000"
+      - "${HOST_ADDRESS:-127.0.0.1}:9001:9001"
     volumes:
       - minio_data:/data
     healthcheck:
@@ -58,7 +58,7 @@ services:
       --maxmemory 128mb
       --maxmemory-policy allkeys-lru
     ports:
-      - "56379:6379"
+      - "${HOST_ADDRESS:-127.0.0.1}:56379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -104,7 +104,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_ANDROID_CLIENT_ID: ${GOOGLE_ANDROID_CLIENT_ID:-}
     ports:
-      - "${API_HOST_PORT:-8000}:8000"
+      - "${HOST_ADDRESS:-127.0.0.1}:${API_HOST_PORT:-8000}:8000"
 
   migrate:
     build:
@@ -136,7 +136,7 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "${WEB_HOST_PORT:-3000}:3000"
+      - "${HOST_ADDRESS:-127.0.0.1}:${WEB_HOST_PORT:-3000}:3000"
 
 volumes:
   postgres_data:
