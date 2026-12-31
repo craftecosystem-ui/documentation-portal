@@ -1235,7 +1235,7 @@ fun SessionWorkspace(
             if (d != null) online {
                 val result = SessionStaleRetry.save(
                     version = d.version, initial = initial, mine = edit,
-                    patch = { body -> v2.api.patchSession(d.id, body) },
+                    patch = { body -> v2.keepRow(v2.api.patchSession(d.id, body)) },
                     fetch = { v2.api.session(d.id).let { fresh -> detail = fresh; fresh.version to fresh.asEdit() } },
                     isStale = { error -> error.isStaleVersion() }
                 )

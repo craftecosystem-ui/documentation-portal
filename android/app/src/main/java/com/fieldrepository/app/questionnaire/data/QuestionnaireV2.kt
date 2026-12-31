@@ -52,7 +52,8 @@ class QuestionnaireV2 private constructor(context: Context) {
         liveApi,
         { key, bodyJson -> QuestionnairePortal.createArtisan(app, key, bodyJson) },
         v2SwitchedOff = ::v2SwitchedOff,
-        formIdOf = { id -> QuestionnairePortal.resolveFormId(app, id) }
+        formIdOf = { id -> QuestionnairePortal.resolveFormId(app, id) },
+        keepRow = ::keepRow
     )
 
     fun meId(): String? = QuestionnairePortal.userId(app)
@@ -174,6 +175,10 @@ class QuestionnaireV2 private constructor(context: Context) {
     val filterStore: FilterStore by lazy { FilterStore(prefs, ::meId) }
 
     val offlineRows: OfflineRows by lazy { OfflineRows(cacheDir, ::meId) }
+
+    suspend fun keepRow(session: QSession) {
+        val _ = attempt { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { offlineRows.keepSessions(listOf(session)) } }
+    }
 
     data class Paged<T>(val items: List<T>, val nextCursor: String?, val offline: Boolean, val totals: QSessionTotals? = null)
 

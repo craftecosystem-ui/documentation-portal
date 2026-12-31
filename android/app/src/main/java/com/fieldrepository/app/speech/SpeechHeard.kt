@@ -93,7 +93,9 @@ private const val WATCHED_SECONDS = 15.0
 
 private const val FEWEST_WORDS = 5
 
-private const val UNWRITTEN_END_SECONDS = 2.0
+private const val AFTER_THE_LAST_WORD_SECONDS = 1.0
+
+private const val UNWRITTEN_END_SECONDS = 0.8
 
 private fun levels(sound: List<FloatArray>): List<Pair<Double, Double>> {
     var end = 0.0
@@ -109,12 +111,11 @@ private fun loudFrom(blocks: List<Pair<Double, Double>>, words: List<SpokenWord>
 }
 
 internal fun endUnwritten(sound: List<FloatArray>, words: List<SpokenWord>): Boolean {
-    val lastEnd = words.maxOfOrNull { it.endSeconds } ?: return false
+    val end = (words.maxOfOrNull { it.endSeconds } ?: return false) + AFTER_THE_LAST_WORD_SECONDS
     val blocks = levels(sound)
     val loud = loudFrom(blocks, words) ?: return false
-    var from = 0.0
-    val heard = blocks.sumOf { (at, level) -> (if (from >= lastEnd && level >= loud) at - from else 0.0).also { from = at } }
-    return heard >= UNWRITTEN_END_SECONDS
+    val blockSeconds = blocks.first().first
+    return blocks.count { (at, level) -> at - blockSeconds >= end && level >= loud } * blockSeconds >= UNWRITTEN_END_SECONDS
 }
 
 internal fun littleWritten(sound: List<FloatArray>, words: List<SpokenWord>): Boolean {

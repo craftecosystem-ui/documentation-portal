@@ -452,6 +452,7 @@ fun QuestionnaireHome(
     }
 
     suspend fun openServer(session: QSession) {
+        v2.keepRow(session)
         openUnit(v2.outbox.adoptSession(session, session.questionnaire?.id.orEmpty(), meId).clientKey)
     }
 

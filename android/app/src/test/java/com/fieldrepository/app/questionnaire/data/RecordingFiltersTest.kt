@@ -5,6 +5,7 @@ import com.fieldrepository.app.questionnaire.QFeature
 import com.fieldrepository.app.questionnaire.portal.QuestionnairePortal
 import com.fieldrepository.app.questionnaire.ui.FilterField
 import com.fieldrepository.app.questionnaire.ui.activePills
+import com.fieldrepository.app.questionnaire.ui.localRow
 import com.fieldrepository.app.questionnaire.ui.merged
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -84,5 +85,36 @@ class RecordingFiltersTest {
         me = "u2"
         assertTrue("another account never sees them", rows.recordings(none).isEmpty())
         dir.deleteRecursively()
+    }
+
+    @Test
+    fun aSessionJustMadeStandsInTheListWithoutANet() = runBlocking {
+        val dir = Files.createTempDirectory("rows").toFile()
+        val rows = OfflineRows(dir, { "u1" })
+        var answer = """{"id":"s9","title":"Interview_2026-12-31_Bhuj","sessionDate":"2026-12-31","state":"OPEN"}"""
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(answer.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val api = Retrofit.Builder().baseUrl("http://127.0.0.1:9/api/").client(client)
+            .addConverterFactory(QuestionnairePortal.json.asConverterFactory("application/json".toMediaType()))
+            .build().create(QuestionnaireApi::class.java)
+        val outbox = SessionOutbox(InMemorySessionUnitStore())
+        val body = QSessionCreate(clientKey = "k9", questionnaireId = "f1", sessionDate = "2026-12-31", startedAt = "2026-12-31T08:00:00Z", purpose = "FIRST_SITTING", participants = listOf(QArtisanRef("a1")))
+        outbox.startSession(body, "u1")
+        val waiting = outbox.unitsOf("u1").single()
+        assertEquals("not sent yet, it is listed from the queue", null, waiting.sessionId)
+        val local = localRow(waiting, mapOf("a1" to "Asha"))
+        assertEquals("k9", local?.key)
+        assertTrue("marked as waiting on this phone", local!!.local && QuestionnaireCopy.s("upload.onDevice") in local.meta)
+
+        val transport = QuestionnaireTransport(api, { _, _ -> "" }, keepRow = { rows.keepSessions(listOf(it)) })
+        transport.createSession("k9", body)
+        assertEquals("sent, but the list was never fetched", listOf("s9"), rows.sessions(QuestionnaireFilters()).map { it.id })
+        answer = """{"id":"s9","title":"Interview_2026-12-31_Bagru","sessionDate":"2026-12-31","state":"OPEN"}"""
+        transport.patchSession("s9", QSessionPatch(version = 1, place = "Bagru"))
+        assertEquals("edited, it stands once and as edited", listOf("Interview_2026-12-31_Bagru"), rows.sessions(QuestionnaireFilters()).map { it.title })
+        dir.deleteRecursively()
+        Unit
     }
 }

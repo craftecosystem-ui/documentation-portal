@@ -100,7 +100,7 @@ test("a typed town stays beside any address, and an edited address takes the wor
   await open.getByRole("combobox").fill("Gujarat");
   await open.getByRole("option", { name: "Gujarat", exact: true }).first().click();
   await expect(dialog.getByLabel("Place", { exact: true })).toHaveValue("");
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => fake.calledWith("PATCH", "/questionnaire/sessions/s-1").length).toBe(1);
   expect(fake.calledWith("PATCH", "/questionnaire/sessions/s-1")[0].body).toMatchObject({ place: "Gujarat", location: { state: "Gujarat" } });
 });

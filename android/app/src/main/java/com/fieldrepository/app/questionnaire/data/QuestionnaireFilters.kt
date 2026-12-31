@@ -239,14 +239,18 @@ class OfflineRows(private val dir: File, private val owner: () -> String?, priva
 
     fun keepSessions(rows: List<QSession>) {
         if (rows.isEmpty()) return
-        val k = read()
-        write(k.copy(ownerId = owner(), savedAt = Instant.now().toString(), sessions = mergeById(rows, k.sessions, { it.id }).take(cap)))
+        synchronized(lock) {
+            val k = read()
+            write(k.copy(ownerId = owner(), savedAt = Instant.now().toString(), sessions = mergeById(rows, k.sessions, { it.id }).take(cap)))
+        }
     }
 
     fun keepRecordings(rows: List<QRecording>) {
         if (rows.isEmpty()) return
-        val k = read()
-        write(k.copy(ownerId = owner(), savedAt = Instant.now().toString(), recordings = mergeById(rows, k.recordings, { it.id }).take(cap)))
+        synchronized(lock) {
+            val k = read()
+            write(k.copy(ownerId = owner(), savedAt = Instant.now().toString(), recordings = mergeById(rows, k.recordings, { it.id }).take(cap)))
+        }
     }
 
     fun sessions(filters: QuestionnaireFilters): List<QSession> = read().sessions.filter(filters::matches)
