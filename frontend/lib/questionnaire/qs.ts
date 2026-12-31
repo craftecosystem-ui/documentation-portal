@@ -58,7 +58,10 @@ export const WEB_ONLY_STRINGS = {
   coverageLoadError: "Couldn't load coverage. Try again.",
   coverageNoArtisans: "No artisans in this workshop yet.",
   mergeSendFirst: "Send this session's takes and answers first, then merge.",
-  deleteSendFirst: "Send this session's takes and answers first, then delete."
+  deleteSendFirst: "Send this session's takes and answers first, then delete.",
+  addressDiffers: "The address here is {here}, but the workshop {workshop} is in {there}.",
+  addressTake: "Take the workshop's address",
+  addressKeep: "Keep mine"
 } as const;
 
 type SharedKey = keyof typeof questionnaireStrings;

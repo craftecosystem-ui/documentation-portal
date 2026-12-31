@@ -140,9 +140,9 @@ no key is skipped wherever it sits.
 | Surface | Files | Cases | Runner |
 |---|---|---|---|
 | Backend unit (`backend/tests/`) | 268 | 1335 `def test_` | `python -m pytest -q` from `backend/` |
-| Web end-to-end (`frontend/e2e/`) | 151 | 516 `test(` | Playwright, `frontend/playwright.config.ts` |
-| Android unit (`android/app/src/test/`) | 184 | 596 `@Test` | `./gradlew :app:testDebugUnitTest` from `android/` |
-| Android instrumented | 44 | 103 `@Test` | needs a device; on demand only (`.github/workflows/android-emulator.yml`), never a gate |
+| Web end-to-end (`frontend/e2e/`) | 151 | 517 `test(` | Playwright, `frontend/playwright.config.ts` |
+| Android unit (`android/app/src/test/`) | 184 | 599 `@Test` | `./gradlew :app:testDebugUnitTest` from `android/` |
+| Android instrumented | 45 | 104 `@Test` | needs a device; on demand only (`.github/workflows/android-emulator.yml`), never a gate |
 
 The backend case count is `def test_` occurrences; pytest reports a larger number because
 parametrised cases expand. **The backend suite and the web unit specs gate both deploys, and three gate checks guard
@@ -161,9 +161,9 @@ fidelity gate` and `Android gate`, and does not enforce them on administrators. 
 |---|---|---|---|---|
 | `backend/app` | 453 | 118,233 | 453 | 118,233 |
 | `frontend/app` | 105 | 18,588 | 105 | 18,588 |
-| `frontend/components` | 435 | 83,888 | 435 | 83,888 |
-| `frontend/lib` | 270 | 53,944 | 270 | 53,944 |
-| `android/app/src/main/java` | 482 | 130,265 | 482 | 130,265 |
+| `frontend/components` | 436 | 83,977 | 436 | 83,977 |
+| `frontend/lib` | 270 | 53,947 | 270 | 53,947 |
+| `android/app/src/main/java` | 482 | 130,343 | 482 | 130,343 |
 
 Two columns because the two numbers get quoted interchangeably and disagree by however much work is
 uncommitted. **Tracked** is `git ls-files`, which is the figure to use in a write-up — it is

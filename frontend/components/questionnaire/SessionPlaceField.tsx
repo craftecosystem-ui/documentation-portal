@@ -2,6 +2,7 @@
 
 import { Link as LinkIcon } from "lucide-react";
 
+import { AddressMismatch } from "@/components/questionnaire/AddressMismatch";
 import { LocationFields, type LocationInitialValues } from "@/components/forms/LocationFields";
 import { locationFromForm } from "@/lib/forms";
 import type { SessionLocation } from "@/lib/questionnaire/api";
@@ -95,7 +96,14 @@ export function SessionPlaceField({
           </span>
         ) : null}
       </div>
-      <LocationFields initial={editing ? locationInitial(saved) : undefined} required={false} subjectLabel="this session" onDirty={onDirty} {...workshopAddress(workshop)} />
+      <LocationFields
+        initial={editing ? locationInitial(saved) : undefined}
+        required={false}
+        subjectLabel="this session"
+        onDirty={onDirty}
+        addressNote={workshop ? (here, take) => <AddressMismatch here={here} workshop={workshop} onTake={take} /> : undefined}
+        {...workshopAddress(workshop)}
+      />
     </div>
   );
 }

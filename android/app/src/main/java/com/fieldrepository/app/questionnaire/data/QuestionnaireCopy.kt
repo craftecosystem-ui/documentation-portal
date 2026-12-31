@@ -651,6 +651,9 @@ object QuestionnaireCopy {
         "start.missingForm" to "Choose a questionnaire.",
         "start.missingDate" to "Choose a date.",
         "start.missingArtisan" to "Choose an artisan, or add someone else.",
+        "start.addressDiffers" to "The address here is {here}, but the workshop {workshop} is in {there}.",
+        "start.addressTake" to "Take the workshop's address",
+        "start.addressKeep" to "Keep mine",
         "start.leaveTitle" to "Unsaved changes",
         "start.leaveBody" to "Keep this draft to finish later, or discard it?",
         "start.keepDraft" to "Keep draft",
@@ -842,6 +845,11 @@ object QuestionnaireCopy {
     fun p2FirstTake(name: String, targetCode: String) = t("firstTakeFor", "name" to name, "target" to targetCode)
 
     fun alsoRecorded(date: LocalDate) = t("alsoRecordedOn", "date" to day(date))
+
+    fun addressDiffers(here: String, workshop: String, there: String): String {
+        val parts = mapOf("here" to here, "workshop" to workshop, "there" to there)
+        return PLACEHOLDER.replace(s("start.addressDiffers")) { parts[it.groupValues[1]] ?: it.value }
+    }
 
     fun heldForAnotherAccount(count: Int): String =
         "${if (count == 1) "1 entry" else "$count entries"} captured on this phone by another account. Sign in as them to send ${if (count == 1) "it" else "them"} — nothing has been deleted."

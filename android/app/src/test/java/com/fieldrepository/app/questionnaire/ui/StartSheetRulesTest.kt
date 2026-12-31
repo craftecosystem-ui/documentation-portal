@@ -97,4 +97,57 @@ class StartSheetRulesTest {
         assertEquals("start.missingArtisan", StartForm(questionnaireId = "f1").missing)
         assertNull(StartForm(questionnaireId = "f1", artisanIds = listOf("a1")).missing)
     }
+
+    @Test
+    fun anAddressThatDoesNotFitTheWorkshopIsNamedAndNothingChangesWithoutAPress() {
+        val alpha = QWorkshopOption(id = "w1", title = "Alpha Visit", place = "Alphapur", district = "Kachchh", state = "Gujarat")
+        val byHand = StartForm(questionnaireId = "f1", artisanIds = listOf("a1"), statedPlace = StatedPlace(state = "Rajasthan", district = "Jaipur", village = "Bagru", pincode = "303007"))
+        val chosen = byHand.withWorkshop(alpha)
+        assertEquals(byHand.statedPlace, chosen.statedPlace)
+        assertEquals(
+            "The address here is Jaipur, Rajasthan, but the workshop Alpha Visit is in Kachchh, Gujarat.",
+            chosen.addressMismatch(alpha)?.sentence(alpha.title)
+        )
+        assertTrue("starting is never blocked", chosen.canStart)
+        assertEquals("Patan, Gujarat", chosen.copy(statedPlace = StatedPlace(state = "Gujarat", district = "Patan")).addressMismatch(alpha)?.let { "${it.district}, ${it.state}" })
+        val pinned = chosen.copy(location = QSessionLocation(latitude = 26.8, longitude = 75.5, state = "Rajasthan", district = "Jaipur"))
+        assertEquals("Rajasthan", pinned.addressMismatch(alpha)?.state)
+    }
+
+    @Test
+    fun anAddressThatFitsOrIsMissingBringsNoWord() {
+        val alpha = QWorkshopOption(id = "w1", title = "Alpha Visit", district = "Kachchh", state = "Gujarat")
+        val nowhere = QWorkshopOption(id = "w3", title = "No place yet")
+        val jaipur = StartForm(statedPlace = StatedPlace(state = "Rajasthan", district = "Jaipur"))
+        assertNull(StartForm().withWorkshop(alpha).addressMismatch(alpha))
+        assertNull(StartForm().addressMismatch(alpha))
+        assertNull(StartForm(statedPlace = StatedPlace(state = "gujarat ", village = "Nirona")).addressMismatch(alpha))
+        assertNull(jaipur.addressMismatch(null))
+        assertNull(jaipur.addressMismatch(nowhere))
+    }
+
+    @Test
+    fun theTwoAnswersToAnAddressThatDoesNotFit() {
+        val alpha = QWorkshopOption(id = "w1", title = "Alpha Visit", place = "Alphapur", district = "Kachchh", state = "Gujarat")
+        val beta = QWorkshopOption(id = "w2", title = "Beta Visit", place = "Betapur", district = "Dharwad", state = "Karnataka")
+        val jaipur = StatedPlace(state = "Rajasthan", district = "Jaipur", village = "Bagru", pincode = "303007")
+        val chosen = StartForm(statedPlace = jaipur, note = "a note").withWorkshop(alpha)
+        val taken = chosen.withWorkshopAddress(alpha)
+        assertEquals(StatedPlace(state = "Gujarat", district = "Kachchh"), taken.statedPlace)
+        assertNull(taken.addressMismatch(alpha))
+        assertEquals("a note", taken.note)
+        assertEquals("Alphapur", taken.placeToSave(alpha))
+        assertEquals("the next workshop brings its own", "Dharwad", taken.withWorkshop(beta).statedPlace.district)
+        val located = chosen.copy(location = QSessionLocation(latitude = 26.8, longitude = 75.5, state = "Rajasthan", district = "Jaipur", village = "Bagru", subjectLatitude = 26.9, subjectLongitude = 75.6))
+            .withWorkshopAddress(alpha).location
+        assertEquals(QSessionLocation(latitude = 26.8, longitude = 75.5, state = "Gujarat", district = "Kachchh"), located)
+
+        val kept = chosen.copy(addressKept = chosen.addressMismatch(alpha))
+        assertEquals(jaipur, kept.statedPlace)
+        assertNull(kept.addressMismatch(alpha))
+        val reopened = QuestionnairePortal.json.decodeFromString(StartForm.serializer(), QuestionnairePortal.json.encodeToString(StartForm.serializer(), kept))
+        assertNull("a kept draft does not ask again", reopened.addressMismatch(alpha))
+        assertEquals("another workshop is another question", "Karnataka", kept.withWorkshop(beta).addressMismatch(beta)?.theirState)
+        assertEquals("so is another state", "Kerala", kept.copy(statedPlace = StatedPlace(state = "Kerala")).addressMismatch(alpha)?.state)
+    }
 }

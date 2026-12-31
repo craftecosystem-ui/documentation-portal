@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { pick } from "./fixtures/location";
 import { QuestionnaireFake } from "./support/qv2Fake";
 
 const SHOTS = process.env.E2E_SHOT_DIR ?? "test-results/questionnaire-session-place";
@@ -38,3 +39,32 @@ for (const width of WIDTHS) {
     });
   });
 }
+
+test("a state that does not fit the workshop is named, and only a press changes it", async ({ page }) => {
+  const fake = new QuestionnaireFake();
+  await fake.install(page);
+  await page.goto("/questionnaire/sessions/new?artisanId=a1");
+  const place = page.locator("[data-start-sheet] [data-session-place]");
+  const state = place.locator('input[name="state"]');
+  const district = place.locator('input[name="district"]');
+  const notice = place.getByRole("status").locator("[data-address-differs]");
+  await expect(state).toHaveValue("Rajasthan");
+  await expect(district).toHaveValue("Jaipur");
+  await expect(notice).toHaveCount(0);
+
+  await pick(page, "State", "Gujarat");
+  await expect(notice).toContainText("The address here is Gujarat, but the workshop Bagru block printing 2026 is in Jaipur, Rajasthan.");
+  await expect(state).toHaveValue("Gujarat");
+  await notice.getByRole("button", { name: "Keep mine" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(state).toHaveValue("Gujarat");
+
+  await pick(page, "State", "Kerala");
+  await expect(notice).toContainText("The address here is Kerala");
+  await notice.getByRole("button", { name: "Take the workshop's address" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(state).toHaveValue("Rajasthan");
+  await expect(district).toHaveValue("Jaipur");
+  await page.locator("[data-start-sheet]").getByRole("button", { name: "Start session" }).click();
+  await expect.poll(() => fake.calledWith("POST", "/questionnaire/sessions").length, { timeout: 15_000 }).toBe(1);
+});

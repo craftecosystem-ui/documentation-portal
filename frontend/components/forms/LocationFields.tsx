@@ -339,7 +339,8 @@ export function LocationFields({
   required,
   subjectLabel = "this record",
   statedPlace,
-  prefillFrom
+  prefillFrom,
+  addressNote
 }: {
   initial?: LocationInitialValues | null;
   onDirty?: () => void;
@@ -347,6 +348,7 @@ export function LocationFields({
   subjectLabel?: string;
   statedPlace?: string | null;
   prefillFrom?: StatedAddressSource | null;
+  addressNote?: (here: { state: string; district: string }, take: (address: { state: string; district: string }) => void) => React.ReactNode;
 }) {
   const mapRef = useRef<HTMLDivElement | null>(null);
   const mapInstance = useRef<maplibregl.Map | null>(null);
@@ -445,6 +447,23 @@ export function LocationFields({
     setVillage(EMPTY_STATED.village);
     setPincode(EMPTY_STATED.pincode);
     setStatedPrefill(null);
+    onDirty?.();
+  }
+
+  function takeAddress(address: { state: string; district: string }) {
+    const values: StatedAddress = { ...EMPTY_STATED, ...address };
+    setStateName(values.state);
+    setDistrict(values.district);
+    setVillage(values.village);
+    setPincode(values.pincode);
+    setSubjectLatitude("");
+    setSubjectLongitude("");
+    setAutofill(null);
+    setSuggestion(null);
+    setReview(null);
+    setAddressProblemShown(false);
+    setPincodeProblemShown(false);
+    setStatedPrefill(prefillFrom ? { label: prefillFrom.label, values } : null);
     onDirty?.();
   }
 
@@ -1094,6 +1113,8 @@ export function LocationFields({
             {pincodeProblemShown && pincodeProblem ? <p className="text-xs text-error-600">{pincodeProblem}</p> : null}
           </Field>
         </div>
+
+        {addressNote?.({ state: stateName, district }, takeAddress)}
 
         {zoneProblem ? (
           <CardNotice tone="warn" icon={<TriangleAlert className="h-4 w-4" aria-hidden />}>

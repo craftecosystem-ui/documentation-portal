@@ -21,8 +21,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
@@ -48,7 +50,10 @@ import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag as semanticsTag
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.Naming
@@ -106,6 +111,25 @@ data class StartGuest(val localId: String, val name: String, val kind: String = 
 }
 
 @Serializable
+data class AddressMismatch(
+    val workshopId: String,
+    val state: String,
+    val district: String,
+    val theirState: String,
+    val theirDistrict: String
+) {
+    val differs: Boolean get() = unlike(state, theirState) || unlike(district, theirDistrict)
+
+    fun sentence(workshopTitle: String): String =
+        QuestionnaireCopy.addressDiffers(line(district, state), workshopTitle.trim(), line(theirDistrict, theirState))
+
+    private fun unlike(mine: String, theirs: String): Boolean =
+        mine.isNotEmpty() && theirs.isNotEmpty() && !mine.equals(theirs, ignoreCase = true)
+
+    private fun line(vararg parts: String): String = parts.filter { it.isNotEmpty() }.joinToString(", ")
+}
+
+@Serializable
 data class StartForm(
     val workshopId: String = "",
     val questionnaireId: String = "",
@@ -124,7 +148,8 @@ data class StartForm(
     val recordBy: String = RecordBy.SECTION.wire,
     val statedPlace: StatedPlace = StatedPlace(),
     val placeFromWorkshop: String = "",
-    val addressFromWorkshop: StatedPlace = StatedPlace()
+    val addressFromWorkshop: StatedPlace = StatedPlace(),
+    val addressKept: AddressMismatch? = null
 ) {
     val canStart: Boolean get() = questionnaireId.isNotBlank() && date != null && (artisanIds.isNotEmpty() || guests.any { it.input().name != null || it.kind == RespondentKind.SELF.wire })
 
@@ -143,6 +168,27 @@ data class StartForm(
             location = location?.withAddress(address),
             statedPlace = if (location == null) address else if (statedPlace == addressFromWorkshop) taken else statedPlace,
             addressFromWorkshop = taken
+        )
+    }
+
+    fun addressMismatch(workshop: QWorkshopOption?): AddressMismatch? {
+        if (workshop == null) return null
+        val here = location?.stated() ?: statedPlace
+        val found = AddressMismatch(
+            workshopId = workshop.id,
+            state = here.state.trim(), district = here.district.trim(),
+            theirState = workshop.state?.trim().orEmpty(), theirDistrict = workshop.district?.trim().orEmpty()
+        )
+        return found.takeIf { it.differs && it != addressKept }
+    }
+
+    fun withWorkshopAddress(workshop: QWorkshopOption): StartForm {
+        val theirs = StatedPlace(state = workshop.state?.trim().orEmpty(), district = workshop.district?.trim().orEmpty())
+        return copy(
+            statedPlace = theirs,
+            location = location?.withAddress(theirs)?.copy(subjectLatitude = null, subjectLongitude = null),
+            addressFromWorkshop = theirs,
+            addressKept = null
         )
     }
 
@@ -292,6 +338,24 @@ internal fun ProvenanceTag(text: String, modifier: Modifier = Modifier) {
     ) {
         Icon(Icons.Filled.Link, contentDescription = null, tint = MaterialTheme.field.muted, modifier = Modifier.size(14.dp))
         Text(text, color = MaterialTheme.field.muted, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+internal fun AddressMismatchNotice(sentence: String?, onTake: () -> Unit, onKeep: () -> Unit) {
+    Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+        if (sentence != null) Surface(
+            color = MaterialTheme.field.warningContainer, shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("q-address-differs")
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(sentence, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.field.onWarningContainer)
+                ActionRow(Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = onTake, modifier = Modifier.testTag("q-address-take")) { Text(QuestionnaireCopy.s("start.addressTake")) }
+                    OutlinedButton(onClick = onKeep, modifier = Modifier.testTag("q-address-keep")) { Text(QuestionnaireCopy.s("start.addressKeep")) }
+                }
+            }
+        }
     }
 }
 
@@ -621,13 +685,19 @@ fun SessionStartSheet(
                             }
                         }
                     }
-                    key(round) { SessionPlaceField(
+                    Column(Modifier.fillMaxWidth()) { key(round) { SessionPlaceField(
                         value = SessionWhere(form.place, form.location, form.statedPlace),
                         label = QuestionnaireCopy.s("start.place"),
                         onChange = { update -> val where = update(SessionWhere(form.place, form.location, form.statedPlace)); form = form.copy(place = where.place, location = where.location, statedPlace = where.statedPlace) },
                         trailingIcon = { PlaceFromDevice(onPlace = { if (!inert) form = form.copy(place = it) }, onError = onError) },
                         provenance = QuestionnaireCopy.t("fromThisWorkshop").takeIf { placeFromWorkshop(form, workshop) }
                     ) }
+                        AddressMismatchNotice(
+                            sentence = workshop?.let { form.addressMismatch(it)?.sentence(it.title) },
+                            onTake = { workshop?.let { form = form.withWorkshopAddress(it) } },
+                            onKeep = { form = form.copy(addressKept = form.addressMismatch(workshop) ?: form.addressKept) }
+                        )
+                    }
                     SearchableSelectField(
                         label = QuestionnaireCopy.s("start.language"),
                         options = SESSION_LANGUAGES,
