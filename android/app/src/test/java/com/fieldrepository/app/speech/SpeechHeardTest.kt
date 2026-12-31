@@ -9,6 +9,7 @@ import java.nio.file.Files
 import java.time.Instant
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,29 +19,63 @@ class SpeechHeardTest {
     @Test
     fun anEmptyResultIsReadOnceMoreAndThenSaidPlainlyWithTheRecordingKept() {
         var readings = 0
-        fun hear(first: Result<String>, second: Result<String>, heard: List<FloatArray> = sound): SpeechHeard {
+        fun hear(
+            first: SpeechReading,
+            second: SpeechReading,
+            heard: List<FloatArray> = sound,
+            atTheMicrophone: SpeechDoubt? = null,
+        ): SpeechHeard {
             readings = 0
-            return speechHeard(heard, first) {
+            return speechHeard(heard, first, atTheMicrophone) {
                 readings += 1
                 second
             }
         }
 
-        assertEquals(SpeechHeard.Words("नमस्ते", toCheck = false), hear(Result.success(" नमस्ते "), Result.success("")))
+        assertEquals(SpeechHeard.Words("नमस्ते"), hear(SpeechReading(" नमस्ते "), SpeechReading("")))
         assertEquals("Words at the first reading need no second.", 0, readings)
 
-        assertEquals(SpeechHeard.Words("नमस्ते", toCheck = true), hear(Result.success(" "), Result.success("नमस्ते")))
+        assertEquals(SpeechHeard.Words("नमस्ते", SpeechDoubt.SECOND_READING), hear(SpeechReading(" "), SpeechReading("नमस्ते")))
         assertEquals(1, readings)
 
-        assertEquals(SpeechHeard.NothingUnderstood(sound, null), hear(Result.success(""), Result.success("")))
+        assertEquals(SpeechHeard.NothingUnderstood(sound, null), hear(SpeechReading(""), SpeechReading("")))
         assertEquals("The recording was read more than once more.", 1, readings)
 
-        val stopped = Result.failure<String>(IllegalStateException("stopped"))
-        assertEquals(SpeechHeard.NothingUnderstood(sound, stopped.exceptionOrNull()), hear(stopped, stopped))
-        assertEquals(SpeechHeard.Words("नमस्ते", toCheck = true), hear(stopped, Result.success("नमस्ते")))
+        val stopped = SpeechReading("", IllegalStateException("stopped"))
+        assertEquals(SpeechHeard.NothingUnderstood(sound, stopped.failure), hear(stopped, stopped))
+        assertEquals(SpeechHeard.Words("नमस्ते", SpeechDoubt.SECOND_READING), hear(stopped, SpeechReading("नमस्ते")))
+        assertEquals(
+            "An engine that stopped halfway passed for one that finished.",
+            SpeechHeard.Words("नमस्ते", SpeechDoubt.ENGINE_STOPPED),
+            hear(stopped.copy(text = "नमस्ते"), SpeechReading("")),
+        )
+        assertEquals(
+            SpeechHeard.Words("नमस्ते", SpeechDoubt.SOUND_LOST),
+            hear(SpeechReading("नमस्ते"), SpeechReading(""), atTheMicrophone = SpeechDoubt.SOUND_LOST),
+        )
 
-        assertEquals(SpeechHeard.NothingRecorded, hear(Result.success(""), Result.success(""), emptyList()))
+        assertEquals(SpeechHeard.NothingRecorded, hear(SpeechReading(""), SpeechReading(""), emptyList()))
         assertEquals(0, readings)
+    }
+
+    @Test
+    fun lostSoundAndSpeechWithoutWordsAreNoticed() {
+        assertFalse("A steady microphone passed for one that lost sound.", speechSoundLost(240_300, 240L * SPEECH_SAMPLE_RATE))
+        assertTrue(speechSoundLost(240_000, 239L * SPEECH_SAMPLE_RATE))
+        assertTrue(speechSoundLost(5_000, 4L * SPEECH_SAMPLE_RATE))
+
+        fun seconds(count: Int, level: Float) = List(count * 10) { FloatArray(SPEECH_SAMPLE_RATE / 10) { level } }
+        fun words(from: Int, until: Int) =
+            (from * 2 until until * 2).map { SpokenWord("शब्द", it / 2.0, it / 2.0 + 0.4, false) }
+        val talk = seconds(60, 0.1f)
+        assertFalse(littleWritten(talk, words(0, 60)))
+        assertTrue("A minute was spoken and only its first half written.", littleWritten(talk, words(0, 30)))
+        assertTrue("Two invented words hid the gap.", littleWritten(talk, words(0, 30) + words(40, 41)))
+        assertFalse("A long pause is no gap.", littleWritten(seconds(30, 0.1f) + seconds(30, 0.01f), words(0, 30)))
+        assertFalse("A quiet room is not a dead microphone.", microphoneWasSilent(seconds(30, 0.0001f)))
+        assertFalse(microphoneWasSilent(seconds(9, 0f) + seconds(1, 0.1f) + seconds(9, 0f)))
+        assertTrue(microphoneWasSilent(talk + seconds(11, 0f)))
+        assertFalse("A slow speaker is no gap.", littleWritten(talk, words(0, 60).filterIndexed { at, _ -> at % 4 == 0 }))
     }
 
     @Test

@@ -1,13 +1,27 @@
 package com.fieldrepository.app.speech
 
+import com.craftecosystem.speech.SpokenWord
 import com.fieldrepository.app.data.Naming
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.Instant
 import java.util.Random
+import kotlin.math.sqrt
+
+enum class SpeechDoubt(val sentence: String) {
+    SECOND_READING("The phone found these words only at a second reading. Some may be wrong or missing."),
+    ENGINE_STOPPED("The speech pack stopped before the end, so the last words are missing."),
+    SOUND_LOST("The phone was too busy and lost part of the sound. Some words may be wrong or missing."),
+    MICROPHONE_HELD("A call or another app held the microphone for a while. What you said then was not recorded."),
+    MICROPHONE_STOPPED("The microphone stopped before you did. What you said after that was not recorded."),
+    MICROPHONE_SILENT("For a while the microphone gave no sound at all. If you spoke then, it was not recorded."),
+    LITTLE_WRITTEN("For part of this dictation the phone heard sound but wrote hardly any words. Some may be missing."),
+}
+
+data class SpeechReading(val text: String, val failure: Throwable? = null, val words: List<SpokenWord> = emptyList())
 
 sealed interface SpeechHeard {
-    data class Words(val text: String, val toCheck: Boolean) : SpeechHeard
+    data class Words(val text: String, val doubt: SpeechDoubt? = null) : SpeechHeard
 
     data class NothingUnderstood(val sound: List<FloatArray>, val failure: Throwable?) : SpeechHeard
 
@@ -16,14 +30,65 @@ sealed interface SpeechHeard {
 
 fun speechHeard(
     sound: List<FloatArray>,
-    first: Result<String>,
-    readAgain: () -> Result<String>,
+    first: SpeechReading,
+    atTheMicrophone: SpeechDoubt? = null,
+    readAgain: () -> SpeechReading,
 ): SpeechHeard {
-    first.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let { return SpeechHeard.Words(it, toCheck = false) }
+    first.text.trim().takeIf { it.isNotEmpty() }?.let { text ->
+        val doubt = when {
+            atTheMicrophone != null -> atTheMicrophone
+            first.failure != null -> SpeechDoubt.ENGINE_STOPPED
+            microphoneWasSilent(sound) -> SpeechDoubt.MICROPHONE_SILENT
+            littleWritten(sound, first.words) -> SpeechDoubt.LITTLE_WRITTEN
+            else -> null
+        }
+        return SpeechHeard.Words(text, doubt)
+    }
     if (sound.sumOf { it.size } == 0) return SpeechHeard.NothingRecorded
     val again = readAgain()
-    again.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let { return SpeechHeard.Words(it, toCheck = true) }
-    return SpeechHeard.NothingUnderstood(sound, again.exceptionOrNull() ?: first.exceptionOrNull())
+    again.text.trim().takeIf { it.isNotEmpty() }?.let { return SpeechHeard.Words(it, SpeechDoubt.SECOND_READING) }
+    return SpeechHeard.NothingUnderstood(sound, again.failure ?: first.failure)
+}
+
+private const val SILENT_SECONDS = 10
+
+internal fun microphoneWasSilent(sound: List<FloatArray>): Boolean {
+    var silent = 0
+    return sound.any { block ->
+        silent = if (block.all { it == 0f }) silent + block.size else 0
+        silent >= SILENT_SECONDS * SPEECH_SAMPLE_RATE
+    }
+}
+
+private const val WATCHED_SECONDS = 15.0
+
+private const val FEWEST_WORDS = 5
+
+internal fun littleWritten(sound: List<FloatArray>, words: List<SpokenWord>): Boolean {
+    if (words.isEmpty()) return false
+    var end = 0.0
+    val blocks = sound.filter { it.isNotEmpty() }.map { block ->
+        end += block.size / SPEECH_SAMPLE_RATE.toDouble()
+        end to sqrt(block.sumOf { it.toDouble() * it } / block.size)
+    }
+    val starts = words.map { it.startSeconds }.sorted()
+    val spoken = blocks.filter { (at, _) -> words.any { at > it.startSeconds && at <= it.endSeconds + 0.1 } }.map { it.second }.sorted()
+    val loud = (spoken.getOrNull(spoken.size / 2) ?: return false) / 2
+    var heard = 0.0
+    val blockSeconds = blocks.first().first
+    val loudUntil = blocks.map { (at, level) ->
+        if (level >= loud) heard += blockSeconds
+        at to heard
+    }
+    var from = 0
+    for ((at, until) in loudUntil) {
+        while (until - loudUntil[from].second >= WATCHED_SECONDS) {
+            val since = loudUntil[from].first
+            if (starts.count { it >= since && it < at } < FEWEST_WORDS) return true
+            from += 1
+        }
+    }
+    return false
 }
 
 private const val LEAD_IN_SAMPLES = 4_800

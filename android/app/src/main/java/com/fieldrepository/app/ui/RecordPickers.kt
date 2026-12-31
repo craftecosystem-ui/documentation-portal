@@ -13,6 +13,15 @@ import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.PageResponse
 import kotlinx.coroutines.CancellationException
 
+data class ArtisanColumns(val name: String, val place: String, val craftId: String, val craftName: String)
+
+fun artisanColumns(known: ArtisanDto?, cardName: String? = null, cardPlace: String? = null): ArtisanColumns = ArtisanColumns(
+    name = cardName ?: known?.name.orEmpty(),
+    place = cardPlace ?: known?.place.orEmpty(),
+    craftId = known?.craftId.orEmpty(),
+    craftName = known?.craft?.name.orEmpty(),
+)
+
 fun craftChangeClearsArtisan(
     nextCraftId: String,
     artisanId: String,

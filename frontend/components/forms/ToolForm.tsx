@@ -449,9 +449,8 @@ function ToolFormBody({
     const head = next[0] ?? "";
     if (!head || head === (previous[0] ?? "")) return;
     const first = artisans.find((artisan) => artisan.id === head);
-    if (!first) return;
-    setArtisanName(first.name);
-    setPlace(first.place);
+    setArtisanName(first?.name ?? "");
+    setPlace(first?.place ?? "");
   }
 
   function onCraftsChanged(next: string[]) {

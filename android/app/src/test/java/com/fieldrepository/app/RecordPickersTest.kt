@@ -1,6 +1,8 @@
 package com.fieldrepository.app
 
 import com.fieldrepository.app.data.ArtisanDto
+import com.fieldrepository.app.ui.ArtisanColumns
+import com.fieldrepository.app.ui.artisanColumns
 import com.fieldrepository.app.ui.craftChangeClearsArtisan
 import com.fieldrepository.app.ui.craftsChangeClearsArtisans
 import com.fieldrepository.app.ui.mergeArtisansById
@@ -13,6 +15,13 @@ class RecordPickersTest {
 
     private fun artisan(id: String, craftId: String?) =
         ArtisanDto(id = id, name = "Artisan $id", place = "Place", status = "APPROVED", craftId = craftId)
+
+    @Test
+    fun `a card read without a connection brings nothing of the artisan before`() {
+        assertEquals(ArtisanColumns("", "", "", ""), artisanColumns(known = null))
+        assertEquals(ArtisanColumns("Sita", "Bhuj", "", ""), artisanColumns(known = artisan("a2", craftId = null), cardName = "Sita", cardPlace = "Bhuj"))
+        assertEquals(ArtisanColumns("Artisan a1", "Place", "weaving", ""), artisanColumns(known = artisan("a1", craftId = "weaving")))
+    }
 
     @Test
     fun `an artisan known to practise another craft is unlinked`() {

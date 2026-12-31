@@ -478,6 +478,7 @@ import com.fieldrepository.app.ui.RecordMeasureField
 import com.fieldrepository.app.ui.TOOL_MEASURE_DIMENSIONS
 import com.fieldrepository.app.ui.artisansByCraftThenName
 import com.fieldrepository.app.ui.cmTextFromInches
+import com.fieldrepository.app.ui.artisanColumns
 import com.fieldrepository.app.ui.craftChangeClearsArtisan
 import com.fieldrepository.app.ui.craftNameFor
 import com.fieldrepository.app.ui.craftsChangeClearsArtisans
@@ -7088,13 +7089,18 @@ private fun ProductForm(
                 repository = repository,
                 selected = listOf(artisanId),
                 onPicked = { id, name, cardPlace ->
+                    if (id != artisanId) {
+                        val columns = artisanColumns(picker.options.firstOrNull { it.id == id }, name, cardPlace)
+                        artisanName = columns.name
+                        place = columns.place
+                        craftId = columns.craftId
+                        craftName = columns.craftName
+                    }
                     artisanId = id
                     artisanPickError = null
-                    name?.let { artisanName = it }
-                    cardPlace?.let { place = it }
                     if (!ArtisanCardCode.isPending(id)) {
                         scope.launch {
-                            attempt { repository.artisan(id) }.getOrNull()?.let { found ->
+                            attempt { repository.artisan(id) }.getOrNull()?.takeIf { artisanId == id }?.let { found ->
                                 found.craftId?.let { craftId = it }
                                 found.craft?.name?.let { craftName = it }
                             }
@@ -7338,9 +7344,10 @@ private fun ToolForm(
         if (head == previousHead) return
         val row = picker.options.firstOrNull { it.id == head }
             ?: editing?.artisanLinks?.firstOrNull { it.artisanId == head }?.artisan
-            ?: return
-        artisanName = row.name
-        place = row.place
+        val columns = artisanColumns(row)
+        artisanName = columns.name
+        place = columns.place
+        if (row == null) return
         carry.remember(
             CarryContext(
                 artisanId = row.id,

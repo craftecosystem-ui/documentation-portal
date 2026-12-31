@@ -16,7 +16,7 @@ import com.fieldrepository.app.ui.field
 
 internal fun speechUnheardSentence(unheard: SpeechUnheard): String {
     val why = when {
-        unheard.toCheck != null -> "The phone found these words only at a second reading. Some may be wrong or missing."
+        unheard.doubt != null -> unheard.doubt.sentence
         unheard.engineStopped -> "The speech pack stopped before it could write anything. Speak again to try another way."
         else -> "Nothing was understood."
     }
@@ -46,6 +46,7 @@ fun SpeechUnheardDialog(session: SpeechSession, onSpeakAgain: () -> Unit) {
                 unheard.toCheck?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
                 unheard.recording?.let { recording ->
                     AudioPlayer(Uri.fromFile(recording), Modifier)
+                    session.account?.let { WriteDownButton(it, recording, "this dictation", onEnded = session::closeUnheard) }
                     SaveRecording(recording, speechRecordingName(speechKeptFacts(recording).spokenAt))
                     TextButton(onClick = { session.deleteUnheard() }) {
                         Text("Delete recording", color = MaterialTheme.colorScheme.error)

@@ -150,6 +150,18 @@ export function useCraftAndArtisanOptions({
   return { artisans: allArtisans, crafts, referenceState, craftCut: null, craftArtisanCut, artisansLoadedForCrafts };
 }
 
+export function craftWithArtisan(
+  next: Pick<Artisan, "craftId" | "craft">,
+  previous: { id: string; artisan: Pick<Artisan, "craftId"> | null | undefined },
+  held: { craftId: string; craftName: string }
+): { craftId: string; craftName: string } {
+  if (next.craftId) {
+    return { craftId: next.craftId, craftName: next.craft?.name ?? (next.craftId === held.craftId ? held.craftName : "") };
+  }
+  const chosenByHand = !previous.id || (previous.artisan ? previous.artisan.craftId !== held.craftId : false);
+  return chosenByHand ? held : { craftId: "", craftName: "" };
+}
+
 export function craftChangeClearsArtisan({
   nextCraftId,
   artisanId,

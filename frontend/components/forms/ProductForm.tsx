@@ -26,7 +26,7 @@ import {
 } from "@/components/forms/measurementMethods";
 import { MediaCaptureField } from "@/components/forms/MediaCaptureField";
 import { CardCodeLookup } from "@/components/artisans/CardCodeLookup";
-import { artisanForCard, craftChangeClearsArtisan, useCraftAndArtisanOptions } from "@/components/forms/recordPickers";
+import { artisanForCard, craftChangeClearsArtisan, craftWithArtisan, useCraftAndArtisanOptions } from "@/components/forms/recordPickers";
 import { useWorkshopSelection, WorkshopSelect } from "@/components/forms/WorkshopSelect";
 import { ExistingMedia } from "@/components/media/ExistingMedia";
 import { LiveCompleteness, photosPicked } from "@/components/records/LiveCompleteness";
@@ -275,15 +275,16 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
     if (artisan) {
       setArtisanName(artisan.name);
       setPlace(artisan.place);
-      if (artisan.craftId) setCraftId(artisan.craftId);
-      if (artisan.craft?.name) setCraftName(artisan.craft.name);
+      const craft = craftWithArtisan(artisan, { id: artisanId, artisan: pickedArtisan }, { craftId, craftName });
+      setCraftId(craft.craftId);
+      setCraftName(craft.craftName);
       carry.remember(
         {
           artisanId: artisan.id,
           artisanName: artisan.name,
           place: artisan.place,
-          craftId: artisan.craftId ?? craftId,
-          craftName: artisan.craft?.name ?? craftName
+          craftId: craft.craftId,
+          craftName: craft.craftName
         },
         { explicit: true }
       );
@@ -602,10 +603,9 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
                 onFound={(found) => {
                   void artisanForCard(found.id)
                     .then((artisan) => {
-                      if (artisan.craftId) {
-                        setCraftId(artisan.craftId);
-                        if (artisan.craft?.name) setCraftName(artisan.craft.name);
-                      }
+                      const craft = craftWithArtisan(artisan, { id: artisanId, artisan: pickedArtisan }, { craftId, craftName });
+                      setCraftId(craft.craftId);
+                      setCraftName(craft.craftName);
                       setArtisanId(artisan.id);
                       setArtisanName(artisan.name);
                       setPlace(artisan.place);
@@ -614,8 +614,8 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
                           artisanId: artisan.id,
                           artisanName: artisan.name,
                           place: artisan.place,
-                          craftId: artisan.craftId ?? craftId,
-                          craftName: artisan.craft?.name ?? craftName
+                          craftId: craft.craftId,
+                          craftName: craft.craftName
                         },
                         { explicit: true }
                       );

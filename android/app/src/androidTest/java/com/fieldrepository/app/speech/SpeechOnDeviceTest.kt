@@ -41,7 +41,11 @@ import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.sin
 
-private class SoundFromFile(private val samples: FloatArray, private val paced: Boolean) : SpeechSource {
+private class SoundFromFile(
+    private val samples: FloatArray,
+    private val paced: Boolean,
+    private val doubt: SpeechDoubt? = null,
+) : SpeechSource {
     @Volatile private var stopped = false
 
     override fun start(): String? {
@@ -49,7 +53,7 @@ private class SoundFromFile(private val samples: FloatArray, private val paced: 
         return null
     }
 
-    override fun read(limitMillis: Long, blockSamples: Int, onBlock: (FloatArray) -> Unit) {
+    override fun read(limitMillis: Long, blockSamples: Int, onBlock: (FloatArray) -> Unit): SpeechDoubt? {
         val started = SystemClock.elapsedRealtime()
         var at = 0
         val until = minOf(samples.size.toLong(), limitMillis * SPEECH_SAMPLE_RATE / 1000L).toInt()
@@ -59,6 +63,7 @@ private class SoundFromFile(private val samples: FloatArray, private val paced: 
             onBlock(samples.copyOfRange(at, end))
             at = end
         }
+        return doubt
     }
 
     override fun requestStop() {
@@ -101,14 +106,14 @@ class SpeechOnDeviceTest {
         say("$tag installed in ${SystemClock.elapsedRealtime() - started} ms")
     }
 
-    private suspend fun dictate(tag: String, samples: FloatArray, paced: Boolean): Pair<SpeechSession, String> {
+    private suspend fun dictate(tag: String, samples: FloatArray, paced: Boolean, doubt: SpeechDoubt? = null): Pair<SpeechSession, String> {
         val ended = CompletableDeferred<String>()
         var words = ""
         var pieces = 0
         var partials = 0
         val started = SystemClock.elapsedRealtime()
         val processor = Process.getElapsedCpuTime()
-        val session = SpeechSession(context, scope, SoundFromFile(samples, paced))
+        val session = SpeechSession(context, scope, SoundFromFile(samples, paced, doubt))
         withContext(Dispatchers.Main) {
             session.start(
                 tag = tag,
@@ -214,8 +219,18 @@ class SpeechOnDeviceTest {
         withTimeout(10_000) { while (SpeechKept.recordings("asha").isNotEmpty()) delay(100) }
 
         val minute = listOf("hi_in-1", "hi_in-2", "hi_in-3").map { clip(it) }.reduce(FloatArray::plus)
-        val _ = dictate("hi-IN", minute, paced = true)
+        val (whole, _) = dictate("hi-IN", minute, paced = true)
         assertTrue("No words were written before the end of a long dictation.", latestPieces > 1)
+        assertEquals("A dictation written to its end was put in doubt.", null, whole.unheard)
+        assertTrue("A dictation written to its end was kept.", SpeechKept.recordings("asha").isEmpty())
+
+        val (lost, first) = dictate("hi-IN", clip("hi_in-1"), paced = false, doubt = SpeechDoubt.SOUND_LOST)
+        val doubted = checkNotNull(lost.unheard)
+        assertEquals(SpeechDoubt.SOUND_LOST, doubted.doubt)
+        assertTrue("The words before the loss were not written.", first.isNotEmpty())
+        assertTrue("The recording with a loss was not kept.", doubted.recording in SpeechKept.recordings("asha"))
+        withContext(Dispatchers.Main) { lost.deleteUnheard() }
+        withTimeout(10_000) { while (SpeechKept.recordings("asha").isNotEmpty()) delay(100) }
 
         val folder = File(context.noBackupFilesDir, "speech-kept/${UUID.nameUUIDFromBytes("asha".toByteArray())}")
         File(folder, "dictation-hi-IN-1767139200000-killed.part").writeBytes(speechWaveHeader(0) + speechWaveSamples(minute))

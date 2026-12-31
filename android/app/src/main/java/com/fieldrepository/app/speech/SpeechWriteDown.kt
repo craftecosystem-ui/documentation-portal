@@ -42,7 +42,8 @@ internal fun speechCutOffSentence(seconds: Long): String = when {
 
 internal fun speechWrittenDownSentence(heard: SpeechHeard?, language: String?): String = when {
     heard is SpeechHeard.Words ->
-        "Some words may be wrong or missing. Copy the text into the field it belongs to; its first part may already be there."
+        (if (heard.doubt == SpeechDoubt.ENGINE_STOPPED) "${heard.doubt.sentence} " else "") +
+            "Some words may be wrong or missing. Copy the text into the field it belongs to; its first part may already be there."
     heard != null -> "Nothing was understood. The recording stays on this phone until you delete it."
     language == null -> "No speech pack is on this phone. Download one in Settings under Offline dictation, then try again."
     else -> "The speech pack for $language is not on this phone. Download it in Settings under Offline dictation, then try again."
@@ -86,17 +87,17 @@ fun CutOffDictationNote(account: String?, cutOff: List<File>, modifier: Modifier
 }
 
 @Composable
-internal fun WriteDownButton(account: String, recording: File, name: String) {
+internal fun WriteDownButton(account: String, recording: File, name: String, onEnded: () -> Unit = {}) {
     var writing by remember { mutableStateOf(false) }
     OutlinedButton(
         onClick = { writing = true },
         modifier = Modifier.semantics { contentDescription = "Write down $name now" },
     ) { Text("Write it down now") }
-    if (writing) WriteDownDialog(account, recording) { writing = false }
+    if (writing) WriteDownDialog(account, recording, onEnded) { writing = false }
 }
 
 @Composable
-private fun WriteDownDialog(account: String, recording: File, onClosed: () -> Unit) {
+private fun WriteDownDialog(account: String, recording: File, onEnded: () -> Unit = {}, onClosed: () -> Unit) {
     val context = LocalContext.current.applicationContext
     var partial by remember { mutableStateOf("") }
     var ended by remember { mutableStateOf(false) }
@@ -130,6 +131,7 @@ private fun WriteDownDialog(account: String, recording: File, onClosed: () -> Un
                     TextButton(
                         onClick = {
                             onClosed()
+                            onEnded()
                             SpeechKept.delete(context, account, recording)
                         },
                     ) { Text("Delete recording", color = MaterialTheme.colorScheme.error) }
@@ -150,7 +152,10 @@ private fun WriteDownDialog(account: String, recording: File, onClosed: () -> Un
             TextButton(
                 onClick = {
                     onClosed()
-                    if (ended) SpeechKept.settle(context, account, recording)
+                    if (ended) {
+                        onEnded()
+                        SpeechKept.settle(context, account, recording)
+                    }
                 },
             ) { Text(if (ended) "Close" else "Cancel") }
         },
