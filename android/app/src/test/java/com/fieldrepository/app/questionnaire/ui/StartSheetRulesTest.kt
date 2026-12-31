@@ -63,15 +63,15 @@ class StartSheetRulesTest {
         assertEquals(StatedPlace(), atBhuj.withWorkshop(nowhere).statedPlace)
         assertEquals(StatedPlace(), atBhuj.withWorkshop(null).statedPlace)
         val chosen = StatedPlace(state = "Gujarat", district = "Patan")
-        assertEquals("another district keeps its state", chosen, atBhuj.copy(statedPlace = chosen).withWorkshop(barmer).statedPlace)
-        val pinned = atBhuj.copy(location = QSessionLocation(latitude = 23.2, longitude = 69.6, state = "Gujarat", district = "Kachchh"))
+        assertEquals("another district keeps its state", chosen, atBhuj.copy(statedPlace = chosen, addressSetBy = SetBy.HAND).withWorkshop(barmer).statedPlace)
+        val pinned = atBhuj.copy(location = QSessionLocation(latitude = 23.2, longitude = 69.6, state = "Gujarat", district = "Kachchh"), pointSetBy = SetBy.PHONE)
         val moved = pinned.withWorkshop(barmer)
         assertEquals("Rajasthan", moved.location?.state)
         assertEquals("Barmer", moved.location?.district)
         assertEquals(23.2, moved.location?.latitude ?: 0.0, 0.0)
         assertNull(pinned.withWorkshop(null).location?.state)
         val device = StatedPlace(state = "West Bengal", district = "Paschim Medinipur", village = "Kharagpur", pincode = "721302")
-        assertEquals(kachchh, StartForm(statedPlace = device).withWorkshop(bhuj, device).statedPlace)
+        assertEquals(kachchh, StartForm(statedPlace = device, addressSetBy = SetBy.PHONE).withWorkshop(bhuj).statedPlace)
         assertEquals("a chosen address is no device address", device, StartForm(statedPlace = device).withWorkshop(bhuj).statedPlace)
     }
 
@@ -138,9 +138,6 @@ class StartSheetRulesTest {
         assertEquals("a note", taken.note)
         assertEquals("Alphapur", taken.placeToSave(alpha))
         assertEquals("the next workshop brings its own", "Dharwad", taken.withWorkshop(beta).statedPlace.district)
-        val located = chosen.copy(location = QSessionLocation(latitude = 26.8, longitude = 75.5, state = "Rajasthan", district = "Jaipur", village = "Bagru", subjectLatitude = 26.9, subjectLongitude = 75.6))
-            .withWorkshopAddress(alpha).location
-        assertEquals(QSessionLocation(latitude = 26.8, longitude = 75.5, state = "Gujarat", district = "Kachchh"), located)
 
         val kept = chosen.copy(addressKept = chosen.addressMismatch(alpha))
         assertEquals(jaipur, kept.statedPlace)
@@ -194,7 +191,7 @@ class StartSheetRulesTest {
         val typed = StartForm(statedPlace = jaipur).let { it.withWhere(SessionWhere("Alphapur", null, jaipur), null) }
         assertEquals("Alphapur", typed.withWorkshop(alphaVisit).place)
         assertEquals("Alphapur, Jaipur, Rajasthan", savedPlace(typed.withWorkshop(alphaVisit), alphaVisit))
-        assertEquals("Alphapur", typed.withWorkshop(betaVisit).withWorkshopAddress(betaVisit).place)
+        assertEquals("only the press replaces it", "Betapur", typed.withWorkshop(betaVisit).withWorkshopAddress(betaVisit).place)
         val retyped = StartForm(statedPlace = jaipur).withWorkshop(alphaVisit).withWhere(SessionWhere("Alphapur", null, jaipur), alphaVisit)
         assertEquals("Alphapur", retyped.place)
         val cleared = StartForm().withWorkshop(alphaVisit).withWhere(SessionWhere("", null, StatedPlace(state = "Gujarat", district = "Kachchh")), alphaVisit)
@@ -230,5 +227,152 @@ class StartSheetRulesTest {
         assertEquals("Alphapur", placeAfterEdit(saved, rajasthan, null))
         assertEquals("Bhuj", placeAfterEdit(saved.copy(place = "Bhuj"), rajasthan, alphaVisit))
         assertEquals("what was saved so is not changed by another edit", "Alphapur", placeAfterEdit(saved.copy(location = rajasthan), rajasthan, alphaVisit))
+    }
+
+    @Test
+    fun anAddressTypedInAnEditIsSavedWithThePlaceWhenThereAreNoCoordinates() {
+        val typed = StatedPlace(state = "Gujarat", district = "Kachchh", village = "Nirona", pincode = "370001")
+        val whole = "Bhuj, Nirona, Kachchh, Gujarat, 370001"
+        fun sitting(place: String?, location: QSessionLocation? = null) = SessionEdit.of("2026-12-31", null, place, null, null, null, location)
+        fun saved(opened: SessionEdit, address: StatedPlace, location: QSessionLocation? = opened.location, workshop: QWorkshopOption? = null) =
+            opened.copy(place = editedPlace(opened, placeAfterEdit(opened, location, workshop, address), false, location, address), location = location)
+
+        val opened = sitting("Bhuj")
+        val once = saved(opened, typed)
+        assertEquals(whole, once.place)
+        assertEquals(whole, once.patch(4, opened).place)
+        val waiting = StartForm(workshopId = "w1", questionnaireId = "f1", artisanIds = listOf("a1")).toCreate("c1", null, Instant.EPOCH)
+        assertEquals(whole, once.applyTo(waiting).place)
+
+        val again = sitting(once.place)
+        assertNull("nothing typed, nothing sent", saved(again, StatedPlace()).patch(5, again).place)
+        assertNull("the same address is not added twice", saved(again, typed).patch(5, again).place)
+        assertEquals("Nirona, Kachchh, Gujarat, 370001", saved(sitting(null), typed).place)
+        assertEquals("a village with a comma is not added twice", "Near the temple, Nirona", placeWithAddress("Near the temple, Nirona", StatedPlace(village = "Near the temple, nirona")))
+        assertEquals("a place emptied by hand keeps the address", "Nirona, Kachchh, Gujarat, 370001", editedPlace(opened, "", true, null, typed))
+
+        val point = QSessionLocation(latitude = 23.2, longitude = 69.6, state = "Gujarat", district = "Kachchh", village = "Nirona", pincode = "370001")
+        val withPoint = saved(opened, StatedPlace(), point)
+        assertEquals("with coordinates the place stays as it is", "Bhuj", withPoint.place)
+        assertEquals(point, withPoint.patch(4, opened).location)
+
+        val elsewhere = StatedPlace(state = "Rajasthan", district = "Jaipur")
+        assertEquals("the town of the workshop never stands beside another address", "Jaipur, Rajasthan", saved(sitting("Alphapur"), elsewhere, workshop = alphaVisit).place)
+        assertTrue("nothing is cut off", editedPlace(opened, "b".repeat(SESSION_PLACE_MAX), true, null, typed).endsWith("370001"))
+    }
+
+    @Test
+    fun aPlaceTooLongWithItsAddressIsNamedAndNeverCut() {
+        val nirona = StatedPlace(village = "Nirona")
+        fun start(letters: Int) = StartForm(questionnaireId = "f1", artisanIds = listOf("a1"), place = "b".repeat(letters), placeByHand = true, statedPlace = nirona)
+        val fits = start(192)
+        assertEquals(200, fits.placeToSave(null).length)
+        assertNull(fits.startProblem(null))
+        assertTrue(fits.toCreate("c1", null, Instant.EPOCH).place!!.endsWith(", Nirona"))
+        val tooLong = start(193)
+        assertEquals("nothing is cut off", 201, tooLong.placeToSave(null).length)
+        assertEquals("The place is too long with this address. Shorten the place.", tooLong.startProblem(null)?.let(QuestionnaireCopy::s))
+        assertEquals("what is missing is said first", "start.missingForm", tooLong.copy(questionnaireId = "").startProblem(null))
+        assertEquals("what was typed stays", nirona, tooLong.statedPlace)
+    }
+
+    private val byHandHere = QSessionLocation(latitude = 26.8, longitude = 75.7, capturedAt = "2026-12-31T07:59:00Z")
+    private val measuredHere = byHandHere.copy(accuracy = 9.0, placeName = "GPS")
+
+    private fun StartForm.pointed(point: QSessionLocation, by: SetBy, workshop: QWorkshopOption?): StartForm =
+        withWhere(SessionWhere(place, point.withAddress(location?.stated() ?: statedPlace), statedPlace, by), workshop)
+
+    private fun StartForm.stated(by: SetBy = SetBy.HAND, workshop: QWorkshopOption?, change: (StatedPlace) -> StatedPlace): StartForm {
+        val next = change(location?.stated() ?: statedPlace)
+        return withWhere(SessionWhere(place, location?.withAddress(next), if (location == null) next else statedPlace, by), workshop)
+    }
+
+    private fun parts(form: StartForm) = (form.location?.stated() ?: form.statedPlace) to form.location?.let { it.latitude to it.longitude }
+
+    private fun keptAndOpened(form: StartForm, days: Long = 0, edit: (String) -> String = { it }): StartForm {
+        val now = Instant.parse("2026-12-31T08:00:00Z")
+        val text = QuestionnairePortal.json.encodeToString(StoredStart.serializer(), StoredStart(now.toString(), form.copy(date = LocalDate.of(2026, 12, 31))))
+        return QuestionnairePortal.json.decodeFromString(StoredStart.serializer(), edit(text)).reopened(now.plusSeconds(days * 86_400))
+    }
+
+    @Test
+    fun whatAPersonTouchedOfAnAddressIsNeverChangedByChoosingAWorkshop() {
+        val byHand = linkedMapOf<String, (StartForm, QWorkshopOption?) -> StartForm>(
+            "state" to { f, w -> f.stated(workshop = w) { it.copy(state = "Rajasthan", district = "") } },
+            "district" to { f, w -> f.stated(workshop = w) { it.copy(district = "Patan") } },
+            "village" to { f, w -> f.stated(workshop = w) { it.copy(village = "Sanganer") } },
+            "pincode" to { f, w -> f.stated(workshop = w) { it.copy(pincode = "302029") } },
+            "coordinates" to { f, w -> f.pointed(byHandHere, SetBy.HAND, w) },
+            "all, coordinates last" to { f, w ->
+                f.stated(workshop = w) { StatedPlace("Rajasthan", "Jaipur", "Sanganer", "302029") }.pointed(byHandHere, SetBy.HAND, w)
+            },
+            "all, coordinates first" to { f, w ->
+                f.pointed(byHandHere, SetBy.HAND, w).stated(workshop = w) { StatedPlace("Rajasthan", "Jaipur", "Sanganer", "302029") }
+            },
+            "all, the phone measures after it" to { f, w ->
+                f.stated(workshop = w) { StatedPlace("Rajasthan", "Jaipur", "Sanganer", "302029") }.pointed(measuredHere, SetBy.PHONE, w)
+            },
+            "a village, the phone fills the rest" to { f, w ->
+                f.stated(workshop = w) { it.copy(village = "Sanganer") }.pointed(measuredHere, SetBy.PHONE, w).stated(SetBy.PHONE, w) { it.copy(pincode = "302029") }
+            }
+        )
+        val wrong = mutableListOf<String>()
+        fun same(row: String, before: StartForm, after: StartForm) {
+            if (parts(before) != parts(after)) wrong += "$row: ${parts(before)} became ${parts(after)}"
+        }
+        byHand.forEach { (part, edit) ->
+            listOf(null, alphaVisit).forEach { first ->
+                val at = "$part, first ${first?.title}"
+                val form = edit(StartForm().withWorkshop(first), first)
+                same("$at, then Beta", form, form.withWorkshop(betaVisit))
+                same("$at, then Beta and Alpha", form, form.withWorkshop(betaVisit).withWorkshop(alphaVisit))
+                same("$at, then the same one again", form, form.withWorkshop(first))
+                same("$at, then none", form, form.withWorkshop(null))
+                val opened = keptAndOpened(form)
+                same("$at, opened again, then Beta", opened, opened.withWorkshop(betaVisit))
+                val old = keptAndOpened(form, edit = { it.replace(Regex(",\"(addressSetBy|pointSetBy)\":\"[A-Z]+\""), "") })
+                same("$at, an old draft without marks, then Beta", old, old.withWorkshop(betaVisit))
+                val nextDay = keptAndOpened(form, days = 1)
+                if (parts(nextDay) != (parts(form).first to parts(form).second.takeUnless { form.pointSetBy == SetBy.PHONE })) wrong += "$at, opened on another day: ${parts(nextDay)}"
+                val movedOn = form.withWorkshop(betaVisit)
+                if (parts(keptAndOpened(movedOn, days = 1)).first != parts(form).first) wrong += "$at, then Beta, opened on another day: ${parts(keptAndOpened(movedOn, days = 1))}"
+                if (!form.begun(emptyList(), form.date!!, first?.place)) wrong += "$at: counts as not begun"
+                val state = parts(form).first.let { it.state + it.district }
+                val asks = form.withWorkshop(betaVisit).addressMismatch(betaVisit) != null
+                if (asks != state.isNotBlank()) wrong += "$at, then Beta: the notice asks $asks beside $state"
+                if (state.isBlank() && parts(form).first.let { it.village + it.pincode }.isNotEmpty() && form.withWorkshop(betaVisit).place.isNotEmpty()) wrong += "$at: the town of Beta stands beside it"
+
+                val taken = form.withWorkshop(betaVisit).copy(place = "Nirona", placeByHand = true).withWorkshopAddress(betaVisit)
+                val measured = form.pointSetBy == SetBy.PHONE
+                if (parts(taken) != (StatedPlace("Karnataka", "Dharwad") to (26.8 to 75.7).takeIf { measured })) wrong += "$at, taken: ${parts(taken)}"
+                if (taken.place != "Betapur") wrong += "$at, taken: place ${taken.place}"
+                if (measured && (taken.location?.capturedAt != measuredHere.capturedAt || taken.location?.accuracy != 9.0 || taken.location?.placeName != "GPS")) wrong += "$at, taken: the measured point lost its source"
+                if (measured != taken.measuredBesideWorkshopAddress) wrong += "$at, taken: the page does not say where the point is from"
+            }
+        }
+        val placed = StartForm().withWorkshop(alphaVisit).let { it.withWhere(SessionWhere("Nirona", null, it.statedPlace), alphaVisit) }
+        same("a typed place, then Beta", placed, placed.withWorkshop(betaVisit))
+        same("a typed place, then none", placed, placed.withWorkshop(null))
+        same("a typed place, then Beta, opened on another day", placed, keptAndOpened(placed.withWorkshop(betaVisit), days = 1))
+        same("a typed place, opened on another day, then Beta", placed, keptAndOpened(placed, days = 1).withWorkshop(betaVisit))
+        if (placed.withWorkshop(betaVisit).place != "Nirona" || placed.withWorkshop(betaVisit).addressMismatch(betaVisit) == null) wrong += "a typed place, then Beta: ${placed.withWorkshop(betaVisit)}"
+        if (savedPlace(placed.withWorkshop(betaVisit), betaVisit) != "Nirona, Kachchh, Gujarat") wrong += "a typed place, saved: ${savedPlace(placed.withWorkshop(betaVisit), betaVisit)}"
+        val alone = StartForm().withWhere(SessionWhere("Nirona"), null).withWorkshop(betaVisit)
+        if (alone.place != "Nirona" || alone.statedPlace != StatedPlace("Karnataka", "Dharwad")) wrong += "a typed place beside empty boxes: $alone"
+
+        val byPhone = StartForm().pointed(measuredHere, SetBy.PHONE, null).stated(SetBy.PHONE, null) { StatedPlace("Rajasthan", "Jaipur", "", "302029") }
+        if (byPhone.begun(emptyList(), byPhone.date!!, null)) wrong += "what the phone filled counts as begun"
+        if (parts(byPhone.withWorkshop(betaVisit)) != (StatedPlace("Karnataka", "Dharwad") to (26.8 to 75.7))) wrong += "the phone's own address: ${parts(byPhone.withWorkshop(betaVisit))}"
+        same("the phone's own address, then none", byPhone, byPhone.withWorkshop(null))
+        val yesterday = keptAndOpened(byPhone, days = 1)
+        if (parts(yesterday) != (StatedPlace() to null)) wrong += "yesterday's position came back: ${parts(yesterday)}"
+        val ofWorkshop = StartForm().withWorkshop(alphaVisit).pointed(measuredHere, SetBy.PHONE, alphaVisit).stated(SetBy.PHONE, alphaVisit) { it.copy(pincode = "302029") }
+        if (parts(keptAndOpened(ofWorkshop, days = 1)) != (StatedPlace("Gujarat", "Kachchh") to null)) wrong += "the workshop's address on another day: ${parts(keptAndOpened(ofWorkshop, days = 1))}"
+        val typedOver = byPhone.pointed(byHandHere.copy(latitude = 26.9), SetBy.HAND, null)
+        same("coordinates typed over a measured point, then Beta", typedOver, typedOver.withWorkshop(betaVisit))
+
+        val saved = SessionEdit.of("2026-12-31", null, "Nirona", null, null, null, byHandHere.withAddress(jaipur.copy(village = "Sanganer", pincode = "302029")))
+        if (placeAfterEdit(saved, saved.location, betaVisit) != "Nirona") wrong += "an edited session lost its place"
+        assertEquals(emptyList<String>(), wrong)
     }
 }

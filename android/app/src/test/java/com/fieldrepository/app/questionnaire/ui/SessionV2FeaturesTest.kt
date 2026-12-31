@@ -66,6 +66,17 @@ class SessionV2FeaturesTest {
         assertFalse(outbox.editPendingSession("c", edit::applyTo))
     }
 
+    @Test fun `two sessions with the same person do not read alike in the list`() {
+        val asha = listOf(QParticipant(artisanId = "a1", name = "Asha"))
+        fun row(id: String, title: String) = serverRow(QSession(id = id, title = title, sessionDate = "2026-12-31", participants = asha))
+        val bagru = row("s1", "Interview_2026-12-31_Bagru_Asha")
+        val bhuj = row("s2", "Interview_2026-12-31_Bhuj_Asha")
+        assertEquals(listOf("Interview_2026-12-31_Bagru_Asha", "Interview_2026-12-31_Bhuj_Asha"), listOf(bagru.heading, bhuj.heading))
+        assertEquals("the person stands below", "Asha", bagru.beneath)
+        assertEquals("without a title the person stands first, and only once", listOf("Asha", null), row("s3", "").let { listOf(it.heading, it.beneath) })
+        assertNull(serverRow(QSession(id = "s4", title = "Interview_2026-12-31")).beneath)
+    }
+
     @QFeature("B26")
     @Test fun `the CSV keeps the name the server gave it`() {
         assertEquals("FieldRepository_Artisan_Record.csv", QuestionnaireExport.dispositionFileName("""attachment; filename="FieldRepository_Artisan_Record.csv""""))

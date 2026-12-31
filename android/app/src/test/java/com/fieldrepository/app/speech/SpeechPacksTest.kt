@@ -28,10 +28,13 @@ class SpeechPacksTest {
 
     @Test
     fun aPackWritesFirstUnlessThePersonOrTheTableSaysOnlyWithoutInternet() {
-        assertEquals(SpeechPackPlace.ABSENT, speechPackPlace(answers = false, online = false, phoneFirst = true))
-        assertEquals(SpeechPackPlace.FIRST, speechPackPlace(answers = true, online = true, phoneFirst = true))
-        assertEquals(SpeechPackPlace.LAST, speechPackPlace(answers = true, online = true, phoneFirst = false))
-        assertEquals(SpeechPackPlace.FIRST, speechPackPlace(answers = true, online = false, phoneFirst = false))
+        assertEquals(SpeechPackPlace.ABSENT, speechPackPlace(answers = false, online = false, phoneFirst = true, stopped = false))
+        assertEquals(SpeechPackPlace.FIRST, speechPackPlace(answers = true, online = true, phoneFirst = true, stopped = false))
+        assertEquals(SpeechPackPlace.LAST, speechPackPlace(answers = true, online = true, phoneFirst = false, stopped = false))
+        assertEquals(SpeechPackPlace.FIRST, speechPackPlace(answers = true, online = false, phoneFirst = false, stopped = false))
+        listOf(true, false).forEach { online ->
+            assertEquals(SpeechPackPlace.LAST, speechPackPlace(answers = true, online = online, phoneFirst = true, stopped = true))
+        }
     }
 
     @Test

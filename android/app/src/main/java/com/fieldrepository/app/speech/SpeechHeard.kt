@@ -95,7 +95,9 @@ private const val FEWEST_WORDS = 5
 
 private const val AFTER_THE_LAST_WORD_SECONDS = 1.0
 
-private const val UNWRITTEN_END_SECONDS = 0.8
+private const val UNWRITTEN_END_BLOCKS = 8
+
+private const val BROKEN_END_BLOCKS = 5
 
 private fun levels(sound: List<FloatArray>): List<Pair<Double, Double>> {
     var end = 0.0
@@ -115,7 +117,10 @@ internal fun endUnwritten(sound: List<FloatArray>, words: List<SpokenWord>): Boo
     val blocks = levels(sound)
     val loud = loudFrom(blocks, words) ?: return false
     val blockSeconds = blocks.first().first
-    return blocks.count { (at, level) -> at - blockSeconds >= end && level >= loud } * blockSeconds >= UNWRITTEN_END_SECONDS
+    val after = blocks.filterIndexed { index, _ -> index * blockSeconds >= end - 1e-9 }.map { (_, level) -> level >= loud }
+    val heard = after.count { it }
+    val broken = after.lastIndexOf(true) - after.indexOf(true) + 1 > heard
+    return heard >= UNWRITTEN_END_BLOCKS || heard >= BROKEN_END_BLOCKS && broken
 }
 
 internal fun littleWritten(sound: List<FloatArray>, words: List<SpokenWord>): Boolean {

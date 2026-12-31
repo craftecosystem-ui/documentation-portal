@@ -424,7 +424,8 @@ internal fun LocationFieldsSection(
     heading: String = ARTISAN_LOCATION_HEADING,
     withoutLocation: String = "Add a location below — the address saves with it.",
     inherit: InheritedPlace? = null,
-    stated: StatedPlaceState = remember { StatedPlaceState() }
+    stated: StatedPlaceState = remember { StatedPlaceState() },
+    byPhone: (() -> Unit) -> Unit = { it() }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -519,7 +520,7 @@ internal fun LocationFieldsSection(
         if (touched.isEmpty()) return write
         applied = applied.crediting(touched, next.geocodable())
         pincodeProblemShown = false
-        setPlace(next, chosen = overwrite)
+        if (overwrite) setPlace(next) else byPhone { setPlace(next, chosen = false) }
         autofill = write
         return write
     }
@@ -980,7 +981,8 @@ internal fun LocationFieldsSection(
             description = "GPS, a pin, or typed coordinates.",
             collapsed = !expanded,
             onNeedsAttention = { if (it) expanded = true },
-            onMessage = onMessage
+            onMessage = onMessage,
+            byPhone = byPhone
         )
     }
 

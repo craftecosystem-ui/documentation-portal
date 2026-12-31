@@ -7,6 +7,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
 import java.time.Instant
+import java.util.TimeZone
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -100,6 +101,9 @@ class SpeechHeardTest {
         val whole = SpeechHeard.Words(text)
         assertEquals(whole, hear())
         assertEquals("A breath or a knock at the end is no speech.", whole, hear(seconds(1.5, 0.1f)))
+        assertEquals("An even hum of 0.7 seconds is no speech.", whole, hear(seconds(1.1, 0.001f), seconds(0.7, 0.1f)))
+        assertEquals("From 0.8 seconds on any sound counts.", missing, hear(seconds(1.1, 0.001f), seconds(0.8, 0.1f)))
+        assertEquals("Two short words count.", missing, hear(seconds(1.1, 0.001f), seconds(0.2, 0.1f), seconds(0.1, 0.001f), seconds(0.4, 0.1f)))
         assertEquals("A quiet room is no speech.", whole, hear(seconds(30.0, 0.04f)))
 
         val failed = SpeechReading(text, IllegalStateException("stopped"), words)
@@ -113,8 +117,29 @@ class SpeechHeardTest {
     }
 
     @Test
-    fun threeSentencesWhoseEndTheSpeechPackLeftOutAreSaidToBeIncomplete() {
+    fun fourSentencesWhoseEndTheSpeechPackLeftOutAreSaidToBeIncomplete() {
         val stopped = listOf(
+            "hindi, four words" to Pair(
+                "0.76-1.0 1.28-1.84 1.84-2.0 2.0-2.2 3.88-4.32 4.56-5.12 5.12-5.16",
+                """
+                62 84 101 50 84 110 138 126 129 101 133 122 149 80 106 98 69 81 131 141 46 65 134 98 72 79 121 148
+                122 65 94 133 89 120 99 125 116 163 110 112 129 72 59 71 96 183 169 62 99 130 105 129 103 114 54 123
+                101 101 169 97 96 52 88 88 69 110
+                """,
+            ),
+            "bengali, only an even hum" to Pair(
+                "0.76-1.6 1.6-1.8 2.08-2.12 2.4-2.88 2.88-3.52 3.52-3.56 3.84-4.48 4.48-5.2 5.2-5.56 5.84-5.88 6.16-6.2 6.48-6.52 7.32-7.8 7.8-8.52 8.52-9.12 9.12-9.48 9.76-9.8 10.24-10.28 10.72-11.52 11.52-12.04 12.32-12.36 12.96-13.0 13.44-13.48 13.92-14.08 14.08-14.56 14.56-15.2 15.2-15.88 16.48-16.52 16.96-17.32",
+                """
+                272 278 285 286 295 356 349 290 358 321 295 362 308 295 321 308 343 293 303 276 320 299 284 286 396
+                317 282 309 292 310 328 400 290 305 316 338 338 323 301 333 285 340 296 301 331 280 371 293 391 290
+                307 294 354 286 275 334 294 295 355 299 328 307 318 315 319 318 316 312 310 315 356 347 316 461 398
+                459 318 384 407 305 384 369 321 307 335 300 458 323 313 371 362 367 357 316 456 423 372 308 299 305
+                306 319 453 360 378 313 332 326 327 337 323 328 307 338 315 349 342 335 303 336 313 317 333 386 314
+                304 294 293 309 385 412 283 440 392 346 274 277 285 326 273 315 441 321 293 310 319 328 331 323 314
+                293 305 305 298 292 328 331 314 270 269 272 274 280 276 312 344 279 355 318 310 279 282 269 245 238
+                238 265 302 304 311 319 325 321 316 317 327 333 312
+                """,
+            ),
             "hindi" to Pair(
                 "0.32-0.36 0.64-1.04 1.04-1.2 1.2-1.52 1.52-1.68 1.68-1.84 1.84-2.32 2.32-2.48 2.48-2.64 2.64-3.12 3.12-3.44 3.44-3.6 3.6-3.64 3.92-4.24 4.24-4.56 4.56-4.72 4.72-5.04 5.04-5.28",
                 """
@@ -163,7 +188,7 @@ class SpeechHeardTest {
             val heard = levels.trim().split(Regex("\\s+")).map { level -> FloatArray(SPEECH_SAMPLE_RATE / 10) { level.toFloat() / 10_000 } }
             assertEquals(
                 language,
-                SpeechHeard.Words("शब्द", SpeechDoubt.LITTLE_WRITTEN),
+                SpeechHeard.Words("शब्द", SpeechDoubt.LITTLE_WRITTEN.takeUnless { "hum" in language }),
                 speechHeard(heard, SpeechReading("शब्द", words = words)) { error("The text was read again.") },
             )
         }
@@ -270,6 +295,24 @@ class SpeechHeardTest {
         folder.settle(cut)
         assertEquals(listOf(false, false), folder.recordings("asha").map { speechKeptFacts(it).cutOff })
         assertEquals(listOf(5L, 31L), folder.recordings("asha").map { speechKeptFacts(it).seconds })
+    }
+
+    @Test
+    fun theQuestionBeforeDeletingNamesTheRecordingInIndianTimeWhateverThePhoneIsSetTo() {
+        val recording = SpeechKeptFacts("mr-IN", Instant.parse("2026-12-30T23:52:00Z"), 31L, cutOff = false)
+        val phone = TimeZone.getDefault()
+        try {
+            listOf("UTC", "Asia/Kolkata", "America/New_York").forEach { zone ->
+                TimeZone.setDefault(TimeZone.getTimeZone(zone))
+                assertEquals(
+                    "The dictation of 31 Dec 2026, 05:22, 31 seconds long, goes from this phone. It cannot be brought back.",
+                    speechDeleteQuestion(recording),
+                )
+                assertTrue(zone, "2026-12-31_0522" in speechRecordingName(recording.spokenAt))
+            }
+        } finally {
+            TimeZone.setDefault(phone)
+        }
     }
 
     @Test

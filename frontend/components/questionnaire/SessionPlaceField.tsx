@@ -9,7 +9,7 @@ import type { SessionLocation } from "@/lib/questionnaire/api";
 import { qs } from "@/lib/questionnaire/qs";
 import { workshopAddress, type PortalWorkshop } from "@/lib/questionnairePortal";
 
-const PLACE_MAX = 200;
+export const PLACE_MAX = 200;
 
 export function sessionLocationFromForm(form: FormData): SessionLocation | null {
   const read = locationFromForm(form);
@@ -46,6 +46,22 @@ export function placeFromLocation(place: string, location: Pick<SessionLocation,
   return [location.village, location.district, location.state].filter((part) => part && String(part).trim()).slice(0, 2).join(", ").slice(0, PLACE_MAX);
 }
 
+export function placeWithAddress(place: string, address: AddressHere | null): string {
+  const typed = place.trim();
+  if (!address) return typed;
+  const named = new Set(typed.split(",").map((part) => part.trim().toLowerCase()));
+  const added = [address.village, address.district, address.state, address.pincode]
+    .flatMap((part) => part.split(","))
+    .map((part) => part.trim())
+    .filter((part) => {
+      const key = part.toLowerCase();
+      if (!part || named.has(key)) return false;
+      named.add(key);
+      return true;
+    });
+  return [typed, ...added].filter(Boolean).join(", ");
+}
+
 export function locationChanged(before: SessionLocation | null, after: SessionLocation | null): boolean {
   if (!before || !after) return before !== after;
   const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
@@ -62,7 +78,9 @@ export function SessionPlaceField({
   onDirty,
   provenance = null,
   workshop = null,
-  onAddress
+  onAddress,
+  onTaken,
+  placeByHand = false
 }: {
   id: string;
   place: string;
@@ -74,6 +92,8 @@ export function SessionPlaceField({
   provenance?: string | null;
   workshop?: PortalWorkshop | null;
   onAddress?: (here: AddressHere) => void;
+  onTaken?: () => void;
+  placeByHand?: boolean;
 }) {
   return (
     <div className="grid min-w-0 gap-3" data-session-place>
@@ -103,10 +123,26 @@ export function SessionPlaceField({
         required={false}
         subjectLabel="this session"
         onDirty={onDirty}
+        holdAddress={placeByHand}
+        withoutCoordinates={editing ? qs("addressSavedWithPlace") : undefined}
         addressNote={(here, take) => (
           <>
             {onAddress ? <AddressWatch here={here} onAddress={onAddress} /> : null}
-            {workshop ? <AddressMismatch here={here} workshop={workshop} onTake={take} /> : null}
+            {workshop ? (
+              <AddressMismatch
+                here={here}
+                workshop={workshop}
+                onTake={(theirs) => {
+                  take(theirs);
+                  onTaken?.();
+                }}
+              />
+            ) : null}
+            {workshop && here.fromWorkshop && here.measured ? (
+              <p className="text-sm text-ink-700" data-address-and-point>
+                {qs("addressAndPoint")}
+              </p>
+            ) : null}
           </>
         )}
         {...workshopAddress(workshop)}

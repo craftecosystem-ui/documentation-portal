@@ -358,6 +358,7 @@ fun InboxScreen(
                     run(row) {
                         val response = v2.api.deleteSession(row.sessionId!!)
                         if (!response.isSuccessful) throw retrofit2.HttpException(response)
+                        v2.forgetSession(row.sessionId)
                     }
                 }
             ),

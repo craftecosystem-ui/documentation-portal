@@ -30,24 +30,38 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.fieldrepository.app.data.Naming
+import com.fieldrepository.app.speech.portal.SPEECH_SETTINGS
 import com.fieldrepository.app.ui.AudioPlayer
 import com.fieldrepository.app.ui.Text
 import com.fieldrepository.app.ui.field
 import kotlinx.coroutines.delay
 import java.io.File
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-internal fun speechCutOffSentence(seconds: Long): String = when {
-    seconds < 60 -> "A dictation of $seconds seconds was not finished."
-    else -> "A dictation of ${seconds / 60} min ${seconds % 60} s was not finished."
+private const val SECOND_TAP_MILLIS = 700L
+
+private val SPOKEN_AT = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.ENGLISH)
+
+private fun speechLength(seconds: Long): String = when {
+    seconds == 1L -> "1 second"
+    seconds < 60 -> "$seconds seconds"
+    else -> "${seconds / 60} min ${seconds % 60} s"
 }
+
+internal fun speechCutOffSentence(seconds: Long): String = "A dictation of ${speechLength(seconds)} was not finished."
+
+internal fun speechDeleteQuestion(recording: SpeechKeptFacts): String =
+    "The dictation of ${SPOKEN_AT.format(recording.spokenAt.atOffset(Naming.IST))}, ${speechLength(recording.seconds)} long, goes from this phone. It cannot be brought back."
 
 internal fun speechWrittenDownSentence(heard: SpeechHeard?, language: String?): String = when {
     heard is SpeechHeard.Words ->
         (if (heard.doubt == SpeechDoubt.ENGINE_STOPPED) "${heard.doubt.sentence} " else "") +
             "Some words may be wrong or missing. Copy the text into the field it belongs to; its first part may already be there."
     heard != null -> "Nothing was understood. The recording stays on this phone until you delete it."
-    language == null -> "No speech pack is on this phone. Download one in Settings under Offline dictation, then try again."
-    else -> "The speech pack for $language is not on this phone. Download it in Settings under Offline dictation, then try again."
+    language == null -> "No speech pack is on this phone. Download one in $SPEECH_SETTINGS, then try again."
+    else -> "The speech pack for $language is not on this phone. Download it in $SPEECH_SETTINGS, then try again."
 }
 
 @Composable
@@ -99,6 +113,33 @@ internal fun WriteDownButton(account: String, recording: File, name: String, onE
 }
 
 @Composable
+internal fun DeleteRecording(recording: File, onDelete: (File) -> Unit, button: @Composable (ask: () -> Unit) -> Unit) {
+    var asking by remember(recording) { mutableStateOf<SpeechKeptFacts?>(null) }
+    button { asking = speechKeptFacts(recording) }
+    val asked = asking ?: return
+    var ready by remember(asked) { mutableStateOf(false) }
+    LaunchedEffect(asked) {
+        delay(SECOND_TAP_MILLIS)
+        ready = true
+    }
+    AlertDialog(
+        onDismissRequest = { if (ready) asking = null },
+        title = { Text("Delete this recording?") },
+        text = { Text(speechDeleteQuestion(asked)) },
+        confirmButton = {
+            TextButton(
+                enabled = ready,
+                onClick = {
+                    asking = null
+                    onDelete(recording)
+                },
+            ) { Text("Delete it", color = if (ready) MaterialTheme.colorScheme.error else MaterialTheme.field.muted) }
+        },
+        dismissButton = { TextButton(onClick = { asking = null }) { Text("Keep it") } },
+    )
+}
+
+@Composable
 private fun WriteDownDialog(account: String, recording: File, onEnded: () -> Unit = {}, onClosed: () -> Unit) {
     val context = LocalContext.current.applicationContext
     var partial by remember { mutableStateOf("") }
@@ -130,13 +171,14 @@ private fun WriteDownDialog(account: String, recording: File, onEnded: () -> Uni
                 SelectionContainer { Text(words ?: partial, style = MaterialTheme.typography.bodyLarge) }
                 if (ended) {
                     AudioPlayer(Uri.fromFile(recording), Modifier)
-                    TextButton(
-                        onClick = {
+                    DeleteRecording(
+                        recording,
+                        onDelete = {
                             onClosed()
                             onEnded()
-                            SpeechKept.delete(context, account, recording)
+                            SpeechKept.delete(context, account, it)
                         },
-                    ) { Text("Delete recording", color = MaterialTheme.colorScheme.error) }
+                    ) { ask -> TextButton(onClick = ask) { Text("Delete recording", color = MaterialTheme.colorScheme.error) } }
                 }
             }
         },

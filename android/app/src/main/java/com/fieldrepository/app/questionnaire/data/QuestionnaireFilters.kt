@@ -190,9 +190,11 @@ object RecordingSort {
     fun of(value: String?): String = if (value == RECORDED) RECORDED else ADDED
 
     fun sorted(rows: List<QRecording>, sort: String): List<QRecording> = rows.sortedWith(
-        if (of(sort) == RECORDED) compareByDescending<QRecording> { it.capturedAt ?: "" }.thenByDescending { it.id }
-        else compareByDescending<QRecording> { it.createdAt ?: it.capturedAt ?: "" }.thenByDescending { it.id }
+        compareByDescending<QRecording> { key(it, sort) }.thenByDescending { it.id }
     )
+
+    fun key(row: QRecording, sort: String): String =
+        (if (of(sort) == RECORDED) row.capturedAt else row.createdAt ?: row.capturedAt).orEmpty()
 }
 
 class FilterStore(private val prefs: SharedPreferences, private val owner: () -> String?) {
@@ -253,16 +255,75 @@ class OfflineRows(private val dir: File, private val owner: () -> String?, priva
         }
     }
 
-    fun sessions(filters: QuestionnaireFilters): List<QSession> = read().sessions.filter(filters::matches)
-        .sortedWith(compareByDescending<QSession> { it.sessionDate ?: "" }.thenByDescending { it.id })
+    fun sessions(filters: QuestionnaireFilters): List<QSession> = newestFirst(read().sessions.filter(filters::matches))
 
     fun recordings(filters: QuestionnaireFilters, sort: String = RecordingSort.ADDED): List<QRecording> =
         RecordingSort.sorted(read().recordings.filter(filters::matches), sort)
+
+    fun session(id: String): QSession? = read().sessions.firstOrNull { it.id == id }
+
+    fun sessionIds(): Set<String> = read().sessions.map { it.id }.toSet()
+
+    fun recordingIds(): Set<String> = read().recordings.map { it.id }.toSet()
+
+    fun joinSessions(stored: List<QSession>, filters: QuestionnaireFilters, first: Boolean): List<QSession> =
+        newestFirst(join(stored, read().sessions, first, { it.id }, { it.version }, filters::matches))
+
+    fun joinRecordings(stored: List<QRecording>, filters: QuestionnaireFilters, sort: String, first: Boolean): List<QRecording> =
+        RecordingSort.sorted(join(stored, read().recordings, first, { it.id }, { it.version }, filters::matches), sort)
+
+    fun dropGoneSessions(live: List<QSession>, whole: Boolean, known: Set<String>) {
+        val there = live.map { it.id }.toSet()
+        val last = live.lastOrNull()?.sessionDate.orEmpty()
+        dropSessions { it.id in known && it.id !in there && (whole || it.sessionDate.orEmpty() > last) }
+    }
+
+    fun dropGoneRecordings(live: List<QRecording>, sort: String, whole: Boolean, known: Set<String>) {
+        val there = live.map { it.id }.toSet()
+        val last = live.lastOrNull()?.let { RecordingSort.key(it, sort) }.orEmpty()
+        dropRecordings { it.id in known && it.id !in there && (whole || RecordingSort.key(it, sort) > last) }
+    }
+
+    fun dropSession(id: String) {
+        dropSessions { it.id == id }
+        dropRecordings { it.sessionId == id }
+    }
+
+    fun dropRecording(id: String) = dropRecordings { it.id == id }
+
+    private fun dropSessions(gone: (QSession) -> Boolean) = synchronized(lock) {
+        val k = read()
+        if (k.sessions.any(gone)) write(k.copy(sessions = k.sessions.filterNot(gone)))
+    }
+
+    private fun dropRecordings(gone: (QRecording) -> Boolean) = synchronized(lock) {
+        val k = read()
+        if (k.recordings.any(gone)) write(k.copy(recordings = k.recordings.filterNot(gone)))
+    }
 
     companion object {
         fun <T> mergeById(fresh: List<T>, kept: List<T>, id: (T) -> String): List<T> {
             val ids = fresh.map(id).toSet()
             return fresh + kept.filter { id(it) !in ids }
+        }
+
+        private fun newestFirst(rows: List<QSession>): List<QSession> =
+            rows.sortedWith(compareByDescending<QSession> { it.sessionDate ?: "" }.thenByDescending { it.startedAt ?: "" }.thenByDescending { it.id })
+
+        fun <T> join(stored: List<T>, kept: List<T>, first: Boolean, id: (T) -> String, version: (T) -> Int, matches: (T) -> Boolean): List<T> {
+            val byId = kept.associateBy(id)
+            val shown = stored.mapNotNull { old ->
+                val own = byId[id(old)]
+                when {
+                    own == null || version(own) < version(old) -> old
+                    matches(own) -> own
+                    version(own) == version(old) -> old
+                    else -> null
+                }
+            }
+            if (!first) return shown
+            val ids = stored.map(id).toSet()
+            return shown + kept.filter { id(it) !in ids && matches(it) }
         }
     }
 }

@@ -81,10 +81,12 @@ private fun KeptRecordings(kept: List<File>) {
                 AudioPlayer(Uri.fromFile(recording), Modifier)
                 WriteDownButton(account, recording, name)
                 SaveRecording(recording, name)
-                OutlinedButton(
-                    onClick = { SpeechKept.delete(context, account, recording) },
-                    modifier = Modifier.semantics { contentDescription = "Delete $name" },
-                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                DeleteRecording(recording, onDelete = { SpeechKept.delete(context, account, it) }) { ask ->
+                    OutlinedButton(
+                        onClick = ask,
+                        modifier = Modifier.semantics { contentDescription = "Delete $name" },
+                    ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }
             }
         }
     }

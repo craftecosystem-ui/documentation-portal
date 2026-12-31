@@ -90,6 +90,11 @@ class SpeechSession internal constructor(
 
     private var reachedTheLimit = false
 
+    @Volatile private var asked = false
+
+    internal var endedUnasked by mutableIntStateOf(0)
+        private set
+
     internal var handed by mutableIntStateOf(0)
         private set
 
@@ -124,6 +129,7 @@ class SpeechSession internal constructor(
             return
         }
         current = this
+        asked = false
         val (language, pack) = installed
         val running = account?.let { SpeechKept.begin(context, it, tag) }
         tape = running
@@ -153,6 +159,7 @@ class SpeechSession internal constructor(
             }
             when (heard) {
                 is SpeechHeard.Words -> {
+                    if (heard.doubt == null) SpeechShelf.answered(tag)
                     onEnd()
                     if (heard.doubt != null) unheard = SpeechUnheard(recording, engineStopped = false, toCheck = heard.text, doubt = heard.doubt)
                     if (reachedTheLimit) onProblem(SPEECH_LONGEST_REACHED)
@@ -172,7 +179,10 @@ class SpeechSession internal constructor(
         }
     }
 
-    fun stop() = recorder.requestStop()
+    fun stop() {
+        asked = true
+        recorder.requestStop()
+    }
 
     fun cancel() {
         val ending = job
@@ -198,8 +208,7 @@ class SpeechSession internal constructor(
         unheard = null
     }
 
-    fun deleteUnheard() {
-        val recording = unheard?.recording
+    fun deleteUnheard(recording: File? = unheard?.recording) {
         if (account != null && recording != null) SpeechKept.delete(context, account, recording)
         unheard = null
     }
@@ -228,7 +237,10 @@ class SpeechSession internal constructor(
             } finally {
                 secondsLeft = null
                 val _ = blocks.close()
-                if (isActive) recorder.close()
+                if (isActive) {
+                    recorder.close()
+                    if (!asked) endedUnasked += 1
+                }
             }
             withContext(Dispatchers.Main) { onWriting() }
         }
@@ -380,7 +392,9 @@ fun rememberSpeechSession(): SpeechSession {
     LaunchedEffect(Unit) { SpeechShelf.look(context) }
     val view = LocalView.current
     val ending = session.secondsLeft != null
+    val ended = session.endedUnasked
     LaunchedEffect(ending) { if (ending) { val _ = view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) } }
+    LaunchedEffect(ended) { if (ended > 0) { val _ = view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) } }
     DisposableEffect(session) { onDispose { session.cancel() } }
     return session
 }

@@ -9,6 +9,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.fieldrepository.app.speech.portal.SPEECH_SETTINGS
 import com.fieldrepository.app.speech.portal.SaveRecording
 import com.fieldrepository.app.ui.AudioPlayer
 import com.fieldrepository.app.ui.Text
@@ -21,7 +22,7 @@ internal fun speechUnheardSentence(unheard: SpeechUnheard): String {
         else -> "Nothing was understood."
     }
     val recording = if (unheard.recording != null) {
-        "Your recording is kept on this phone, in Settings under Offline dictation, until you delete it."
+        "Your recording is kept on this phone, in $SPEECH_SETTINGS, until you delete it."
     } else {
         "This phone had no room to keep the recording."
     }
@@ -48,8 +49,8 @@ fun SpeechUnheardDialog(session: SpeechSession, onSpeakAgain: () -> Unit) {
                     AudioPlayer(Uri.fromFile(recording), Modifier)
                     session.account?.let { WriteDownButton(it, recording, "this dictation", onEnded = session::closeUnheard) }
                     SaveRecording(recording, speechRecordingName(speechKeptFacts(recording).spokenAt))
-                    TextButton(onClick = { session.deleteUnheard() }) {
-                        Text("Delete recording", color = MaterialTheme.colorScheme.error)
+                    DeleteRecording(recording, onDelete = { session.deleteUnheard(it) }) { ask ->
+                        TextButton(onClick = ask) { Text("Delete recording", color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }

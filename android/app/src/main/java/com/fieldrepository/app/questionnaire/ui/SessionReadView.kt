@@ -83,11 +83,11 @@ fun SessionReadView(
     StopTakesWhenClosed(detail?.recordings?.firstOrNull { it.id == openTake }?.mediaFileId)
     LaunchedEffect(sessionId, attempt) {
         failed = false
-        attempt { v2.api.session(sessionId) }.onSuccess { d ->
+        attempt { v2.session(sessionId) }.onSuccess { d ->
             detail = d
             instrument = d.questionnaire?.id?.let { loadInstrument(it) }
         }.onFailure { failed = true }
-        summary = attempt { v2.api.sessionSummary(sessionId) }.getOrNull()
+        summary = attempt { v2.reads.sessionRow(sessionId) }.getOrNull()
     }
 
     fun review(work: suspend () -> Unit, done: String) {

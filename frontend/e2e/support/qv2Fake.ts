@@ -189,6 +189,7 @@ export class QuestionnaireFake {
   role = ME.role;
   interviews: Record<string, Json> = {};
   sessions: Json[] = [session("s-1"), session("s-2", { title: "Interview_2026-10-21_Bagru_Second-Sitting", respondents: [] })];
+  extraWorkshops: Json[] = [];
   deleted: Json[] = [session("s-gone", { title: "Interview_2026-10-20_Bagru_Deleted", deletedAt: "2026-10-21T10:00:00Z" })];
   answers: Json[] = [
     { id: "ans-1", version: 1, text: "Wooden blocks", origin: "TYPED", attribution: "INDIVIDUAL", pinned: false, sourceRecordingId: null, artisanId: "a1", respondentId: null, questionLineageId: "l1", actorId: OTHER.id, note: null, status: "PENDING" }
@@ -268,7 +269,10 @@ export class QuestionnaireFake {
         }
       };
     if (!this.v2 && path.startsWith("/questionnaire/")) return { status: 404, json: { detail: { code: "NOT_FOUND", message: "Not found." } } };
-    if (path === "/workshops" && method === "GET") return { status: 200, json: { items: [WORKSHOP], total: 1, page: 1, pageSize: 100, pages: 1 } };
+    if (path === "/workshops" && method === "GET") {
+      const items = [WORKSHOP, ...this.extraWorkshops];
+      return { status: 200, json: { items, total: items.length, page: 1, pageSize: 100, pages: 1 } };
+    }
     if (path === "/questionnaires" && method === "GET") {
       const scope = query.get("scope");
       const all = [...this.forms, ...this.createdForms];

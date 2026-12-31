@@ -158,58 +158,81 @@ data class StartForm(
     val placeFromWorkshop: String = "",
     val addressFromWorkshop: StatedPlace = StatedPlace(),
     val addressKept: AddressMismatch? = null,
-    val placeByHand: Boolean = false
+    val placeByHand: Boolean = false,
+    val addressSetBy: SetBy? = null,
+    val pointSetBy: SetBy? = null
 ) {
     val canStart: Boolean get() = questionnaireId.isNotBlank() && date != null && (artisanIds.isNotEmpty() || guests.any { it.input().name != null || it.kind == RespondentKind.SELF.wire })
 
     val subjectIds: List<String> get() = artisanIds + guests.map { it.localId }
 
-    fun withWorkshop(w: QWorkshopOption?, device: StatedPlace? = null): StartForm {
-        val now = location?.stated() ?: statedPlace
-        val address = addressAfterWorkshop(now, addressFromWorkshop, w, device)
-        val taken = StatedPlace(state = w?.state?.trim().orEmpty(), district = w?.district?.trim().orEmpty())
-            .takeIf { !it.isEmpty && it.state == address.state && it.district == address.district } ?: StatedPlace()
-        return copy(
-            workshopId = w?.id.orEmpty(),
-            placeByHand = placeByHand && place.isNotBlank(),
-            location = location?.withAddress(address),
-            statedPlace = if (location == null) address else if (statedPlace == addressFromWorkshop) taken else statedPlace,
-            addressFromWorkshop = taken
+    private val address: StatedPlace get() = location?.stated() ?: statedPlace
+
+    val whereByHand: Boolean get() =
+        (!address.isEmpty && (addressSetBy ?: SetBy.HAND) == SetBy.HAND) || (location != null && (pointSetBy ?: SetBy.HAND) == SetBy.HAND)
+
+    val measuredBesideWorkshopAddress: Boolean get() =
+        addressSetBy == SetBy.WORKSHOP && !address.isEmpty && location != null && pointSetBy == SetBy.PHONE
+
+    fun withWorkshop(w: QWorkshopOption?): StartForm {
+        val theirs = w.address()
+        val next = copy(workshopId = w?.id.orEmpty(), placeByHand = placeByHand && place.isNotBlank())
+        if (whereByHand || placeHoldsAddress || (theirs.isEmpty && addressSetBy == SetBy.PHONE)) {
+            val same = theirs.state == address.state && theirs.district == address.district
+            return next.copy(
+                addressFromWorkshop = if (same) theirs else StatedPlace(),
+                addressSetBy = if (!same && addressSetBy == SetBy.WORKSHOP) SetBy.HAND else addressSetBy
+            ).withTownOf(w)
+        }
+        return next.copy(
+            location = location?.withAddress(theirs), statedPlace = theirs,
+            addressFromWorkshop = theirs, addressSetBy = SetBy.WORKSHOP
         ).withTownOf(w)
     }
 
+    private val placeIsOwn: Boolean get() = placeByHand || (place.isNotBlank() && place != placeFromWorkshop)
+
+    private val placeHoldsAddress: Boolean get() =
+        placeIsOwn && place.isNotBlank() && (address.state.isNotBlank() || address.district.isNotBlank())
+
     fun withTownOf(workshop: QWorkshopOption?): StartForm {
         val town = workshop?.place.orEmpty()
-        val own = placeByHand || (place.isNotBlank() && place != placeFromWorkshop)
-        return copy(place = if (own) place else if (elsewhereThan(workshop)) "" else town, placeFromWorkshop = town)
+        return copy(place = if (placeIsOwn) place else if (elsewhereThan(workshop)) "" else town, placeFromWorkshop = town)
     }
 
     fun withWhere(where: SessionWhere, workshop: QWorkshopOption?): StartForm {
+        val moved = where.location?.latitude != location?.latitude || where.location?.longitude != location?.longitude
         val next = copy(
             place = where.place, location = where.location, statedPlace = where.statedPlace,
-            placeByHand = placeByHand || where.place != place
+            placeByHand = placeByHand || where.place != place,
+            pointSetBy = if (where.location == null) null else if (moved) where.setBy else pointSetBy
         )
-        return if (workshop == null) next else next.withTownOf(workshop)
+        val marked = when {
+            next.address == address -> next
+            where.setBy == SetBy.HAND || address.isEmpty -> next.copy(addressSetBy = where.setBy)
+            else -> next
+        }
+        return if (workshop == null) marked else marked.withTownOf(workshop)
     }
 
-    private fun elsewhereThan(workshop: QWorkshopOption?): Boolean = mismatchWith(workshop)?.differs == true
+    private fun elsewhereThan(workshop: QWorkshopOption?): Boolean = mismatchWith(workshop)?.differs == true || standsAlone(workshop)
+
+    private fun standsAlone(workshop: QWorkshopOption?): Boolean = !workshop.address().isEmpty &&
+        address.state.isBlank() && address.district.isBlank() && (address.village.isNotBlank() || address.pincode.isNotBlank())
 
     private fun mismatchWith(workshop: QWorkshopOption?): AddressMismatch? =
-        workshop?.let { AddressMismatch.between(location?.stated() ?: statedPlace, it) }
+        workshop?.let { AddressMismatch.between(address, it) }
 
     fun addressMismatch(workshop: QWorkshopOption?): AddressMismatch? =
         mismatchWith(workshop)?.takeIf { it.differs && it != addressKept }
 
-    fun withWorkshopAddress(workshop: QWorkshopOption): StartForm {
-        val theirs = StatedPlace(state = workshop.state?.trim().orEmpty(), district = workshop.district?.trim().orEmpty())
-        return copy(
-            statedPlace = theirs,
-            location = location?.withAddress(theirs)?.copy(subjectLatitude = null, subjectLongitude = null),
-            addressFromWorkshop = theirs,
-            addressKept = null,
-            placeByHand = placeByHand && place.isNotBlank()
-        ).withTownOf(workshop)
-    }
+    fun withWorkshopAddress(workshop: QWorkshopOption): StartForm = copy(
+        place = "", placeByHand = false,
+        location = location?.takeIf { pointSetBy == SetBy.PHONE }?.withAddress(workshop.address()),
+        pointSetBy = pointSetBy.takeIf { it == SetBy.PHONE },
+        statedPlace = workshop.address(), addressFromWorkshop = workshop.address(), addressSetBy = SetBy.WORKSHOP,
+        addressKept = null
+    ).withTownOf(workshop)
 
     val missing: String? get() = when {
         questionnaireId.isBlank() -> "start.missingForm"
@@ -231,8 +254,11 @@ data class StartForm(
             (if (repeats) emptyList() else listOf(district, state)) + statedPlace.pincode.trim()
         val named = typed.split(",").map { it.trim().lowercase() }.toMutableSet()
         val added = chosen.filter { it.isNotEmpty() && named.add(it.lowercase()) }
-        return (listOf(typed) + added).filter { it.isNotEmpty() }.joinToString(", ").take(SESSION_PLACE_MAX)
+        return (listOf(typed) + added).filter { it.isNotEmpty() }.joinToString(", ")
     }
+
+    fun startProblem(workshop: QWorkshopOption?): String? =
+        missing ?: "session.addressTooLong".takeIf { placeToSave(workshop).length > SESSION_PLACE_MAX }
 
     fun titlePreview(workshop: QWorkshopOption?, artisans: Map<String, QArtisanOption>, meName: String?): String = Naming.sessionTitle(
         Naming.SessionFields(
@@ -299,21 +325,8 @@ internal fun recordByOptions(): List<SelectOption> = listOf(
     SelectOption(RecordBy.QUESTION.wire, QuestionnaireCopy.t("recordByQuestion"))
 )
 
-private fun StatedPlace.withoutPins(): StatedPlace = copy(pinLat = "", pinLng = "")
-
-internal fun addressAfterWorkshop(now: StatedPlace, taken: StatedPlace, w: QWorkshopOption?, device: StatedPlace?): StatedPlace {
-    val state = w?.state?.trim().orEmpty()
-    val district = w?.district?.trim().orEmpty()
-    val offered = state.isNotEmpty() || district.isNotEmpty()
-    val fromDevice = device != null && !device.withoutPins().isEmpty && now.withoutPins() == device.withoutPins()
-    if (fromDevice && (offered || !taken.isEmpty)) {
-        return StatedPlace(state = state, district = district, pinLat = now.pinLat, pinLng = now.pinLng)
-    }
-    val ownDistrict = if (now.district == taken.district) "" else now.district
-    val ownState = if (ownDistrict.isEmpty() && now.state == taken.state) "" else now.state
-    val free = ownState.isBlank() && ownDistrict.isBlank()
-    return if (free) now.copy(state = state, district = district) else now.copy(state = ownState, district = ownDistrict)
-}
+private fun QWorkshopOption?.address(): StatedPlace =
+    StatedPlace(state = this?.state?.trim().orEmpty(), district = this?.district?.trim().orEmpty())
 
 internal fun QSessionLocation.addressLine(): String =
     listOf(village, district, state).mapNotNull { it?.trim()?.ifBlank { null } }.joinToString(", ").take(SESSION_PLACE_MAX)
@@ -322,7 +335,9 @@ internal fun QSessionLocation.withAddress(address: StatedPlace): QSessionLocatio
     state = address.state.ifBlank { null },
     district = address.district.ifBlank { null },
     village = address.village.ifBlank { null },
-    pincode = address.pincode.ifBlank { null }
+    pincode = address.pincode.ifBlank { null },
+    subjectLatitude = address.pinLat.toDoubleOrNull(),
+    subjectLongitude = address.pinLng.toDoubleOrNull()
 )
 
 internal fun placeFromWorkshop(form: StartForm, workshop: QWorkshopOption?): Boolean {
@@ -427,7 +442,6 @@ fun SessionStartSheet(
     val stored = remember { meId?.let { StartDraftFile(v2.filesDir, it, prefillArtisanIds, prefillFormId) } }
     var restored by remember { mutableStateOf(false) }
     var round by remember { mutableIntStateOf(0) }
-    var deviceAddress by remember { mutableStateOf<StatedPlace?>(null) }
     var bound by remember { mutableStateOf(emptySet<String>()) }
     var resolvedForm by remember { mutableStateOf<String?>(null) }
     val consent = remember { mutableStateMapOf<String, String?>() }
@@ -439,7 +453,7 @@ fun SessionStartSheet(
 
     LaunchedEffect(workshops, defaultWorkshopId) {
         if (workshopTouched || form.workshopId.isNotBlank()) return@LaunchedEffect
-        mostRecentRecordableWorkshop(workshops, defaultWorkshopId)?.let { form = form.withWorkshop(it, deviceAddress) }
+        mostRecentRecordableWorkshop(workshops, defaultWorkshopId)?.let { form = form.withWorkshop(it) }
     }
     LaunchedEffect(stored) {
         val file = stored ?: return@LaunchedEffect
@@ -451,13 +465,11 @@ fun SessionStartSheet(
             round++
         }
         snapshotFlow { Triple(form, registered, formTouched) }.collectLatest { (now, own, chosen) ->
-            val address = now.location?.stated()
-            if (deviceAddress == null && address != null && !address.isEmpty && address != now.addressFromWorkshop) deviceAddress = address
             delay(START_SAVE_DELAY_MS)
             val ownIds = own.map { it.first }
             val keep = now.copy(artisanIds = now.artisanIds.filterNot { it in ownIds })
             val place = workshops.firstOrNull { it.id == now.workshopId }?.place
-            if (restored || now.begun(prefillArtisanIds, LocalDate.now(Naming.IST), place, deviceAddress)) {
+            if (restored || now.begun(prefillArtisanIds, LocalDate.now(Naming.IST), place)) {
                 file.save(StoredStart(Instant.now().toString(), keep, chosen))
             }
         }
@@ -536,7 +548,7 @@ fun SessionStartSheet(
     var leaving by remember { mutableStateOf(false) }
 
     fun leave() {
-        if (restored || registered.isNotEmpty() || form.begun(prefillArtisanIds, LocalDate.now(Naming.IST), workshop?.place, deviceAddress)) leaving = true else dismiss()
+        if (restored || registered.isNotEmpty() || form.begun(prefillArtisanIds, LocalDate.now(Naming.IST), workshop?.place)) leaving = true else dismiss()
     }
 
     fun keepDraft() {
@@ -551,7 +563,6 @@ fun SessionStartSheet(
         registered = emptyList()
         formTouched = prefillFormId != null
         workshopTouched = false
-        deviceAddress = null
         val fresh = freshForm()
         form = mostRecentRecordableWorkshop(workshops, defaultWorkshopId)?.let { fresh.withWorkshop(it) } ?: fresh
         round++
@@ -594,7 +605,7 @@ fun SessionStartSheet(
                 searchable = true
             ) { id ->
                 workshopTouched = true
-                form = form.withWorkshop(workshops.firstOrNull { it.id == id }, deviceAddress)
+                form = form.withWorkshop(workshops.firstOrNull { it.id == id })
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SearchableSelectField(
@@ -722,6 +733,11 @@ fun SessionStartSheet(
                             onTake = { workshop?.let { form = form.withWorkshopAddress(it) } },
                             onKeep = { form = form.copy(addressKept = form.addressMismatch(workshop) ?: form.addressKept) }
                         )
+                        if (form.measuredBesideWorkshopAddress) Text(
+                            QuestionnaireCopy.s("start.addressAndPoint"),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.body,
+                            modifier = Modifier.padding(top = 8.dp).testTag("q-address-and-point")
+                        )
                     }
                     SearchableSelectField(
                         label = QuestionnaireCopy.s("start.language"),
@@ -751,8 +767,9 @@ fun SessionStartSheet(
                     ) { if (!inert) form = form.copy(recordBy = it) }
                     Text(QuestionnaireCopy.s("start.titlePreview"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.field.muted)
                     Text(form.titlePreview(workshop, byId, meName), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.field.body)
+                    val problem = form.startProblem(workshop)
                     ActionRow(Modifier.fillMaxWidth()) {
-                        Button(enabled = form.canStart && !starting && !consentLoading, onClick = {
+                        Button(enabled = form.canStart && problem == null && !starting && !consentLoading, onClick = {
                             if (inert) return@Button
                             starting = true
                             scope.launch {
@@ -765,7 +782,7 @@ fun SessionStartSheet(
                             }
                         }) { Text(QuestionnaireCopy.s("start.submit")) }
                     }
-                    form.missing?.let {
+                    problem?.let {
                         Text(QuestionnaireCopy.s(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted, modifier = Modifier.testTag("q-start-missing"))
                     }
                 }

@@ -140,7 +140,10 @@ data class SessionListRow(
     val total: Int = 0,
     val questionnaireId: String? = session?.questionnaire?.id,
     val workshopId: String? = null
-)
+) {
+    val heading: String get() = title.ifBlank { people }
+    val beneath: String? get() = people.takeIf { it.isNotBlank() && it != heading }
+}
 
 enum class SessionStatus { ALL, OPEN, FINISHED }
 
@@ -457,7 +460,7 @@ fun QuestionnaireHome(
     }
 
     suspend fun openServerId(sessionId: String) {
-        attempt { v2.api.sessionSummary(sessionId) }
+        attempt { v2.reads.sessionRow(sessionId) }
             .onSuccess { openServer(it) }
             .onFailure { if (it !is CancellationException) onError(QuestionnaireCopy.s("record.error")) }
     }
@@ -768,9 +771,10 @@ internal fun SessionRow(row: SessionListRow, onOpen: () -> Unit) {
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                row.people, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onBackground,
+                row.heading, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onBackground,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
             )
+            row.beneath?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.field.body, style = MaterialTheme.typography.bodyMedium) }
             if (row.meta.isNotBlank()) Text(row.meta, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.field.muted, style = MaterialTheme.typography.bodySmall)
         }
         SessionStatusTag(row.finished)
@@ -800,7 +804,8 @@ internal fun OpenTodayCard(
                 if (uploading > 0) Text(QuestionnaireCopy.takesUploading(uploading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.field.muted)
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(row.people, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(row.heading, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                row.beneath?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.field.body, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 listOfNotNull(row.crafts.joinToString(", ").ifBlank { null }, workshopName?.ifBlank { null }).joinToString(" · ").ifBlank { null }?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.field.body)
                 }

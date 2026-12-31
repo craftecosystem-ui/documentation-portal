@@ -8,7 +8,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { ConsentQuestion } from "@/components/questionnaire/ConsentQuestion";
 import { loadInstrumentQuestions } from "@/components/questionnaire/instrumentQuestions";
 import { PromptDialog } from "@/components/questionnaire/Prompts";
-import { addressMismatch, workshopTown, type AddressHere } from "@/components/questionnaire/AddressMismatch";
+import { addressMismatch, standsAlone, workshopTown, type AddressHere } from "@/components/questionnaire/AddressMismatch";
 import { placeFromLocation, SessionPlaceField, sessionLocationFromForm } from "@/components/questionnaire/SessionPlaceField";
 import { enqueueUnit, onSessionLanded, useSessionQueue } from "@/components/questionnaire/useSessionQueue";
 import { SearchInput } from "@/components/SearchInput";
@@ -282,6 +282,7 @@ export function SessionStartSheet({
   const [placeAuto, setPlaceAuto] = useState<string | null>(null);
   const placeAutoRef = useRef<string | null>(null);
   const placeByHand = useRef(false);
+  const [placeWritten, setPlaceWritten] = useState(false);
   const [addressHere, setAddressHere] = useState<AddressHere | null>(null);
   const [adding, setAdding] = useState<null | "artisan" | "guest">(null);
 
@@ -488,7 +489,7 @@ export function SessionStartSheet({
   const settling = slotsLoading || !settled;
 
   const workshop = workshops.find((w) => w.id === form.workshopId) ?? null;
-  const elsewhere = addressHere && addressMismatch(addressHere, workshop) ? addressHere : null;
+  const elsewhere = addressHere && (addressMismatch(addressHere, workshop) || standsAlone(addressHere, workshop)) ? addressHere : null;
   const autoPlace = elsewhere ? "" : workshopTown(workshop);
   const placeShown = form.place.trim() || placeFromLocation("", elsewhere);
   useEffect(() => {
@@ -777,11 +778,18 @@ export function SessionStartSheet({
           place={form.place}
           onPlace={(v) => {
             placeByHand.current = v.trim() !== "";
+            setPlaceWritten(v.trim() !== "");
             set("place", v);
           }}
           provenance={provenance.place ? qs("fromThisWorkshop") : null}
           workshop={workshop}
           onAddress={setAddressHere}
+          placeByHand={placeWritten}
+          onTaken={() => {
+            placeByHand.current = false;
+            setPlaceWritten(false);
+            set("place", workshopTown(workshop));
+          }}
         />
 
         <div className="grid gap-4 md:grid-cols-2">

@@ -22,7 +22,9 @@ class QuestionnaireTransport(
     private val createArtisanCall: suspend (idempotencyKey: String, bodyJson: String) -> String,
     private val v2SwitchedOff: suspend () -> Boolean = { false },
     private val formIdOf: suspend (String) -> String? = { it },
-    private val keepRow: suspend (QSession) -> Unit = {}
+    private val keepRow: suspend (QSession) -> Unit = {},
+    private val keepTake: suspend (QRecording) -> Unit = {},
+    private val changed: (String) -> Unit = {}
 ) : SessionTransport {
 
     private val storage = StorageHttp
@@ -44,15 +46,17 @@ class QuestionnaireTransport(
     override suspend fun createArtisan(idempotencyKey: String, bodyJson: String): String = call { createArtisanCall(idempotencyKey, bodyJson) }
     override suspend fun createSession(idempotencyKey: String, body: QSessionCreate): QSession {
         val formId = formIdOf(body.questionnaireId) ?: throw IOException("The form has not reached the server yet")
-        return call { api.createSession(idempotencyKey, body.copy(questionnaireId = formId)) }.also { keepRow(it) }
+        return call { api.createSession(idempotencyKey, body.copy(questionnaireId = formId)) }.also { keepRow(it); changed(it.id) }
     }
     override suspend fun addRespondents(idempotencyKey: String, sessionId: String, respondents: List<QRespondentInput>): List<QRespondent> =
-        call { api.addRespondents(idempotencyKey, sessionId, QRespondentsAdd(respondents)).respondents }
+        call { api.addRespondents(idempotencyKey, sessionId, QRespondentsAdd(respondents)).respondents }.also { changed(sessionId) }
     override suspend fun addParticipant(idempotencyKey: String, sessionId: String, artisanId: String) {
         keepRow(call { api.addParticipant(idempotencyKey, sessionId, QArtisanRef(artisanId)) })
+        changed(sessionId)
     }
     override suspend fun patchParticipant(sessionId: String, artisanId: String, patch: QParticipantPatch) {
         call { api.patchParticipant(sessionId, artisanId, patch) }
+        changed(sessionId)
     }
     override suspend fun uploadState(clientClipKey: String): QUploadState? = call {
         val response = api.uploadState(clientClipKey)
@@ -78,14 +82,18 @@ class QuestionnaireTransport(
     override suspend fun multipartComplete(objectKey: String, uploadId: String, parts: List<QPartDone>) {
         call { api.multipartComplete(QMultipartComplete(objectKey, uploadId, parts)) }
     }
-    override suspend fun complete(idempotencyKey: String, body: QCompleteRequest): QRecording = call { api.complete(idempotencyKey, body.wire()) }
-    override suspend fun putAnswers(body: QAnswersPut): QAnswersPutResponse = call { api.putAnswers(body.wire()).normalised() }
+    override suspend fun complete(idempotencyKey: String, body: QCompleteRequest): QRecording =
+        call { api.complete(idempotencyKey, body.wire()) }.also { take -> keepTake(take); take.sessionId?.let(changed) }
+    override suspend fun putAnswers(body: QAnswersPut): QAnswersPutResponse =
+        call { api.putAnswers(body.wire()).normalised() }.also { body.items.mapNotNull { it.sessionId }.distinct().forEach(changed) }
     override suspend fun finish(sessionId: String) {
         keepRow(call { api.finish(sessionId) })
+        changed(sessionId)
     }
     override suspend fun sessionRecordBy(sessionId: String): Pair<Int, String> = call { api.session(sessionId).let { it.version to it.recordBy } }
     override suspend fun patchSession(sessionId: String, body: QSessionPatch) {
         keepRow(call { api.patchSession(sessionId, body) })
+        changed(sessionId)
     }
 
     override suspend fun put(url: String, headers: Map<String, String>, file: File, offset: Long, length: Long, contentType: String): String {

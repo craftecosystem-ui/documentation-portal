@@ -79,13 +79,17 @@ object SpeechShelf {
 
     fun place(context: Context, tag: String, online: Boolean): SpeechPackPlace {
         val language = languages.firstOrNull { it.tag == tag } ?: return SpeechPackPlace.ABSENT
-        return speechPackPlace(serves(tag) && !hasRefused(tag), online, SpeechChoice.phoneFirst(context, language))
+        return speechPackPlace(serves(tag), online, SpeechChoice.phoneFirst(context, language), stopped = hasRefused(tag))
     }
 
     fun readyTags(): Set<String> = languages.map { it.tag }.filter { serves(it) }.toSet()
 
     internal fun refuse(tag: String) {
         refused[tag] = true
+    }
+
+    internal fun answered(tag: String) {
+        refused.remove(tag)
     }
 
     internal fun store(context: Context) = SpeechPackStore(File(context.applicationContext.noBackupFilesDir, "speech-packs"))

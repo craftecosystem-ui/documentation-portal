@@ -333,6 +333,12 @@ function CardNotice({
 
 type MapTarget = "subject" | "capture";
 
+type AddressNote = (here: { state: string; district: string; village: string; pincode: string; fromWorkshop: boolean; measured: boolean }, take: (address: { state: string; district: string }) => void) => React.ReactNode;
+
+function AddressNoteShown({ note, here, take }: { note: AddressNote; here: Parameters<AddressNote>[0]; take: Parameters<AddressNote>[1] }) {
+  return note(here, take);
+}
+
 export function LocationFields({
   initial,
   onDirty,
@@ -340,6 +346,8 @@ export function LocationFields({
   subjectLabel = "this record",
   statedPlace,
   prefillFrom,
+  holdAddress = false,
+  withoutCoordinates,
   addressNote
 }: {
   initial?: LocationInitialValues | null;
@@ -348,7 +356,9 @@ export function LocationFields({
   subjectLabel?: string;
   statedPlace?: string | null;
   prefillFrom?: StatedAddressSource | null;
-  addressNote?: (here: { state: string; district: string; village: string }, take: (address: { state: string; district: string }) => void) => React.ReactNode;
+  holdAddress?: boolean;
+  withoutCoordinates?: string;
+  addressNote?: AddressNote;
 }) {
   const mapRef = useRef<HTMLDivElement | null>(null);
   const mapInstance = useRef<maplibregl.Map | null>(null);
@@ -426,11 +436,35 @@ export function LocationFields({
   useEffect(() => {
     statedPrefillRef.current = statedPrefill;
   }, [statedPrefill]);
+  const [pointByHand, setPointByHand] = useState(initial !== undefined);
+  const addressByHandRef = useRef(initial !== undefined);
+  const pointByHandRef = useRef(pointByHand);
+  function markPoint(byHand: boolean) {
+    pointByHandRef.current = byHand;
+    setPointByHand(byHand);
+  }
+  function markAddress() {
+    addressByHandRef.current = true;
+  }
+  const standingRef = useRef({ address: false, region: false, point: false });
+  useEffect(() => {
+    standingRef.current = {
+      address: Boolean(stateName || district || village || pincode || subjectLatitude),
+      region: Boolean(stateName || district),
+      point: Boolean(latitude || longitude)
+    };
+  }, [stateName, district, village, pincode, subjectLatitude, latitude, longitude]);
   const prefillKey = prefillFrom?.key ?? null;
   useEffect(() => {
+    const standing = standingRef.current;
+    if (addressNote && ((addressByHandRef.current && standing.address) || (pointByHandRef.current && standing.point) || (holdAddress && standing.region))) {
+      setStatedPrefill(null);
+      return;
+    }
     const device = autofillRef.current?.mode === "passive" ? autofillRef.current.applied : [];
     const change = statedOnSourceChange(prefillFrom, statedNowRef.current, statedPrefillRef.current?.values ?? null, device);
     if (!change) return;
+    addressByHandRef.current = false;
     const next = change.values;
     setStateName(next.state);
     setDistrict(next.district);
@@ -452,6 +486,24 @@ export function LocationFields({
 
   function takeAddress(address: { state: string; district: string }) {
     const values: StatedAddress = { ...EMPTY_STATED, ...address };
+    lookup.current?.abort();
+    explicitPending.current = false;
+    pendingLookup.current = null;
+    addressByHandRef.current = false;
+    if (pointByHandRef.current) {
+      stopWatching();
+      setCaptureStatus("idle");
+      setCapturedMetres(null);
+      setCoarseFixMetres(null);
+      setLatitude("");
+      setLongitude("");
+      setAltitude("");
+      setAccuracy("");
+      setCapturedAt("");
+      setPlaceName("");
+      setAddress("");
+      markPoint(false);
+    }
     setStateName(values.state);
     setDistrict(values.district);
     setVillage(values.village);
@@ -476,7 +528,10 @@ export function LocationFields({
   const hasCoordinate = latitude.trim() !== "" && longitude.trim() !== "";
   const hasStatedAddress = Boolean(stateName || district || village || pincode || subjectLatitude);
   const addressTakenOver = required === false && prefillShown && !subjectLatitude;
-  const coordinateRequired = mandatory || (hasStatedAddress && !addressTakenOver);
+  const oneCoordinate = !hasCoordinate && (latitude.trim() !== "" || longitude.trim() !== "");
+  const addressAlone = Boolean(withoutCoordinates) && hasStatedAddress && !hasCoordinate && !oneCoordinate;
+  const coordinateRequired =
+    mandatory || (withoutCoordinates ? oneCoordinate : hasStatedAddress && !addressTakenOver);
 
   const districtOptions = useMemo(() => {
     const served = (stateName && reference?.districts?.byState?.[stateName]) || [];
@@ -555,6 +610,7 @@ export function LocationFields({
 
   function undoAutofill() {
     if (!autofill) return;
+    markAddress();
     setStateName(autofill.previous.state);
     setDistrict(autofill.previous.district);
     setPincode(autofill.previous.pincode);
@@ -694,6 +750,7 @@ export function LocationFields({
   }
 
   function placeSubjectPin(lat: string, lng: string) {
+    markAddress();
     setSubjectLatitude(lat);
     setSubjectLongitude(lng);
     offerSuggestion(lat, lng, null, { autoApply: true });
@@ -704,6 +761,7 @@ export function LocationFields({
     stopWatching();
     setCaptureStatus("idle");
     setCapturedMetres(null);
+    markPoint(true);
     setLatitude(lat);
     setLongitude(lng);
     setAccuracy("");
@@ -778,6 +836,7 @@ export function LocationFields({
     const lng = position.coords.longitude.toFixed(7);
     const metres = position.coords.accuracy;
     bestMetres.current = metres;
+    markPoint(false);
     setLatitude(lat);
     setLongitude(lng);
     setAltitude(position.coords.altitude == null ? "" : position.coords.altitude.toFixed(2));
@@ -886,6 +945,7 @@ export function LocationFields({
   }, [coordinateRequired, hasCoordinate, captureRefused, hasStatedAddress]);
 
   function editCoordinate(setter: (next: string) => void, next: string) {
+    markPoint(true);
     stopWatching();
     if (captureStatus === "locating") setCaptureStatus("idle");
     setter(next);
@@ -893,6 +953,7 @@ export function LocationFields({
 
   function acceptSuggestion() {
     if (!suggestion) return;
+    markAddress();
     setStateName(suggestion.state);
     setDistrict(suggestion.district);
     setPincode(suggestion.pincode);
@@ -1029,6 +1090,7 @@ export function LocationFields({
               required={stateRequired}
               onInvalid={() => setAddressProblemShown(true)}
               onChange={(event) => {
+                markAddress();
                 setStateName(event.target.value);
                 setDistrict("");
                 setAddressProblemShown(false);
@@ -1054,6 +1116,7 @@ export function LocationFields({
               disabled={!stateName}
               onInvalid={() => setAddressProblemShown(true)}
               onChange={(event) => {
+                markAddress();
                 setDistrict(event.target.value);
                 setAddressProblemShown(false);
                 claimField("district", event.target.value);
@@ -1087,6 +1150,7 @@ export function LocationFields({
             placeholder="Bagru"
             explainWhenUnavailable={false}
             onChange={(next) => {
+              markAddress();
               setVillage(next);
               onDirty?.();
             }}
@@ -1105,6 +1169,7 @@ export function LocationFields({
               onInvalid={() => setPincodeProblemShown(true)}
               onChange={(event) => {
                 const next = event.target.value.replace(/\D/g, "").slice(0, PINCODE_LENGTH);
+                markAddress();
                 setPincode(next);
                 setPincodeProblemShown(false);
                 claimField("pincode", next);
@@ -1114,7 +1179,13 @@ export function LocationFields({
           </Field>
         </div>
 
-        {addressNote?.({ state: stateName, district, village }, takeAddress)}
+        {addressNote ? (
+          <AddressNoteShown
+            note={addressNote}
+            here={{ state: stateName, district, village, pincode, fromWorkshop: prefillShown && !subjectLatitude, measured: hasCoordinate && !pointByHand }}
+            take={takeAddress}
+          />
+        ) : null}
 
         {zoneProblem ? (
           <CardNotice tone="warn" icon={<TriangleAlert className="h-4 w-4" aria-hidden />}>
@@ -1156,6 +1227,7 @@ export function LocationFields({
                   type="button"
                   className="text-sm font-medium text-purple-700 dark:text-purple-300 underline underline-offset-2"
                   onClick={() => {
+                    markAddress();
                     setSubjectLatitude("");
                     setSubjectLongitude("");
                     onDirty?.();
@@ -1173,6 +1245,11 @@ export function LocationFields({
               </p>
               {mapPanel}
             </>
+          ) : null}
+          {addressAlone ? (
+            <CardNotice tone="warn" icon={<TriangleAlert className="h-4 w-4" aria-hidden />}>
+              {withoutCoordinates}
+            </CardNotice>
           ) : null}
         </div>
       </section>
@@ -1263,6 +1340,7 @@ export function LocationFields({
                 <input
                   ref={latitudeRef}
                   name="latitude"
+                  onInvalid={() => setProvenanceOpen(true)}
                   className="field-input"
                   type="number"
                   step="any"
@@ -1276,6 +1354,7 @@ export function LocationFields({
                 <input
                   ref={longitudeRef}
                   name="longitude"
+                  onInvalid={() => setProvenanceOpen(true)}
                   className="field-input"
                   type="number"
                   step="any"
@@ -1316,7 +1395,7 @@ export function LocationFields({
               </Field>
             </div>
 
-            {!coordinateRequired && !hasCoordinate ? (
+            {!coordinateRequired && !hasCoordinate && !addressAlone ? (
               <CardNotice tone="info">
                 Coordinates optional. Only press <strong>Use current GPS</strong> if you’re at the place.
               </CardNotice>

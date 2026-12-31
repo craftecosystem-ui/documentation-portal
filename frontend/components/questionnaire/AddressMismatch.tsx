@@ -6,7 +6,7 @@ import { qs } from "@/lib/questionnaire/qs";
 import type { PortalWorkshop } from "@/lib/questionnairePortal";
 
 export type StateAndDistrict = { state: string; district: string };
-export type AddressHere = StateAndDistrict & { village: string };
+export type AddressHere = StateAndDistrict & { village: string; pincode: string };
 
 function unlike(mine: string, theirs: string): boolean {
   return mine !== "" && theirs !== "" && mine.toLowerCase() !== theirs.toLowerCase();
@@ -28,6 +28,11 @@ export function addressMismatch(here: StateAndDistrict, workshop: PortalWorkshop
   };
 }
 
+export function standsAlone(here: AddressHere, workshop: PortalWorkshop | null): boolean {
+  if (!workshop?.state && !workshop?.district) return false;
+  return !here.state.trim() && !here.district.trim() && Boolean(here.village.trim() || here.pincode.trim());
+}
+
 export function workshopTown(workshop: Pick<PortalWorkshop, "locality" | "district"> | null | undefined): string {
   return (workshop?.locality ?? "").trim() || (workshop?.district ?? "").trim();
 }
@@ -40,10 +45,10 @@ export function placeAfterEdit(saved: string, before: StateAndDistrict, now: Sta
 }
 
 export function AddressWatch({ here, onAddress }: { here: AddressHere; onAddress: (here: AddressHere) => void }) {
-  const { state, district, village } = here;
+  const { state, district, village, pincode } = here;
   useEffect(() => {
-    onAddress({ state, district, village });
-  }, [state, district, village, onAddress]);
+    onAddress({ state, district, village, pincode });
+  }, [state, district, village, pincode, onAddress]);
   return null;
 }
 

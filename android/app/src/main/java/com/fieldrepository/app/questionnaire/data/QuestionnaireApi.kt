@@ -51,7 +51,7 @@ interface QuestionnaireApi {
         @Query("cursor") cursor: String? = null,
         @Query("limit") limit: Int? = null,
         @Query("state") state: String? = null
-    ): QSessionList
+    ): Response<QSessionList>
 
     @GET("questionnaire/recordings")
     suspend fun recordings(
@@ -60,7 +60,7 @@ interface QuestionnaireApi {
         @Query("limit") limit: Int? = null,
         @Query("sessionId") sessionId: String? = null,
         @Query("sort") sort: String? = null
-    ): QRecordingPage
+    ): Response<QRecordingPage>
 
     @GET("questionnaire/filters")
     suspend fun filterOptions(
@@ -74,7 +74,10 @@ interface QuestionnaireApi {
     suspend fun session(@Path("id") id: String): QSessionDetail
 
     @GET("questionnaire/sessions/{id}")
-    suspend fun sessionSummary(@Path("id") id: String): QSession
+    suspend fun sessionSummary(@Path("id") id: String): Response<QSession>
+
+    @GET("questionnaire/sessions/{id}")
+    suspend fun sessionPage(@Path("id") id: String): Response<QSessionDetail>
 
     @PATCH("questionnaire/sessions/{id}")
     suspend fun patchSession(@Path("id") id: String, @Body body: QSessionPatch): QSession

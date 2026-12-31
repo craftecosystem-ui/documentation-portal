@@ -221,12 +221,28 @@ fun SessionConflictPrompt(fields: List<SessionFieldDiff>, onDismiss: () -> Unit)
     )
 }
 
-internal fun placeAfterEdit(initial: SessionEdit, now: QSessionLocation?, workshop: QWorkshopOption?): String {
+internal fun placeAfterEdit(initial: SessionEdit, now: QSessionLocation?, workshop: QWorkshopOption?, stated: StatedPlace = StatedPlace()): String {
     val town = workshop?.place?.trim().orEmpty()
     if (workshop == null || town.isEmpty() || initial.place.trim() != town) return initial.place
     val before = AddressMismatch.between(initial.location?.stated() ?: StatedPlace(), workshop)
-    val after = AddressMismatch.between(now?.stated() ?: StatedPlace(), workshop)
+    val after = AddressMismatch.between(now?.stated() ?: stated, workshop)
     return if (after != before && after.differs) "" else initial.place
+}
+
+internal fun placeWithAddress(place: String, address: StatedPlace): String {
+    val typed = place.trim()
+    val named = typed.split(",").map { it.trim().lowercase() }.toMutableSet()
+    val added = listOf(address.village, address.district, address.state, address.pincode)
+        .flatMap { it.split(",") }
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && named.add(it.lowercase()) }
+    return (listOf(typed) + added).filter { it.isNotEmpty() }.joinToString(", ")
+}
+
+internal fun editedPlace(opened: SessionEdit, place: String, byHand: Boolean, location: QSessionLocation?, stated: StatedPlace): String = when {
+    location == null -> placeWithAddress(place, stated)
+    byHand -> place
+    else -> place.ifBlank { location.addressLine().takeIf { opened.place.isNotBlank() }.orEmpty() }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -235,8 +251,10 @@ fun EditSessionDialog(initial: SessionEdit, onDismiss: () -> Unit, workshop: QWo
     val opened = remember { initial }
     var form by remember { mutableStateOf(initial) }
     var placeByHand by remember { mutableStateOf(false) }
-    val place = if (placeByHand) form.place else placeAfterEdit(opened, form.location, workshop)
     var statedPlace by remember { mutableStateOf(StatedPlace()) }
+    val place = if (placeByHand) form.place else placeAfterEdit(opened, form.location, workshop, statedPlace)
+    val placeToSave = editedPlace(opened, place, placeByHand, form.location, statedPlace)
+    var tooLong by remember { mutableStateOf(false) }
     QuestionnairePromptContent(
         title = QuestionnaireCopy.t("editSession"),
         onDismiss = onDismiss,
@@ -254,6 +272,9 @@ fun EditSessionDialog(initial: SessionEdit, onDismiss: () -> Unit, workshop: QWo
                     label = QuestionnaireCopy.s("start.place"),
                     onChange = { update -> val where = update(SessionWhere(place, form.location, statedPlace)); if (where.place != place) placeByHand = true; form = form.copy(place = where.place, location = where.location); statedPlace = where.statedPlace },
                     editing = true
+                )
+                if (tooLong && placeToSave.length > SESSION_PLACE_MAX) Text(
+                    QuestionnaireCopy.s("session.addressTooLong"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error
                 )
                 SearchableMultiSelectField(
                     label = QuestionnaireCopy.s("start.crafts"),
@@ -278,7 +299,7 @@ fun EditSessionDialog(initial: SessionEdit, onDismiss: () -> Unit, workshop: QWo
         buttons = listOf(
             PromptButton(QuestionnaireCopy.s("session.cancel"), onClick = onDismiss),
             PromptButton(QuestionnaireCopy.s("save"), primary = true) {
-                onSave(form.copy(place = if (placeByHand) place else place.ifBlank { form.location?.addressLine().orEmpty().takeIf { opened.place.isNotBlank() }.orEmpty() }))
+                if (placeToSave.length > SESSION_PLACE_MAX) tooLong = true else onSave(form.copy(place = placeToSave))
             }
         )
     )

@@ -117,7 +117,7 @@ fun LocationRequest.session(): QSessionLocation = QSessionLocation(
     subjectLatitude = subjectLatitude, subjectLongitude = subjectLongitude, capturedAt = capturedAt
 )
 
-fun sessionLocationCard(repository: FieldRepository): SessionLocationCard = { value, editing, kept, onChange ->
+fun sessionLocationCard(repository: FieldRepository): SessionLocationCard = { value, editing, kept, byPhone, onChange ->
     val stated = remember(kept) { StatedPlaceState(kept) }
-    LocationFieldsSection(repository = repository, value = value?.request(), onChange = { onChange(it?.session()) }, required = false, isEdit = editing, heading = "Session location", withoutLocation = QuestionnaireCopy.s(if (editing) "session.addressNeedsLocation" else "start.addressWithoutLocation"), stated = stated)
+    LocationFieldsSection(repository = repository, value = value?.request(), onChange = { onChange(it?.session()) }, required = false, isEdit = editing, heading = "Session location", withoutLocation = QuestionnaireCopy.s(if (editing) "session.addressNeedsLocation" else "start.addressWithoutLocation"), stated = stated, byPhone = byPhone)
 }

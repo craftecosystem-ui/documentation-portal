@@ -4,8 +4,9 @@ import android.content.Context
 
 enum class SpeechPackPlace { ABSENT, FIRST, LAST }
 
-internal fun speechPackPlace(answers: Boolean, online: Boolean, phoneFirst: Boolean): SpeechPackPlace = when {
+internal fun speechPackPlace(answers: Boolean, online: Boolean, phoneFirst: Boolean, stopped: Boolean): SpeechPackPlace = when {
     !answers -> SpeechPackPlace.ABSENT
+    stopped -> SpeechPackPlace.LAST
     phoneFirst || !online -> SpeechPackPlace.FIRST
     else -> SpeechPackPlace.LAST
 }

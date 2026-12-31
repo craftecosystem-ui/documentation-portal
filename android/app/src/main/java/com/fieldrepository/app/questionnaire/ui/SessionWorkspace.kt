@@ -118,6 +118,7 @@ import com.fieldrepository.app.questionnaire.data.QTargetRef
 import com.fieldrepository.app.questionnaire.data.QWorkshopOption
 import com.fieldrepository.app.questionnaire.data.QuestionnaireCopy
 import com.fieldrepository.app.questionnaire.data.QuestionnaireV2
+import com.fieldrepository.app.questionnaire.data.answer
 import com.fieldrepository.app.questionnaire.data.RecordBy
 import com.fieldrepository.app.questionnaire.data.RespondentKind
 import com.fieldrepository.app.questionnaire.data.SessionOutbox
@@ -267,7 +268,7 @@ fun SessionWorkspace(
         val qid = u?.questionnaireId ?: instrument?.id ?: run { detailSettled = true; return }
         val workshopId = u?.workshopId
         val sessionId = u?.sessionId ?: detail?.id
-        if (sessionId != null) attempt { v2.api.session(sessionId) }.onSuccess { detail = it }
+        if (sessionId != null) attempt { v2.session(sessionId) }.onSuccess { detail = it }
         detailSettled = true
         if (sessionId != null) {
             attempt { v2.api.removedRecordings(sessionId = sessionId).items }.onSuccess { list ->
@@ -320,7 +321,7 @@ fun SessionWorkspace(
         unit = fresh
         if (UploadBatches.landed(before, fresh).isEmpty()) return@LaunchedEffect
         val sessionId = fresh.sessionId ?: detail?.id ?: return@LaunchedEffect
-        attempt { v2.api.session(sessionId) }.onSuccess { detail = it }
+        attempt { v2.session(sessionId) }.onSuccess { detail = it }
         overlay = CoverageCache.overlayFrom(v2.outbox.unitsOf(meId), fresh.questionnaireId)
     }
     LaunchedEffect(revealKey) {
@@ -445,7 +446,7 @@ fun SessionWorkspace(
         val keys = setOf("S:$sid") + instrument?.section(sid)?.questions?.map { "Q:${it.lineageId}" }.orEmpty()
         val mine = liveRecordings.map { it.id }.toSet()
         known.filter { it.targetKey in keys && it.recordingId !in mine && it.recordingId !in foreignMedia }.mapNotNull { it.sessionId }.distinct().forEach { other ->
-            attempt { v2.api.recordings(emptyMap(), sessionId = other, limit = 200).items }.getOrNull()?.forEach { r -> r.mediaFileId?.let { foreignMedia[r.id] = it } }
+            attempt { v2.api.recordings(emptyMap(), sessionId = other, limit = 200).answer().body.items }.getOrNull()?.forEach { r -> r.mediaFileId?.let { foreignMedia[r.id] = it } }
         }
     }
 
@@ -575,7 +576,7 @@ fun SessionWorkspace(
         val found = UploadPlan.duplicate(picked.sha256, uploadRows.toList(), units, clientKey, sessionId, match, lookupFailed = response == null, today = today)
         if (found !is UploadDuplicate.OnServer || found.sameSession || found.sessionTitle != null) return found
         val other = found.sessionId ?: return found
-        val title = withTimeoutOrNull(4_000) { attempt { v2.api.sessionSummary(other).title }.getOrNull() }
+        val title = withTimeoutOrNull(4_000) { attempt { v2.reads.sessionRow(other).title }.getOrNull() }
         return found.copy(sessionTitle = title?.trim()?.ifBlank { null })
     }
 
@@ -1081,7 +1082,7 @@ fun SessionWorkspace(
                 removeTake = null
                 scope.launch {
                     attempt { v2.api.removeRecording(row.recordingId) }
-                        .onSuccess { removed += it }
+                        .onSuccess { removed += it; v2.forgetRecording(it.id) }
                         .onFailure { onError(QuestionnaireCopy.s("error.removeTake")) }
                     reload()
                 }
@@ -1265,7 +1266,7 @@ fun SessionWorkspace(
             scope.launch {
                 if (v2.outbox.hasUnsent(clientKey)) { onError(QuestionnaireCopy.s("session.mergeSendFirst")); return@launch }
                 attempt { v2.api.mergeInto(serverSessionId, target.id) }
-                    .onSuccess { v2.outbox.forgetSent(clientKey); onOpenSession(target) }
+                    .onSuccess { v2.forgetSession(serverSessionId); v2.outbox.forgetSent(clientKey); onOpenSession(target) }
                     .onFailure { onError(it.userSentence()) }
             }
         }
@@ -1294,7 +1295,7 @@ fun SessionWorkspace(
                         deleting = false
                         when {
                             response == null -> onError(QuestionnaireCopy.s("error.needsSignal"))
-                            response.isSuccessful -> { v2.outbox.forgetSent(clientKey); onBack() }
+                            response.isSuccessful -> { v2.forgetSession(serverSessionId); v2.outbox.forgetSent(clientKey); onBack() }
                             else -> {
                                 val raw = attempt { response.errorBody()?.string() }.getOrNull()
                                 onError(com.fieldrepository.app.data.httpRefusalSentence(response.code(), raw, QuestionnaireCopy.s("upload.waiting")))

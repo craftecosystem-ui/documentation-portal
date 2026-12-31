@@ -40,11 +40,29 @@ import com.fieldrepository.app.ui.PlaceSearchOverlay
 import com.fieldrepository.app.ui.StatedPlace
 import com.fieldrepository.app.ui.field
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import java.util.Locale
 
-data class SessionWhere(val place: String = "", val location: QSessionLocation? = null, val statedPlace: StatedPlace = StatedPlace())
+@Serializable
+enum class SetBy { WORKSHOP, PHONE, HAND }
 
-typealias SessionLocationCard = @Composable (value: QSessionLocation?, editing: Boolean, kept: MutableState<StatedPlace>, onChange: (QSessionLocation?) -> Unit) -> Unit
+data class SessionWhere(val place: String = "", val location: QSessionLocation? = null, val statedPlace: StatedPlace = StatedPlace(), val setBy: SetBy = SetBy.HAND)
+
+typealias SessionLocationCard = @Composable (value: QSessionLocation?, editing: Boolean, kept: MutableState<StatedPlace>, byPhone: (() -> Unit) -> Unit, onChange: (QSessionLocation?) -> Unit) -> Unit
+
+internal class ChangeSource {
+    var now: SetBy = SetBy.HAND
+        private set
+
+    fun byPhone(change: () -> Unit) {
+        now = SetBy.PHONE
+        try {
+            change()
+        } finally {
+            now = SetBy.HAND
+        }
+    }
+}
 
 val LocalSessionLocationCard = staticCompositionLocalOf<SessionLocationCard?> { null }
 
@@ -89,7 +107,8 @@ fun SessionPlaceField(
     if (card != null) {
         val where by rememberUpdatedState(value)
         val change by rememberUpdatedState(onChange)
-        val kept = remember { KeptPlace({ where.statedPlace }, { next -> change { it.copy(statedPlace = next) } }) }
+        val source = remember { ChangeSource() }
+        val kept = remember { KeptPlace({ where.statedPlace }, { next -> change { it.copy(statedPlace = next, setBy = source.now) } }) }
         Column(modifier.fillMaxWidth().testTag("q-place"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = value.place,
@@ -100,7 +119,7 @@ fun SessionPlaceField(
                 trailingIcon = trailingIcon
             )
             provenance?.let { ProvenanceTag(it) }
-            card(value.location, editing, kept) { next -> onChange { where -> where.copy(location = next) } }
+            card(value.location, editing, kept, source::byPhone) { next -> onChange { where -> where.copy(location = next, setBy = source.now) } }
         }
         return
     }

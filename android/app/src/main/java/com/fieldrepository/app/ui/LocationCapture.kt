@@ -172,7 +172,8 @@ fun LocationCaptureCard(
     description: String? = null,
     collapsed: Boolean = false,
     onNeedsAttention: (Boolean) -> Unit = {},
-    onMessage: (String) -> Unit = {}
+    onMessage: (String) -> Unit = {},
+    byPhone: (() -> Unit) -> Unit = { it() }
 ) {
     val context = LocalContext.current
     val manager = remember(context) {
@@ -208,13 +209,15 @@ fun LocationCaptureCard(
         lngText = trimCoordinate(location.longitude)
         status = CaptureStatus.Fixed
         emitted = location.latitude to location.longitude
-        latest.value(
-            location.toRequest().copy(
-                state = currentValue.value?.state,
-                district = currentValue.value?.district,
-                pincode = currentValue.value?.pincode
+        byPhone {
+            latest.value(
+                location.toRequest().copy(
+                    state = currentValue.value?.state,
+                    district = currentValue.value?.district,
+                    pincode = currentValue.value?.pincode
+                )
             )
-        )
+        }
     }
 
     fun diagnose(): CaptureStatus {

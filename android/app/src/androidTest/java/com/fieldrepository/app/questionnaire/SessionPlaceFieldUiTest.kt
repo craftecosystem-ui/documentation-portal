@@ -6,14 +6,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,9 +31,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.fieldrepository.app.questionnaire.data.QSessionLocation
 import com.fieldrepository.app.questionnaire.ui.EditSessionDialog
+import com.fieldrepository.app.questionnaire.ui.LocalSessionLocationCard
 import com.fieldrepository.app.questionnaire.ui.SessionEdit
 import com.fieldrepository.app.questionnaire.ui.SessionPlaceField
 import com.fieldrepository.app.questionnaire.ui.SessionWhere
+import com.fieldrepository.app.ui.StatedPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -100,5 +107,27 @@ class SessionPlaceFieldUiTest {
         val patch = saved!!.patch(4, initial)
         assertEquals(true, patch.clearLocation)
         assertNull(patch.location)
+    }
+
+    @Test fun anAddressTypedWithoutCoordinatesIsThereWhenTheEditIsOpenedAgain() {
+        var row by mutableStateOf(SessionEdit.of("2026-12-31", "FIRST_SITTING", "Bhuj", "hi", null, null))
+        var round by mutableIntStateOf(0)
+        val typed = StatedPlace(state = "Gujarat", district = "Kachchh", village = "Nirona")
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalSessionLocationCard provides { _, _, kept, _, _ -> TextButton(onClick = { kept.value = typed }) { Text("Type the address") } }) {
+                    key(round) { EditSessionDialog(row, onDismiss = {}) { row = it; round += 1 } }
+                }
+            }
+        }
+        compose.onNodeWithTag("q-place-text").assertTextContains("Bhuj")
+        repeat(2) { times ->
+            compose.onNodeWithText("Type the address").performClick()
+            compose.onNodeWithText("Save").performClick()
+            compose.waitForIdle()
+            assertEquals(times + 1, round)
+            assertEquals("Bhuj, Nirona, Kachchh, Gujarat", row.place)
+            compose.onNodeWithTag("q-place-text").assertTextContains("Bhuj, Nirona, Kachchh, Gujarat")
+        }
     }
 }

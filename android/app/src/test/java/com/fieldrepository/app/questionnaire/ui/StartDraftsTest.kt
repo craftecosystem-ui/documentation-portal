@@ -63,7 +63,7 @@ class StartDraftsTest {
 
     @Test
     fun `the point is taken afresh, and the state and district that went with it stay`() {
-        val back = StoredStart(now.toString(), form().copy(location = pin)).reopened(now)
+        val back = StoredStart(now.toString(), form().copy(location = pin, pointSetBy = SetBy.PHONE)).reopened(now)
         assertNull(back.location)
         assertEquals("Rajasthan", back.statedPlace.state)
         assertEquals("Jaipur", back.statedPlace.district)
@@ -72,25 +72,25 @@ class StartDraftsTest {
     @Test
     fun `on another day the day moves on and the place of that day is not taken over`() {
         val later = now.plusSeconds(86_400)
-        val back = StoredStart(now.toString(), form(kutch).copy(location = pin)).reopened(later)
+        val back = StoredStart(now.toString(), form().copy(location = pin, addressSetBy = SetBy.PHONE, pointSetBy = SetBy.PHONE)).reopened(later)
         assertEquals(today.plusDays(1), back.date)
         assertNull(back.location)
         assertTrue(back.statedPlace.isEmpty)
+        assertEquals("what a person wrote stays", kutch, StoredStart(now.toString(), form(kutch)).reopened(later).statedPlace)
         val chosen = StoredStart(now.toString(), form().copy(date = today.minusDays(3))).reopened(later)
         assertEquals(today.minusDays(3), chosen.date)
     }
 
     @Test
     fun `an untouched sheet is not kept, a chosen state is`() {
-        val untouched = StartForm(questionnaireId = "q1", date = today, place = "Bagru", location = pin)
-        val device = pin.stated()
-        assertFalse(untouched.begun(emptyList(), today, "Bagru", device))
-        assertTrue(untouched.copy(location = null, statedPlace = StatedPlace(state = "Gujarat")).begun(emptyList(), today, "Bagru", null))
-        assertTrue(untouched.copy(location = pin.copy(district = "Ajmer")).begun(emptyList(), today, "Bagru", device))
-        assertTrue(untouched.copy(place = "Sanganer").begun(emptyList(), today, "Bagru", device))
+        val untouched = StartForm(questionnaireId = "q1", date = today, place = "Bagru", location = pin, addressSetBy = SetBy.PHONE, pointSetBy = SetBy.PHONE)
+        assertFalse(untouched.begun(emptyList(), today, "Bagru"))
+        assertTrue(StartForm(questionnaireId = "q1", date = today, statedPlace = StatedPlace(state = "Gujarat")).begun(emptyList(), today, "Bagru"))
+        assertTrue(untouched.copy(addressSetBy = SetBy.HAND).begun(emptyList(), today, "Bagru"))
+        assertTrue(untouched.copy(place = "Sanganer").begun(emptyList(), today, "Bagru"))
         val theirs = StatedPlace(state = "Rajasthan", district = "Jaipur")
-        val taken = untouched.copy(location = null, statedPlace = theirs, addressFromWorkshop = theirs)
-        assertFalse(taken.begun(emptyList(), today, "Bagru", null))
+        val taken = untouched.copy(location = null, pointSetBy = null, statedPlace = theirs, addressFromWorkshop = theirs, addressSetBy = SetBy.WORKSHOP)
+        assertFalse(taken.begun(emptyList(), today, "Bagru"))
         assertEquals(theirs, StoredStart(now.toString(), taken).reopened(now.plusSeconds(86_400)).statedPlace)
     }
 

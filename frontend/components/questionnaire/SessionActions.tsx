@@ -8,7 +8,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useAdminView } from "@/components/AdminViewProvider";
 import { FieldDialog } from "@/components/dialogs/FieldDialog";
 import { placeAfterEdit, type AddressHere } from "@/components/questionnaire/AddressMismatch";
-import { locationChanged, placeFromLocation, SessionPlaceField, sessionLocationFromForm } from "@/components/questionnaire/SessionPlaceField";
+import { locationChanged, PLACE_MAX, placeFromLocation, placeWithAddress, SessionPlaceField, sessionLocationFromForm } from "@/components/questionnaire/SessionPlaceField";
 import { deleteSessionAfterDiscards } from "@/components/questionnaire/useSessionQueue";
 import { SpokenLanguagePicker, type SpokenLanguageChoice } from "@/components/transcript/SpokenLanguagePicker";
 import { AnchoredPopover } from "@/components/ui/AnchoredPopover";
@@ -621,6 +621,7 @@ function EditSession({
   const formRef = useRef<HTMLFormElement | null>(null);
   const [typedPlace, setTypedPlace] = useState<string | null>(null);
   const [addressHere, setAddressHere] = useState<AddressHere | null>(null);
+  const [tooLong, setTooLong] = useState(false);
   const [workshop, setWorkshop] = useState<PortalWorkshop | null>(null);
   const workshopId = session.workshop?.id ?? session.designWorkshopId;
   useEffect(() => {
@@ -647,6 +648,7 @@ function EditSession({
         <CalendarField label={qs("fieldDate")} value={date} onChange={setDate} clearable={false} required />
         <form ref={formRef} className="grid gap-3" onSubmit={(event) => event.preventDefault()}>
           <SessionPlaceField id={placeId} place={place} onPlace={setTypedPlace} saved={session.location ?? null} editing disabled={busy} onAddress={setAddressHere} />
+          {tooLong && placeWithAddress(place, addressHere).length > PLACE_MAX ? <p role="alert" className="text-sm text-error-600">{qs("addressTooLong")}</p> : null}
         </form>
         <div className="grid gap-1 text-sm" data-session-crafts-field>
           <span className="field-label">{qs("fieldCrafts")}</span>
@@ -672,10 +674,17 @@ function EditSession({
           className="field-button"
           disabled={busy || !date}
           onClick={() => {
+            if (formRef.current && !formRef.current.reportValidity()) return;
             const location = formRef.current ? sessionLocationFromForm(new FormData(formRef.current)) : null;
+            const placeToSave = location ? placeFromLocation(place, location) : placeWithAddress(place, addressHere);
+            if (placeToSave.length > PLACE_MAX) {
+              setTooLong(true);
+              return;
+            }
+            setTooLong(false);
             onSave({
               version: session.version,
-              place: placeFromLocation(place, location) || null,
+              place: placeToSave || null,
               note: note.trim() || null,
               ...(date && date !== session.sessionDate ? { sessionDate: date } : {}),
               ...(locationChanged(session.location ?? null, location) ? { location } : {}),

@@ -91,9 +91,19 @@ An empty result is not taken for silence. The recording is read a second time as
 go into the field and are shown for checking beside the recording. If there are none, the app says "Nothing was
 written" and offers to play the recording, save it, speak again or delete it.
 
+A dictation whose words may not be all is shown for checking too. At its end the app looks for sound as loud as
+speech later than one second after the last word: 0.8 s of it, or 0.5 s when it is broken as speech is. An even
+hum needs the 0.8 s.
+
+Every dictation opens the engine anew. When it stopped by a fault and nothing was written, the pack goes behind
+every other way for that language until it writes again; without another way it is asked again at once.
+
 The sound is written to the app's private storage, outside backups, while the person speaks. A recording that
 was not written down, needs checking, or was interrupted after two seconds or more stays there until it is
 deleted, also when the app is closed. Settings, Offline dictation lists it with "Write it down now", only for the account that spoke it.
+Deleting asks first, wherever it is offered, and names the recording by its time and length. The answer can be
+given only after 0.7 s, so a quick second tap answers nothing, and it deletes that file and no other. When a
+dictation ends without the person having asked, the phone vibrates once, if touch feedback is on.
 Signing out says how many stay on the phone.
 
 One dictation ends after four minutes. Its words are written, and the app says so and asks to tap the

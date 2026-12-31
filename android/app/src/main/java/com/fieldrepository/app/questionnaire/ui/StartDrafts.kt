@@ -46,23 +46,28 @@ data class StoredStart(val savedAt: String, val form: StartForm, val formChosen:
         val savedOn = attempt { Instant.parse(savedAt).atZone(Naming.IST).toLocalDate() }.getOrNull()
         val dated = if (form.date == savedOn) form.copy(date = today) else form
         val location = form.location
-        return when {
-            savedOn != today -> dated.copy(location = null, statedPlace = form.addressFromWorkshop)
-            location?.capturedAt != null -> dated.copy(location = null, statedPlace = location.stated())
-            else -> dated
+        val measured = location != null && form.pointSetBy == SetBy.PHONE
+        val point = location.takeUnless { measured }
+        val address = location?.stated() ?: form.statedPlace
+        val stays = when {
+            savedOn == today -> address
+            form.addressSetBy == SetBy.WORKSHOP -> form.addressFromWorkshop
+            form.addressSetBy == SetBy.PHONE && point == null -> StatedPlace()
+            else -> address
         }
+        return dated.copy(
+            location = point?.withAddress(stays), statedPlace = if (location == null || measured) stays else form.statedPlace,
+            pointSetBy = form.pointSetBy.takeUnless { measured }
+        )
     }
 }
 
-internal fun StartForm.begun(prefilled: List<String>, today: LocalDate, workshopPlace: String?, deviceAddress: StatedPlace?): Boolean {
-    val address = location?.stated() ?: statedPlace
-    return artisanIds != prefilled || group != (prefilled.size > 1) || guests.isNotEmpty() || date != today ||
+internal fun StartForm.begun(prefilled: List<String>, today: LocalDate, workshopPlace: String?): Boolean =
+    artisanIds != prefilled || group != (prefilled.size > 1) || guests.isNotEmpty() || date != today ||
         purpose != SessionPurpose.FIRST_SITTING.wire || recordBy != RecordBy.SECTION.wire ||
         languageCode.isNotBlank() || note.isNotBlank() || craftsByHand.isNotEmpty() ||
         (place.isNotBlank() && place.trim() != workshopPlace?.trim()) ||
-        (!statedPlace.isEmpty && statedPlace != addressFromWorkshop) ||
-        (!address.isEmpty && address != deviceAddress && address != addressFromWorkshop)
-}
+        whereByHand
 
 class StartDraftFile(folder: File, userId: String, prefilledArtisans: List<String>, prefilledForm: String?) {
     private val file = File(File(folder, DIRECTORY), "${segment(userId)}-${segment((prefilledArtisans + prefilledForm.orEmpty()).joinToString("|"))}.json")

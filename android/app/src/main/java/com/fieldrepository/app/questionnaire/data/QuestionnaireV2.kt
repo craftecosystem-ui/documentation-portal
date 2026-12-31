@@ -53,7 +53,9 @@ class QuestionnaireV2 private constructor(context: Context) {
         { key, bodyJson -> QuestionnairePortal.createArtisan(app, key, bodyJson) },
         v2SwitchedOff = ::v2SwitchedOff,
         formIdOf = { id -> QuestionnairePortal.resolveFormId(app, id) },
-        keepRow = ::keepRow
+        keepRow = ::keepRow,
+        keepTake = ::keepTake,
+        changed = ::noteChanged
     )
 
     fun meId(): String? = QuestionnairePortal.userId(app)
@@ -180,25 +182,42 @@ class QuestionnaireV2 private constructor(context: Context) {
         val _ = attempt { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { offlineRows.keepSessions(listOf(session)) } }
     }
 
-    data class Paged<T>(val items: List<T>, val nextCursor: String?, val offline: Boolean, val totals: QSessionTotals? = null)
+    val reads: QuestionnaireReads by lazy { QuestionnaireReads(api, offlineRows) }
 
-    suspend fun sessionsPage(filters: QuestionnaireFilters, cursor: String? = null, limit: Int = 30, state: String? = null): Paged<QSession> =
-        attempt { api.sessionsFiltered(filters.toParams(), cursor, limit, state?.takeIf { it != "all" }) }.fold(
-            { page -> val _ = attempt { offlineRows.keepSessions(page.items) }; Paged(page.items, page.nextCursor, false, page.totals) },
-            { if (cursor != null) throw it else Paged(offlineRows.sessions(filters), null, true) }
-        )
+    suspend fun sessionsPage(filters: QuestionnaireFilters, cursor: String? = null, limit: Int = 30, state: String? = null): QuestionnaireReads.Paged<QSession> =
+        reads.sessionsPage(filters, cursor, limit, state)
+
+    suspend fun recordingsPage(filters: QuestionnaireFilters, cursor: String? = null, limit: Int = 30, sort: String? = null): QuestionnaireReads.Paged<QRecording> =
+        reads.recordingsPage(filters, cursor, limit, sort)
+
+    suspend fun session(id: String): QSessionDetail = reads.session(id)
+
+    suspend fun forgetSession(id: String) = withRows { offlineRows.dropSession(id) }
+
+    suspend fun forgetRecording(id: String) = withRows { offlineRows.dropRecording(id) }
+
+    private suspend fun keepTake(recording: QRecording) = withRows { offlineRows.keepRecordings(listOf(recording)) }
+
+    private suspend fun withRows(work: () -> Unit) {
+        val _ = attempt { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { work() } }
+    }
+
+    private val changed = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+
+    private fun noteChanged(sessionId: String) {
+        changed += sessionId
+    }
+
+    suspend fun refreshChanged() {
+        val ids = synchronized(changed) { changed.toList().also { changed.clear() } }
+        if (ids.isNotEmpty()) reads.refresh(ids)
+    }
 
     suspend fun everySession(questionnaireId: String? = null): List<QSession> =
         QuestionnairePages.every { cursor -> api.sessions(questionnaireId = questionnaireId, cursor = cursor, limit = QuestionnairePages.PAGE).let { it.items to it.nextCursor } }
 
     suspend fun everyRecording(filters: QuestionnaireFilters): List<QRecording> =
-        QuestionnairePages.every { cursor -> recordingsPage(filters, cursor, QuestionnairePages.PAGE).let { it.items to it.nextCursor } }
-
-    suspend fun recordingsPage(filters: QuestionnaireFilters, cursor: String? = null, limit: Int = 30, sort: String? = null): Paged<QRecording> =
-        attempt { api.recordings(filters.toParams(), cursor, limit, sort = sort) }.fold(
-            { page -> val _ = attempt { offlineRows.keepRecordings(page.items) }; Paged(page.items, page.nextCursor, false) },
-            { if (cursor != null) throw it else Paged(offlineRows.recordings(filters, sort ?: RecordingSort.ADDED), null, true) }
-        )
+        QuestionnairePages.every { cursor -> recordingsPage(filters, cursor, QuestionnairePages.PAGE).let { it.items to it.nextCursor } }.distinctBy { it.id }
 
     fun recordingSort(): String = RecordingSort.of(prefs.getString(RecordingSort.PREF, null))
 
@@ -380,7 +399,7 @@ object QuestionnaireSync {
         return pass(
             legacyDrain = legacyDrain,
             legacyQuestionnaireWaiting = { QuestionnairePortal.legacyQuestionnaireWaiting(context) },
-            v2 = { val _ = attempt { v2.flushConsents() }; v2.outbox.sync(v2.transport, me, v2::meId) },
+            v2 = { val _ = attempt { v2.flushConsents() }; v2.outbox.sync(v2.transport, me, v2::meId).also { v2.refreshChanged() } },
             serverAnswering = serverAnswering
         ).also { report(v2) }
     }
