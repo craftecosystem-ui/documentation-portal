@@ -16,8 +16,7 @@ the ways in order, and the next one is used when one cannot serve the language:
 4. The app's own speech pack, when it did not go first.
 
 Each language with its pack on the phone has a switch in Settings, "write on the phone first". It begins on for
-Hindi, Urdu and Punjabi, and off for Marathi, Gujarati, Odia, Tamil,
-Telugu and English.
+Hindi, Urdu, Punjabi and Assamese, and off for Marathi, Gujarati, Odia, Tamil, Telugu and English.
 
 A language that is not switched on, or whose pack is not on the phone, is dictated exactly as before. If the
 engine fails for a language, that language goes to the second way until the app is started again.
@@ -26,8 +25,9 @@ engine fails for a language, that language goes to the second way until the app 
 
 The list is `SPEECH_LANGUAGES` in `speech/SpeechLanguages.kt`, one row per language, the same in both
 portals. A row can be switched on only with a measured score beside it; without one the app stops at start.
-Nine are on: Hindi, Urdu, Punjabi, Marathi, Gujarati, Odia, Tamil, Telugu and English; their scores stand in
-the list. The other four wait for theirs. Tamil is measured at 27.4 % word errors; some of its recordings say
+Ten are on: Hindi, Urdu, Punjabi, Marathi, Gujarati, Odia, Assamese, Tamil, Telugu and English; their scores
+stand in the list. Bengali, Kannada and Malayalam wait for theirs. Assamese is measured at 19.4 % word errors
+over 349 sentences, where the sherpa-onnx engine has 45.4 %. Tamil is measured at 27.4 % word errors; some of its recordings say
 the sentence two or three times where the reference has it once, and without the 13 most affected it is 23.0 %.
 The engine recognises Hindi, Marathi, Urdu, Bengali, Gujarati, Punjabi, Odia, Assamese, Tamil, Telugu,
 Kannada, Malayalam and English. It has no Nepali, Sanskrit, Konkani, Manipuri, Kashmiri or Sindhi, so they
@@ -64,7 +64,9 @@ app that is killed loses at most the last ones. This holds for the speech packs;
 hands its words over at the end. Every live reading begins with 0.3 seconds of very soft noise, because the
 engine can miss speech that begins at once. Of 529 pieces cut short in seven languages, 15 that came back
 empty gave text with it and 2 good ones became empty; it brought no words into silence, and no whole sentence
-became empty. The other measurements are in designer-portal's page on hosting the speech models.
+became empty. The seven are Hindi, Bengali, Tamil, Urdu, Odia, Marathi and English. In Assamese, Kannada,
+Malayalam and Punjabi it is on by analogy and not measured; Gujarati and Telugu are still to be measured. The
+other measurements are in designer-portal's page on hosting the speech models.
 
 When the app was killed while someone spoke, a line on every screen says how long the unfinished dictation is,
 with "Write it down now" and "Keep for later", only for the account that spoke it. The text is offered to copy
