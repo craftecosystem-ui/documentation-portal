@@ -50,7 +50,6 @@ class LegacyRecordingService : Service() {
         )
         return NotificationCompat.Builder(this, RecordingService.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_recording)
-            .setContentText(applicationInfo.loadLabel(packageManager))
             .setContentTitle(TITLE)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

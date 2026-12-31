@@ -227,7 +227,6 @@ class RecordingService : Service() {
         val paused = s.pausedAt != null
         val plain = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_recording)
-            .setContentText(applicationInfo.loadLabel(packageManager))
             .setContentTitle(if (s.waitsForCall) WAITS_FOR_CALL else QuestionnaireCopy.notification(s.draft.label, s.elapsedMs()))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
