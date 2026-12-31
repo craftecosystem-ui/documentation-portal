@@ -8,6 +8,7 @@ import { CollabDialog } from "@/components/CollabDialog";
 import { deleteConfirm, useConfirm } from "@/components/dialogs/ConfirmDialog";
 import { DownloadCsvButton } from "@/components/DownloadCsvButton";
 import { useAuth } from "@/components/AuthProvider";
+import { codeWords } from "@/lib/codeWords";
 import { canCreateRecords, canDownloadDataset } from "@/lib/permissions";
 import { EmptyState } from "@/components/EmptyState";
 import { EMPTY_FUNNEL, FunnelEmptyState, FunnelFilters, type FunnelValue, type FunnelWorkshop } from "@/components/FunnelFilters";
@@ -211,12 +212,12 @@ export default function ProductsPage() {
                           {product.productName}
                         </RecordTitleLink>
                       </div>
-                      <div className="text-xs text-ink-500">{product.localName ?? product.productType}</div>
+                      <div className="text-xs text-ink-500">{product.localName ?? codeWords(product.productType ?? "")}</div>
                     </td>
                     <td className="px-4 py-3 text-ink-700">{product.craftName}</td>
                     <td className="px-4 py-3 text-ink-700">{product.artisanName}</td>
                     <td className="px-4 py-3 text-ink-700">{product.place}</td>
-                    <td className="px-4 py-3 text-ink-700">{product.marketDemand}</td>
+                    <td className="px-4 py-3 text-ink-700">{codeWords(product.marketDemand ?? "")}</td>
                     <td className="px-4 py-3 text-ink-700">
                       {product.media?.length ? (
                         <div className="grid max-w-[240px] grid-cols-2 gap-2">

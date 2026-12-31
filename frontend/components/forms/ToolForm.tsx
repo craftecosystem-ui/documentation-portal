@@ -9,6 +9,7 @@ import { CraftSelect } from "@/components/forms/CraftSelect";
 import { FieldBlock } from "@/components/tasks/TaskPrimitives";
 import { Field, Select, TextInput } from "@/components/FormControls";
 import { CarryContextBanner, carryScope, useCarryContext } from "@/components/forms/CarryContextBanner";
+import { codeWords } from "@/lib/codeWords";
 import { exceptCarried } from "@/lib/carryContext";
 import { DraftOfferCard, useFormDraft } from "@/components/forms/FormDraft";
 import { cmTextFromInches, inchesTextFromCm, propagate } from "@/components/forms/dimensionUnits";
@@ -1076,7 +1077,7 @@ function ToolFormBody({
           <Field label="Maker" fieldKey="maker">
             <Select name="maker" defaultValue={restored.maker ?? initial?.maker ?? "UNKNOWN"} onChange={markDirty}>
               {makerOptions.map((option) => (
-                <option key={option}>{option}</option>
+                <option key={option} value={option}>{codeWords(option)}</option>
               ))}
             </Select>
           </Field>

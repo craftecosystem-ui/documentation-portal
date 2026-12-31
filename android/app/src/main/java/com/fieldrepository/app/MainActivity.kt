@@ -137,6 +137,7 @@ import com.fieldrepository.app.ui.ReviewNoteBanner
 import com.fieldrepository.app.ui.RecordReviewBar
 import com.fieldrepository.app.ui.LocalMediaReview
 import com.fieldrepository.app.ui.RecordStatusBadge
+import com.fieldrepository.app.ui.codeWords
 import com.fieldrepository.app.ui.TaskStatusTrail
 import com.fieldrepository.app.ui.MediaRejectAction
 import com.fieldrepository.app.ui.MediaReviewScope
@@ -2455,7 +2456,7 @@ private fun HomeScreen(
                 EntryMode.SEARCH -> {
                     s.searchFocus?.let { focus ->
                         Text(
-                            "All ${searchFocusLabel(focus)} records, newest first.",
+                            allRecordsLine(focus),
                             color = Muted,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -2941,13 +2942,13 @@ private fun openWebPortal(context: Context) {
     }
 }
 
-private fun searchFocusLabel(recordType: String): String = when (recordType) {
-    SearchRecordTypes.ARTISAN -> "artisans"
-    SearchRecordTypes.WORKSHOP -> "workshops"
-    SearchRecordTypes.PRODUCT -> "products"
-    SearchRecordTypes.TOOL -> "tools"
-    SearchRecordTypes.MEDIA -> "media"
-    else -> "records"
+private fun allRecordsLine(recordType: String): String = when (recordType) {
+    SearchRecordTypes.ARTISAN -> "All artisan records, newest first."
+    SearchRecordTypes.WORKSHOP -> "All workshop records, newest first."
+    SearchRecordTypes.PRODUCT -> "All product records, newest first."
+    SearchRecordTypes.TOOL -> "All tool records, newest first."
+    SearchRecordTypes.MEDIA -> "All media, newest first."
+    else -> "All records, newest first."
 }
 
 private fun searchRecordEntryMode(recordType: String): EntryMode? = when (recordType) {
@@ -7120,7 +7121,7 @@ private fun ProductForm(
         else RequiredInput("Product name", productName, productNameError, productNameFocus, titleCased = true, dictate = dictates("productName")) { productName = it }
         if (fieldLocked(access, editing?.localName)) LockedField("Local name", localName)
         else TextInput("Local name", localName, dictate = dictates("localName")) { localName = it }
-        DropdownField("Product type", productTypeOptions.map { it to it }, productType, includeNone = false) { productType = it }
+        DropdownField("Product type", productTypeOptions.map { it to (codeWords(it) ?: it) }, productType, includeNone = false) { productType = it }
         CompletenessAnchor("artisan") {
         DropdownField(
             label = "Artisan",
@@ -7254,7 +7255,7 @@ private fun ProductForm(
             }
         }
         CompletenessAnchor("marketDemand") {
-            DropdownField("Market demand", marketDemandOptions.map { it to it }, marketDemand, includeNone = false) { marketDemand = it }
+            DropdownField("Market demand", marketDemandOptions.map { it to (codeWords(it) ?: it) }, marketDemand, includeNone = false) { marketDemand = it }
         }
         TextInput("Raw materials used", rawMaterials, minLines = 2, dictate = dictates("rawMaterialsUsed"), rich = true) { rawMaterials = it }
         TextInput("Main tools used", mainTools, minLines = 2, dictate = dictates("mainToolsUsed"), rich = true) { mainTools = it }
@@ -7857,7 +7858,7 @@ private fun ToolForm(
             onHeight = { value, marker -> heightInches = numToText(value); markers.accept("heightInches", heightInches, visionMarker(marker)); cmTextFromInches(heightInches)?.let { height = it } }
         )
         CompletenessAnchor("maker") {
-            DropdownField("Maker", makerOptions.map { it to it }, maker, includeNone = false) { maker = it }
+            DropdownField("Maker", makerOptions.map { it to (codeWords(it) ?: it) }, maker, includeNone = false) { maker = it }
         }
         CompletenessAnchor("traditionType") {
             DropdownField("Tradition type", StandardValues.TRADITION_OPTIONS, traditionType, placeholder = "Select tradition type") { traditionType = it }
@@ -11310,7 +11311,7 @@ private fun ViewDataDetail(
                 DetailRow("Product", d.product?.productName)
                 DetailRow("Pre-processes", if (d.preProcessAvailable) "Yes" else "No")
                 DetailRow("Notes", d.notes)
-                DetailRow("Status", d.status)
+                DetailRow("Status", codeWords(d.status))
                 if (d.media.isNotEmpty()) {
                     HorizontalDivider()
                     Text("Pre-process media", display = true, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
@@ -11334,7 +11335,7 @@ private fun ViewDataDetail(
                 if (showProvenance) ProvenanceSection(meta = v.extraMetadata, createdByName = v.createdBy?.name)
                 DetailRow("Craft", v.craft?.name)
                 DetailRow("Place", v.place)
-                DetailRow("Gender", v.gender)
+                DetailRow("Gender", codeWords(v.gender))
                 DetailRow("Phone", StandardValues.formatPhone(v.phoneCountryCode, v.phone))
                 DetailRow("Email", v.email)
                 DetailRow("Address", v.address)
@@ -11347,7 +11348,7 @@ private fun ViewDataDetail(
                 DetailRow("Pehchan card number", v.pehchanCardNumber?.takeIf { it.isNotBlank() }?.let { "On file" })
                 NumberedListDisplay("Do's", v.dos)
                 NumberedListDisplay("Don'ts", v.donts)
-                DetailRow("Status", v.status)
+                DetailRow("Status", codeWords(v.status))
                 RecordMediaSection(repository, context, mode.linkedRecordType(), recordId, onError)
                 com.fieldrepository.app.archive.ui.AskArchiveButton(mode.name, recordId, v.name)
             }
@@ -11363,13 +11364,13 @@ private fun ViewDataDetail(
                 DetailRow("Craft", v.craftName)
                 DetailRow("Artisan", v.artisanName)
                 DetailRow("Place", v.place)
-                DetailRow("Type", v.productType)
-                DetailRow("Market", v.marketDemand)
+                DetailRow("Type", codeWords(v.productType))
+                DetailRow("Market", codeWords(v.marketDemand))
                 DetailRow("Materials", v.rawMaterialsUsed)
                 DetailRow("Tools", v.mainToolsUsed)
                 DetailRow("Function", v.productFunctionUse)
                 DetailRow("Remarks", v.remarks)
-                DetailRow("Status", v.status)
+                DetailRow("Status", codeWords(v.status))
                 RecordMediaSection(repository, context, mode.linkedRecordType(), recordId, onError)
             }
         }
@@ -11384,11 +11385,11 @@ private fun ViewDataDetail(
                 DetailRow("Place", v.place)
                 DetailRow("Material", v.material)
                 DetailRow("Material type", StandardValues.materialFamilyLabel(v.materialFamily))
-                DetailRow("Maker", v.maker)
+                DetailRow("Maker", codeWords(v.maker))
                 DetailRow("Tradition", StandardValues.traditionLabel(v.traditionType))
                 DetailRow("Used in", v.processUsedIn)
                 DetailRow("Remarks", v.remarks)
-                DetailRow("Status", v.status)
+                DetailRow("Status", codeWords(v.status))
                 RecordMediaSection(repository, context, mode.linkedRecordType(), recordId, onError)
             }
         }
@@ -11401,7 +11402,7 @@ private fun ViewDataDetail(
                 DetailRow("Place", v.place)
                 DetailRow("Description", v.description)
                 DetailRow("Notes", v.notes)
-                DetailRow("Status", v.status)
+                DetailRow("Status", codeWords(v.status))
                 DetailRow("Artisans", v.artisans.mapNotNull { it.artisan?.name }.joinToString(", ").ifBlank { null })
                 RecordMediaSection(repository, context, mode.linkedRecordType(), recordId, onError)
                 com.fieldrepository.app.archive.ui.AskArchiveButton(mode.name, recordId, v.title)
@@ -11466,7 +11467,7 @@ private fun ViewDataDetail(
                 DetailRow("Place", rep.place)
                 DetailRow("Language", StandardValues.languageName(rep.language))
                 DetailRow("Notes", rep.notes)
-                DetailRow("Status", rep.status)
+                DetailRow("Status", codeWords(rep.status))
                 val researchers = g.mapNotNull { it.createdBy?.name }.distinct().joinToString(", ")
                 if (researchers.isNotBlank()) DetailRow(if (researchers.contains(", ")) "Interviewers" else "Interviewer", researchers)
                 if (g.size > 1) DetailRow("Merged from", "${g.size} interview records with the same people")
@@ -11489,7 +11490,7 @@ private fun ViewDataDetail(
             LaunchedEffect(recordId, loadAttempt) { attempt { repository.mediaItem(recordId) }.onSuccess { d = it }.onFailure { loadError = it.apiErrorMessage("Couldn't load this file.") } }
             val v = d ?: return run { LoadingCard(mode, loadError, retryLoad) }
             RecordCard(title = v.originalFilename.ifBlank { "Media" }) {
-                DetailRow("Type", v.mediaType)
+                DetailRow("Type", codeWords(v.mediaType))
                 DetailRow("Caption", v.caption)
                 v.linkedRecordType?.takeIf { it.isNotBlank() }?.let { DetailRow("Linked to", it.replaceFirstChar { c -> c.uppercase() }) }
                 MediaWithTranscript(context, v, repository)

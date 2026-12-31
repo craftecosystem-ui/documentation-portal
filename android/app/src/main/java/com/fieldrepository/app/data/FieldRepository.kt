@@ -2980,7 +2980,9 @@ private data class QuestionnaireClip(
     val clip: Int?
 )
 
-private fun mediaFilename(
+private val WORKING_NAME = Regex("""(?:field-(?:photo|video|audio)|picked|upload)-\d+""")
+
+internal fun mediaFilename(
     recordType: String?,
     recordName: String?,
     mediaType: String,
@@ -3007,7 +3009,7 @@ private fun mediaFilename(
         ?: captionRecordName(caption)
         ?: clip?.name
         ?: base
-        ?: splitCamel(originalName.substringBeforeLast('.'))
+        ?: splitCamel(originalName.substringBeforeLast('.').takeUnless(WORKING_NAME::matches))
     val subject = trimRedundantTail(supplied, what)
     val isInterview = clip != null || tag == "questionnaire" || tag == "questionnaireinterview"
     return Naming.recordingFilename(

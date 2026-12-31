@@ -1,4 +1,5 @@
 import { plainFromStoredRichText } from "@/components/richtext/storedRichText";
+import { codeWords } from "@/lib/codeWords";
 import { formatDate } from "@/lib/format";
 import type { RecordViewType } from "@/lib/recordView";
 import { workshopDisplayTitle, type WorkshopTitleFields } from "@/lib/workshopTitle";
@@ -66,7 +67,7 @@ export function recordFieldRows(type: RecordViewType, record: Loose): RecordFiel
         { label: "Local name", value: text(record.localName) },
         { label: "Craft", value: name(record.craft) },
         { label: "Place", value: text(record.place) },
-        { label: "Gender", value: text(record.gender) },
+        { label: "Gender", value: codeWords(text(record.gender)) },
         { label: "Phone", value: text(phoneOf(record)) },
         { label: "Email", value: text(record.email) },
         { label: "Address", value: text(record.address) },
@@ -87,13 +88,13 @@ export function recordFieldRows(type: RecordViewType, record: Loose): RecordFiel
         { label: "Craft", value: text(record.craftName) },
         { label: "Artisan", value: text(record.artisanName) },
         { label: "Place", value: text(record.place) },
-        { label: "Type", value: text(record.productType) },
+        { label: "Type", value: codeWords(text(record.productType)) },
         { label: "Size", value: text(record.size) },
         { label: "Dimensions", value: dimensions(record) },
         { label: "Time taken to make", value: text(record.timeTakenToCompleteProduct) },
         { label: "Cost of making", value: rupees(record.costOfMaking) },
         { label: "Selling price", value: rupees(record.sellingPrice) },
-        { label: "Market", value: text(record.marketDemand) },
+        { label: "Market", value: codeWords(text(record.marketDemand)) },
         { label: "Materials", value: text(record.rawMaterialsUsed) },
         { label: "Tools", value: text(record.mainToolsUsed) },
         { label: "Function", value: text(record.productFunctionUse) },
@@ -108,7 +109,7 @@ export function recordFieldRows(type: RecordViewType, record: Loose): RecordFiel
         { label: "Artisan", value: text(toolArtisanNames(record as unknown as Parameters<typeof toolArtisanNames>[0])) },
         { label: "Place", value: text(record.place) },
         { label: "Material", value: text(record.material) },
-        { label: "Maker", value: text(record.maker) },
+        { label: "Maker", value: codeWords(text(record.maker)) },
         { label: "Tradition", value: text(traditionLabel(record.traditionType as string | null | undefined)) },
         { label: "Used in", value: text(record.processUsedIn) },
         { label: "Years in use", value: text(record.yearsInUse) },

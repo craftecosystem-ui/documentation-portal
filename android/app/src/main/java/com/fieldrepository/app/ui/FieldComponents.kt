@@ -323,10 +323,6 @@ fun extractProvenance(meta: JsonObject?): List<ProvenanceRow> {
     }.sortedBy { it.field }
 }
 
-private fun prettyFieldName(name: String): String =
-    name.replace(Regex("([a-z0-9])([A-Z])"), "$1 $2")
-        .replaceFirstChar { it.uppercase() }
-
 @Composable
 fun ProvenanceSection(meta: JsonObject?, createdByName: String?) {
     val rows = remember(meta) { extractProvenance(meta) }
@@ -347,7 +343,7 @@ fun ProvenanceSection(meta: JsonObject?, createdByName: String?) {
                 HorizontalDivider()
                 rows.forEach { row ->
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(prettyFieldName(row.field), color = Body, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        Text(fieldWords(row.field), color = Body, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                         Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
                             Text(row.byName ?: "Unknown", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                             row.at?.take(10)?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }

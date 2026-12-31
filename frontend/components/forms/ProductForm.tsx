@@ -17,6 +17,7 @@ import { FieldBlock } from "@/components/tasks/TaskPrimitives";
 import { CappedListNotice } from "@/components/data/CappedListNotice";
 import { Field, Select, TextInput } from "@/components/FormControls";
 import { CarryContextBanner, carryScope, useCarryContext } from "@/components/forms/CarryContextBanner";
+import { codeWords } from "@/lib/codeWords";
 import { exceptCarried } from "@/lib/carryContext";
 import { LocationFields, type LocationInitialValues } from "@/components/forms/LocationFields";
 import {
@@ -604,7 +605,7 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
           <Field label="Product type">
             <Select name="productType" defaultValue={restored.productType ?? initial?.productType ?? "OTHER"} onChange={markDirty}>
               {productTypes.map((option) => (
-                <option key={option}>{option}</option>
+                <option key={option} value={option}>{codeWords(option)}</option>
               ))}
             </Select>
           </Field>
@@ -857,7 +858,7 @@ export function ProductForm({ initial }: { initial?: ProductDocumentation }) {
           <Field label="Market demand" fieldKey="marketDemand">
             <Select name="marketDemand" defaultValue={restored.marketDemand ?? initial?.marketDemand ?? "UNKNOWN"} onChange={markDirty}>
               {marketDemandOptions.map((option) => (
-                <option key={option}>{option}</option>
+                <option key={option} value={option}>{codeWords(option)}</option>
               ))}
             </Select>
           </Field>

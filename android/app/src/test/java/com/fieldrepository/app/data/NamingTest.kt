@@ -261,4 +261,13 @@ class NamingTest {
             assertTrue(raw, Regex("^[A-Za-z0-9._-]{1,150}$").matches(Naming.asciiLeaf(raw)))
         }
     }
+
+    @Test
+    fun aCapturesWorkingNameNeverBecomesItsName() {
+        fun named(original: String) = mediaFilename("product", null, "IMAGE", 1, originalName = original)
+        listOf("field-photo-1767179000000.jpg", "picked-17.jpg", "upload-17.jpg").forEach { original ->
+            assertFalse(named(original), Regex("field|picked|upload", RegexOption.IGNORE_CASE) in named(original).substringAfter(NAMING_PORTAL))
+        }
+        assertTrue(named("ToranDetail.jpg"), "Toran" in named("ToranDetail.jpg"))
+    }
 }

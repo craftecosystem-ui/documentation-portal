@@ -178,7 +178,7 @@ Paths are under `android/app/src/test/java/com/fieldrepository/app/`.
 - `data/LegacyOutboxDrainTest.kt` (4 to 1, K2): Drain order duplicates SyncPassResilienceTest; decode duplicates OfflineQueueFileTest. Kept: refused/other entries never hold the v2 queue.
 - `data/LegacyQuestionnaireSaveTest.kt` (3 to 2, K2): Went: source-text of MainActivity. Kept: re-save updates instead of re-creating; a retry sends only failed clips.
 - `data/MeasurementMarkersTest.kt` (21 to 6, K2): Kept: marked, typed-over unmarked, vision verbatim, unknown column refused, outbox survival, unmarked replay. Went: variants, constants, trivial wire.
-- `data/NamingTest.kt` (13 to 12, K7): NamingTest is the owner's naming guard; only the phone display formatter (not naming) went. All golden and contract naming tests kept.
+- `data/NamingTest.kt` (13 to 12, K7): NamingTest is the owner's naming guard; only the phone display formatter (not naming) went. Since then the formatter and one more came back: a capture's working name never becomes its name. All golden and contract naming tests kept.
 - `data/OfflineQueueFileTest.kt` (9 to 8, K2): Old-entry decode duplicates the pre-2026-10-16 queue test. Kept: round trips, damage set aside, atomic write, sequences, owner filter.
 - `data/OfflineReadCacheTest.kt` (6 to 4, K1): Kept: offline reads served, auth and downloads never cached, sign-out clears, never-cached secret paths. Went: trivial and framework.
 - `data/OidcSignInTest.kt` (9 to 5, K1): Kept: https-only redirect, endpoints, nonce digest, state randomness, login body. Went: config gating, copy, manifest/gradle source-text.
@@ -336,6 +336,7 @@ Paths are under `android/app/src/test/java/com/fieldrepository/app/`.
 - `data/UploadTroubleTest.kt` (2): the banner says why what waits was not sent, and forgets it after it was
 - `recording/RecordingBarTest.kt` (4): a recording that runs or waits is shown on every page, the right to notify is asked once, the leaving sentence is true with and without it, and closing the app ends a recording nothing else would show
 - `ui/NewArtisanConsentsTest.kt` (1): an older draft takes back a consent answered since
+- `ui/CodeWordsTest.kt` (1): a stored code reads as words in details and choice lists, and what a person wrote stays as written
 - `ui/FormDraftsTest.kt` (6): words typed while an older draft waits are kept beside it and both are offered after a kill, for a new and an edited record; Continue keeps what was typed; Discard and a saved record remove one draft only
 - `ui/StatedPlaceStateTest.kt` (14): state and district chosen without a pin come back from a draft and an artisan's place does not replace them; an artisan without an address empties the place of the one before, typed words stay
 - `questionnaire/ui/StartDraftsTest.kt` (8): a session not yet started comes back after a kill, one per person; the point is taken afresh, and a place of another day is not taken over

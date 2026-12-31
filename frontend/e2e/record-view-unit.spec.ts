@@ -23,6 +23,14 @@ test.describe("what a view prints", () => {
   });
 });
 
+test("a stored code reads as words, and a name in capitals stays as written", () => {
+  const read = (record: Record<string, unknown>, label: string) => recordFieldRows("product", record).find((row) => row.label === label)?.value;
+  expect(read({ productType: "FINISHED_GOOD" }, "Type")).toBe("Finished good");
+  expect(read({ marketDemand: "UNKNOWN" }, "Market")).toBe("Unknown");
+  expect(read({}, "Type")).toBe("Not recorded");
+  expect(read({ localName: "TORAN" }, "Local name")).toBe("TORAN");
+});
+
 const plainVectors = (
   JSON.parse(readFileSync(join(__dirname, "..", "..", "shared", "rich-text-vectors.json"), "utf8")) as {
     plain: { case: string; stored: string; plain: string }[];

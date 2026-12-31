@@ -19,6 +19,12 @@ fun recordStatusLabel(status: String): String = when (status.uppercase(Locale.RO
     else -> status.replace('_', ' ').lowercase(Locale.ROOT).replaceFirstChar { it.uppercaseChar() }
 }
 
+fun codeWords(value: String?): String? =
+    if (value == null || !Regex("[A-Z][A-Z0-9_]*").matches(value)) value else recordStatusLabel(value)
+
+fun fieldWords(name: String): String =
+    name.replace(Regex("([a-z0-9])([A-Z])"), "$1 $2").removeSuffix(" Id").replaceFirstChar { it.uppercase() }
+
 @Composable
 fun RecordStatusBadge(status: String, modifier: Modifier = Modifier) {
     val key = status.uppercase(Locale.ROOT)

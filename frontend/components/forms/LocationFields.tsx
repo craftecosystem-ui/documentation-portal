@@ -456,7 +456,8 @@ export function LocationFields({
   const mandatory = required ?? (!isEditForm || hadStoredCoordinate);
   const hasCoordinate = latitude.trim() !== "" && longitude.trim() !== "";
   const hasStatedAddress = Boolean(stateName || district || village || pincode || subjectLatitude);
-  const coordinateRequired = mandatory || hasStatedAddress;
+  const addressTakenOver = required === false && prefillShown && !subjectLatitude;
+  const coordinateRequired = mandatory || (hasStatedAddress && !addressTakenOver);
 
   const districtOptions = useMemo(() => {
     const served = (stateName && reference?.districts?.byState?.[stateName]) || [];
@@ -1294,12 +1295,12 @@ export function LocationFields({
               </Field>
             </div>
 
-            {!mandatory && !hasCoordinate && !hasStatedAddress ? (
+            {!coordinateRequired && !hasCoordinate ? (
               <CardNotice tone="info">
                 Coordinates optional. Only press <strong>Use current GPS</strong> if you’re at the place.
               </CardNotice>
             ) : null}
-            {!mandatory && !hasCoordinate && hasStatedAddress ? (
+            {!mandatory && !hasCoordinate && coordinateRequired ? (
               <CardNotice tone="warn" icon={<TriangleAlert className="h-4 w-4" aria-hidden />}>
                 {ADDRESS_NEEDS_COORDINATE_MESSAGE}
               </CardNotice>
