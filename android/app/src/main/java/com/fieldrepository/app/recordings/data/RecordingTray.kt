@@ -64,9 +64,9 @@ object TrayRules {
     const val EMPTY = "This file is empty."
     const val TOO_LARGE = "Larger than 1 GB. Split it into shorter parts."
     const val SOUND_TOO_LARGE = "Its sound alone is larger than 1 GB. Split the video into shorter parts."
-    const val SOUND_STAYS = "This phone can't take the sound out of this video. Take it out with another program and add the sound."
+    const val SOUND_STAYS = "This device can't take the sound out of this video. Take it out with another program and add the sound."
     const val NOT_OPENED = "This file couldn't be opened."
-    const val CUT_OFF = "Cut off before it was kept on this phone. Choose it again."
+    const val CUT_OFF = "Cut off before it was kept on this device. Choose it again."
     const val EMPTY_ARCHIVE = "There is no file in this archive."
 
     private val TYPES = mapOf(

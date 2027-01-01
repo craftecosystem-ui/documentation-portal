@@ -101,7 +101,7 @@ object OutboxUploadText {
     }
 
     fun noRoom(missing: Long): String =
-        "This phone is too full to keep the files until they are sent. Free ${ExplorerBytes.format(missing)}, then try again."
+        "This device is too full to keep the files until they are sent. Free ${ExplorerBytes.format(missing)}, then try again."
 }
 
 class PhoneTooFull(missing: Long) : IOException(OutboxUploadText.noRoom(missing))

@@ -64,7 +64,7 @@ internal fun trayLine(row: TrayRow): String {
     row.here?.let { here -> return "Already here as “${here.title}”${here.uploader?.let { ", from ${it.shown}" }.orEmpty()}" }
     row.twin?.let { return "The same file as $it" }
     if (row.soundOnly) return "Larger than 1 GB: only its sound is taken."
-    if (row.path == null) return "Keeping it on this phone"
+    if (row.path == null) return "Keeping it on this device"
     if (!row.checked) return "Checking whether it is here already"
     return ExplorerBytes.format(row.size).orEmpty()
 }
@@ -176,7 +176,7 @@ internal fun LazyListScope.trayRows(rows: List<TrayRow>) {
                             LanguageChip(row.language, row.name, "recordings.language") { code ->
                                 RecordingTray.edit(context, setOf(row.key)) { it.copy(language = code) }
                             }
-                            PrivateChip(row.isPrivate, "Private", "recordings.private") { on ->
+                            PrivateChip(row.isPrivate, "Private", "recordings.private", "Private, ${row.name}") { on ->
                                 RecordingTray.edit(context, setOf(row.key)) { it.copy(isPrivate = on) }
                             }
                         }
@@ -213,7 +213,7 @@ private fun LanguageChip(value: String?, name: String, tag: String, onPick: (Str
 }
 
 @Composable
-private fun PrivateChip(on: Boolean, label: String, tag: String, onChange: (Boolean) -> Unit) {
+private fun PrivateChip(on: Boolean, label: String, tag: String, spoken: String = label, onChange: (Boolean) -> Unit) {
     FilterChip(
         selected = on,
         onClick = { onChange(!on) },
@@ -223,7 +223,7 @@ private fun PrivateChip(on: Boolean, label: String, tag: String, onChange: (Bool
         } else {
             null
         },
-        modifier = Modifier.testTag(tag),
+        modifier = Modifier.testTag(tag).semantics { contentDescription = spoken },
     )
 }
 

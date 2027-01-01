@@ -2605,7 +2605,11 @@ private fun HomeScreen(
                     onError = { showMessage(it) }
                 )
                 EntryMode.SHARING -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    SharedRecordings(onOpen = { id -> message = null; screen = Screen.Recording(id, from = s) })
+                    SharedRecordings(
+                        links = recordingLinks,
+                        onOpen = { id -> message = null; screen = Screen.Recording(id, from = s) },
+                        onMessage = { showMessage(it, AppMessageTone.SUCCESS) }
+                    )
                     SharingForm(
                         repository = repository,
                         isAdmin = isAdmin,

@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -139,7 +140,7 @@ fun RecordingScreen(
                 }
             }
         }
-        TranscriptEntry(mediaId = shown.id, audio = null, onDownload = { ask = RecordingAsk.DOWNLOAD })
+        key(shown.transcript?.status) { TranscriptEntry(mediaId = shown.id, audio = null, onDownload = { ask = RecordingAsk.DOWNLOAD }) }
         if (shown.mayChange) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(enabled = !busy, onClick = { ask = RecordingAsk.RENAME }) { Text("Rename") }

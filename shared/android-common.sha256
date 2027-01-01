@@ -20,7 +20,7 @@ d5d3b2069cf74aa3310547a7c4fec5acab14d3f590a8bd012f84e9cd921f04bb  android/app/sr
 7e4e5bdb8abc1dc87574717c417da85d75d70ceb17d530bffe46ff3f82c802e2  android/app/src/main/java/<pkg>/data/OidcAuthClient.kt
 2731655fa678e4652dee8b466cb7f25daeefbb9268051c3938187937a3be4330  android/app/src/main/java/<pkg>/data/OpenCopy.kt
 6491fb8edf8932bb405366f946ea08dddb09dbe5d720053bafdc4ad9eff5f940  android/app/src/main/java/<pkg>/data/OutboxPartResume.kt
-2986942c99ab4300ccf8873d40066da40ce5387d5d11a94688efb83fe2b29d32  android/app/src/main/java/<pkg>/data/OutboxUploads.kt
+26da7a456fb2cd3cfcae6964e836f9011decceb6dced0b9165ef2c5a068789d7  android/app/src/main/java/<pkg>/data/OutboxUploads.kt
 9e81ffa75fac34d9add1605c56c5407d4f2cf92da233dfce7d0a934f89cf10db  android/app/src/main/java/<pkg>/data/PartUploads.kt
 78eb4db00881cd7e04557b30fef74491ec9b7c36886a739be4460d0f96743e64  android/app/src/main/java/<pkg>/data/PasswordChangeRequired.kt
 8128b891321a911f0727b0e10c57bf26be1480626be0fd35705c56a0fe233dac  android/app/src/main/java/<pkg>/data/PlaceSearch.kt
@@ -38,14 +38,14 @@ e143bc474a91b6c343433903da8762deca25cce713b011d234b38baab5ba7f5a  android/app/sr
 755f25efa6075abcd332f5d9cf8960e3e32c1d27c8501c51dd99f9033397212d  android/app/src/main/java/<pkg>/data/WorkshopTitle.kt
 c2edb9f66e904697a324c7ac408f754921551ed8ffac328dd31cc4c3da2558de  android/app/src/main/java/<pkg>/recordings/data/Archives.kt
 13e6ea472ede3583e9fff6842a7b1f6e4a9a01d28b65c76eda522e298d559008  android/app/src/main/java/<pkg>/recordings/data/RecordingInbox.kt
-986d1f006e5c1c010526bfac20f3d054a5e320ace411b80f4e4fce90f42543f0  android/app/src/main/java/<pkg>/recordings/data/RecordingTray.kt
+65b5bb3469636b4923f8b82c13fa531af42b0a59d8e88ebc84fe4a6c7fc28158  android/app/src/main/java/<pkg>/recordings/data/RecordingTray.kt
 211c083aa7fea2d5c51e24c3b0490cf0ae43ea6711cb9536d92e5cbb313f455d  android/app/src/main/java/<pkg>/recordings/data/RecordingsApi.kt
-aae68d09889ef52c16aeae78bdcdc177648a1a7d939560b5c44d850d829f362e  android/app/src/main/java/<pkg>/recordings/data/RecordingsText.kt
-09da469cd80e3ed2089877d6dadff9e9486902bf2c20929d099d868fb79582ce  android/app/src/main/java/<pkg>/recordings/ui/AddRecordings.kt
-4f00271b63944b78055548281afa543bbb402461e6afecd179a2b33a62405924  android/app/src/main/java/<pkg>/recordings/ui/RecordingDialogs.kt
-3cac65ba28085feca15bfc9d7af0ee79f4b49328f11fd9e9a74e4c9bb6205cd1  android/app/src/main/java/<pkg>/recordings/ui/RecordingRow.kt
-870448b55ff97b2f8666da56b1bcf1e461168e40bae9adf489ac9173b21fe12f  android/app/src/main/java/<pkg>/recordings/ui/RecordingScreen.kt
-af36da1c81d9c42e5034d942ba214198e207b5895070403d2d5a0a8c1e203557  android/app/src/main/java/<pkg>/recordings/ui/RecordingsScreen.kt
+4fec22dd1d2aafc684dbbc4b9e1d648888a98c68ad69d826c7511cb5c7ac84d0  android/app/src/main/java/<pkg>/recordings/data/RecordingsText.kt
+9bdf9022aaca241cb4df3b74a1f010c9565bdaee6d8f8804085972a9cec0be1b  android/app/src/main/java/<pkg>/recordings/ui/AddRecordings.kt
+f1a0f98dcddce098d7b7554cc1da0e2b247469219a20cd7fe1b3926975c8ee4e  android/app/src/main/java/<pkg>/recordings/ui/RecordingDialogs.kt
+5dc766153084b1cf9d3a0d675b004cd09eeb31b6f0cc5bf175ca062782fb544e  android/app/src/main/java/<pkg>/recordings/ui/RecordingRow.kt
+ffd0b5094f72c4ce3505e5378ab8eae105937944c5bd8acd51d6f9b962e7c15c  android/app/src/main/java/<pkg>/recordings/ui/RecordingScreen.kt
+d5265630844239856a26ff250e395896999a94b7517455e6b00d608410aca170  android/app/src/main/java/<pkg>/recordings/ui/RecordingsScreen.kt
 efefd9ba4d967c8f1dce03c88ef00637df777484dc9c0419eaf55cd0b7694226  android/app/src/main/java/<pkg>/ui/AppMenuDrawer.kt
 0d163f13bd24def4d42cef6019fa4f7884c5ad0ddcefa9f8a836960446956e6d  android/app/src/main/java/<pkg>/ui/AppMessage.kt
 71407ac04eb2830c11abec95e719ac07f03d2aae363d746e61a070bb9e597cbf  android/app/src/main/java/<pkg>/ui/BannerClearance.kt
@@ -98,5 +98,5 @@ c8bff0d995b25279aa524e1057dcbd8027bf0db4e72fe6e0949381e736586935  android/app/sr
 8317fbd97bd741c409f1b1c87971f2f27aa0e20f3b98a0078c0c51cf4a77c7e0  android/app/src/main/java/<pkg>/workshopsetup/ui/WorkshopSetupScreen.kt
 2b9ec5f7632907f3134cda0328c2aa4203eb8a828817f9f25f616ac71195dbfc  android/app/src/test/java/<pkg>/data/NoteRowsTest.kt
 7c29289494c9b01757456d68bc46d82932f1de371a3ae90fe53fb003cc726313  android/app/src/test/java/<pkg>/data/OutboxUploadsTest.kt
-238d9ec10d8054a7caf463d1af9e4f35532a837714ca69c11ab324807a0ea467  android/app/src/test/java/<pkg>/recordings/RecordingsTest.kt
+12a5ee001510574bfb5d9382b67a53a5f07cd40a27b3bdca0a2a5d70d9d6fec4  android/app/src/test/java/<pkg>/recordings/RecordingsTest.kt
 314612e6bf36e1e119fe9a42b3d95844e0d4508288bffbaf151a1e3b3669d1ea  android/app/src/test/java/<pkg>/workshopsetup/data/WorkshopSetupDraftTest.kt

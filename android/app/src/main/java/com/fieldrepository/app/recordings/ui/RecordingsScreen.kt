@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +73,7 @@ internal class RecordingsListState(start: RecordingsShown) {
     var page by mutableIntStateOf(1)
     var found by mutableStateOf<RecordingPage?>(null)
     var problem by mutableStateOf<String?>(null)
+    var refusal by mutableStateOf<String?>(null)
     var reload by mutableIntStateOf(0)
     var picked by mutableStateOf<Map<String, Recording>>(emptyMap())
     val filtered: Boolean get() = typed.isNotBlank() || status.isNotEmpty()
@@ -82,6 +84,23 @@ internal class RecordingsListState(start: RecordingsShown) {
         page = 1
         found = null
         picked = emptyMap()
+        refusal = null
+    }
+
+    fun tick(recording: Recording, on: Boolean) {
+        if (!on) picked -= recording.id
+        else if (picked.size < RecordingsText.AT_ONCE) picked += recording.id to recording
+    }
+
+    fun done() {
+        picked = emptyMap()
+        refusal = null
+        reload++
+    }
+
+    suspend fun act(work: suspend () -> Unit) {
+        refusal = null
+        attempt { work() }.onSuccess { reload++ }.onFailure { refusal = it.userMessage(DID_NOT_WORK) }
     }
 }
 
@@ -95,6 +114,8 @@ internal fun rememberRecordingsList(start: RecordingsShown): RecordingsListState
             RecordingsPortal.api(context).list(state.shown.wire, state.typed.trim().ifEmpty { null }, state.status.ifEmpty { null }, state.page)
         }.onSuccess { page ->
             state.found = page
+            val fresh = page.items.associateBy { it.id }
+            state.picked = state.picked.mapValues { (id, old) -> fresh[id] ?: old }
             state.problem = null
         }.onFailure { state.problem = it.userMessage("The recordings didn't load.") }
     }
@@ -108,69 +129,125 @@ internal fun rememberRecordingsList(start: RecordingsShown): RecordingsListState
     return state
 }
 
-internal fun LazyListScope.recordingRows(state: RecordingsListState, links: RecordingLinks?, onOpen: (String) -> Unit) {
-    state.problem?.let { problem ->
-        item(key = "list.problem") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(problem, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
-                TextButton(onClick = { state.reload++ }) { Text("Try now") }
-            }
-        }
-    }
+internal fun LazyListScope.recordingRows(state: RecordingsListState, links: RecordingLinks, onOpen: (String) -> Unit) {
+    if (state.problem != null || state.refusal != null) item(key = "list.problem") { ListProblems(state) }
     val page = state.found
     if (page == null) {
         if (state.problem == null) item(key = "list.loading") { FieldCircularProgressIndicator() }
         return
     }
     if (page.items.isEmpty()) {
-        item(key = "list.empty") {
-            Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (state.filtered) "Nothing matches" else state.shown.emptyTitle, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
-                Text(if (state.filtered) "Try other words or another status." else state.shown.emptyBody, color = MaterialTheme.field.muted)
-            }
-        }
+        item(key = "list.empty") { NothingHere(state) }
         return
     }
-    items(page.items, key = { "recording.${it.id}" }) { recording ->
-        val context = LocalContext.current
-        val scope = rememberCoroutineScope()
-        fun act(work: suspend () -> Unit) {
-            scope.launch {
-                attempt { work() }
-                    .onSuccess { state.reload++ }
-                    .onFailure { state.problem = it.userMessage(DID_NOT_WORK) }
+    items(page.items, key = { "recording.${it.id}" }) { RecordingItem(state, it, links, onOpen) }
+    item(key = "list.pages") { PageRow(state) }
+}
+
+@Composable
+private fun ListProblems(state: RecordingsListState) {
+    Column(Modifier.fillMaxWidth()) {
+        state.refusal?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp).testTag("recordings.refusal")) }
+        state.problem?.let { problem ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(problem, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                TextButton(onClick = { state.reload++ }) { Text("Try now") }
             }
         }
-        var erasing by remember { mutableStateOf(false) }
-        if (erasing) {
-            RecordingDialog(
-                title = "Delete this recording for good?",
-                confirm = "Delete for good",
-                destructive = true,
-                onDismiss = { erasing = false },
-                onConfirm = {
-                    RecordingsPortal.api(context).remove(recording.id, forGood = true)
-                    erasing = false
-                    state.reload++
-                },
-            ) { Text(RecordingsText.deleteForGoodQuestion(recording)) }
-        }
-        RecordingRow(
-            recording = recording,
-            shown = state.shown,
-            links = links,
-            ticked = recording.id in state.picked,
-            onTick = { on ->
-                if (!on) state.picked -= recording.id
-                else if (state.picked.size < RecordingsText.AT_ONCE) state.picked += recording.id to recording
-            },
-            onOpen = { onOpen(recording.id) },
-            onDeleteForGood = { erasing = true },
-            onRestore = { act { RecordingsPortal.api(context).restore(recording.id) } },
-            onRetry = { act { TranscriptPortal.backend(context).retry(recording.id) } },
-        )
     }
-    item(key = "list.pages") { PageRow(state) }
+}
+
+@Composable
+private fun NothingHere(state: RecordingsListState) {
+    Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(if (state.filtered) "Nothing matches" else state.shown.emptyTitle, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+        Text(if (state.filtered) "Try other words or another status." else state.shown.emptyBody, color = MaterialTheme.field.muted)
+    }
+}
+
+@Composable
+private fun RecordingItem(state: RecordingsListState, recording: Recording, links: RecordingLinks, onOpen: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var erasing by remember { mutableStateOf(false) }
+    if (erasing) {
+        RecordingDialog(
+            title = "Delete this recording for good?",
+            confirm = "Delete for good",
+            destructive = true,
+            onDismiss = { erasing = false },
+            onConfirm = {
+                RecordingsPortal.api(context).remove(recording.id, forGood = true)
+                erasing = false
+                state.reload++
+            },
+        ) { Text(RecordingsText.deleteForGoodQuestion(recording)) }
+    }
+    RecordingRow(
+        recording = recording,
+        shown = state.shown,
+        links = links,
+        ticked = recording.id in state.picked,
+        onTick = { state.tick(recording, it) },
+        onOpen = { onOpen(recording.id) },
+        onDeleteForGood = { erasing = true },
+        onRestore = { scope.launch { state.act { RecordingsPortal.api(context).restore(recording.id) } } },
+        onRetry = { scope.launch { state.act { TranscriptPortal.backend(context).retry(recording.id) } } },
+    )
+}
+
+@Composable
+private fun ListFilters(state: RecordingsListState, onMessage: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    OutlinedTextField(
+        value = state.typed,
+        onValueChange = {
+            state.typed = it
+            state.page = 1
+        },
+        singleLine = true,
+        label = { Text(if (state.shown == RecordingsShown.ALL) "Search by name, uploader or what was said" else "Search by name or what was said") },
+        modifier = Modifier.fillMaxWidth().testTag("recordings.search"),
+    )
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SearchableSelectField(
+            label = "Status",
+            options = RecordingsText.STATES.map { (value, label) -> SelectOption(value, label) },
+            selectedValue = state.status,
+            modifier = Modifier.weight(1f),
+            includeNone = false,
+            onSelect = {
+                state.status = it
+                state.page = 1
+            },
+        )
+        val own = state.shown == RecordingsShown.MINE || state.shown == RecordingsShown.ALL
+        if (own && state.status == "failed" && state.found?.items.orEmpty().any { failed(it) && it.mayChange }) {
+            TextButton(
+                modifier = Modifier.testTag("recordings.retry.all"),
+                onClick = {
+                    scope.launch {
+                        state.act {
+                            val again = RecordingsPortal.api(context).retryFailed(RetryBody(state.shown.wire))
+                            onMessage("${countNoun(again.count, "recording")} tried again")
+                        }
+                    }
+                },
+            ) { Text("Try all failed again") }
+        }
+    }
+}
+
+@Composable
+private fun PickedDialog(dialog: OpenDialog?, state: RecordingsListState, links: RecordingLinks, onMessage: (String) -> Unit, onClose: () -> Unit) {
+    val picked = state.picked.values.toList()
+    when (dialog) {
+        OpenDialog.DOWNLOAD -> DownloadRecordingsDialog(picked, onMessage, onClose)
+        OpenDialog.LINK -> LinkRecordingsDialog(picked, links, { onClose(); state.done() }, onClose)
+        OpenDialog.SHARE -> ShareRecordingsDialog(picked, { onClose(); state.done() }, onClose)
+        null -> Unit
+    }
 }
 
 @Composable
@@ -187,7 +264,6 @@ private fun PageRow(state: RecordingsListState) {
 @Composable
 fun RecordingsScreen(user: UserDto, links: RecordingLinks, onBack: () -> Unit, onOpen: (String) -> Unit, onMessage: (String) -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val tray by RecordingTray.rows.collectAsStateWithLifecycle()
     val opening by RecordingTray.opening.collectAsStateWithLifecycle()
     val trayProblem by RecordingTray.problem.collectAsStateWithLifecycle()
@@ -198,12 +274,6 @@ fun RecordingsScreen(user: UserDto, links: RecordingLinks, onBack: () -> Unit, o
     val right = user.mayTranscribeRecordings
     val picked = list.picked.values.toList()
     LaunchedEffect(user.id) { RecordingTray.open(context) }
-
-    fun done() {
-        dialog = null
-        list.picked = emptyMap()
-        list.reload++
-    }
 
     Scaffold(
         topBar = {
@@ -252,59 +322,17 @@ fun RecordingsScreen(user: UserDto, links: RecordingLinks, onBack: () -> Unit, o
                         tag = "recordings",
                         onPick = { list.show(RecordingsShown.valueOf(it)) },
                     )
-                    OutlinedTextField(
-                        value = list.typed,
-                        onValueChange = {
-                            list.typed = it
-                            list.page = 1
-                        },
-                        singleLine = true,
-                        label = { Text(if (list.shown == RecordingsShown.ALL) "Search by name, uploader or what was said" else "Search by name or what was said") },
-                        modifier = Modifier.fillMaxWidth().testTag("recordings.search"),
-                    )
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SearchableSelectField(
-                            label = "Status",
-                            options = RecordingsText.STATES.map { (value, label) -> SelectOption(value, label) },
-                            selectedValue = list.status,
-                            modifier = Modifier.weight(1f),
-                            includeNone = false,
-                            onSelect = {
-                                list.status = it
-                                list.page = 1
-                            },
-                        )
-                        if (list.status == "failed" && list.found?.items?.isNotEmpty() == true) {
-                            TextButton(
-                                modifier = Modifier.testTag("recordings.retry.all"),
-                                onClick = {
-                                    scope.launch {
-                                        attempt { RecordingsPortal.api(context).retryFailed(RetryBody(list.shown.wire)) }
-                                            .onSuccess {
-                                                onMessage("${countNoun(it.count, "recording")} tried again")
-                                                list.reload++
-                                            }
-                                            .onFailure { list.problem = it.userMessage(DID_NOT_WORK) }
-                                    }
-                                },
-                            ) { Text("Try all failed again") }
-                        }
-                    }
+                    ListFilters(list, onMessage)
                 }
             }
             recordingRows(list, links, onOpen)
         }
     }
-    when (dialog) {
-        OpenDialog.DOWNLOAD -> DownloadRecordingsDialog(picked, onMessage) { dialog = null }
-        OpenDialog.LINK -> LinkRecordingsDialog(picked, links, { done() }) { dialog = null }
-        OpenDialog.SHARE -> ShareRecordingsDialog(picked, { done() }) { dialog = null }
-        null -> Unit
-    }
+    PickedDialog(dialog, list, links, onMessage) { dialog = null }
 }
 
 @Composable
-private fun SelectionBar(picked: List<Recording>, onClear: () -> Unit, onDownload: () -> Unit, onShare: () -> Unit, onLink: () -> Unit) {
+private fun SelectionBar(picked: List<Recording>, onClear: () -> Unit, onDownload: () -> Unit, onShare: (() -> Unit)?, onLink: (() -> Unit)?) {
     BottomBar {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(RecordingsText.selected(picked.size), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
@@ -312,22 +340,42 @@ private fun SelectionBar(picked: List<Recording>, onClear: () -> Unit, onDownloa
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = onDownload, modifier = Modifier.testTag("recordings.bar.download")) { Text("Download") }
-            TextButton(onClick = onShare, enabled = picked.all { !it.isPrivate || it.mayChange }, modifier = Modifier.testTag("recordings.bar.share")) { Text("Share") }
-            TextButton(onClick = onLink, enabled = picked.all { it.mayChange }, modifier = Modifier.testTag("recordings.bar.link")) { Text("Link to a record") }
+            onShare?.let { share ->
+                TextButton(onClick = share, enabled = picked.all { !it.isPrivate || it.mayChange }, modifier = Modifier.testTag("recordings.bar.share")) { Text("Share") }
+            }
+            onLink?.let { link ->
+                TextButton(onClick = link, enabled = RecordingsText.linkable(picked), modifier = Modifier.testTag("recordings.bar.link")) { Text("Link to a record") }
+            }
         }
     }
 }
 
 @Composable
-fun SharedRecordings(onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+fun SharedRecordings(links: RecordingLinks, onOpen: (String) -> Unit, onMessage: (String) -> Unit, modifier: Modifier = Modifier) {
     val state = rememberRecordingsList(RecordingsShown.SHARED)
-    val rows = state.found?.items.orEmpty()
-    if (rows.isEmpty()) return
+    val page = state.found
+    val rows = page?.items.orEmpty()
+    val picked = state.picked.values.toList()
+    var seen by rememberSaveable { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<OpenDialog?>(null) }
+    LaunchedEffect(rows.isNotEmpty()) { if (rows.isNotEmpty()) seen = true }
+    if (!seen && rows.isEmpty()) return
     Column(modifier.fillMaxWidth().testTag("recordings.shared"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Recordings shared with you", display = true, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-        rows.forEach { recording ->
-            RecordingRow(recording, RecordingsShown.SHARED, null, onOpen = { onOpen(recording.id) })
+        ListFilters(state, onMessage)
+        if (picked.isNotEmpty()) {
+            SelectionBar(
+                picked = picked,
+                onClear = { state.picked = emptyMap() },
+                onDownload = { dialog = OpenDialog.DOWNLOAD },
+                onShare = null,
+                onLink = if (RecordingsText.linkable(picked)) ({ dialog = OpenDialog.LINK }) else null,
+            )
         }
+        if (state.problem != null || state.refusal != null) ListProblems(state)
+        if (page != null && rows.isEmpty()) NothingHere(state)
+        rows.forEach { recording -> key(recording.id) { RecordingItem(state, recording, links, onOpen) } }
         PageRow(state)
     }
+    PickedDialog(dialog, state, links, onMessage) { dialog = null }
 }

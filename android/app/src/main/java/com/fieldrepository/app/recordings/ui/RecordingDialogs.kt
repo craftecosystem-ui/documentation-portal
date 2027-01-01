@@ -104,7 +104,9 @@ internal fun RecordingDialog(
 @Composable
 internal fun DownloadRecordingsDialog(recordings: List<Recording>, onMessage: (String) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    var files by rememberSaveable { mutableStateOf(listOf(RecordingFile.DOCX)) }
+    val offered = RecordingsText.filesFor(recordings)
+    var ticked by rememberSaveable { mutableStateOf(listOf(if (RecordingFile.DOCX in offered) RecordingFile.DOCX else RecordingFile.AUDIO)) }
+    val files = ticked.filter { it in offered }
 
     fun download(chosen: List<RecordingFile>) {
         ExplorerDownloads.start(context, RecordingDownloads.of(recordings, chosen))
@@ -126,12 +128,12 @@ internal fun DownloadRecordingsDialog(recordings: List<Recording>, onMessage: (S
             )
         }
         Column {
-            RecordingFile.entries.forEach { file ->
+            offered.forEach { file ->
                 val on = file in files
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Row(
                         Modifier.weight(1f).heightIn(min = 48.dp)
-                            .toggleable(value = on, role = Role.Checkbox) { files = if (it) files + file else files - file }
+                            .toggleable(value = on, role = Role.Checkbox) { ticked = if (it) files + file else files - file }
                             .testTag("recordings.file.${file.wire}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -131,7 +131,28 @@ class RecordingsTest {
 
     @Test fun `fifty are the most that go at once`() {
         assertEquals("49 selected", RecordingsText.selected(49))
-        assertEquals("50 selected, the most at a time", RecordingsText.selected(50))
+        assertEquals("50 recordings are selected, the most at one time.", RecordingsText.selected(50))
+    }
+
+    @Test fun `the list and its filter use the same words`() {
+        assertEquals("Failed", RecordingsText.state("NEEDS_ATTENTION"))
+        assertEquals("Waiting", RecordingsText.state("QUEUED"))
+        assertEquals("Ready", RecordingsText.state("READY"))
+    }
+
+    @Test fun `a transcript is offered only once it is ready`() {
+        fun row(status: String) = recording().copy(transcript = TranscriptSummary(mediaId = "r1", status = status))
+        assertEquals(listOf(RecordingFile.AUDIO), RecordingsText.filesFor(listOf(recording())))
+        assertEquals(listOf(RecordingFile.AUDIO), RecordingsText.filesFor(listOf(row("QUEUED"))))
+        assertEquals(RecordingFile.entries, RecordingsText.filesFor(listOf(row("READY"))))
+        assertEquals(RecordingFile.entries, RecordingsText.filesFor(listOf(recording(), recording("r2"))))
+    }
+
+    @Test fun `a recording already linked is not linked again`() {
+        val mine = recording().copy(mayChange = true)
+        assertTrue(RecordingsText.linkable(listOf(mine)))
+        assertFalse(RecordingsText.linkable(listOf(mine, mine.copy(link = RecordingLink("craft", "c1", "Dokra")))))
+        assertFalse(RecordingsText.linkable(listOf(recording())))
     }
 
     @Test fun `start counts what is ready`() {

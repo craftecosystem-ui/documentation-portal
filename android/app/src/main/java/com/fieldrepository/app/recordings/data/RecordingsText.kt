@@ -7,6 +7,7 @@ import com.fieldrepository.app.explorer.data.ExplorerJobKind
 import com.fieldrepository.app.explorer.data.ExplorerPaths
 import com.fieldrepository.app.explorer.data.ExplorerRequest
 import com.fieldrepository.app.transcript.data.PipelineStatus
+import com.fieldrepository.app.transcript.data.TranscriptUiText
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -33,7 +34,20 @@ enum class RecordingFile(val wire: String, val label: String) {
 object RecordingsText {
     const val AT_ONCE = 50
 
-    fun selected(count: Int): String = if (count < AT_ONCE) "$count selected" else "$count selected, the most at a time"
+    fun selected(count: Int): String = if (count < AT_ONCE) "$count selected" else "$count recordings are selected, the most at one time."
+
+    fun state(status: String): String = when (status) {
+        PipelineStatus.NEEDS_ATTENTION -> "Failed"
+        PipelineStatus.QUEUED, PipelineStatus.WAITING_FOR_CONSENT -> "Waiting"
+        else -> TranscriptUiText.status(status)
+    }
+
+    fun filesFor(recordings: List<Recording>): List<RecordingFile> {
+        val one = recordings.singleOrNull() ?: return RecordingFile.entries
+        return if (one.transcript?.status == PipelineStatus.READY) RecordingFile.entries else listOf(RecordingFile.AUDIO)
+    }
+
+    fun linkable(recordings: List<Recording>): Boolean = recordings.all { it.mayChange && it.link == null }
 
     const val PATH = "/transcribe-recordings"
     const val TITLE = "Transcribe recordings"
