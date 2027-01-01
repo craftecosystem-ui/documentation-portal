@@ -41,7 +41,7 @@ c2edb9f66e904697a324c7ac408f754921551ed8ffac328dd31cc4c3da2558de  android/app/sr
 986d1f006e5c1c010526bfac20f3d054a5e320ace411b80f4e4fce90f42543f0  android/app/src/main/java/<pkg>/recordings/data/RecordingTray.kt
 211c083aa7fea2d5c51e24c3b0490cf0ae43ea6711cb9536d92e5cbb313f455d  android/app/src/main/java/<pkg>/recordings/data/RecordingsApi.kt
 aae68d09889ef52c16aeae78bdcdc177648a1a7d939560b5c44d850d829f362e  android/app/src/main/java/<pkg>/recordings/data/RecordingsText.kt
-dde76dc7f7d1254b6037273cf8f69054da01b5c0e2e4ea1790dc3f9141cdf1e9  android/app/src/main/java/<pkg>/recordings/ui/AddRecordings.kt
+09da469cd80e3ed2089877d6dadff9e9486902bf2c20929d099d868fb79582ce  android/app/src/main/java/<pkg>/recordings/ui/AddRecordings.kt
 4f00271b63944b78055548281afa543bbb402461e6afecd179a2b33a62405924  android/app/src/main/java/<pkg>/recordings/ui/RecordingDialogs.kt
 3cac65ba28085feca15bfc9d7af0ee79f4b49328f11fd9e9a74e4c9bb6205cd1  android/app/src/main/java/<pkg>/recordings/ui/RecordingRow.kt
 870448b55ff97b2f8666da56b1bcf1e461168e40bae9adf489ac9173b21fe12f  android/app/src/main/java/<pkg>/recordings/ui/RecordingScreen.kt
