@@ -247,6 +247,8 @@ import com.fieldrepository.app.ui.closeAppMenu
 import com.fieldrepository.app.ui.openAppMenu
 import com.fieldrepository.app.ui.MemoryOnlySignInNotice
 import com.fieldrepository.app.ui.Text
+import com.fieldrepository.app.ui.FieldInView
+import com.fieldrepository.app.ui.ledTo
 import com.fieldrepository.app.ui.RecordDangerZone
 import com.fieldrepository.app.ui.RecordDangerZoneCard
 import com.fieldrepository.app.ui.AppMessageBanner
@@ -15480,20 +15482,23 @@ private fun RequiredInput(
     dictate: Boolean = true,
     onValueChange: (String) -> Unit
 ) {
-    RecordProseField(
-        label = "$label *",
-        value = value,
-        onValueChange = onValueChange,
-        minLines = minLines,
-        dictate = dictate,
-        errorText = error.takeIf { value.isBlank() },
-        focusRequester = focusRequester,
-        capitalization = if (titleCased) KeyboardCapitalization.Words else null,
-        below = { if (titleCased) TitleCaseHint(value) },
-    )
+    Box(Modifier.ledTo(focusRequester)) {
+        RecordProseField(
+            label = "$label *",
+            value = value,
+            onValueChange = onValueChange,
+            minLines = minLines,
+            dictate = dictate,
+            errorText = error.takeIf { value.isBlank() },
+            focusRequester = focusRequester,
+            capitalization = if (titleCased) KeyboardCapitalization.Words else null,
+            below = { if (titleCased) TitleCaseHint(value) },
+        )
+    }
 }
 
-private fun Modifier.requiredSpot(focus: FocusRequester): Modifier = focusRequester(focus).focusable()
+@Composable
+private fun Modifier.requiredSpot(focus: FocusRequester): Modifier = ledTo(focus).focusRequester(focus).focusable()
 
 private class RequiredCheck(
     val isBlank: Boolean,
@@ -15504,6 +15509,7 @@ private class RequiredCheck(
 private fun validateRequired(checks: List<RequiredCheck>): Boolean {
     checks.forEach { it.setError(null) }
     val missing = checks.filter { it.isBlank }
+    FieldInView.ask(missing.firstOrNull()?.focus)
     if (missing.isEmpty()) return true
     missing.forEach { it.setError(REQUIRED_FIELD_SENTENCE) }
     val _ = attempt { missing.first().focus.requestFocus() }

@@ -90,12 +90,38 @@ fun KeepEndAboveMessage(state: AppMessageState, scroll: ScrollState) {
     }
 }
 
+object FieldInView {
+    internal var wanted by mutableStateOf<Any?>(null)
+        private set
+    internal var tries by mutableIntStateOf(0)
+        private set
+
+    fun ask(field: Any?) {
+        wanted = field
+        tries++
+    }
+}
+
+@Composable
+fun Modifier.ledTo(field: Any): Modifier {
+    val spot = remember { BringIntoViewRequester() }
+    val before = remember { FieldInView.tries }
+    val tries = FieldInView.tries
+    LaunchedEffect(tries) {
+        if (tries == before || FieldInView.wanted !== field) return@LaunchedEffect
+        withFrameNanos { }
+        spot.bringIntoView()
+    }
+    return bringIntoViewRequester(spot)
+}
+
 @Composable
 fun FieldErrorInView(text: String) {
     val spot = remember { BringIntoViewRequester() }
     val field = with(LocalDensity.current) { 180.dp.toPx() }
     val line = with(LocalDensity.current) { 24.dp.toPx() }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(FieldInView.tries) {
+        if (FieldInView.wanted != null) return@LaunchedEffect
         withFrameNanos { }
         spot.bringIntoView(Rect(0f, -field, 1f, line))
     }
