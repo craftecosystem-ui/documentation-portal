@@ -32,6 +32,7 @@ from app.services.archive.cap import install_handler as install_archive_cap_hand
 from app.services.email_outbox import process_next_email_jobs
 from app.services.media_queue import process_next_media_jobs, queue_work_due
 from app.services.transcribe_recordings import purge_bin, tell_who_waited
+from app.services.transcript_pipeline import lift_last_months_pause
 from app.services.usage_middleware import UsageEventMiddleware, install_route_allow_list
 from app.transcription import workdir
 
@@ -165,6 +166,7 @@ async def _media_queue_worker() -> None:
             logger.exception("E-mail outbox drain failed")
         await purge_bin()
         await tell_who_waited()
+        await lift_last_months_pause()
         await asyncio.sleep(interval)
 
 

@@ -605,6 +605,16 @@ def test_several_are_linked_all_or_none(monkeypatch: pytest.MonkeyPatch) -> None
         after = await db.mediafile.find_many(where={"id": {"in": ids}})
         assert [(m.apart, m.artisanId) for m in after] == [(False, artisan.id)] * 3
 
+        other = await db.artisan.create(
+            data={"name": f"Meera {stage.stamp}", "place": "Bagru", "createdById": stage.users["owner"].id}
+        )
+        fresh = (await stage.upload()).json()["id"]
+        body = {"ids": [fresh, ids[0]], "linkedRecordType": "artisan", "linkedRecordId": other.id}
+        refused = await stage.call("owner", "POST", "/transcribe-recordings/link", json=body)
+        assert refused.status_code == 409 and "already linked" in refused.json()["detail"]
+        after = {m.id: m for m in await db.mediafile.find_many(where={"id": {"in": [fresh, ids[0]]}})}
+        assert after[fresh].apart and after[fresh].artisanId is None and after[ids[0]].artisanId == artisan.id
+
     _run(work)
 
 
@@ -616,10 +626,11 @@ def test_search_finds_what_was_said_only_for_who_may_open_it() -> None:
         await db.transcriptturn.update_many(
             where={"versionId": version.id}, data={"machineEnglish": f"Blue_cloth {stage.stamp}"}
         )
-        for words in (f"kapda {stage.stamp}", f"blue_cloth {stage.stamp}"):
+        spoken, english = f"\u0928\u0940\u0932\u093e kapda {stage.stamp}", f"Blue_cloth {stage.stamp}"
+        for words, held in ((f"kapda {stage.stamp}", (spoken, english)), (f"blue_cloth {stage.stamp}", (english, None))):
             listed = await stage.call("holder", "GET", "/transcribe-recordings", params={"show": "all", "q": words})
             (item,) = listed.json()["items"]
-            assert item["id"] == made["id"] and item["foundIn"]["english"] == f"Blue_cloth {stage.stamp}"
+            assert item["id"] == made["id"] and (item["foundIn"]["text"], item["foundIn"]["english"]) == held
         nothing = await stage.call(
             "holder", "GET", "/transcribe-recordings", params={"show": "all", "q": f"blue%cloth {stage.stamp}"}
         )
@@ -778,7 +789,21 @@ def test_at_the_monthly_limit_the_english_waits_and_says_so() -> None:
 @pytest.mark.parametrize("process", ["main.py", "worker.py"])
 def test_every_queue_process_empties_the_bin_and_tells_who_waited(process: str) -> None:
     source = (Path(recordings.__file__).parents[1] / process).read_text(encoding="utf-8")
-    assert "await purge_bin()" in source and "await tell_who_waited()" in source
+    assert all(f"await {step}()" in source for step in ("purge_bin", "tell_who_waited", "lift_last_months_pause"))
+
+
+def test_in_the_bin_nothing_waits() -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        made = (await stage.upload()).json()
+        path = f"/transcribe-recordings/{made['id']}"
+        assert (await stage.call("owner", "GET", path)).json()["transcript"]["status"] == insight.QUEUED
+        assert (await stage.call("owner", "DELETE", path)).status_code == 204
+        listed = (await stage.call("owner", "GET", "/transcribe-recordings?show=bin")).json()["items"]
+        (item,) = [item for item in listed if item["id"] == made["id"]]
+        assert (item["transcript"] or {}).get("status") not in insight.UNDER_WAY
+
+    _run(work)
 
 
 def test_deleted_for_good_only_from_the_bin_and_with_its_file(monkeypatch: pytest.MonkeyPatch) -> None:

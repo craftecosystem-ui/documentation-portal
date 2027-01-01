@@ -545,7 +545,7 @@ async def check_budget() -> insight.Meter | None:
             claimed = await db.query_raw(
                 'UPDATE "AppSetting" SET "transcriptionPaused" = true, "transcriptBudgetPausedMonth" = $1, '
                 '"transcriptBudgetAlertedMonth" = $1, "updatedAt" = now() WHERE "id" = \'singleton\' '
-                'AND "transcriptBudgetPausedMonth" IS DISTINCT FROM $1 RETURNING "id"',
+                'AND NOT "transcriptionPaused" AND "transcriptBudgetPausedMonth" IS DISTINCT FROM $1 RETURNING "id"',
                 current.month,
             )
             if claimed:
@@ -572,6 +572,20 @@ async def check_budget() -> insight.Meter | None:
         logger.warning("transcript budget check failed (%s)", type(exc).__name__)
         return None
 
+
+
+async def lift_last_months_pause() -> None:
+    try:
+        lifted = await db.query_raw(
+            'UPDATE "AppSetting" SET "transcriptionPaused" = false, "transcriptBudgetPausedMonth" = NULL, '
+            '"updatedAt" = now() WHERE "id" = \'singleton\' AND "transcriptionPaused" '
+            'AND "transcriptBudgetPausedMonth" < $1 RETURNING "id"',
+            insight.month_key(),
+        )
+        if lifted:
+            logger.warning("a new month: the budget's pause of transcription is lifted")
+    except Exception:
+        logger.exception("the budget's pause of last month could not be lifted")
 
 
 async def _latest_job(media_id: str, job_type: str) -> Any | None:

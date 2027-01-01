@@ -266,7 +266,7 @@ def test_the_pipeline_end_to_end_on_a_real_database(wired: Any) -> None:
 
 def test_the_budget_alerts_then_pauses_transcription_once(wired: Any) -> None:
     from app.core.db import db
-    from app.services import transcript_pipeline as pipeline, transcript_store
+    from app.services import app_settings, transcript_pipeline as pipeline, transcript_store
     from app.transcription.transcript import insight
 
     async def scenario() -> None:
@@ -302,6 +302,19 @@ def test_the_budget_alerts_then_pauses_transcription_once(wired: Any) -> None:
             view = await pipeline.budget_view()
             assert view["state"] == "PAUSED" and view["pausedByBudget"] is True
             assert set(view) == set(CONTRACT["types"]["BudgetMeter"])
+
+            async def paused_after_the_month() -> bool:
+                await pipeline.lift_last_months_pause()
+                return (await db.appsetting.find_unique(where={"id": "singleton"})).transcriptionPaused
+
+            assert await paused_after_the_month() is True, "the same month"
+            await db.appsetting.update(where={"id": "singleton"}, data={"transcriptBudgetPausedMonth": "2020-01"})
+            assert await paused_after_the_month() is False, "a new month"
+            await app_settings.save_transcription_switches(paused=True)
+            await pipeline.check_budget()
+            row = await db.appsetting.find_unique(where={"id": "singleton"})
+            assert row.transcriptBudgetPausedMonth is None and not pipeline.holds_translation(row)
+            assert await paused_after_the_month() is True, "a person's pause stays"
         finally:
             await db.sttusage.delete_many(where={"mediaFileId": seed["media"].id})
             restore = {

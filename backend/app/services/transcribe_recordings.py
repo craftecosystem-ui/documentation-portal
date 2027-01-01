@@ -47,12 +47,14 @@ FAILED: dict[str, Any] = {"OR": [
 _DAY = re.compile(r"(?<!\d)(20\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?!\d)")
 _SAID_SQL = """
 SELECT DISTINCT ON (t."mediaFileId") t."mediaFileId" AS "id", t."startMs" AS "startMs",
-       coalesce(t."editedText", t."machineText") AS "text", coalesce(t."editedEnglish", t."machineEnglish") AS "english"
+       CASE WHEN strpos(lower(w."text"), lower($1)) > 0 THEN w."text" ELSE w."english" END AS "text",
+       CASE WHEN strpos(lower(w."text"), lower($1)) > 0 THEN w."english" END AS "english"
   FROM "TranscribeRecording" r
   JOIN "TranscriptTurn" t ON t."mediaFileId" = r."mediaFileId"
   JOIN "TranscriptVersion" v ON v."id" = t."versionId" AND v."supersededAt" IS NULL
- WHERE strpos(lower(coalesce(t."editedText", t."machineText")), lower($1)) > 0
-    OR strpos(lower(coalesce(t."editedEnglish", t."machineEnglish")), lower($1)) > 0
+ CROSS JOIN LATERAL (SELECT coalesce(t."editedText", t."machineText") AS "text",
+                            coalesce(t."editedEnglish", t."machineEnglish") AS "english") w
+ WHERE strpos(lower(w."text"), lower($1)) > 0 OR strpos(lower(w."english"), lower($1)) > 0
  ORDER BY t."mediaFileId", t."position"
 """
 _WAITED_SQL = """
@@ -220,6 +222,7 @@ async def said(words: str) -> dict[str, dict[str, Any]]:
 async def view(rows: list[Any], user: Any, found: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     from app.services import transcript_pipeline
     from app.transcription.languages import from_metadata as chosen_language
+    from app.transcription.transcript import insight
     from app.transcription.transcript.turns import language_label, short_language
 
     media = [row.media for row in rows]
@@ -228,6 +231,9 @@ async def view(rows: list[Any], user: Any, found: dict[str, dict[str, Any]] | No
     out = []
     for row in rows:
         file = row.media
+        transcript = transcripts.get(row.mediaFileId)
+        if file.removedAt and transcript and transcript["status"] in insight.UNDER_WAY:
+            transcript = None
         chosen = chosen_language(file.extraMetadata)
         chosen = None if chosen == "auto" else chosen
         code = chosen or short_language(file.transcriptLanguage)
@@ -255,7 +261,7 @@ async def view(rows: list[Any], user: Any, found: dict[str, dict[str, Any]] | No
                 for share in row.shares or []
                 if mine or share.sharedById == user.id
             ],
-            "transcript": transcripts.get(row.mediaFileId),
+            "transcript": transcript,
         })
     return out
 
@@ -468,6 +474,10 @@ async def link(rows: list[Any], kind: str, record_id: str, user: Any) -> None:
     changes = {row.mediaFileId: await relink_data(row.media, wanted, user) for row in rows}
     async with db.tx() as tx:
         for media_id, data in changes.items():
+            chosen = {key: data[key] for key in ("linkedRecordType", "linkedRecordId")}
+            free = {"id": media_id, "OR": [{"linkedRecordId": None}, chosen]}
+            if not await tx.mediafile.update_many(where=free, data=chosen):
+                raise conflict("A recording here is already linked to another record. Unlink it first.")
             await _set_apart(media_id, {**data, "apart": False}, client=tx)
     for media_id in changes:
         await name_again(media_id)

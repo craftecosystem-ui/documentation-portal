@@ -196,6 +196,8 @@ async def save_transcription_switches(
     data: dict[str, Any] = {"updatedById": updated_by_id}
     if paused is not None:
         data["transcriptionPaused"] = bool(paused)
+        if paused:
+            data["transcriptBudgetPausedMonth"] = None
     if disabled is not None:
         known = [p for p in DEFAULT_STT_PROVIDER_ORDER if p in set(disabled)]
         data["sttProvidersDisabled"] = {"set": known}

@@ -244,8 +244,8 @@ async def transcribe_recording(
         await transcript_pipeline.check_budget()
     if result.get("status") == "RATE_LIMITED" and job is not None:
         await note_throttle(job, result.get("provider"))
-    shared = sha and not await transcribe_recordings.is_private(media_id)
-    if shared and result.get("status") == "COMPLETED" and result.get("provider"):
+    made = result.get("status") == "COMPLETED" and result.get("provider")
+    if sha and made and not await transcribe_recordings.is_private(media_id):
         try:
             from app.transcription.contract import Segment, SttResult
 

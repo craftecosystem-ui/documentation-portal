@@ -106,7 +106,7 @@ def _media(media_id: str, status: str = "PENDING", *, tag: str | None = None, li
         "id": media_id, "status": status, "linkedRecordType": tag, "linkedRecordId": linked, "artisanId": None, "productId": None,
         "toolId": None, "questionnaireInterviewId": None, "extraMetadata": {}, "uploadedBy": uploader,
         "uploadedById": uploader.id if uploader else "creator", "reviewedAt": None, "reviewedById": None,
-        "createdAt": datetime(2026, 10, 1, 12, 0, tzinfo=UTC),
+        "createdAt": datetime(2026, 10, 1, 12, 0, tzinfo=UTC), "apart": False,
     }
     values.update(columns)
     return SimpleNamespace(**values)
