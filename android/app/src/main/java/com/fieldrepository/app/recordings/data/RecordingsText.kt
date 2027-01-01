@@ -51,7 +51,7 @@ object RecordingsText {
 
     const val PATH = "/transcribe-recordings"
     const val TITLE = "Transcribe recordings"
-    const val ABOUT = "For recordings that belong to no record. They stay on this page and appear nowhere else, unless you link them to a record."
+    const val ABOUT = "For recordings that belong to no record. They appear nowhere else until you link them to one."
     const val NO_RIGHT = "Your account can't add recordings here. An administrator can turn on “Transcribe recordings” for you."
 
     val STATES = listOf("" to "Any status", "ready" to "Ready", "waiting" to "Waiting", "failed" to "Failed", "silent" to "No speech")
