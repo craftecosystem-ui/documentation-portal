@@ -5,6 +5,7 @@ import json
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -250,3 +251,22 @@ def test_queueing_a_translation_reads_consent_and_never_raises(monkeypatch: pyte
     assert asyncio.run(pipeline.queue_translation(media)) is None and asked == [], "a failure never reaches the view"
     monkeypatch.setattr(transcript_portal, "may_send", allowed)
     assert asyncio.run(pipeline.queue_translation(media)) == "job" and asked == ["m1"]
+
+
+def test_trying_again_says_so_when_the_file_is_no_recording(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi import HTTPException
+
+    from app.api.routes import transcripts as routes
+
+    async def media(_id: str, _user: Any) -> Any:
+        return SimpleNamespace(id="m1", mediaType="DOCUMENT")
+
+    async def allowed(_user: Any, _media: Any) -> None:
+        return None
+
+    monkeypatch.setattr(routes, "_media", media)
+    monkeypatch.setattr(routes.transcript_portal, "guard_write", allowed)
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(routes.retry("m1", SimpleNamespace(id="u1")))
+    assert refused.value.status_code == 422
+    assert refused.value.detail["message"] == routes.NOT_A_RECORDING

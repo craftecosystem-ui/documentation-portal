@@ -35,6 +35,7 @@ const RESOLVERS: Resolvers = {
   "/crafts/[id]": first("/api/crafts?page=1&pageSize=1"),
   "/workshops/[id]": first("/api/workshops?page=1&pageSize=1"),
   "/media/[id]": first("/api/media?page=1&pageSize=1"),
+  "/transcribe-recordings/[id]": first("/api/transcribe-recordings?show=all&page=1&pageSize=1"),
   "/data/go/open/[kind]/[id]": async (read) => {
     const id = firstOf(await read("/api/artisans?page=1&pageSize=1"));
     return id ? { kind: "artisan", id } : null;

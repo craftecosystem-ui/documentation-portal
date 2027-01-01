@@ -10,6 +10,7 @@ from app.core.db import db
 from app.core.deps import get_current_user
 from app.services import (
     paid_ai_allowance,
+    transcribe_choice,
     transcribe_recordings,
     transcript_pipeline as pipeline,
     transcript_portal,
@@ -29,6 +30,7 @@ from app.transcription.transcript.schema import (
 router = APIRouter(prefix="/transcripts", tags=["transcripts"])
 
 BATCH_MAX = 50
+NOT_A_RECORDING = "This file was not saved as a sound recording or a video. Delete it and add it again."
 GLOSSARY_MAX = 100
 
 MEDIA_TYPES = {
@@ -231,6 +233,8 @@ async def add_english(media_id: str, body: EnglishBody, user: Any = Depends(get_
 async def retry(media_id: str, user: Any = Depends(get_current_user)) -> dict[str, Any]:
     media = await _media(media_id, user)
     await transcript_portal.guard_write(user, media)
+    if not transcribe_choice.transcribable(media):
+        raise _error("NOT_A_RECORDING", NOT_A_RECORDING, status.HTTP_422_UNPROCESSABLE_ENTITY)
     may, refusal = await transcript_portal.may_send(media)
     if not may:
         raise _error("CONSENT_REFUSED", refusal or "Consent was refused.", status.HTTP_409_CONFLICT)
