@@ -37,7 +37,7 @@ function stepLine(row: Candidate, sending: boolean): string {
   if (sending && row.ticked && (row.step === "listed" || row.step === "checking")) return "Waiting to upload";
   if (row.here && row.step === "listed") return `Already here as “${row.here.title}”${row.here.uploader ? `, from ${row.here.uploader.name}` : ""}`;
   if (row.step === "failed") return row.error ?? "This file wasn't saved.";
-  if (row.step === "saved") return "Saved";
+  if (row.step === "saved") return row.size > RECORDING_MAX_BYTES ? "Saved, but only its sound. Keep the video." : "Saved";
   if (row.step === "sending") return `Uploading, ${Math.round(row.fraction * 100)}%`;
   if (row.step === "checking") return "Checking whether it is here already";
   return row.note ?? bytes(row.size);
