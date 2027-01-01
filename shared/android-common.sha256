@@ -43,9 +43,9 @@ c23385170b8a319efc0d948db3ff295eb22cfcc0c9eddf0a23dc7d2ba9b2f887  android/app/sr
 f788e96f6848dd7aaedd1c5e9e84460a8353f71b6ee749d7de7ffdf9c1d892d5  android/app/src/main/java/<pkg>/recordings/data/RecordingsText.kt
 9bdf9022aaca241cb4df3b74a1f010c9565bdaee6d8f8804085972a9cec0be1b  android/app/src/main/java/<pkg>/recordings/ui/AddRecordings.kt
 f1a0f98dcddce098d7b7554cc1da0e2b247469219a20cd7fe1b3926975c8ee4e  android/app/src/main/java/<pkg>/recordings/ui/RecordingDialogs.kt
-5dc766153084b1cf9d3a0d675b004cd09eeb31b6f0cc5bf175ca062782fb544e  android/app/src/main/java/<pkg>/recordings/ui/RecordingRow.kt
+9628ab6c8da1f5cb9e049701e599a3fee06f9dd90c3b5013938087b565941c96  android/app/src/main/java/<pkg>/recordings/ui/RecordingRow.kt
 ffd0b5094f72c4ce3505e5378ab8eae105937944c5bd8acd51d6f9b962e7c15c  android/app/src/main/java/<pkg>/recordings/ui/RecordingScreen.kt
-d5265630844239856a26ff250e395896999a94b7517455e6b00d608410aca170  android/app/src/main/java/<pkg>/recordings/ui/RecordingsScreen.kt
+d78a44bd3a05a802868f6d24b524a81fcc898f91a85d3c3c8f71f1ff94cb3806  android/app/src/main/java/<pkg>/recordings/ui/RecordingsScreen.kt
 efefd9ba4d967c8f1dce03c88ef00637df777484dc9c0419eaf55cd0b7694226  android/app/src/main/java/<pkg>/ui/AppMenuDrawer.kt
 0d163f13bd24def4d42cef6019fa4f7884c5ad0ddcefa9f8a836960446956e6d  android/app/src/main/java/<pkg>/ui/AppMessage.kt
 71407ac04eb2830c11abec95e719ac07f03d2aae363d746e61a070bb9e597cbf  android/app/src/main/java/<pkg>/ui/BannerClearance.kt
@@ -98,5 +98,6 @@ c8bff0d995b25279aa524e1057dcbd8027bf0db4e72fe6e0949381e736586935  android/app/sr
 8317fbd97bd741c409f1b1c87971f2f27aa0e20f3b98a0078c0c51cf4a77c7e0  android/app/src/main/java/<pkg>/workshopsetup/ui/WorkshopSetupScreen.kt
 2b9ec5f7632907f3134cda0328c2aa4203eb8a828817f9f25f616ac71195dbfc  android/app/src/test/java/<pkg>/data/NoteRowsTest.kt
 7c29289494c9b01757456d68bc46d82932f1de371a3ae90fe53fb003cc726313  android/app/src/test/java/<pkg>/data/OutboxUploadsTest.kt
+8f270f179bee788bc470ebda0395d07a685cbd880e4d865d7e6c1561af27615b  android/app/src/test/java/<pkg>/recordings/RecordingsListStateTest.kt
 9952f7012d2d6c41a1b926749cf5c33f9e0d894ab8da772cda737858383002d8  android/app/src/test/java/<pkg>/recordings/RecordingsTest.kt
 314612e6bf36e1e119fe9a42b3d95844e0d4508288bffbaf151a1e3b3669d1ea  android/app/src/test/java/<pkg>/workshopsetup/data/WorkshopSetupDraftTest.kt

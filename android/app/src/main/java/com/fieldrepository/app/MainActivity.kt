@@ -35,6 +35,7 @@ import com.fieldrepository.app.recordings.ui.RecordingLinks
 import com.fieldrepository.app.recordings.ui.RecordingScreen
 import com.fieldrepository.app.recordings.ui.RecordingsScreen
 import com.fieldrepository.app.recordings.ui.SharedRecordings
+import com.fieldrepository.app.recordings.ui.rememberRecordingsPlace
 import com.fieldrepository.app.speech.LeftOnThisPhoneNote
 import com.fieldrepository.app.transcript.data.SpokenLanguageChoices
 import com.fieldrepository.app.transcript.data.TranscribeChoices
@@ -1634,6 +1635,8 @@ private fun HomeScreen(
     var screen by rememberSaveable(stateSaver = ScreenSaver) { mutableStateOf<Screen>(Screen.Dashboard) }
     val dataExplorer = key(user.id) { com.fieldrepository.app.explorer.ui.rememberDataExplorerState() }
     val dataHolder = rememberSaveableStateHolder()
+    val recordingsPlace = rememberRecordingsPlace(user.id)
+    LaunchedEffect(screen) { if (screen !is Screen.Recordings && screen !is Screen.Recording) recordingsPlace.clear() }
     val notificationOpenRequest by NotificationState.openRequests.collectAsState()
     LaunchedEffect(notificationOpenRequest) {
         if (notificationOpenRequest > 0L) screen = Screen.Notifications
@@ -2189,6 +2192,7 @@ private fun HomeScreen(
 
                     is Screen.Recordings -> dataHolder.SaveableStateProvider("recordings:${user.id}") { RecordingsScreen(
                         user = user,
+                        list = recordingsPlace,
                         links = recordingLinks,
                         onBack = { attemptExit { goBack() } },
                         onOpen = { id -> message = null; screen = Screen.Recording(id) },

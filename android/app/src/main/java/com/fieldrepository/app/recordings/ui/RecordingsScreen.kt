@@ -30,6 +30,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -102,12 +104,43 @@ internal class RecordingsListState(start: RecordingsShown) {
         refusal = null
         attempt { work() }.onSuccess { reload++ }.onFailure { refusal = it.userMessage(DID_NOT_WORK) }
     }
+
+    fun leftForOne() {
+        picked = emptyMap()
+        refusal = null
+        problem = null
+    }
+
+    fun clear() {
+        leftForOne()
+        shown = RecordingsShown.MINE
+        typed = ""
+        status = ""
+        page = 1
+        found = null
+    }
+
+    companion object {
+        val Saver: Saver<RecordingsListState, Any> = listSaver(
+            save = { listOf(it.shown.name, it.typed, it.status, it.page.toString()) },
+            restore = { (shown, typed, status, page) ->
+                RecordingsListState(RecordingsShown.valueOf(shown)).also {
+                    it.typed = typed
+                    it.status = status
+                    it.page = page.toInt()
+                }
+            },
+        )
+    }
 }
 
 @Composable
-internal fun rememberRecordingsList(start: RecordingsShown): RecordingsListState {
+internal fun rememberRecordingsPlace(userId: String): RecordingsListState =
+    rememberSaveable(userId, saver = RecordingsListState.Saver) { RecordingsListState(RecordingsShown.MINE) }
+
+@Composable
+private fun LoadRecordings(state: RecordingsListState) {
     val context = LocalContext.current
-    val state = remember { RecordingsListState(start) }
     LaunchedEffect(state.shown, state.typed, state.status, state.page, state.reload) {
         if (state.typed.isNotBlank()) delay(300)
         attempt {
@@ -126,7 +159,6 @@ internal fun rememberRecordingsList(start: RecordingsShown): RecordingsListState
             state.reload++
         }
     }
-    return state
 }
 
 internal fun LazyListScope.recordingRows(state: RecordingsListState, links: RecordingLinks, onOpen: (String) -> Unit) {
@@ -262,7 +294,7 @@ private fun PageRow(state: RecordingsListState) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecordingsScreen(user: UserDto, links: RecordingLinks, onBack: () -> Unit, onOpen: (String) -> Unit, onMessage: (String) -> Unit) {
+internal fun RecordingsScreen(user: UserDto, list: RecordingsListState, links: RecordingLinks, onBack: () -> Unit, onOpen: (String) -> Unit, onMessage: (String) -> Unit) {
     val context = LocalContext.current
     val tray by RecordingTray.rows.collectAsStateWithLifecycle()
     val opening by RecordingTray.opening.collectAsStateWithLifecycle()
@@ -270,7 +302,7 @@ fun RecordingsScreen(user: UserDto, links: RecordingLinks, onBack: () -> Unit, o
     val beginUploads = uploadStarter()
     var consent by rememberSaveable { mutableStateOf(true) }
     var dialog by remember { mutableStateOf<OpenDialog?>(null) }
-    val list = rememberRecordingsList(RecordingsShown.MINE)
+    LoadRecordings(list)
     val right = user.mayTranscribeRecordings
     val picked = list.picked.values.toList()
     LaunchedEffect(user.id) { RecordingTray.open(context) }
@@ -325,7 +357,10 @@ fun RecordingsScreen(user: UserDto, links: RecordingLinks, onBack: () -> Unit, o
                     ListFilters(list, onMessage)
                 }
             }
-            recordingRows(list, links, onOpen)
+            recordingRows(list, links) {
+                list.leftForOne()
+                onOpen(it)
+            }
         }
     }
     PickedDialog(dialog, list, links, onMessage) { dialog = null }
@@ -352,7 +387,8 @@ private fun SelectionBar(picked: List<Recording>, onClear: () -> Unit, onDownloa
 
 @Composable
 fun SharedRecordings(links: RecordingLinks, onOpen: (String) -> Unit, onMessage: (String) -> Unit, modifier: Modifier = Modifier) {
-    val state = rememberRecordingsList(RecordingsShown.SHARED)
+    val state = remember { RecordingsListState(RecordingsShown.SHARED) }
+    LoadRecordings(state)
     val page = state.found
     val rows = page?.items.orEmpty()
     val picked = state.picked.values.toList()

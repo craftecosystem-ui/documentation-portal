@@ -37,11 +37,11 @@ internal fun failed(recording: Recording): Boolean = recording.transcript?.statu
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun RecordingPills(recording: Recording, links: RecordingLinks?) {
-    val reason = RecordingsText.waitingReason(recording)
+internal fun RecordingPills(recording: Recording, links: RecordingLinks?, inBin: Boolean = false) {
+    val reason = if (inBin) null else RecordingsText.waitingReason(recording)
     reason?.let { Text(it, color = MaterialTheme.field.body, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("recordings.reason")) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        recording.transcript?.takeIf { reason == null || failed(recording) }?.let { Pill(RecordingsText.state(it.status), if (it.status == PipelineStatus.READY) PillTone.MODEL else PillTone.PLAIN) }
+        recording.transcript?.takeIf { !inBin && (reason == null || failed(recording)) }?.let { Pill(RecordingsText.state(it.status), if (it.status == PipelineStatus.READY) PillTone.MODEL else PillTone.PLAIN) }
         recording.language?.let { Pill(it.shown) }
         recording.transcript?.durationMs?.let { Pill(TranscriptFormat.length(it)) }
         if (recording.isPrivate) Pill("Private", PillTone.QUIET)
@@ -90,7 +90,7 @@ internal fun RecordingRow(
                     color = MaterialTheme.field.muted,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                RecordingPills(recording, links)
+                RecordingPills(recording, links, inBin = shown == RecordingsShown.BIN)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     if (shown == RecordingsShown.BIN) {
                         if (recording.mayChange) {
