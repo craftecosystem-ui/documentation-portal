@@ -98,5 +98,5 @@ c8bff0d995b25279aa524e1057dcbd8027bf0db4e72fe6e0949381e736586935  android/app/sr
 8317fbd97bd741c409f1b1c87971f2f27aa0e20f3b98a0078c0c51cf4a77c7e0  android/app/src/main/java/<pkg>/workshopsetup/ui/WorkshopSetupScreen.kt
 2b9ec5f7632907f3134cda0328c2aa4203eb8a828817f9f25f616ac71195dbfc  android/app/src/test/java/<pkg>/data/NoteRowsTest.kt
 abc5afd85dca31b79acb6a012fffeb0d0aecdcf22a979db7cfcdd7a3d5585746  android/app/src/test/java/<pkg>/data/OutboxUploadsTest.kt
-742dcce3acf7f74695466ae30546c4883cb270dfc577523ab8e76b78de885ed1  android/app/src/test/java/<pkg>/recordings/RecordingsTest.kt
+4e342656b3ba07035bad848ad0c15c4426866f69713ce71a50e2b70c11b2edb2  android/app/src/test/java/<pkg>/recordings/RecordingsTest.kt
 314612e6bf36e1e119fe9a42b3d95844e0d4508288bffbaf151a1e3b3669d1ea  android/app/src/test/java/<pkg>/workshopsetup/data/WorkshopSetupDraftTest.kt

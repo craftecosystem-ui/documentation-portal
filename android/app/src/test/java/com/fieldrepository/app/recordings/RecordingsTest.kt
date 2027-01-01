@@ -165,13 +165,13 @@ class RecordingsTest {
     @Test fun `one file comes as itself and several as one archive`() {
         val word = RecordingDownloads.of(listOf(recording()), listOf(RecordingFile.DOCX))
         assertEquals("Recording_Bank-Loan.docx", word.fileName)
-        assertTrue(word.items.single().url.endsWith("/transcripts/r1/download?format=docx&track=both"))
+        assertEquals("/api/transcripts/r1/download?format=docx&track=both", word.items.single().url)
         val sound = RecordingDownloads.of(listOf(recording()), listOf(RecordingFile.AUDIO))
         assertEquals("AUD-1.m4a", sound.fileName)
         assertEquals(900L, sound.expectedBytes)
         val many = RecordingDownloads.of(listOf(recording(), recording("r2")), listOf(RecordingFile.DOCX))
         assertEquals("Recordings.zip", many.fileName)
-        assertTrue(many.items.single().url.endsWith("/transcribe-recordings/zip?ids=r1,r2&files=docx"))
+        assertEquals("/api/transcribe-recordings/zip?ids=r1,r2&files=docx", many.items.single().url)
     }
 
     @Test fun `the original name is asked for with an empty title`() {
