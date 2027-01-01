@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, field_validator
 
@@ -117,3 +117,4 @@ class MediaCompleteRequest(APIModel):
     extraMetadata: dict[str, Any] | None = None
     derivedFromId: str | None = Field(default=None, min_length=1, max_length=64)
     derivation: dict[str, Any] | None = None
+    transcribeRecording: Literal[True] | None = None

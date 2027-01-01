@@ -43,11 +43,14 @@ type Loaded = { key: string; items: FolderTranscript[]; total: number; truncated
 
 const SORT_LEVEL = "transcripts";
 
-const BUTTON =
+export const ROW_RETRY = "min-h-10 rounded-md bg-red-700 px-3.5 text-[13px] font-semibold text-white hover:bg-red-800 disabled:opacity-60";
+
+export const ROW_BUTTON =
   "min-h-10 rounded-md border border-line-200 bg-card px-3.5 text-[13px] text-ink-900 transition hover:border-purple-300 hover:bg-purple-50 disabled:opacity-60 dark:hover:bg-purple-950/40 pointer-coarse:min-h-11";
 
 const ROW_GRID = "grid-cols-[44px_minmax(0,1fr)_140px_160px_220px] gap-3.5";
 const ROW_GRID_MD = "md:grid-cols-[44px_minmax(0,1fr)_140px_160px_220px]";
+const TICK_GRID_MD = "md:grid-cols-[18px_44px_minmax(0,1fr)_90px_160px_auto]";
 
 const PILL = "inline-flex min-h-6 items-center rounded-full px-2 text-[11px] font-semibold";
 
@@ -66,7 +69,7 @@ function workingLine(summary: TranscriptSummary | null): string {
   return "Transcribed · translating to English";
 }
 
-function StatePill({ row }: { row: Row }) {
+export function StatePill({ row }: { row: Pick<Row, "state" | "summary"> }) {
   switch (row.state) {
     case "ready":
       return (
@@ -86,6 +89,61 @@ function StatePill({ row }: { row: Row }) {
     default:
       return <span className={`${PILL} bg-surface-50 text-ink-500`}>No transcript</span>;
   }
+}
+
+export function transcriptLine({ state, summary }: Pick<Row, "state" | "summary">): string | null {
+  if (state === "failed") return summary?.statusMessage?.trim() || "The transcript couldn't be made.";
+  if (state === "working") return workingLine(summary);
+  if (state === "noSpeech") return statusNote({ status: "NO_SPEECH", queueReason: null, statusMessage: summary?.statusMessage?.trim() || null });
+  return [languagesLine(summary?.languages ?? []), speakersLine(summary?.speakerCount ?? 0)].filter(Boolean).join(" · ");
+}
+
+export function TranscriptRow({
+  row,
+  title,
+  line,
+  tick = null,
+  children
+}: {
+  row: Pick<Row, "mediaId" | "mediaType" | "state" | "summary">;
+  title: ReactNode;
+  line: ReactNode;
+  tick?: ReactNode;
+  children: ReactNode;
+}) {
+  const length = row.summary?.durationMs ? shortClock(row.summary.durationMs) : "";
+  const failed = row.state === "failed";
+  const tag = row.mediaType === "VIDEO" ? "VID" : "AUD";
+  return (
+    <li
+      className={`grid items-center gap-3.5 border-b px-[18px] py-3.5 last:border-b-0 ${tick ? `grid-cols-[18px_44px_minmax(0,1fr)] ${TICK_GRID_MD}` : `grid-cols-[44px_minmax(0,1fr)] ${ROW_GRID_MD}`} ${failed ? "border-red-200 bg-error-100 text-red-900 dark:border-red-900 dark:bg-[#4a1717] dark:text-red-100" : "border-line-200"}`}
+      data-state={row.state}
+      data-transcript-row=""
+    >
+      {tick}
+      <span className={`grid h-11 w-11 place-items-center rounded-[10px] text-[11px] font-bold ${failed ? "bg-card text-red-700 dark:text-red-200" : TAG_TONE[tag]}`} aria-hidden>
+        {tag}
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-semibold">{title}</p>
+        <div className={`truncate text-xs ${failed ? "text-red-800 dark:text-red-200" : "text-ink-500"}`}>{line}</div>
+        {row.state === "working" ? (
+          <div className="mt-1.5 h-1 max-w-60 overflow-hidden rounded-full bg-progress-track" aria-hidden>
+            <div className={`h-full rounded-full bg-progress-fill ${typeof row.summary?.translation?.percent === "number" ? "" : "animate-pulse"}`} style={{ width: `${row.summary?.translation?.percent ?? 33}%` }} />
+          </div>
+        ) : null}
+        <div className="mt-2 flex flex-wrap items-center gap-2 md:hidden">
+          <StatePill row={row} />
+          {length ? <span className="text-xs tabular-nums">{length}</span> : null}
+        </div>
+      </div>
+      <span className="hidden text-[13px] tabular-nums md:block">{length}</span>
+      <span className="hidden md:block">
+        <StatePill row={row} />
+      </span>
+      <div className={`flex flex-wrap justify-end gap-1.5 md:col-span-1 ${tick ? "col-span-3" : "col-span-2"}`}>{children}</div>
+    </li>
+  );
 }
 
 function Snippet({ text, needle }: { text: string; needle: string }) {
@@ -286,7 +344,7 @@ export function TranscriptsTab({
           <div className="flex gap-2">
             <button
               type="button"
-              className={BUTTON}
+              className={ROW_BUTTON}
               onClick={() => onDownload({ kind: "transcript", label: `Transcripts (.docx) · ${folderName}`, url: apiUrl("/data/transcripts/export", { path, format: "docx", ...(JSON.parse(extraKey) as QueryParams) }), path })}
             >
               Export all (.docx)
@@ -369,7 +427,7 @@ export function TranscriptsTab({
           {error ? (
             <p role="alert" className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-md bg-error-100 px-4 py-2 text-sm text-red-900">
               <span className="flex-1">{error}</span>
-              <button type="button" className={BUTTON} onClick={() => setAttempt((value) => value + 1)}>
+              <button type="button" className={ROW_BUTTON} onClick={() => setAttempt((value) => value + 1)}>
                 Try now
               </button>
             </p>
@@ -384,59 +442,37 @@ export function TranscriptsTab({
             </div>
             <ul className={`${stale || loading ? "opacity-70" : ""}`} aria-busy={loading || undefined} aria-label="Transcripts list" data-testid="transcript-rows">
               {shown.map((row) => {
-                const sub = row.snippet && needle ? null : row.state === "failed" ? row.summary?.statusMessage?.trim() || "The transcript couldn't be made." : row.state === "working" ? workingLine(row.summary) : row.state === "noSpeech" ? statusNote({ status: "NO_SPEECH", queueReason: null, statusMessage: row.summary?.statusMessage?.trim() || null }) : [languagesLine(row.summary?.languages ?? []), speakersLine(row.summary?.speakerCount ?? 0)].filter(Boolean).join(" · ");
-                const length = row.summary?.durationMs ? shortClock(row.summary.durationMs) : "";
+                const sub = row.snippet && needle ? null : transcriptLine(row);
                 const failed = row.state === "failed";
-                const tag = row.mediaType === "VIDEO" ? "VID" : "AUD";
                 return (
-                  <li
+                  <TranscriptRow
                     key={row.mediaId}
-                    className={`grid grid-cols-[44px_minmax(0,1fr)] items-center gap-3.5 border-b px-[18px] py-3.5 last:border-b-0 ${ROW_GRID_MD} ${failed ? "border-red-200 bg-error-100 text-red-900 dark:border-red-900 dark:bg-[#4a1717] dark:text-red-100" : "border-line-200"}`}
-                    data-state={row.state}
-                    data-transcript-row=""
-                  >
-                    <span className={`grid h-11 w-11 place-items-center rounded-[10px] text-[11px] font-bold ${failed ? "bg-card text-red-700 dark:text-red-200" : TAG_TONE[tag]}`} aria-hidden>
-                      {tag}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold">{transcriptTitle(row.name)}</p>
-                      <p className={`truncate text-xs ${failed ? "text-red-800 dark:text-red-200" : "text-ink-500"}`}>
+                    row={row}
+                    title={transcriptTitle(row.name)}
+                    line={
+                      <>
                         {row.snippet && needle ? <Snippet text={row.snippet} needle={needle} /> : null}
                         {sub ? sub : null}
                         {failed && !sub && !(row.snippet && needle) ? "The transcript couldn't be made." : null}
-                      </p>
-                      {row.state === "working" ? (
-                        <div className="mt-1.5 h-1 max-w-60 overflow-hidden rounded-full bg-progress-track" aria-hidden>
-                          <div className={`h-full rounded-full bg-progress-fill ${typeof row.summary?.translation?.percent === "number" ? "" : "animate-pulse"}`} style={{ width: `${row.summary?.translation?.percent ?? 33}%` }} />
-                        </div>
-                      ) : null}
-                      <div className="mt-2 flex flex-wrap items-center gap-2 md:hidden">
-                        <StatePill row={row} />
-                        {length ? <span className="text-xs tabular-nums">{length}</span> : null}
-                      </div>
-                    </div>
-                    <span className="hidden text-[13px] tabular-nums md:block">{length}</span>
-                    <span className="hidden md:block">
-                      <StatePill row={row} />
-                    </span>
-                    <div className="col-span-2 flex flex-wrap justify-end gap-1.5 md:col-span-1">
-                      {failed ? (
-                        <button type="button" className="min-h-10 rounded-md bg-red-700 px-3.5 text-[13px] font-semibold text-white hover:bg-red-800 disabled:opacity-60" disabled={retrying.has(row.mediaId)} onClick={() => void retry(row)}>
-                          Try again
-                        </button>
-                      ) : null}
-                      {row.state === "ready" || ((row.state === "working" || row.state === "waiting") && row.hasText) ? (
-                        <button type="button" className={BUTTON} onClick={() => onRead({ mediaId: row.mediaId, name: row.name, mediaType: row.mediaType, find: needle || undefined })}>
-                          {row.state === "ready" ? "Read" : "Read original"}
-                        </button>
-                      ) : null}
-                      {row.state === "ready" && row.summary ? (
-                        <button type="button" className={BUTTON} onClick={() => docx(row)}>
-                          .docx
-                        </button>
-                      ) : null}
-                    </div>
-                  </li>
+                      </>
+                    }
+                  >
+                    {failed ? (
+                      <button type="button" className={ROW_RETRY} disabled={retrying.has(row.mediaId)} onClick={() => void retry(row)}>
+                        Try again
+                      </button>
+                    ) : null}
+                    {row.state === "ready" || ((row.state === "working" || row.state === "waiting") && row.hasText) ? (
+                      <button type="button" className={ROW_BUTTON} onClick={() => onRead({ mediaId: row.mediaId, name: row.name, mediaType: row.mediaType, find: needle || undefined })}>
+                        {row.state === "ready" ? "Read" : "Read original"}
+                      </button>
+                    ) : null}
+                    {row.state === "ready" && row.summary ? (
+                      <button type="button" className={ROW_BUTTON} onClick={() => docx(row)}>
+                        .docx
+                      </button>
+                    ) : null}
+                  </TranscriptRow>
                 );
               })}
               {visible.length === 0 ? <li className="px-4 py-6 text-center text-sm text-ink-500">None with this status.</li> : null}

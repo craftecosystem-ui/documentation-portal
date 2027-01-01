@@ -385,7 +385,8 @@ async def update_user(
         )
     if "email" in data and data["email"] != previous_email:
         await _withdraw_previous_address(user_id, previous_email, current_user.id)
-        await ensure_admitted(
+        before = await db.accessroster.find_unique(where={"email": normalise_email(previous_email)})
+        moved = await ensure_admitted(
             updated.email,
             granted_role=str(getattr(updated.role, "value", updated.role)),
             full_name=updated.name,
@@ -393,6 +394,10 @@ async def update_user(
             decided_by_id=current_user.id,
             joined_at=updated.createdAt,
         )
+        if before is not None and before.transcribeRecordings is not None:
+            await db.accessroster.update(
+                where={"id": moved.id}, data={"transcribeRecordings": before.transcribeRecordings}
+            )
     invalidate_cached_user(user_id)
     links_withdrawn = await credential_links.revoke_outstanding(user_id) if promoted else 0
     if "passwordHash" in data or "mustChangePassword" in data or links_withdrawn:

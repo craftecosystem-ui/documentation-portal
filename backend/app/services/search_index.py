@@ -8,6 +8,7 @@ from typing import Any
 from urllib.parse import quote
 
 from app.core.db import db
+from app.questionnaire.live import is_live
 from app.services import sharing_consent
 from app.services.tool_scope import tool_artisan_names, tool_workshop_ids, with_tool_scope
 
@@ -329,7 +330,7 @@ async def _media_common(row: Any) -> dict[str, Any]:
 
 async def _media(entity_id: str) -> dict[str, Any] | None:
     row = await db.mediafile.find_unique(where={"id": entity_id}, include=_MEDIA_INCLUDE)
-    if row is None or row.removedAt is not None:
+    if row is None or not is_live(row):
         return None
     return _doc(
         "media",
@@ -343,7 +344,7 @@ async def _media(entity_id: str) -> dict[str, Any] | None:
 
 async def _transcript(entity_id: str) -> dict[str, Any] | None:
     row = await db.mediafile.find_unique(where={"id": entity_id}, include=_MEDIA_INCLUDE)
-    if row is None or row.removedAt is not None or not (row.transcriptText or "").strip():
+    if row is None or not is_live(row) or not (row.transcriptText or "").strip():
         return None
     return _doc(
         "transcripts",

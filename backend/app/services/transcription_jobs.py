@@ -8,7 +8,7 @@ import re
 from typing import Any
 
 from app.core.db import db
-from app.services import ai
+from app.services import ai, transcribe_recordings
 from app.services.transcription_store import PrismaTranscriptionStore, cached_result
 from app.transcription import (
     audio as transcription_audio,
@@ -172,7 +172,7 @@ async def transcribe_recording(
     bias = languages.bias(spoken)
     store = PrismaTranscriptionStore()
     audio = AudioInput(None if source_path else content, source_path, filename, mime_type)
-    sha = await _sha256(media, audio)
+    sha = None if await transcribe_recordings.is_private(media_id) else await _sha256(media, audio)
     options_hash = dedup.options_hash(
         ai.transcription_options(settings, language_bias=bias, spoken_language=spoken)
     )

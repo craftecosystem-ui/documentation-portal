@@ -34,3 +34,20 @@ Silero VAD, the voice detector
   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
   DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
   OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Archives and video in the web app
+
+The page "Transcribe recordings" opens archives and takes the sound out of large videos in the
+browser. Both libraries are loaded only when such a file is chosen.
+
+libarchive.js 2.0.2
+  Copyright (c) 2018 ნიკა (Nika Begiashvili)
+  Licence: MIT, the text above
+  Source: https://github.com/nika-begiashvili/libarchivejs
+  It contains libarchive, copyright (c) 2003-2018 Tim Kientzle and contributors, under the BSD
+  2-Clause licence: https://github.com/libarchive/libarchive/blob/master/COPYING
+
+Mediabunny 1.66.8
+  Copyright (c) 2026-present, Vanilagy and contributors
+  Licence: Mozilla Public License 2.0, https://www.mozilla.org/MPL/2.0/
+  Source, unchanged: https://github.com/Vanilagy/mediabunny

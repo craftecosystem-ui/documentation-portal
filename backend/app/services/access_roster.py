@@ -214,8 +214,20 @@ def clean_text(value: Any, limit: int) -> str | None:
     return text[:limit]
 
 
+def may_transcribe_recordings(role: str | None, row: Any) -> bool:
+    if role in {"ADMIN", "MASTER_ADMIN"}:
+        return True
+    chosen = getattr(row, "transcribeRecordings", None)
+    return role == "PROFESSOR" if chosen is None else bool(chosen)
+
+
+async def transcribe_right(user: Any) -> bool:
+    row = await db.accessroster.find_unique(where={"email": normalise_email(user.email)})
+    return may_transcribe_recordings(role_value(user.role), row)
+
 
 def roster_payload(row: Any, *, account: Any = None) -> dict[str, Any]:
+    account_role = role_value(getattr(account, "role", None)) or None
     return {
         "id": row.id,
         "email": row.email,
@@ -223,6 +235,7 @@ def roster_payload(row: Any, *, account: Any = None) -> dict[str, Any]:
         "grantedRole": role_value(row.grantedRole),
         "fullName": row.fullName,
         "notes": row.notes,
+        "mayTranscribeRecordings": may_transcribe_recordings(account_role or role_value(row.grantedRole), row),
         "joinedAt": _iso(row.joinedAt),
         "firstSeenAt": _iso(row.firstSeenAt),
         "requestCount": row.requestCount,
@@ -233,7 +246,7 @@ def roster_payload(row: Any, *, account: Any = None) -> dict[str, Any]:
         "createdAt": _iso(row.createdAt),
         "updatedAt": _iso(row.updatedAt),
         "userId": getattr(account, "id", None),
-        "accountRole": role_value(getattr(account, "role", None)) or None,
+        "accountRole": account_role,
         "accountName": getattr(account, "name", None),
     }
 

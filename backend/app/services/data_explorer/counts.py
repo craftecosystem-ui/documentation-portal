@@ -4,6 +4,7 @@ import logging
 from typing import Any
 
 from app.core.db import db
+from app.questionnaire.live import LIVE_MEDIA
 from app.services.data_explorer import reach, stats, walk
 
 logger = logging.getLogger(__name__)
@@ -33,7 +34,7 @@ def _number(value: Any, key: str) -> int:
 
 
 async def grouped(column: str, where: dict[str, Any], scope_media: dict[str, Any] | None) -> Totals:
-    parts: list[dict[str, Any]] = [{"removedAt": None}, where]
+    parts: list[dict[str, Any]] = [LIVE_MEDIA, where]
     if scope_media:
         parts.append(scope_media)
     rows = await db.mediafile.group_by(

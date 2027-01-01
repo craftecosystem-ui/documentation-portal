@@ -148,6 +148,10 @@ def _target_data(media: Any) -> dict[str, str]:
     return data
 
 
+def _transcription_priority(media: Any) -> int:
+    return 90 if _value(media, "apart") else 50
+
+
 async def enqueue_media_processing_jobs(
     media: Any,
     processing_requests: list[str] | None,
@@ -179,7 +183,7 @@ async def enqueue_media_processing_jobs(
                 {
                 "jobType": request,
                 "status": QUEUED,
-                "priority": 50 if request == TRANSCRIPTION else 70,
+                "priority": _transcription_priority(media) if request == TRANSCRIPTION else 70,
                 "maxAttempts": max(settings.media_queue_job_max_attempts, 1),
                 "mediaFileId": media_id,
                 "requestedById": requested_by_id,
@@ -712,7 +716,8 @@ async def _apply_transcription_result(job: Any, result: dict[str, Any]) -> None:
 
 async def _process_insights_job(job: Any, media: Any) -> None:
     requested_by = await transcript_insights.job_requester(job)
-    if requested_by is None and not translation_on(await load_app_settings()):
+    recording = await db.transcriberecording.find_unique(where={"mediaFileId": job.mediaFileId})
+    if requested_by is None and recording is None and not translation_on(await load_app_settings()):
         await transcript_pipeline.stop_automatic_translation(job_id=job.id)
         return
     if requested_by is None:

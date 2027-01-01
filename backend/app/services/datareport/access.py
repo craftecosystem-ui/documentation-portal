@@ -6,6 +6,7 @@ from urllib.parse import quote
 
 from fastapi import HTTPException, status
 
+from app.questionnaire.live import LIVE_MEDIA
 from app.services.datareport.portal import current as current_portal
 
 LIVE_KINDS = frozenset({"interview"})
@@ -48,7 +49,7 @@ async def live_media(media_id: str) -> Any:
     browser = _module("app.api.routes.data_browser")
     slim = _module("app.services.data_explorer.slim")
     media = await slim.find_one(
-        where={"AND": [{"id": media_id}, {"removedAt": None}]}, include=browser._NAMING_INCLUDE
+        where={"AND": [{"id": media_id}, LIVE_MEDIA]}, include=browser._NAMING_INCLUDE
     )
     if media is None:
         raise not_found("File not found")

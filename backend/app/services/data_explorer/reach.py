@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.core.db import db
+from app.questionnaire.live import LIVE_MEDIA, LIVE_MEDIA_SQL
 
 NO_CRAFT = "_none"
 ID_CHUNK = 5000
@@ -48,7 +49,7 @@ _MEDIA_COLUMNS = (
     'm."questionnaireInterviewId", m."linkedRecordType", m."linkedRecordId"'
 )
 _MEDIA_SQL = (
-    f"SELECT {_MEDIA_COLUMNS} FROM \"MediaFile\" m WHERE m.\"removedAt\" IS NULL AND ("
+    f"SELECT {_MEDIA_COLUMNS} FROM \"MediaFile\" m WHERE " + LIVE_MEDIA_SQL + " AND ("
     'm."workshopId" = ANY($1::text[]) OR m."craftId" = ANY($2::text[]) OR m."artisanId" = ANY($3::text[]) '
     'OR m."productId" = ANY($4::text[]) OR m."toolId" = ANY($5::text[]) '
     'OR m."questionnaireInterviewId" = ANY($6::text[]) OR m."linkedRecordId" = ANY($7::text[]))'
@@ -108,7 +109,7 @@ def _interview_where(browser: Any, scope: Any) -> dict[str, Any]:
 
 def _media_where(scope: Any) -> dict[str, Any] | None:
     media = getattr(scope, "media", None)
-    return {"AND": [{"removedAt": None}, media]} if media else None
+    return {"AND": [LIVE_MEDIA, media]} if media else None
 
 
 async def load(workshop_ids: list[str], scope: Any, browser: Any) -> Facts:

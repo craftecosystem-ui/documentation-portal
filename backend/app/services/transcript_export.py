@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.core.db import db
+from app.questionnaire.live import LIVE_MEDIA_SQL
 from app.transcription.transcript import preview, render
 from app.transcription.transcript.turns import language_label, speaker_order
 
@@ -291,7 +292,7 @@ def _where(f: Filters, cursor: str | None) -> tuple[str, list[Any]]:
         params.append(value)
         return f"${len(params)}"
 
-    w = ['m."removedAt" IS NULL', '(m."transcriptText" IS NOT NULL OR EXISTS (SELECT 1 FROM "TranscriptVersion" v0 '
+    w = [LIVE_MEDIA_SQL, '(m."transcriptText" IS NOT NULL OR EXISTS (SELECT 1 FROM "TranscriptVersion" v0 '
          'WHERE v0."mediaFileId" = m."id" AND v0."supersededAt" IS NULL))']
     if cursor:
         w.append(f'm."id" > {p(cursor)}')

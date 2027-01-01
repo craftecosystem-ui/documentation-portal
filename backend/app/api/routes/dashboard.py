@@ -5,6 +5,7 @@ from fastapi.encoders import jsonable_encoder
 
 from app.core.db import db
 from app.core.deps import get_current_user, is_admin
+from app.questionnaire.live import live_media_where
 from app.services.access_roster import pending_count
 from app.services.concurrency import gather_reads
 from app.services.records import own_rows_where, viewable_where
@@ -77,7 +78,7 @@ async def dashboard_stats(current_user: Any = Depends(get_current_user)) -> dict
         mine_process_groups,
     ) = await gather_reads(
         *(delegate.group_by(by=["status"], count=True, where=counted(delegate, view_where)) for delegate in grouped),
-        db.mediafile.count(where=media_view_where),
+        db.mediafile.count(where=live_media_where(media_view_where)),
         db.questionnaireinterview.count(where=pending(view_where)),
         db.process.count(where=pending(view_where)),
         *(
@@ -90,7 +91,7 @@ async def dashboard_stats(current_user: Any = Depends(get_current_user)) -> dict
             for delegate in grouped
         ),
         *(delegate.group_by(by=["status"], count=True, where=counted(delegate, own_where)) for delegate in grouped),
-        db.mediafile.count(where=own_media_where),
+        db.mediafile.count(where=live_media_where(own_media_where)),
         db.questionnaireinterview.group_by(by=["status"], count=True, where=own_where),
         db.process.group_by(by=["status"], count=True, where=own_where),
     )

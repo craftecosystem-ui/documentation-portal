@@ -28,4 +28,5 @@ class AccessRosterUpdate(APIModel):
     grantedRole: str | None = None
     fullName: str | None = Field(default=None, max_length=MAX_FULL_NAME_LENGTH)
     notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
+    transcribeRecordings: bool | None = None
     sendInvite: bool = False

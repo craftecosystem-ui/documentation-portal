@@ -10,6 +10,7 @@ from prisma.errors import UniqueViolationError
 from app.core.config import Settings, get_settings
 from app.core.db import db
 from app.core.roles import get_value, is_admin, role_value
+from app.questionnaire.live import live_media_where
 from app.services import mailer, review_queue
 from app.services.concurrency import gather_reads
 from app.services.notifications import _app_path, notify, wants_email
@@ -172,7 +173,8 @@ async def build_payload(
     )
     for _key, _label, delegate, owner, _link in NEW_SOURCES:
         scope = media_view if owner == "uploadedById" else view
-        reads.append(getattr(db, delegate).count(where={"AND": [scope, in_week]}))
+        where = {"AND": [scope, in_week]}
+        reads.append(getattr(db, delegate).count(where=live_media_where(where) if delegate == "mediafile" else where))
     if districts is None:
         reads.append(districts_documented())
 

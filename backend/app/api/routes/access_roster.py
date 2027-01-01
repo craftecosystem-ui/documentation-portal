@@ -201,6 +201,10 @@ async def update_roster_entry(
     if (new_status and new_status != ADMITTING_STATUS) or readdressed:
         await _assert_may_manage_holder(row.email, current_user)
 
+    right = {"transcribeRecordings": values["transcribeRecordings"]} if "transcribeRecordings" in values else {}
+    if right:
+        row = await db.accessroster.update(where={"id": roster_id}, data=right)
+
     if new_status == ADMITTING_STATUS:
         updated = await ensure_admitted(
             row.email,

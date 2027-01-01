@@ -19,7 +19,7 @@ from app.core.deps import (
     require_dataset_admin,
 )
 from app.core.security import create_access_token
-from app.questionnaire.live import live_media_where
+from app.questionnaire.live import LIVE_MEDIA, live_media_where
 from app.schemas.auth import DatasetTokenRequest
 from app.services import csv_safe, naming, two_factor
 from app.services.access_roster import normalise_email
@@ -217,7 +217,7 @@ def _build_where(
             clauses.append(clause if clause is not None else {"id": {"in": []}})
 
     if dataset.delegate == "mediafile":
-        clauses.append({"removedAt": None})
+        clauses.append(LIVE_MEDIA)
     if created_by:
         clauses.append({dataset.owner_field: created_by})
     if created_since:

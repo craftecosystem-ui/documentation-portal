@@ -1,0 +1,320 @@
+"use client";
+
+import { Loader2, Mic, RotateCw, Upload } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { UnsavedFiles } from "@/components/media/UnsavedFiles";
+import { rowAction } from "@/components/RowActions";
+import { SpokenLanguagePicker } from "@/components/transcript/SpokenLanguagePicker";
+import { ProgressBar } from "@/components/ui/ProgressBar";
+import { bytes, countNoun } from "@/lib/format";
+import { runPool, UPLOAD_CONCURRENCY, uploadMediaFile } from "@/lib/media";
+import { checkRecordings } from "@/lib/recordings/api";
+import { ArchiveProblem } from "@/lib/recordings/archive";
+import { candidatesOf, fileOf, fingerprint, RECORDING_MAX_BYTES, type Candidate } from "@/lib/recordings/candidates";
+import { soundOf } from "@/lib/recordings/sound";
+import { SPOKEN_AUTO } from "@/lib/transcript/spokenLanguage";
+import { setSpokenLanguages } from "@/lib/transcript/uploadChoice";
+import { useUploads } from "@/lib/uploads";
+
+const ACCEPT = "audio/*,video/*,.m4a,.opus,.amr,.zip,.7z,.rar,.tar,.tar.gz,.tgz";
+const SECTION = "recordings";
+const TICK = "h-[18px] w-[18px] accent-purple-700";
+
+const messageOf = (error: unknown, otherwise: string) => (error instanceof Error && error.message ? error.message : otherwise);
+
+function stepLine(row: Candidate): string {
+  if (row.refused) return row.refused;
+  if (row.here) return `Already here as “${row.here.title}”${row.here.uploader ? `, from ${row.here.uploader.name}` : ""}`;
+  if (row.step === "failed") return row.error ?? "This file wasn't saved.";
+  if (row.step === "saved") return "Saved";
+  if (row.step === "sending") return `Uploading, ${Math.round(row.fraction * 100)}%`;
+  if (row.step === "checking") return "Checking whether it is here already";
+  return row.note ?? bytes(row.size);
+}
+
+export function AddRecordings({ onSaved }: { onSaved: () => void }) {
+  const { reportSection } = useUploads();
+  const [rows, setRows] = useState<Candidate[]>([]);
+  const [consent, setConsent] = useState(true);
+  const [language, setLanguage] = useState(SPOKEN_AUTO);
+  const [opening, setOpening] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const latest = useRef(rows);
+  const stop = useRef(new AbortController());
+  const checks = useRef(Promise.resolve());
+
+  const patch = useCallback((key: string, change: Partial<Candidate>) => {
+    latest.current = latest.current.map((row) => (row.key === key ? { ...row, ...change } : row));
+    setRows(latest.current);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    stop.current = controller;
+    return () => controller.abort();
+  }, []);
+
+  const open = rows.filter((row) => row.ticked && !row.refused && row.step !== "saved");
+
+  const check = useCallback(
+    async (row: Candidate) => {
+      if (stop.current.signal.aborted) return;
+      try {
+        const large = row.size > RECORDING_MAX_BYTES;
+        const sha256 = large ? null : await fingerprint(await fileOf(row));
+        const twin = sha256 ? latest.current.find((other) => other.key !== row.key && other.sha256 === sha256) : undefined;
+        const here = sha256 ? ((await checkRecordings([sha256])).items[sha256] ?? null) : null;
+        const now = latest.current.find((other) => other.key === row.key);
+        if (now?.step !== "checking") return;
+        patch(row.key, { sha256, here, step: "listed", note: twin ? `The same file as ${twin.name}` : row.note, ticked: now.ticked && !here && !twin });
+      } catch (error) {
+        patch(row.key, error instanceof ArchiveProblem ? { refused: error.message, ticked: false, step: "listed" } : { step: "listed" });
+      }
+    },
+    [patch]
+  );
+
+  async function add(files: File[]) {
+    if (!files.length) return;
+    setProblem(null);
+    setOpening(true);
+    try {
+      const found = await candidatesOf(files);
+      if (!found.length) setProblem("There is no file in this archive.");
+      const added = found.map((row) => ({ ...row, language }));
+      latest.current = [...latest.current.filter((row) => row.step !== "saved"), ...added];
+      setRows(latest.current);
+      checks.current = checks.current.then(async () => {
+        for (const row of added) if (!row.refused) await check(row);
+      });
+    } catch (error) {
+      setProblem(messageOf(error, "This file couldn't be opened."));
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  async function sendOne(row: Candidate) {
+    if (stop.current.signal.aborted) return;
+    patch(row.key, { step: "sending", fraction: 0, error: null });
+    try {
+      let file = await fileOf(row);
+      const large = file.size > RECORDING_MAX_BYTES;
+      if (large) {
+        file = await soundOf(file, (fraction) => patch(row.key, { fraction: fraction / 2 })).catch(() => {
+          throw new Error("This browser can't take the sound out of this video. Take it out with another program and add the sound.");
+        });
+        if (file.size > RECORDING_MAX_BYTES) throw new Error("Its sound alone is larger than 1 GB. Split the video into shorter parts.");
+      }
+      const checksum = (!large && row.sha256) || (await fingerprint(file));
+      const here = row.sha256 ? null : ((await checkRecordings([checksum])).items[checksum] ?? null);
+      if (here) {
+        patch(row.key, { here, ticked: false, step: "listed" });
+        return;
+      }
+      setSpokenLanguages([file], row.language);
+      await uploadMediaFile({
+        file,
+        recordedAt: row.recordedAt?.toISOString(),
+        processingRequests: ["TRANSCRIPTION"],
+        recording: { checksum },
+        signal: stop.current.signal,
+        onProgress: (loaded, total) => patch(row.key, { fraction: large ? 0.5 + loaded / total / 2 : loaded / total })
+      });
+      patch(row.key, { step: "saved", fraction: 1 });
+      onSaved();
+    } catch (error) {
+      if (!stop.current.signal.aborted) patch(row.key, { step: "failed", error: messageOf(error, "This file wasn't saved. Try again.") });
+    }
+  }
+
+  async function start(chosen: Candidate[]) {
+    if (sending || !chosen.length) return;
+    setSending(true);
+    setProblem(null);
+    try {
+      await runPool(chosen, UPLOAD_CONCURRENCY, async (row) => {
+        const now = latest.current.find((other) => other.key === row.key);
+        if (now?.ticked) await sendOne(now);
+      });
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const again = useRef(() => undefined as void);
+  useEffect(() => {
+    again.current = () => void start(latest.current.filter((row) => row.step === "failed" && row.ticked));
+  });
+  useEffect(() => {
+    const online = () => again.current();
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  }, []);
+
+  const going = rows.filter((row) => row.step === "sending" || (row.step === "saved" && sending));
+  const totals = useMemo(() => {
+    const size = open.reduce((sum, row) => sum + row.size, 0);
+    return { size, saved: rows.filter((row) => row.step === "saved").length, failed: rows.filter((row) => row.step === "failed").length };
+  }, [open, rows]);
+
+  useEffect(() => {
+    if (!sending) {
+      reportSection(SECTION, "Recordings", null);
+      return;
+    }
+    const all = rows.filter((row) => row.ticked && !row.refused);
+    const totalBytes = all.reduce((sum, row) => sum + row.size, 0) || 1;
+    const uploadedBytes = Math.round(all.reduce((sum, row) => sum + row.size * (row.step === "saved" ? 1 : row.step === "sending" ? row.fraction : 0), 0));
+    reportSection(SECTION, "Recordings", {
+      fileIndex: Math.min(all.filter((row) => row.step === "saved").length, Math.max(0, all.length - 1)),
+      fileCount: all.length,
+      uploadedBytes,
+      totalBytes,
+      fraction: uploadedBytes / totalBytes,
+      etaSeconds: null,
+      currentFileName: going.find((row) => row.step === "sending")?.name ?? ""
+    });
+  }, [going, reportSection, rows, sending]);
+  useEffect(() => () => reportSection(SECTION, "Recordings", null), [reportSection]);
+
+  const tickable = rows.filter((row) => !row.refused && !row.here && (row.step === "listed" || row.step === "checking" || row.step === "failed"));
+  const shown = sending ? rows : rows.filter((row) => row.step !== "saved");
+  const allTicked = tickable.length > 0 && tickable.every((row) => row.ticked);
+
+  return (
+    <section
+      className={`panel mb-5 grid gap-4 p-4 ${dragging ? "border-purple-500 bg-purple-50 dark:bg-purple-950/40" : ""}`}
+      aria-label="Add recordings"
+      onDragOver={(event) => {
+        event.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragging(false);
+        void add([...event.dataTransfer.files]);
+      }}
+    >
+      <UnsavedFiles place="recordings" names={open.map((row) => row.name)} sending={sending} />
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className={shown.length ? "field-button-secondary" : "field-button"} disabled={opening} onClick={() => inputRef.current?.click()}>
+          {opening ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Upload className="h-4 w-4" aria-hidden />}
+          {opening ? "Opening…" : shown.length ? "Add more" : "Choose files or an archive"}
+        </button>
+        <p className="text-sm text-ink-500">Sound or video, one file or many. ZIP, 7Z, RAR and TAR are opened here.</p>
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          accept={ACCEPT}
+          className="hidden"
+          data-testid="recordings-input"
+          onChange={(event) => {
+            const files = [...(event.target.files ?? [])];
+            event.target.value = "";
+            void add(files);
+          }}
+        />
+      </div>
+
+      {problem ? (
+        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+          {problem}
+        </p>
+      ) : null}
+
+      {totals.saved && !sending ? (
+        <p role="status" className="rounded-md border border-success-600/30 bg-success-100 px-3 py-2 text-sm text-success-600">
+          {countNoun(totals.saved, "recording")} saved. The transcripts appear below as they are ready.
+        </p>
+      ) : null}
+
+      {shown.length ? (
+        <>
+          {sending || !tickable.length ? null : <div className="flex flex-wrap items-end justify-between gap-3">
+            <label className="flex min-h-10 items-center gap-3 text-sm font-medium text-ink-900">
+              <input
+                type="checkbox"
+                className={TICK}
+                checked={allTicked}
+                disabled={sending || !tickable.length}
+                onChange={(event) => {
+                  const keys = new Set(tickable.map((row) => row.key));
+                  latest.current = latest.current.map((row) => (keys.has(row.key) ? { ...row, ticked: event.target.checked } : row));
+                  setRows(latest.current);
+                }}
+              />
+              All {countNoun(tickable.length, "recording")}
+            </label>
+            <SpokenLanguagePicker
+              className="w-full sm:w-72"
+              label="Language of all ticked"
+              value={language}
+              disabled={sending}
+              onChange={(value) => {
+                setLanguage(value);
+                latest.current = latest.current.map((row) => (row.ticked && row.step !== "saved" ? { ...row, language: value } : row));
+                setRows(latest.current);
+              }}
+            />
+          </div>}
+
+          <ul className="overflow-hidden rounded-lg border border-line-200" aria-label="Files to transcribe" data-testid="recordings-candidates">
+            {shown.map((row) => {
+              const bad = row.step === "failed";
+              const free = !row.refused && row.step !== "sending" && row.step !== "saved";
+              return (
+                <li key={row.key} className="grid grid-cols-[18px_minmax(0,1fr)] items-center gap-3.5 border-b border-line-200 px-4 py-3 last:border-b-0 sm:grid-cols-[18px_minmax(0,1fr)_16rem]" data-step={row.step}>
+                  <input type="checkbox" className={TICK} aria-label={row.name} checked={row.ticked} disabled={!free || sending} onChange={(event) => patch(row.key, { ticked: event.target.checked })} />
+                  <div className="min-w-0">
+                    <p className={`truncate text-sm font-semibold ${row.refused ? "text-ink-500" : "text-ink-900"}`} title={row.name}>
+                      {row.name}
+                    </p>
+                    <p className={`text-xs ${bad ? "text-red-700 dark:text-red-300" : row.step === "saved" ? "text-success-600" : "text-ink-500"}`}>{stepLine(row)}</p>
+                    {row.step === "sending" ? <ProgressBar percent={Math.round(row.fraction * 100)} className="mt-1.5 max-w-60" fillClassName="transition-all" /> : null}
+                  </div>
+                  {free && !row.here ? (
+                    <div className="col-start-2 flex items-center justify-end gap-2 sm:col-start-3">
+                      {bad && !sending ? (
+                        <button type="button" className={rowAction("neutral")} onClick={() => void start([row])}>
+                          <RotateCw className="h-3.5 w-3.5" aria-hidden />
+                          Try again
+                        </button>
+                      ) : null}
+                      <SpokenLanguagePicker className="w-full [&>label]:sr-only" label={`Language of ${row.name}`} value={row.language} disabled={sending} onChange={(value) => patch(row.key, { language: value })} />
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+
+          {sending || !tickable.length ? null : (
+            <div className="sticky bottom-[calc(var(--bottom-nav-h,0px)+0.75rem)] z-20 flex flex-wrap items-center gap-3 rounded-lg border border-line-200 bg-card p-3 shadow-lg">
+              <label className="flex min-w-0 flex-1 basis-72 items-start gap-3 text-sm text-ink-700">
+                <input type="checkbox" className={`${TICK} mt-0.5 shrink-0`} checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+                The people in these recordings agreed to be recorded and transcribed.
+              </label>
+              <span className="text-sm text-ink-500">
+                {totals.failed ? `${countNoun(totals.failed, "file")} not saved · ` : ""}
+                {open.length.toLocaleString("en-IN")} ticked · {bytes(totals.size)}
+              </span>
+              <button type="button" className="field-button max-sm:w-full" disabled={!open.length || !consent} onClick={() => void start(open)}>
+                <Mic className="h-4 w-4" aria-hidden />
+                Transcribe {open.length.toLocaleString("en-IN")}
+              </button>
+            </div>
+          )}
+        </>
+      ) : null}
+
+    </section>
+  );
+}

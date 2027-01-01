@@ -26,7 +26,7 @@ from app.questionnaire import (
     recordings as v2_recordings,
     shims_fr as v2_shims,
 )
-from app.questionnaire.live import live_media_where, live_session_where
+from app.questionnaire.live import LIVE_MEDIA, live_media_where, live_session_where
 from app.questionnaire.schemas import (
     CompleteRequest as V2CompleteRequest,
     MultipartCreateRequest as V2MultipartCreateRequest,
@@ -56,6 +56,7 @@ from app.services import (
     recording_consent,
     s3 as s3_service,
     transcribe_choice,
+    transcribe_recordings,
     transcript_insights,
     transcription_enqueue as transcription,
     transcription_jobs,
@@ -97,6 +98,7 @@ from app.services.s3 import (
     presign_upload_part,
     public_url_for_key,
 )
+from app.services.transcribe_recordings import recording_gate
 from app.services.uploads import read_upload_bounded
 from app.services.workshop_access import (
     enforce_workshop_submission,
@@ -111,7 +113,7 @@ UPLOAD_MISSING_HEADER = "X-Upload-Missing"
 MEASUREMENT_MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 DICTATION_MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
-router = APIRouter(prefix="/media", tags=["media"])
+router = APIRouter(prefix="/media", tags=["media"], dependencies=[Depends(recording_gate)])
 
 logger = logging.getLogger(__name__)
 
@@ -512,13 +514,15 @@ async def _complete_old(payload: MediaCompleteRequest, current_user: Any) -> dic
         return await _finish_pending_media(existing, processing_requests, current_user.id, settings)
 
     _assert_owns_object(payload.objectKey, current_user)
+    if payload.transcribeRecording:
+        await transcribe_recordings.require_right(current_user)
     derived = await media_derivation.original_for(payload, current_user)
     if derived is not None:
         payload = media_derivation.with_original_links(payload, derived[0])
     await _assert_upload_landed(payload.objectKey)
 
     await redirect_merged_artisans(payload)
-    data = clean_data(payload.model_dump(exclude={"processingRequests", *media_derivation.UPLOAD_FIELDS}))
+    data = clean_data(payload.model_dump(exclude={"processingRequests", "transcribeRecording", *media_derivation.UPLOAD_FIELDS}))
     data = await attach_location(data)
     if derived is not None:
         media_derivation.apply(data, *derived)
@@ -544,6 +548,8 @@ async def _complete_old(payload: MediaCompleteRequest, current_user: Any) -> dic
     pin_pending_if_late(data, current_user, check=check)
 
     jsonify_metadata(data)
+    if payload.transcribeRecording:
+        transcribe_recordings.as_apart(data, payload.checksum)
     try:
         created = await db.mediafile.create(data=data, include=INCLUDE)
     except UniqueViolationError:
@@ -551,6 +557,8 @@ async def _complete_old(payload: MediaCompleteRequest, current_user: Any) -> dic
         if racer is not None:
             return await _finish_pending_media(racer, processing_requests, current_user.id, settings)
         raise
+    if payload.transcribeRecording:
+        await transcribe_recordings.record_consent(created.id, current_user)
     processing_requests = await transcribe_choice.resolve_upload(created, processing_requests)
     await enqueue_media_processing_jobs(created, processing_requests, current_user.id, settings)
     created = await db.mediafile.find_unique(where={"id": created.id}, include=INCLUDE)
@@ -676,6 +684,8 @@ def _relink_delegate(record_type: str) -> Any:
         "questionnaire": db.questionnaireinterview,
         "questionnaireinterview": db.questionnaireinterview,
         "questionnaire_session": db.questionnaireinterview,
+        "process": db.process,
+        "processstep": db.processstep,
         "media": db.mediafile,
         "misc": db.mediafile,
     }.get(record_type)
@@ -723,6 +733,7 @@ async def relink_media(
     data: dict[str, Any] = {
         "linkedRecordType": rec_type,
         "linkedRecordId": payload.linkedRecordId,
+        **dict.fromkeys(transcribe_recordings.LINK_COLUMNS),
     }
     data.update(media_relation_data(rec_type, payload.linkedRecordId))
     inherit_parent_workshop(data, target, replace=True)
@@ -811,6 +822,7 @@ async def list_media_processing_jobs(
     where: dict[str, Any] = {} if is_content_admin(current_user) else {"requestedById": current_user.id}
     if statusFilter:
         where["status"] = statusFilter
+    where["mediaFile"] = {"is": LIVE_MEDIA}
     where = await job_supersede.without_superseded(where, client=db)
     total = await db.mediaprocessingjob.count(where=where)
     jobs = await db.mediaprocessingjob.find_many(
@@ -899,6 +911,10 @@ async def get_media(
 async def delete_media(media_id: str, current_user: Any = Depends(get_current_user)) -> None:
     assert_can_delete(current_user)
     media = await require_record(db.mediafile, media_id)
+    recording = await transcribe_recordings.find(media_id)
+    if recording is not None:
+        await transcribe_recordings.remove(recording, current_user)
+        return
     take = await db.questionnairerecording.find_unique(where={"mediaFileId": media_id})
     if take is not None:
         await v2_recordings.remove(take.id, current_user)

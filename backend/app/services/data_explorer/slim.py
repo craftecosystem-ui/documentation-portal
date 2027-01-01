@@ -4,6 +4,7 @@ import functools
 from typing import Any
 
 from app.core.db import db
+from app.questionnaire.live import live_media_where
 
 HEAVY_COLUMNS = frozenset({"transcriptText", "transcriptSummary", "transcriptSegments"})
 
@@ -103,7 +104,4 @@ def has_transcript(row: Any) -> bool:
 
 
 def live(where: dict[str, Any] | None) -> dict[str, Any]:
-    clause = {"removedAt": None}
-    if not where:
-        return clause
-    return {"AND": [where, clause]}
+    return live_media_where(where)

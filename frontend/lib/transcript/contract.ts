@@ -174,4 +174,4 @@ export type CopyTrack = "original" | "english" | "both";
 
 export type ViewTab = "original" | "english" | "side";
 
-export type DownloadFormat = "md" | "docx" | "srt" | "vtt";
+export type DownloadFormat = "md" | "docx" | "pdf" | "txt" | "xlsx" | "srt" | "vtt";

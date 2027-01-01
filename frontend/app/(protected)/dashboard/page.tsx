@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
+  AudioLines,
   Boxes,
   Brush,
   Camera,
@@ -134,7 +135,8 @@ function DashboardView() {
       newHref: "/workshops?new=1",
       updateHref: "/workshops",
       visible: canManageWorkshops(user)
-    }
+    },
+    { label: "Transcribe recordings", icon: AudioLines, newHref: "/transcribe-recordings", visible: Boolean(user?.mayTranscribeRecordings), newLabel: "Open" }
   ];
 
   const statCards = stats

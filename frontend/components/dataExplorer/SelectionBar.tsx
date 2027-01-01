@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { INCLUDE_LABELS, type IncludeKey } from "@/lib/dataExplorer/contract";
 import { formatBytes } from "@/lib/dataExplorer/plan";
@@ -42,7 +42,8 @@ export function SelectionBar({
   onDownload,
   onSelectAll,
   total = null,
-  shareUrl = null
+  shareUrl = null,
+  children = null
 }: {
   selection: Selection;
   sized: Sized | null;
@@ -52,6 +53,7 @@ export function SelectionBar({
   onSelectAll?: (() => void) | null;
   total?: number | null;
   shareUrl?: string | null;
+  children?: ReactNode;
 }) {
   const [shared, setShared] = useState(false);
   if (selection.size === 0) return null;
@@ -110,6 +112,7 @@ export function SelectionBar({
           <button type="button" className="min-h-10 rounded-full border border-white/25 px-3.5 text-[13px] hover:bg-white/10 max-lg:hidden pointer-coarse:min-h-11" onClick={onClear}>
             Clear
           </button>
+          {children}
           {shareUrl ? (
             <button type="button" className="min-h-12 flex-1 rounded-md border border-[#3a3651] text-sm sm:hidden" onClick={share}>
               {shared ? "Link copied" : "Share"}

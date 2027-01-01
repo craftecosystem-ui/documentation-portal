@@ -8,6 +8,7 @@ from typing import Any
 from prisma.errors import UniqueViolationError
 
 from app.core.db import db
+from app.questionnaire.live import is_live
 from app.services import transcript_pipeline as pipeline, transcript_portal, transcript_store
 from app.services.themes import access, cap, codebooks, runs, scope as scopes, tags
 from app.services.themes.errors import conflict, invalid, not_found, refusal
@@ -239,7 +240,7 @@ REFUSED_KINDS = frozenset({gemini.DECLINED, gemini.REJECTED})
 
 async def _still_allowed(media_id: str) -> bool:
     media = await db.mediafile.find_unique(where={"id": media_id})
-    if media is None or media.removedAt is not None:
+    if media is None or not is_live(media):
         return False
     try:
         await pipeline._send_gate(media)
@@ -250,7 +251,7 @@ async def _still_allowed(media_id: str) -> bool:
 
 async def _one(run: Any, media_id: str, themes: list[ThemeRef], requester: Any) -> str:
     media = await db.mediafile.find_unique(where={"id": media_id})
-    if media is None or media.removedAt is not None:
+    if media is None or not is_live(media):
         await _skip(run.id, media_id)
         return SKIPPED
     if str(media.id) not in await transcript_portal.readable_ids([media], requester):

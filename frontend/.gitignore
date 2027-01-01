@@ -7,3 +7,4 @@
 !.env.local.example
 
 public/ort/
+public/libarchive/

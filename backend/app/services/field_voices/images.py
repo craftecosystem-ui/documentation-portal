@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.questionnaire.live import LIVE_MEDIA_SQL, is_live
 from app.services import naming
 from app.services.field_voices import contract, items, people, scrub
 from app.services.field_voices.items import Labels, Outcome, Subjects
@@ -56,7 +57,7 @@ ARTISAN_LINKS = frozenset({"artisan", "questionnaire", "questionnaireinterview",
 
 CANDIDATES_SQL = (
     'SELECT m."id", m."createdAt", CASE WHEN m."shaVerifiedAt" IS NOT NULL THEN m."contentSha256" END AS "sha" '
-    'FROM "MediaFile" m WHERE m."mediaType"::text = \'IMAGE\' AND m."removedAt" IS NULL '
+    'FROM "MediaFile" m WHERE m."mediaType"::text = \'IMAGE\' AND ' + LIVE_MEDIA_SQL + ' '
     'AND m."status"::text NOT IN (\'DRAFT\', \'REJECTED\') ORDER BY m."id"'
 )
 
@@ -525,7 +526,7 @@ def _crafts(batch: ImageBatch, group: Group, artisans: list[str]) -> list[str]:
 
 def _screen_check(batch: ImageBatch, group: Group) -> Outcome | None:
     media = batch.sources.media[group.primary]
-    if media.get("removedAt") or str(media.get("status")) == "REJECTED":
+    if not is_live(media) or str(media.get("status")) == "REJECTED":
         return items.gone(group.primary, contract.DELETED, items.WITHHELD_REMOVED)
     if str(media.get("status")) == "DRAFT" or str(media.get("mediaType")) != "IMAGE":
         return items.gone(group.primary, contract.UNLISTED, items.WITHHELD_REMOVED)

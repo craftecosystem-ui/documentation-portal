@@ -7,6 +7,7 @@ import { deleteConfirm, useConfirm } from "@/components/dialogs/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { Field, Select, TextInput } from "@/components/FormControls";
 import { PageHeader } from "@/components/PageHeader";
+import { RecordingsList } from "@/components/recordings/RecordingsList";
 import { RowActions, rowAction } from "@/components/RowActions";
 import { useAuth } from "@/components/AuthProvider";
 import { SearchableMultiSelect, type SelectOption } from "@/components/ui/SearchableSelect";
@@ -644,6 +645,8 @@ export default function SharingPage() {
 
       {error ? <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div> : null}
       {message ? <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{message}</div> : null}
+
+      <RecordingsList shared />
 
       <section className="panel mb-5 p-4">
         <h2 className="font-display font-bold text-lg text-ink">Access tiers</h2>

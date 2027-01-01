@@ -401,6 +401,9 @@ model User {
   tools     ToolDocumentation[]    @relation("ToolCreatedBy")
   processes Process[]              @relation("ProcessCreatedBy")
   media     MediaFile[]            @relation("MediaUploadedBy")
+  transcribeSharedWithMe TranscribeRecordingShare[]    @relation("TranscribeRecordingSharedWith")
+  transcribeSharedByMe   TranscribeRecordingShare[]    @relation("TranscribeRecordingSharedBy")
+  transcribeDownloads    TranscribeRecordingDownload[] @relation("TranscribeRecordingDownloadedBy")
   requestedMediaProcessingJobs MediaProcessingJob[] @relation("MediaProcessingRequestedBy")
   reviews   ReviewLog[]            @relation("ReviewReviewer")
   questionnaireInterviews QuestionnaireInterview[] @relation("QuestionnaireCreatedBy")
@@ -566,6 +569,7 @@ model AccessRoster {
   /// product a stranger can cause content to appear on.
   fullName String?
   notes    String?
+  transcribeRecordings Boolean?
 
   /// DATE OF JOINING THE PLATFORM — the requirement's own words, and the reason this column is not
   /// just `createdAt`. `createdAt` is when the ROW appeared, which for a refused stranger is the
@@ -1722,6 +1726,7 @@ model MediaFile {
   /// (services/questionnaire_v2/live.py), so a removed file is invisible but restorable.
   removedAt        DateTime?
   removedById      String?
+  apart            Boolean      @default(false)
   /// The client's sha256 (hex), copied from `checksum` in M1; replaces it in M4.
   contentSha256    String?
   /// When the worker hashed the stored object itself (SHA_VERIFY). Only a verified match collapses copies.
@@ -1770,6 +1775,7 @@ model MediaFile {
   transcriptDraftCitations TranscriptDraftCitation[]    @relation("MediaTranscriptDraftCitations")
   recordingConsents RecordingConsent[]
   themeTags ThemeTag[] @relation("ThemeTagMedia")
+  transcribeRecording TranscribeRecording?
 
   @@index([mediaType])
   @@index([uploadedById])
@@ -4052,4 +4058,42 @@ model FieldVisitReport {
   @@index([workshopId, createdAt])
   @@index([status, runAfter, createdAt])
   @@index([questionnaireId])
+}
+
+model TranscribeRecording {
+  mediaFileId   String  @id
+  title         String?
+  titleByPerson Boolean @default(false)
+  private       Boolean @default(false)
+
+  media     MediaFile                     @relation(fields: [mediaFileId], references: [id], onDelete: Cascade)
+  shares    TranscribeRecordingShare[]
+  downloads TranscribeRecordingDownload[]
+}
+
+model TranscribeRecordingShare {
+  mediaFileId String
+  userId      String
+  sharedById  String?
+  createdAt   DateTime @default(now())
+
+  recording TranscribeRecording @relation(fields: [mediaFileId], references: [mediaFileId], onDelete: Cascade)
+  user      User                @relation("TranscribeRecordingSharedWith", fields: [userId], references: [id], onDelete: Cascade)
+  sharedBy  User?               @relation("TranscribeRecordingSharedBy", fields: [sharedById], references: [id], onDelete: SetNull)
+
+  @@id([mediaFileId, userId])
+  @@index([userId])
+}
+
+model TranscribeRecordingDownload {
+  id          String   @id @default(cuid())
+  mediaFileId String
+  userId      String?
+  what        String
+  createdAt   DateTime @default(now())
+
+  recording TranscribeRecording @relation(fields: [mediaFileId], references: [mediaFileId], onDelete: Cascade)
+  user      User?               @relation("TranscribeRecordingDownloadedBy", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([mediaFileId, createdAt])
 }

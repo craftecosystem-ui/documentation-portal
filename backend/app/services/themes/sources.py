@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.core.db import db
+from app.questionnaire.live import LIVE_MEDIA_SQL
 from app.services.themes import access, cards, codebooks, scope as scopes, tags as tag_views
 
 RECORDINGS_PAGE = 30
@@ -28,7 +29,7 @@ async def recordings(codebook_id: str, viewer: Any, *, q: str | None, cursor: st
     codebook, _label = await codebooks.load_readable(codebook_id, viewer)
     bind = scopes.Bind()
     where = [
-        'm."removedAt" IS NULL',
+        LIVE_MEDIA_SQL,
         scopes.media_clause(scopes.of(codebook), bind),
         f'm."mediaType"::text = ANY({bind(SENT_TYPES)}::text[])',
         'm."status"::text <> \'REJECTED\'',

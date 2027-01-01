@@ -4,6 +4,7 @@ from typing import Any
 
 from app.core.db import db
 from app.core.deps import has_rank, is_content_admin
+from app.questionnaire.live import is_live, live_media_where
 from app.services import transcript_portal
 from app.services.themes.errors import forbidden, not_found
 
@@ -47,13 +48,13 @@ async def readable_media_ids(media_ids: list[str], viewer: Any) -> set[str]:
     wanted = list(dict.fromkeys(i for i in media_ids if i))
     if not wanted:
         return set()
-    rows = await db.mediafile.find_many(where={"id": {"in": wanted}})
+    rows = await db.mediafile.find_many(where=live_media_where({"id": {"in": wanted}}))
     return await transcript_portal.readable_ids(rows, viewer)
 
 
 async def require_media(media_id: str, viewer: Any) -> Any:
     media = await db.mediafile.find_unique(where={"id": media_id})
-    if media is None or str(media.id) not in await transcript_portal.readable_ids([media], viewer):
+    if media is None or not is_live(media) or str(media.id) not in await transcript_portal.readable_ids([media], viewer):
         raise not_found()
     return media
 

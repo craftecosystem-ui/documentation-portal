@@ -658,6 +658,8 @@ every one of these routes is reachable by typing the URL.
 
 | Route | Client gate | Backend dependency it mirrors |
 |---|---|---|
+| `/transcribe-recordings` | `user.mayTranscribeRecordings`, worked out by the server at every request: ADMIN and MASTER_ADMIN always, PROFESSOR unless it is switched off on the access roster, everybody else only when it is switched on there | `recording_gate`, `require_right` |
+| `/transcribe-recordings/:id` | any signed-in person; the server opens one recording to those with the right and to people it is shared with, and answers 404 to everybody else | `opened` |
 | `/users` | `canManageUsers` | `require_professor` |
 | `/admin` | `isAdmin` | `require_admin` |
 | `/settings/api-keys` | `isAdmin` (key **values** are master-admin inside the page) | `require_admin` / `require_master_admin` |

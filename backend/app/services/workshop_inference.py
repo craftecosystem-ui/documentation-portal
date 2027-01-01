@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.core.db import db
+from app.questionnaire.live import live_media_where
 from app.services import naming
 from app.services.concurrency import gather_reads
 
@@ -205,7 +206,7 @@ async def run_ladder() -> LadderRun:
         db.questionnaireinterview.find_many(
             where={"workshopId": None}, include={"artisans": True}, order={"createdAt": "asc"}
         ),
-        db.mediafile.find_many(where={"workshopId": None}, order={"createdAt": "asc"}),
+        db.mediafile.find_many(where=live_media_where({"workshopId": None}), order={"createdAt": "asc"}),
         db.productdocumentation.find_many(where={"workshopId": None}, order={"createdAt": "asc"}),
         db.tooldocumentation.find_many(where={"workshopId": None}, order={"createdAt": "asc"}),
         db.process.find_many(where={"workshopId": None}, order={"createdAt": "asc"}),

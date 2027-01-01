@@ -17,7 +17,7 @@ MEDIA_SQL = (
     'm."transcriptEditedAt", m."linkedRecordType", m."linkedRecordId", m."status"::text AS "status", '
     'm."extraMetadata", m."recordedAt", m."recordedTimezone", m."createdAt", m."artisanId", m."craftId", '
     'm."workshopId", m."productId", m."toolId", m."questionnaireInterviewId", '
-    'm."removedAt", m."contentSha256", m."shaVerifiedAt" FROM "MediaFile" m WHERE m."id" = ANY($1::text[])'
+    'm."removedAt", m."apart", m."contentSha256", m."shaVerifiedAt" FROM "MediaFile" m WHERE m."id" = ANY($1::text[])'
 )
 CRAFT_SQL = 'SELECT "id", "slug", "craftCode", "name", "mergedIntoId" FROM "Craft"'
 PRODUCT_SQL = (

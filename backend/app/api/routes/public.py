@@ -7,6 +7,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from app.core.db import db
+from app.questionnaire.live import LIVE_MEDIA
 from app.services.concurrency import gather_reads
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ _CENSUS_TABLES: tuple[tuple[str, str], ...] = (
     ("workshops", "workshop"),
 )
 
-_HELD_WHERE: dict[str, dict] = {"craft": {"where": {"status": "ACTIVE"}}}
+_HELD_WHERE: dict[str, dict] = {"craft": {"where": {"status": "ACTIVE"}}, "mediafile": {"where": LIVE_MEDIA}}
 
 _CACHE_TTL_SECONDS = 300.0
 

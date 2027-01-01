@@ -47,6 +47,7 @@ from app.schemas.auth import (
     TwoFactorChallengeResponse,
 )
 from app.services import (
+    access_roster,
     credential_links,
     email_outbox,
     mailer,
@@ -330,7 +331,7 @@ async def session_response(user: Any) -> dict[str, Any]:
         stamps["firstLoginAt"] = now
     user = await db.user.update(where={"id": user.id}, data=stamps) or user
     invalidate_cached_user(user.id)
-    return {"accessToken": _session_token(user), "tokenType": "bearer", "user": serialize_user(user)}
+    return {"accessToken": _session_token(user), "tokenType": "bearer", "user": await signed_in_user(user)}
 
 
 def _session_token(user: Any) -> str:
@@ -348,6 +349,10 @@ async def google_login(payload: LoginRequest, request: Request) -> dict[str, Any
     return await login(payload, request)
 
 
+async def signed_in_user(user: Any) -> dict[str, Any]:
+    return {**serialize_user(user), "mayTranscribeRecordings": await access_roster.transcribe_right(user)}
+
+
 @router.post("/logout")
 async def logout() -> dict[str, bool]:
     return {"ok": True}
@@ -355,7 +360,7 @@ async def logout() -> dict[str, bool]:
 
 @router.get("/me")
 async def me(current_user: Any = Depends(get_current_user)) -> dict[str, Any]:
-    return serialize_user(current_user)
+    return await signed_in_user(current_user)
 
 
 

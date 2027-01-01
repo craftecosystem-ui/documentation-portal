@@ -2,19 +2,21 @@ from __future__ import annotations
 
 from typing import Any
 
-LIVE_MEDIA_SQL = '"removedAt" IS NULL'
+LIVE_MEDIA: dict[str, Any] = {"removedAt": None, "apart": False}
+
+LIVE_MEDIA_SQL = 'm."removedAt" IS NULL AND NOT m."apart"'
 
 
 def live_media_where(where: dict[str, Any] | None = None, *, always: bool = True) -> dict[str, Any]:
     del always
-    clause = {"removedAt": None}
     if not where:
-        return clause
-    return {"AND": [where, clause]}
+        return dict(LIVE_MEDIA)
+    return {"AND": [where, dict(LIVE_MEDIA)]}
 
 
 def is_live(media: Any) -> bool:
-    return (media.get("removedAt") if isinstance(media, dict) else getattr(media, "removedAt", None)) is None
+    read = media.get if isinstance(media, dict) else lambda key: getattr(media, key, None)
+    return read("removedAt") is None and not read("apart")
 
 
 LIVE_SESSION_SQL = 'i."deletedAt" IS NULL AND i."mergedIntoId" IS NULL'

@@ -511,7 +511,8 @@ async def enqueue(
 async def enqueue_after_transcript(media_id: str) -> Any | None:
     if not enabled():
         return None
-    if not await app_settings.load_translation_on():
+    recording = await db.transcriberecording.find_unique(where={"mediaFileId": media_id})
+    if recording is None and not await app_settings.load_translation_on():
         return None
     try:
         current = await current_insight(media_id)

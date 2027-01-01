@@ -8,7 +8,12 @@ from fastapi.responses import Response
 
 from app.core.db import db
 from app.core.deps import get_current_user
-from app.services import paid_ai_allowance, transcript_pipeline as pipeline, transcript_portal
+from app.services import (
+    paid_ai_allowance,
+    transcribe_recordings,
+    transcript_pipeline as pipeline,
+    transcript_portal,
+)
 from app.transcription.transcript import render
 from app.transcription.transcript.schema import (
     AskBody,
@@ -29,6 +34,9 @@ GLOSSARY_MAX = 100
 MEDIA_TYPES = {
     "md": "text/markdown; charset=utf-8",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "pdf": "application/pdf",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "txt": "text/plain; charset=utf-8",
     "srt": "application/x-subrip; charset=utf-8",
     "vtt": "text/vtt; charset=utf-8",
 }
@@ -289,12 +297,13 @@ async def copy(media_id: str, body: CopyBody, user: Any = Depends(get_current_us
 @router.get("/{media_id}/download", dependencies=ENABLED)
 async def download(
     media_id: str,
-    format: str = Query(..., pattern="^(md|docx|srt|vtt|zip)$"),
+    format: str = Query(..., pattern="^(txt|md|docx|pdf|xlsx|srt|vtt|zip)$"),
     track: str = Query("both", pattern="^(original|english|both)$"),
     timestamps: bool = Query(True),
     user: Any = Depends(get_current_user),
 ) -> Response:
     from app.services import naming
+    from app.services.data_explorer import transcript_zip
 
     media = await _media(media_id, user)
     if getattr(media, "removedAt", None) is not None:
@@ -303,10 +312,9 @@ async def download(
         doc, context = await pipeline.render_doc(media)
     except pipeline.PipelineRefused as exc:
         raise _refused(exc) from None
+    await transcribe_recordings.note_download(media_id, user, format)
     if format == "zip":
         from fastapi.responses import StreamingResponse
-
-        from app.services.data_explorer import transcript_zip
 
         files = await asyncio.to_thread(transcript_zip.one_transcript_files, media, context, doc)
         return StreamingResponse(
@@ -316,14 +324,7 @@ async def download(
         )
     if format in {"srt", "vtt"} and track == "both":
         track = "original"
-    if format == "md":
-        content: bytes = (await asyncio.to_thread(render.copy_all, doc, track, timestamps=timestamps)).encode("utf-8")
-    elif format == "docx":
-        content = await asyncio.to_thread(render.docx, doc, track, timestamps=timestamps)
-    elif format == "srt":
-        content = (await asyncio.to_thread(render.srt, doc, track)).encode("utf-8")
-    else:
-        content = (await asyncio.to_thread(render.vtt, doc, track)).encode("utf-8")
+    content = await asyncio.to_thread(transcript_zip.render_bytes, doc, format, track, timestamps)
     name = pipeline.download_name(media, context, format, track)
     return Response(
         content=content,

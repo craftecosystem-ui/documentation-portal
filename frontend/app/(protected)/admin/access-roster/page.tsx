@@ -298,6 +298,17 @@ export default function AccessRosterPage() {
     }
   }
 
+  async function setTranscribe(entry: AccessRosterEntry, on: boolean) {
+    try {
+      await updateAccessRosterEntry(entry.id, { transcribeRecordings: on });
+      setNotice(`${entry.fullName || entry.email} ${on ? "can now" : "can no longer"} use Transcribe recordings.`);
+      setError(null);
+      await reloadEverything();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to change this right");
+    }
+  }
+
   async function restore(entry: AccessRosterEntry) {
     const ok = await confirm({
       title: `Restore access for ${entry.fullName || entry.accountName || entry.email}?`,
@@ -563,7 +574,7 @@ export default function AccessRosterPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1040px] text-left text-sm">
+            <table className="w-full min-w-[1180px] text-left text-sm">
               <thead className="bg-surface-50 text-xs uppercase text-ink-500">
                 <tr>
                   <ResizableTh>Person</ResizableTh>
@@ -571,6 +582,7 @@ export default function AccessRosterPage() {
                   <ResizableTh>Role</ResizableTh>
                   <ResizableTh>Joined</ResizableTh>
                   <ResizableTh>Requests</ResizableTh>
+                  <ResizableTh>Transcribe recordings</ResizableTh>
                   <ResizableTh className="text-right">Actions</ResizableTh>
                 </tr>
               </thead>
@@ -613,6 +625,15 @@ export default function AccessRosterPage() {
                       {entry.lastRequestedAt ? (
                         <span className="block text-xs text-ink-500">Last {formatDateTime(entry.lastRequestedAt)}</span>
                       ) : null}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Toggle
+                        hideLabel
+                        label={`Transcribe recordings, ${entry.fullName || entry.email}`}
+                        checked={entry.mayTranscribeRecordings}
+                        disabled={["ADMIN", "MASTER_ADMIN"].includes(entry.accountRole ?? entry.grantedRole)}
+                        onChange={(on) => void setTranscribe(entry, on)}
+                      />
                     </td>
                     <td className="px-4 py-3 text-right">
                       <RowActions>

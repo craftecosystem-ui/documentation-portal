@@ -5,12 +5,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import JSONResponse
 
 from app.core.db import db
-from app.core.deps import get_current_user, is_admin
+from app.core.deps import get_current_user
 from app.schemas.transcript_insights import TranscriptInsightPatch, TranscriptInsightRegenerate
 from app.services import transcript_insights as insights
+from app.services.transcribe_recordings import hidden_ids, recording_gate
+from app.services.transcript_portal import may_edit
 from prisma import Json
 
-router = APIRouter(prefix="/media", tags=["media"])
+router = APIRouter(prefix="/media", tags=["media"], dependencies=[Depends(recording_gate)])
 
 BATCH_MAX = 50
 
@@ -18,10 +20,6 @@ BATCH_MAX = 50
 def require_enabled(_user: Any = Depends(get_current_user)) -> None:
     if not insights.enabled():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
-
-
-def may_edit(user: Any, media: Any) -> bool:
-    return bool(is_admin(user) or getattr(media, "uploadedById", None) == getattr(user, "id", None))
 
 
 async def _media_or_404(media_id: str) -> Any:
@@ -59,7 +57,9 @@ async def list_insights(
         )
     if not wanted:
         return {"items": {}}
-    media_rows = await db.mediafile.find_many(where={"id": {"in": wanted}})
+    asked = await db.mediafile.find_many(where={"id": {"in": wanted}})
+    hidden = await hidden_ids(asked, current_user)
+    media_rows = [m for m in asked if str(m.id) not in hidden]
     found = [str(m.id) for m in media_rows]
     rows = await insights.current_insights(found)
     jobs = await insights.latest_jobs(found)

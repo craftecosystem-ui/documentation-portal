@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from app.core.db import db
 from app.core.deps import can_download_dataset, get_current_user, require_dataset_downloader
+from app.questionnaire.live import LIVE_MEDIA, LIVE_MEDIA_SQL
 from app.services import naming, transcript_export, transcript_pipeline
 from app.services.data_explorer import (
     browse,
@@ -53,7 +54,7 @@ _LANGUAGES_SQL = (
     'FROM "TranscriptVersion" v '
     'JOIN "MediaFile" m ON m."id" = v."mediaFileId" '
     'CROSS JOIN LATERAL unnest(v."languages") AS code '
-    'WHERE v."supersededAt" IS NULL AND m."removedAt" IS NULL '
+    'WHERE v."supersededAt" IS NULL AND ' + LIVE_MEDIA_SQL + ' '
 )
 
 
@@ -80,7 +81,7 @@ def _sort_or_422(raw: str | None, allowed: tuple[str, ...], default: sorting.Sor
 
 def _live_media_where(scope: Any, media_id: str | list[str]) -> dict[str, Any]:
     ident: dict[str, Any] = {"id": media_id} if isinstance(media_id, str) else {"id": {"in": media_id}}
-    parts: list[dict[str, Any]] = [ident, {"removedAt": None}]
+    parts: list[dict[str, Any]] = [ident, LIVE_MEDIA]
     if getattr(scope, "media", None):
         parts.append(scope.media)
     return {"AND": parts}
@@ -330,7 +331,7 @@ async def media_thumbnail(
 
 
 async def _load_doc(media_id: str) -> Any:
-    media = await slim.find_one(where={"AND": [{"id": media_id}, {"removedAt": None}]})
+    media = await slim.find_one(where={"AND": [{"id": media_id}, LIVE_MEDIA]})
     if media is None:
         return None
     try:
@@ -587,7 +588,7 @@ async def transcript_languages(
     if getattr(scope, "media", None):
         picked = await db.mediafile.group_by(
             by=["id"],
-            where={"AND": [scope.media, {"removedAt": None}]},
+            where={"AND": [scope.media, LIVE_MEDIA]},
             take=LANGUAGE_SCOPE_MAX,
             order={"id": "asc"},
         )
@@ -667,7 +668,7 @@ async def browse_record_media(
     if linked is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown record type")
     scope = filters.narrow(await download_scope(current_user), flt)
-    parts: list[dict[str, Any]] = [linked, {"removedAt": None}]
+    parts: list[dict[str, Any]] = [linked, LIVE_MEDIA]
     if getattr(scope, "media", None):
         parts.append(scope.media)
     where = {"AND": parts}
@@ -791,7 +792,7 @@ _NEW_SINCE_SQL = (
     'count(*) FILTER (WHERE (m."createdAt" > $2::timestamp AND m."transcriptText" IS NOT NULL '
     "AND m.\"transcriptText\" <> '') OR EXISTS (SELECT 1 FROM \"TranscriptVersion\" v "
     'WHERE v."mediaFileId" = m."id" AND v."createdAt" > $2::timestamp))::int AS "transcripts" '
-    'FROM "MediaFile" m WHERE m."id" = ANY($1::text[]) AND m."removedAt" IS NULL'
+    'FROM "MediaFile" m WHERE m."id" = ANY($1::text[]) AND ' + LIVE_MEDIA_SQL
 )
 _GLOBAL_HEADS = frozenset({"by-workshop", "workshops", "by-uploader", "by-type", "media-types", "users"})
 
@@ -813,7 +814,7 @@ async def _visible(scope: Any, path: str) -> bool:
 async def _new_since(scope: Any, norm: str, since: datetime) -> tuple[int, int]:
     segs = [s for s in norm.split("/") if s]
     if not segs or (len(segs) == 1 and segs[0] in _GLOBAL_HEADS):
-        parts: list[dict[str, Any]] = [{"removedAt": None}]
+        parts: list[dict[str, Any]] = [LIVE_MEDIA]
         if getattr(scope, "media", None):
             parts.append(scope.media)
         files = await db.mediafile.count(where={"AND": [*parts, {"createdAt": {"gt": since}}]})

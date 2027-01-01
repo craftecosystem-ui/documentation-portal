@@ -10,14 +10,18 @@ const ORT_RUNTIME_FILES = [
   "ort-wasm-simd-threaded.asyncify.mjs"
 ];
 
-function copyOrtRuntime(): void {
-  const packageDir = join(__dirname, "node_modules", "onnxruntime-web");
-  const pinned = JSON.parse(readFileSync(join(__dirname, "package.json"), "utf8")).dependencies["onnxruntime-web"];
+const ARCHIVE_RUNTIME_FILES = ["worker-bundle.js", "libarchive.wasm"];
+
+const pinnedVersion = (library: string): string => JSON.parse(readFileSync(join(__dirname, "package.json"), "utf8")).dependencies[library];
+
+function copyRuntime(library: string, folder: string, files: readonly string[]): void {
+  const packageDir = join(__dirname, "node_modules", library);
+  const pinned = pinnedVersion(library);
   const installed = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8")).version;
-  if (installed !== pinned) throw new Error(`onnxruntime-web ${installed} is installed, package.json pins ${pinned}`);
-  const target = join(__dirname, "public", "ort", installed);
+  if (installed !== pinned) throw new Error(`${library} ${installed} is installed, package.json pins ${pinned}`);
+  const target = join(__dirname, "public", folder, installed);
   mkdirSync(target, { recursive: true });
-  for (const name of ORT_RUNTIME_FILES) {
+  for (const name of files) {
     const from = join(packageDir, "dist", name);
     const to = join(target, name);
     if (existsSync(to) && statSync(to).size === statSync(from).size) continue;
@@ -69,7 +73,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   env: {
-    NEXT_PUBLIC_BUILD_NUMBER: process.env.NEXT_PUBLIC_BUILD_NUMBER || process.env.GITHUB_RUN_NUMBER || ""
+    NEXT_PUBLIC_BUILD_NUMBER: process.env.NEXT_PUBLIC_BUILD_NUMBER || process.env.GITHUB_RUN_NUMBER || "",
+    NEXT_PUBLIC_ARCHIVE_WORKER: `/libarchive/${pinnedVersion("libarchive.js")}/worker-bundle.js`
   },
   experimental: {
     proxyClientMaxBodySize: "64mb",
@@ -94,7 +99,7 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Content-Type", value: "application/json" }]
       },
       {
-        source: "/ort/:path*",
+        source: "/:runtime(ort|libarchive)/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
       },
       {
@@ -116,6 +121,9 @@ const nextConfig: NextConfig = {
 };
 
 export default function config(phase: string): NextConfig {
-  if (phase === PHASE_PRODUCTION_BUILD || phase === PHASE_DEVELOPMENT_SERVER) copyOrtRuntime();
+  if (phase === PHASE_PRODUCTION_BUILD || phase === PHASE_DEVELOPMENT_SERVER) {
+    copyRuntime("onnxruntime-web", "ort", ORT_RUNTIME_FILES);
+    copyRuntime("libarchive.js", "libarchive", ARCHIVE_RUNTIME_FILES);
+  }
   return nextConfig;
 }

@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException, Request, status
 
 from app.core.db import db
+from app.questionnaire.live import LIVE_MEDIA
 from app.services.concurrency import gather_reads
 
 LOCAL_ZONE = ZoneInfo("Asia/Kolkata")
@@ -562,7 +563,7 @@ def browse_where(kind: str, flt: Filter | None) -> dict[str, Any] | None:
     if flt.media_only and kind in MEDIA_RELATION_KINDS:
         matching = media_where(dataclasses.replace(flt, record_types=()))
         if matching:
-            parts.append({"media": {"some": {"AND": [{"removedAt": None}, matching]}}})
+            parts.append({"media": {"some": {"AND": [LIVE_MEDIA, matching]}}})
     if not parts:
         return None
     return parts[0] if len(parts) == 1 else {"AND": parts}
@@ -960,7 +961,7 @@ async def _grouped(column: str, where: dict[str, Any]) -> dict[str, int]:
 
 
 def _base(scope: Any, flt: Filter, facet: str) -> dict[str, Any]:
-    parts: list[dict[str, Any]] = [{"removedAt": None}]
+    parts: list[dict[str, Any]] = [LIVE_MEDIA]
     media = getattr(scope, "media", None)
     if media:
         parts.append(media)
@@ -1283,7 +1284,7 @@ async def facets(
 
 
 async def date_bounds(scope: Any) -> dict[str, str | None]:
-    parts: list[dict[str, Any]] = [{"removedAt": None}]
+    parts: list[dict[str, Any]] = [LIVE_MEDIA]
     media = getattr(scope, "media", None)
     if media:
         parts.append(media)

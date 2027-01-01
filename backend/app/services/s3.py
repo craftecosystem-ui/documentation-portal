@@ -2,6 +2,7 @@ import contextlib
 import logging
 import os
 import threading
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import PurePath
@@ -423,19 +424,22 @@ def list_uploaded_parts(object_key: str, upload_id: str) -> list[dict[str, Any]]
         marker = int(response.get("NextPartNumberMarker") or 0)
 
 
+def iter_object(object_key: str, chunk_size: int = 1024 * 1024) -> Iterator[bytes]:
+    body = _client().get_object(Bucket=get_settings().aws_s3_bucket, Key=object_key)["Body"]
+    try:
+        yield from iter(lambda: body.read(chunk_size), b"")
+    finally:
+        body.close()
+
+
 def stream_sha256(object_key: str, chunk_size: int = 1024 * 1024) -> tuple[str, int]:
     import hashlib
 
     digest = hashlib.sha256()
     size = 0
-    response = _client().get_object(Bucket=get_settings().aws_s3_bucket, Key=object_key)
-    body = response["Body"]
-    try:
-        for chunk in iter(lambda: body.read(chunk_size), b""):
-            digest.update(chunk)
-            size += len(chunk)
-    finally:
-        body.close()
+    for chunk in iter_object(object_key, chunk_size):
+        digest.update(chunk)
+        size += len(chunk)
     return digest.hexdigest(), size
 
 

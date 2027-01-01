@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.questionnaire.live import LIVE_MEDIA_SQL, is_live
 from app.services.field_voices import contract, items, people, scrub
 from app.services.field_voices.items import Labels, Outcome, Subjects
 from app.services.field_voices.sources import Sources, day_text, iso_moment, ist_day, load_sources
@@ -35,7 +36,7 @@ SENTENCE_END = re.compile(r"(?<=[.!?।॥])\s+")
 
 CANDIDATES_SQL = (
     'SELECT m."id" FROM "MediaFile" m WHERE m."mediaType"::text IN (\'AUDIO\', \'VIDEO\') '
-    'AND m."removedAt" IS NULL AND m."status"::text NOT IN (\'DRAFT\', \'REJECTED\') '
+    'AND ' + LIVE_MEDIA_SQL + ' AND m."status"::text NOT IN (\'DRAFT\', \'REJECTED\') '
     "AND (btrim(COALESCE(m.\"transcriptText\", '')) <> '' OR EXISTS (SELECT 1 FROM \"TranscriptVersion\" v "
     'JOIN "TranscriptTurn" t ON t."versionId" = v."id" WHERE v."mediaFileId" = m."id" '
     'AND v."supersededAt" IS NULL)) ORDER BY m."id"'
@@ -516,7 +517,7 @@ def _facts(sources: Sources, rows: TranscriptRows, media_id: str, placements: di
 def _excluded(sources: Sources, facts: Facts, placements: list[StagePlacement]) -> Outcome | None:
     media = facts.media
     media_id = str(media["id"])
-    if media.get("removedAt") or str(media.get("status")) == "REJECTED":
+    if not is_live(media) or str(media.get("status")) == "REJECTED":
         return items.gone(media_id, contract.DELETED, items.WITHHELD_REMOVED)
     if str(media.get("status")) == "DRAFT" or str(media.get("mediaType")) not in MEDIA_TYPES:
         return items.gone(media_id, contract.UNLISTED, items.WITHHELD_REMOVED)

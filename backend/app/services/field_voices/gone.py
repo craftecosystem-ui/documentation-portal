@@ -5,13 +5,14 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.questionnaire.live import is_live
 from app.services.field_voices import contract, items, ledger, people
 from app.services.field_voices.items import Outcome, Subjects
 
 __all__ = ["gone_pass", "gone_reasons"]
 
 MEDIA_SQL = (
-    'SELECT "id", "removedAt", "status"::text AS "status" FROM "MediaFile" WHERE "id" = ANY($1::text[])'
+    'SELECT "id", "removedAt", "apart", "status"::text AS "status" FROM "MediaFile" WHERE "id" = ANY($1::text[])'
 )
 RECORDING_SQL = (
     'SELECT r."mediaFileId", r."removedAt", n."mediaFileId" AS "successor" FROM "QuestionnaireRecording" r '
@@ -206,7 +207,7 @@ def _media_reason(media: dict[str, Any] | None, recording: dict[str, Any] | None
         if recording.get("successor"):
             return contract.REPLACED, str(recording["successor"])
         return contract.DELETED, None
-    if media.get("removedAt"):
+    if not is_live(media):
         return contract.DELETED, None
     status = str(media.get("status") or "")
     if status == "REJECTED":

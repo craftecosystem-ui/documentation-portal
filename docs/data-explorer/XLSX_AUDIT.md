@@ -6,7 +6,7 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
 
 ## Design Prototype Workshop
 
-160 models, 1999 fields. Generated from `backend/prisma/schema.prisma` by `python scripts/sync_data_report.py --audit`; `backend/tests/test_report_coverage.py` fails when this file or the mapping falls behind.
+163 models, 2014 fields. Generated from `backend/prisma/schema.prisma` by `python scripts/sync_data_report.py --audit`; `backend/tests/test_report_coverage.py` fails when this file or the mapping falls behind.
 
 ### Models and fields
 
@@ -583,6 +583,7 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `transcriptError`: Media › Transcript; Transcripts › Status
   - `removedAt`: Media › Removed on
   - `removedById`: Media › Removed by; Media › Removed by ID
+  - `apart`: Media › Apart
   - `contentSha256`: Audit and trust › SHA-256; Media › SHA-256 checksum
   - `shaVerifiedAt`: Audit and trust › Checksum verified; Media › Checksum verified on
   - `consentAtSend`: Media › Consent at send
@@ -1101,6 +1102,22 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `createdById`: Tools › Created by; Tools › Created by ID
   - `designWorkshopId`: Tools › Design workshop; Tools › Design workshop ID
   - `clientKey`: Tools › Client key
+- **TranscribeRecording**
+  - `mediaFileId`: excluded. missing
+  - `title`: excluded. missing
+  - `titleByPerson`: excluded. missing
+  - `private`: excluded. missing
+- **TranscribeRecordingDownload**
+  - `id`: excluded. missing
+  - `mediaFileId`: excluded. missing
+  - `userId`: excluded. missing
+  - `what`: excluded. missing
+  - `createdAt`: excluded. missing
+- **TranscribeRecordingShare**
+  - `mediaFileId`: excluded. missing
+  - `userId`: excluded. missing
+  - `sharedById`: excluded. missing
+  - `createdAt`: excluded. missing
 - **TranscriptCache**: excluded. Provider response cache keyed by audio hash.
 - **TranscriptDraftCitation**
   - `recordingId`: Draft citations › Recording ID
@@ -1432,7 +1449,7 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
 
 ## Field Repository
 
-114 models, 1412 fields. Generated from `backend/prisma/schema.prisma` by `python scripts/sync_data_report.py --audit`; `backend/tests/test_report_coverage.py` fails when this file or the mapping falls behind.
+117 models, 1427 fields. Generated from `backend/prisma/schema.prisma` by `python scripts/sync_data_report.py --audit`; `backend/tests/test_report_coverage.py` fails when this file or the mapping falls behind.
 
 ### Models and fields
 
@@ -1670,6 +1687,7 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `transcribeRequestedAt`: Media › Transcribe requested on
   - `removedAt`: Media › Removed on
   - `removedById`: Media › Removed by; Media › Removed by ID
+  - `apart`: Media › Apart
   - `contentSha256`: Audit and trust › SHA-256; Media › SHA-256 checksum
   - `shaVerifiedAt`: Audit and trust › Checksum verified; Media › Checksum verified on
   - `consentAtSend`: Media › Consent at send
@@ -2111,6 +2129,22 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `locationId`: Tools › Location; Tools › Location ID
   - `createdById`: Tools › Created by; Tools › Created by ID
   - `clientKey`: Tools › Client key
+- **TranscribeRecording**
+  - `mediaFileId`: excluded. missing
+  - `title`: excluded. missing
+  - `titleByPerson`: excluded. missing
+  - `private`: excluded. missing
+- **TranscribeRecordingDownload**
+  - `id`: excluded. missing
+  - `mediaFileId`: excluded. missing
+  - `userId`: excluded. missing
+  - `what`: excluded. missing
+  - `createdAt`: excluded. missing
+- **TranscribeRecordingShare**
+  - `mediaFileId`: excluded. missing
+  - `userId`: excluded. missing
+  - `sharedById`: excluded. missing
+  - `createdAt`: excluded. missing
 - **TranscriptCache**: excluded. Provider response cache keyed by audio hash.
 - **TranscriptDraftCitation**
   - `recordingId`: Draft citations › Recording ID

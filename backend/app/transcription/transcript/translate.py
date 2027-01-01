@@ -5,6 +5,7 @@ import re
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from typing import Any
 
 from app.transcription.contract import ApiKey
@@ -16,6 +17,8 @@ SUMMARY_LINE_MAX_CHARS = 400
 QUOTES_MAX = 5
 QUOTE_MAX_CHARS = 1_000
 TERMS_MAX = 60
+NAME_MAX_CHARS = 60
+ALIKE = 0.5
 SUMMARISED_RATIO = 0.3
 SUMMARISED_MIN_CHARS = 120
 
@@ -50,6 +53,26 @@ SYSTEM = (
     "- terms: the craft terms heard, each with its short English gloss.\n"
     "Reply with JSON only, in the schema given."
 )
+
+NAMING_PARTS = ("place", "craft", "technique")
+NAMING = (
+    "\nALSO name what the recording is about, in \"naming\": place (the town and district spoken of as where "
+    "this takes place), craft, and technique (the one technique, material or product most of it is about). "
+    "Each has \"name\", short, in Latin letters, and \"heard\", the words of ONE turn it comes from, copied "
+    "exactly. Leave a part out when the recording does not say it. Never guess."
+)
+WITHOUT_ENGLISH = "\nNo turn is to be translated here: return an empty list of translations and give everything else."
+NAMING_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        part: {
+            "type": "object",
+            "properties": {"name": {"type": "string"}, "heard": {"type": "string"}},
+            "required": ["name", "heard"],
+        }
+        for part in NAMING_PARTS
+    },
+}
 
 RESPONSE_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -115,6 +138,7 @@ class PassResult:
     summary: list[str] = field(default_factory=list)
     quotes: list[dict[str, Any]] = field(default_factory=list)
     terms: list[dict[str, str]] = field(default_factory=list)
+    naming: dict[str, str] = field(default_factory=dict)
     model: str | None = None
     cost_usd: float = 0.0
     input_tokens: int = 0
@@ -218,6 +242,31 @@ def _gloss_terms(english: str) -> list[str]:
     return [m.group(1) for m in re.finditer(r"\b([A-Za-z][A-Za-z'-]*) \([^()]{2,60}\)", english)]
 
 
+def _sounds_alike(name: str, heard: str) -> bool:
+    from app.services.naming import field_words
+
+    said = "".join(field_words(heard, ascii_only=True)).casefold()
+    return all(
+        word.casefold() in said or SequenceMatcher(None, word.casefold(), said).ratio() >= ALIKE
+        for word in field_words(name, ascii_only=True)
+    )
+
+
+def parse_naming(data: Any, texts: list[str]) -> dict[str, str]:
+    spoken = [normalise(text) for text in texts]
+    out: dict[str, str] = {}
+    for part in NAMING_PARTS:
+        item = data.get(part) if isinstance(data, dict) else None
+        name = _str(item.get("name"), NAME_MAX_CHARS) if isinstance(item, dict) else None
+        heard = normalise(item.get("heard") or "") if name else ""
+        if not name or not heard or not any(heard in text for text in spoken):
+            continue
+        if not name.isascii() or ((part == "place" or heard.isascii()) and not _sounds_alike(name, heard)):
+            continue
+        out[part] = name
+    return out
+
+
 def parse_reply(
     data: dict[str, Any],
     batch: list[TurnIn],
@@ -286,6 +335,7 @@ def parse_reply(
         "summary": summary,
         "quotes": quotes,
         "terms": terms,
+        "naming": parse_naming(data.get("naming"), list(texts.values())),
     }
     return out, extras
 
@@ -297,6 +347,8 @@ def run_pass(
     glossary: list[dict[str, str]] | None = None,
     already_glossed: list[str] | None = None,
     translations_only: bool = False,
+    english: bool = True,
+    naming: bool = False,
     post: Callable[..., Any] | None = None,
     models: tuple[str, ...] = gemini.MODELS,
     batch_chars: int = BATCH_CHARS,
@@ -311,11 +363,17 @@ def run_pass(
             continue
         if is_english(turn.language):
             result.translations[turn.id] = TurnOut(turn.id, ALREADY_ENGLISH, turn.text)
-        else:
+        elif english:
             translate_ids.add(turn.id)
     if not translate_ids and translations_only:
         return result
     already_glossed = list(already_glossed or [])
+    system = SYSTEM + (NAMING if naming else "") + ("" if english else WITHOUT_ENGLISH)
+    schema = (
+        {**RESPONSE_SCHEMA, "properties": {**RESPONSE_SCHEMA["properties"], "naming": NAMING_SCHEMA}}
+        if naming
+        else RESPONSE_SCHEMA
+    )
     summaries: list[list[str]] = []
     parts = batches(turns, batch_chars)
     for number, batch in enumerate(parts):
@@ -324,7 +382,7 @@ def run_pass(
             continue
         try:
             reply = gemini.generate_json(
-                system=SYSTEM,
+                system=system,
                 user=user_message(
                     batch,
                     translate_ids=wanted,
@@ -334,7 +392,7 @@ def run_pass(
                     short_ids=short_ids,
                 ),
                 keys=keys,
-                schema=RESPONSE_SCHEMA,
+                schema=schema,
                 models=models,
                 post=post,
             )
@@ -353,6 +411,8 @@ def run_pass(
                 result.primary_language = extras["primaryLanguage"]
             summaries.append(extras["summary"])
             result.quotes.extend(extras["quotes"])
+            for part, name in extras["naming"].items():
+                result.naming.setdefault(part, name)
             for term in extras["terms"]:
                 if all(normalise(term["term"]) != normalise(t["term"]) for t in result.terms):
                     result.terms.append(term)
@@ -389,7 +449,7 @@ def run_pass(
     result.summary = _merge_summaries(summaries)
     result.quotes = result.quotes[:QUOTES_MAX]
     result.terms = result.terms[:TERMS_MAX]
-    if result.primary_language is None and not translate_ids and turns:
+    if english and result.primary_language is None and not translate_ids and turns:
         result.primary_language = "en"
     return result
 

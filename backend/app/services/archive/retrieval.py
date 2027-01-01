@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from app.core.db import db
+from app.questionnaire.live import LIVE_MEDIA_SQL
 from app.services import archive_portal
 from app.services.archive.scope import Bind, Scope, UnknownScope, checked, clause
 from app.services.concurrency import gather_reads
@@ -87,7 +88,7 @@ async def scope_media(scope: Scope) -> tuple[list[Any], bool]:
     types = bind(list(SENT_TYPES))
     cap = bind(SCOPE_MEDIA_MAX + 1)
     rows = await db.query_raw(
-        f'SELECT {_MEDIA_COLUMNS} FROM "MediaFile" m WHERE m."removedAt" IS NULL AND {where} '
+        f'SELECT {_MEDIA_COLUMNS} FROM "MediaFile" m WHERE {LIVE_MEDIA_SQL} AND {where} '
         f'AND m."mediaType"::text = ANY({types}::text[]) AND m."status"::text <> \'REJECTED\' '
         'AND EXISTS (SELECT 1 FROM "TranscriptVersion" sv WHERE sv."mediaFileId" = m."id" '
         'AND sv."supersededAt" IS NULL AND sv."turnCount" > 0) '

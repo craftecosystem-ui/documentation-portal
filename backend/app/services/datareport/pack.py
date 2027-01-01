@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from fastapi import HTTPException, status
 
 from app.core.db import db
+from app.questionnaire.live import LIVE_MEDIA
 from app.services import naming, transcript_export, transcript_pipeline
 from app.services.data_explorer import (
     overview,
@@ -543,7 +544,7 @@ DocLoader = Callable[[str], Awaitable[tuple[Any, Any, dict[str, Any]] | None]]
 
 def doc_loader(scope_media: dict[str, Any] | None) -> DocLoader:
     async def load(media_id: str) -> tuple[Any, Any, dict[str, Any]] | None:
-        parts: list[dict[str, Any]] = [{"id": media_id}, {"removedAt": None}]
+        parts: list[dict[str, Any]] = [{"id": media_id}, LIVE_MEDIA]
         if scope_media:
             parts.append(scope_media)
         media = await db.mediafile.find_first(where={"AND": parts})

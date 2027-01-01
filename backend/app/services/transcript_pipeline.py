@@ -11,7 +11,13 @@ from typing import Any
 
 from app.core import odia_script
 from app.core.db import db
-from app.services import transcript_insights, transcript_portal, transcript_store
+from app.questionnaire.live import LIVE_MEDIA
+from app.services import (
+    transcribe_recordings,
+    transcript_insights,
+    transcript_portal,
+    transcript_store,
+)
 from app.transcription import audio as transcription_audio, languages as spoken_languages, schedule
 from app.transcription.contract import ApiKey
 from app.transcription.languages import from_metadata as chosen_language
@@ -88,6 +94,11 @@ async def gemini_keys() -> list[ApiKey]:
 async def context_for(media: Any) -> dict[str, Any]:
     context = await transcript_store.recording_context(media)
     await transcript_portal.extra_context(media, context)
+    recording = await db.transcriberecording.find_unique(
+        where={"mediaFileId": str(_value(media, "id"))}, include={"media": True}
+    )
+    if recording is not None:
+        context["recordingTitle"] = transcribe_recordings.shown_title(recording)
     return context
 
 
@@ -289,15 +300,17 @@ def _turns_in(turn_rows: list[Any], labels: dict[str, str]) -> list[translate.Tu
     ]
 
 
-async def _write_insight(media: Any, result: translate.PassResult, turn_rows: list[Any], labels: dict[str, str], user_id: str | None) -> Any:
+async def _write_insight(media: Any, result: translate.PassResult, turn_rows: list[Any], labels: dict[str, str], user_id: str | None, *, english: bool = True) -> Any:
     media_id = str(_value(media, "id"))
-    english = {r.id: _current_english(r) for r in turn_rows}
+    texts = {r.id: _current_english(r) for r in turn_rows}
     for tid, out in result.translations.items():
         if out.english:
-            english[tid] = out.english
+            texts[tid] = out.english
     statuses = [o.status for o in result.translations.values()]
     if statuses and all(s == translate.ALREADY_ENGLISH for s in statuses):
         status, text, note = transcript_insights.NOT_NEEDED, None, transcript_insights.ALREADY_ENGLISH_NOTE
+    elif not english:
+        status, text, note = transcript_insights.NOT_NEEDED, None, None
     else:
         failed = sum(1 for s in statuses if s == translate.FAILED)
         status = (
@@ -308,7 +321,7 @@ async def _write_insight(media: Any, result: translate.PassResult, turn_rows: li
             else transcript_insights.COMPLETED
         )
         text = "\n\n".join(
-            f"**{_label(labels, r.speakerKey)}:** {english.get(r.id) or _current_text(r)}" for r in turn_rows
+            f"**{_label(labels, r.speakerKey)}:** {texts.get(r.id) or _current_text(r)}" for r in turn_rows
         )
         note = transcript_insights.TRANSLATION_FAILED_NOTE if failed else None
     speaker_of = {r.id: _label(labels, r.speakerKey) for r in turn_rows}
@@ -334,7 +347,7 @@ async def _write_insight(media: Any, result: translate.PassResult, turn_rows: li
             "modelId": result.model or gemini.MODEL,
             "modelVersion": None,
             "promptVersion": PROMPT_VERSION,
-            "generated": Json({"summaryLines": result.summary, "quotes": quotes, "translationText": text}),
+            "generated": Json({"summaryLines": result.summary, "quotes": quotes, "translationText": text, "naming": result.naming}),
             "generatedAt": now,
             "requestedById": user_id,
         }
@@ -364,14 +377,17 @@ async def generate(media: Any, *, user_id: str | None) -> dict[str, Any]:
     labels = _speaker_labels(turn_rows, await transcript_store.speakers_of(media_id))
     has_insight = await transcript_insights.current_insight(media_id) is not None
     wanted = [r for r in turn_rows if r.translationStatus in {"PENDING", "FAILED", "STALE"}]
-    translations_only = has_insight and bool(wanted) and len(wanted) < len(turn_rows)
+    recording = await db.transcriberecording.find_unique(where={"mediaFileId": media_id})
+    english = recording is None or user_id is not None or translates_automatically(await _settings_row())
+    translations_only = english and has_insight and bool(wanted) and len(wanted) < len(turn_rows)
     pass_turns = _turns_in(wanted if translations_only else turn_rows, labels)
     context = await context_for(media)
     craft_ids = [c["id"] for c in context["crafts"] if c.get("id")]
     glossary = await transcript_store.glossary_for(craft_ids, limit=120)
     try:
         result = await asyncio.to_thread(
-            translate.run_pass, pass_turns, keys=keys, glossary=glossary, translations_only=translations_only
+            translate.run_pass, pass_turns, keys=keys, glossary=glossary, translations_only=translations_only,
+            english=english, naming=recording is not None,
         )
     except gemini.GeminiError as exc:
         await transcript_store.record_spend(
@@ -400,13 +416,15 @@ async def generate(media: Any, *, user_id: str | None) -> dict[str, Any]:
         if failed
         else "COMPLETED"
     )
-    await transcript_store.finish_translation(
-        version.id, status=version_status, model=result.model, provider="gemini",
-        cost_usd=result.cost_usd, prompt_version=PROMPT_VERSION,
-    )
+    if english:
+        await transcript_store.finish_translation(
+            version.id, status=version_status, model=result.model, provider="gemini",
+            cost_usd=result.cost_usd, prompt_version=PROMPT_VERSION,
+        )
     insight_row = None
     if not translations_only:
-        insight_row = await _write_insight(media, result, turn_rows, labels, user_id)
+        insight_row = await _write_insight(media, result, turn_rows, labels, user_id, english=english)
+        await transcribe_recordings.name_from_transcript(media_id, result.naming, speakers=version.speakerCount or 0)
         await _remember_terms(media_id, context, result.terms, await transcript_store.turns_of(version.id))
     await _index(media_id)
     await check_budget()
@@ -647,6 +665,8 @@ def turn_json(
 
 
 async def title_for(media: Any, context: dict[str, Any]) -> str:
+    if context.get("recordingTitle"):
+        return str(context["recordingTitle"])
     kind = transcript_portal.kind_label(media, context)
     subject = context["artisans"][0]["name"] if context["artisans"] else (
         _value(media, "caption") or _value(media, "originalFilename") or ""
@@ -1036,7 +1056,11 @@ def download_name(media: Any, context: dict[str, Any], fmt: str, track: str, *, 
         ("docx", "original"): "Transcript", ("docx", "english"): "Transcript-English", ("docx", "both"): "Transcript-Bilingual",
         ("srt", "original"): "Subtitles-With-Speakers", ("srt", "english"): "Subtitles-With-Speakers-English",
         ("vtt", "original"): "Subtitles-With-Speakers", ("vtt", "english"): "Subtitles-With-Speakers-English",
-    }[(fmt, track)]
+    }.get((fmt, track)) or {
+        "original": "Transcript", "english": "Transcript-English", "both": "Transcript-Bilingual",
+    }[track]
+    if context.get("recordingTitle"):
+        return f"{transcribe_recordings.file_stem(context['recordingTitle'])}_{what}.{fmt}"
     return naming.file_name(
         entity=transcript_portal.entity_for(media, context),
         what=what,
@@ -1557,14 +1581,17 @@ async def quote_card(media: Any, turn_ids: list[str]) -> dict[str, Any]:
 
 
 async def glossary(craft_id: str | None, q: str | None, limit: int, cursor: str | None) -> dict[str, Any]:
-    where: dict[str, Any] = {}
+    where: dict[str, Any] = {"sightings": {"some": {"mediaFile": {"is": LIVE_MEDIA}}}}
     if craft_id:
         where["OR"] = [{"craftId": craft_id}, {"linkedCraftId": craft_id}]
     prefix = insight.term_key(q or "").replace("_", " ").strip()
     if prefix:
         where["termKey"] = {"startswith": prefix}
     args: dict[str, Any] = {"where": where, "order": [{"occurrences": "desc"}, {"id": "asc"}], "take": limit + 1,
-                            "include": {"sightings": {"take": 5, "order_by": {"createdAt": "desc"}}}}
+                            "include": {"sightings": {
+                                "where": {"mediaFile": {"is": LIVE_MEDIA}}, "take": 5,
+                                "order_by": {"createdAt": "desc"},
+                            }}}
     if cursor:
         args["cursor"] = {"id": cursor}
         args["skip"] = 1

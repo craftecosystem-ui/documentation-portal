@@ -137,6 +137,20 @@ const RECORD_CREATOR_GUARD = {
 
 export const ROUTE_GUARDS: RouteGuard[] = [
   {
+    path: "/transcribe-recordings",
+    can: (user) => Boolean(user?.mayTranscribeRecordings),
+    gate: "transcribe_right",
+    title: "Transcribe recordings access required",
+    message: "An admin can give you access. Recordings shared with you are on Sharing."
+  },
+  {
+    path: "/transcribe-recordings/:id",
+    can: Boolean,
+    gate: "opened",
+    title: "Sign in",
+    message: "Sign in to open this recording."
+  },
+  {
     path: "/users",
     can: canManageUsers,
     gate: "require_professor",

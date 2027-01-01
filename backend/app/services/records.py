@@ -257,9 +257,11 @@ def media_scope_ids(node: Any) -> set[str]:
 
 
 def media_url_allows(media_urls: set[str] | None, node: Any) -> bool:
+    read = node.get if isinstance(node, dict) else lambda key: getattr(node, key, None)
+    if read("apart"):
+        return False
     if media_urls is None:
         return True
-    read = node.get if isinstance(node, dict) else lambda key: getattr(node, key, None)
     uploader = read("uploadedById")
     origin = derived_origin(read("derivation"))
     if uploader in media_urls or (origin is not None and origin in media_urls):

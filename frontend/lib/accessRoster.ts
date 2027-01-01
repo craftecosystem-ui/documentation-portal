@@ -24,6 +24,7 @@ export type AccessRosterEntry = {
   userId: string | null;
   accountRole: UserRole | null;
   accountName: string | null;
+  mayTranscribeRecordings: boolean;
   accountCreated?: boolean;
 };
 
@@ -97,6 +98,7 @@ export type AccessRosterUpdateBody = {
   fullName?: string | null;
   notes?: string | null;
   sendInvite?: boolean;
+  transcribeRecordings?: boolean;
 };
 
 export type AccessDecisionAnswer = AccessRosterEntry & { accountPromotionHeld?: string | null };

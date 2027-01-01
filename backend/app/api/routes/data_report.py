@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse, Response
 
 from app.core.db import db
 from app.core.deps import get_current_user, require_dataset_downloader
+from app.questionnaire.live import LIVE_MEDIA_SQL
 from app.services.data_explorer import filters as explorer_filters
 from app.services.datareport import access, build, bundles
 
@@ -96,7 +97,7 @@ async def _visible_ids(user: Any, ids: list[str]) -> tuple[list[str], int]:
     for start in range(0, len(ids), CHUNK):
         chunk = ids[start : start + CHUNK]
         rows = await db.query_raw(
-            'SELECT "id", "sizeBytes" FROM "MediaFile" WHERE "id" = ANY($1::text[]) AND "removedAt" IS NULL',
+            'SELECT "id", "sizeBytes" FROM "MediaFile" m WHERE "id" = ANY($1::text[]) AND ' + LIVE_MEDIA_SQL,
             chunk,
         )
         allowed = {str(r["id"]): int(r.get("sizeBytes") or 0) for r in rows}

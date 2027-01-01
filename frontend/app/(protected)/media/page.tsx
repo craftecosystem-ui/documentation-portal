@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { Field } from "@/components/FormControls";
 import { CraftSelect } from "@/components/forms/CraftSelect";
 import { FieldBlock } from "@/components/tasks/TaskPrimitives";
+import { LINK_TYPE_LABEL, LINK_TYPES, RecordEntryField, useRecordEntries } from "@/components/forms/RecordEntryField";
 import { LocationFields } from "@/components/forms/LocationFields";
 import { MediaCaptureField } from "@/components/forms/MediaCaptureField";
 import { Markdown } from "@/components/Markdown";
@@ -24,6 +25,7 @@ import { UploadTray } from "@/components/media/UploadTray";
 import { DictatedTextArea } from "@/components/richtext/DictatedTextArea";
 import { DictatedTextInput } from "@/components/richtext/DictatedTextInput";
 import { DictationUnavailableNotice } from "@/components/richtext/DictationUnavailableNotice";
+import { UnsavedFiles } from "@/components/media/UnsavedFiles";
 import { PageHeader } from "@/components/PageHeader";
 import { Pagination } from "@/components/Pagination";
 import { RowActions, rowAction } from "@/components/RowActions";
@@ -51,69 +53,7 @@ import type { MediaFile, MediaType, PageResult } from "@/lib/types";
 import { workshopDisplayTitle } from "@/lib/workshopTitle";
 import { withCopiesBesideOriginals } from "@/lib/cleanPhoto";
 
-const LINK_TYPES: Array<{ value: string; label: string }> = [
-  { value: "artisan", label: "Artisan" },
-  { value: "workshop", label: "Workshop" },
-  { value: "craft", label: "Craft" },
-  { value: "tool", label: "Tool" },
-  { value: "product", label: "Product" },
-  { value: "process", label: "Process" },
-  { value: "questionnaire", label: "Questionnaire" },
-  { value: "media", label: "Miscellaneous Media" }
-];
-
-const LINK_TYPE_LABEL = new Map(LINK_TYPES.map((t) => [t.value, t.label]));
-
 const V2_LINK_TYPES = LINK_TYPES.filter((t) => t.value !== "questionnaire");
-
-type ProcessListItem = {
-  id: string;
-  name: string;
-  product?: { productName?: string | null } | null;
-  createdAt?: string;
-};
-
-const LINK_ENDPOINT: Record<string, string> = {
-  artisan: "/artisans",
-  workshop: "/workshops",
-  craft: "/crafts",
-  tool: "/tools",
-  product: "/products",
-  process: "/processes",
-  questionnaire: "/questionnaire/interviews",
-  media: "/media"
-};
-
-type EntryRow = { id: string; createdAt?: string } & Record<string, unknown>;
-
-function entryLabel(type: string, row: EntryRow): string {
-  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
-  switch (type) {
-    case "artisan":
-      return [text(row.name), text(row.place)].filter(Boolean).join(" · ") || "Artisan";
-    case "workshop":
-      return workshopDisplayTitle({ title: text(row.title), date: text(row.date) || null, place: text(row.place) || null });
-    case "craft":
-      return [text(row.name), text(row.place)].filter(Boolean).join(" · ") || "Craft";
-    case "tool":
-      return [text(row.toolkitName), toolArtisanNames(row as unknown as Parameters<typeof toolArtisanNames>[0]) ?? ""].filter(Boolean).join(" · ") || "Tool";
-    case "product":
-      return [text(row.productName), text(row.artisanName)].filter(Boolean).join(" · ") || "Product";
-    case "process": {
-      const product = row.product as ProcessListItem["product"];
-      return [text(row.name), text(product?.productName)].filter(Boolean).join(" · ") || "Process";
-    }
-    case "questionnaire":
-      return text(row.title) || "Untitled interview";
-    case "media": {
-      const linked = text(row.linkedRecordType);
-      const tag = linked ? linked.charAt(0).toUpperCase() + linked.slice(1) : null;
-      return [text(row.originalFilename) || "Media", text(row.mediaType), tag].filter(Boolean).join(" · ");
-    }
-    default:
-      return row.id;
-  }
-}
 
 function safeToken(value: string) {
   const cleaned = value.trim().replace(/\s+/g, "").replace(/[^A-Za-z0-9]/g, "").slice(0, 60);
@@ -182,13 +122,7 @@ function MediaPageBody() {
   const [linkedType, setLinkedType] = useState(initialTarget?.type ?? "");
   const [linkedEntryId, setLinkedEntryId] = useState(initialTarget?.id ?? "");
   const [notice, setNotice] = useState<string | null>(null);
-  const entryList = useServerSearchList<EntryRow>(linkedType && linkedType !== "craft" ? LINK_ENDPOINT[linkedType] ?? null : null, "entries");
-  const offPageEntry = useRecordOffPage<EntryRow>(linkedType ? LINK_ENDPOINT[linkedType] ?? "/media" : "/media", linkedEntryId, entryList.items);
-  const entryOptions = useMemo(() => {
-    const rows = offPageEntry && !entryList.items.some((row) => row.id === offPageEntry.id) ? [offPageEntry, ...entryList.items] : entryList.items;
-    return rows.map((row) => ({ value: row.id, label: entryLabel(linkedType, row) }));
-  }, [entryList.items, offPageEntry, linkedType]);
-  const loadingEntries = Boolean(linkedType) && entryList.state === "pending";
+  const entries = useRecordEntries(linkedType);
 
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<BatchProgress | null>(null);
@@ -340,6 +274,7 @@ function MediaPageBody() {
       ) : null}
 
       <form onSubmit={submit} className="panel mb-5 grid gap-4 p-4">
+        <UnsavedFiles place="media" names={selectedFiles.map((file) => file.name)} sending={uploading} />
         <MediaCaptureField
           files={selectedFiles}
           onFilesChange={setSelectedFiles}
@@ -369,26 +304,7 @@ function MediaPageBody() {
             />
           </Field>
         </div>
-        {linkedType === "craft" ? (
-          <FieldBlock label="Linked entry (optional)">
-            <CraftSelect name="linkedRecordId" ariaLabel="Linked entry" value={linkedEntryId} onChange={(next) => setLinkedEntryId(next)} />
-          </FieldBlock>
-        ) : linkedType ? (
-          <Field label="Linked entry (optional)">
-            <ComboBox
-              options={entryOptions}
-              value={linkedEntryId}
-              onChange={setLinkedEntryId}
-              onSearch={entryList.setQuery}
-              placeholder={
-                loadingEntries ? "Loading…" : entryOptions.length === 0 ? "No entries for this type" : "Select an entry"
-              }
-              name="linkedRecordId"
-            />
-            {entryList.searching ? <p className="mt-1 text-xs text-ink-500">Searching…</p> : null}
-            <CappedListNotice cuts={[entryList.cut]} />
-          </Field>
-        ) : null}
+        <RecordEntryField type={linkedType} value={linkedEntryId} onChange={setLinkedEntryId} entries={entries} label="Linked entry (optional)" />
         <DictatedTextArea
           key={resetNonce}
           name="caption"

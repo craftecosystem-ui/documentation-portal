@@ -6,6 +6,7 @@ from typing import Any
 
 from app.questionnaire import ports
 from app.questionnaire.common import as_date, aware, iso, now
+from app.questionnaire.live import LIVE_MEDIA_SQL
 from app.questionnaire.ports import is_admin
 
 LEGACY_TYPES = ("questionnaire", "questionnaireinterview", "questionnaire_session")
@@ -35,7 +36,7 @@ async def inbox(user: Any, *, client: Any = None) -> dict[str, Any]:
     to_file = await db.query_raw(
         'SELECT m."id", m."originalFilename", m."createdAt", m."extraMetadata"->\'questionnaireV2\'->\'candidate\' AS candidate, '
         'm."questionnaireInterviewId" AS "sessionId" FROM "MediaFile" m '
-        'WHERE m."removedAt" IS NULL AND m."mediaType" IN (\'AUDIO\', \'VIDEO\') AND ' + scope_media + ' '
+        'WHERE ' + LIVE_MEDIA_SQL + ' AND m."mediaType" IN (\'AUDIO\', \'VIDEO\') AND ' + scope_media + ' '
         'AND (lower(m."linkedRecordType") = ANY($2::text[]) OR m."questionnaireInterviewId" IS NOT NULL '
         "     OR m.\"extraMetadata\"->'questionnaireV2'->>'toFile' = 'true') "
         'AND NOT EXISTS (SELECT 1 FROM "QuestionnaireRecording" r WHERE r."mediaFileId" = m."id") '

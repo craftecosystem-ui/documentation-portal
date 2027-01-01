@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 
 export type PendingLeave = () => void;
@@ -36,6 +37,22 @@ export function UnsavedChangesProvider({ children }: { children: React.ReactNode
   const abandon = useCallback(() => {
     held.current = null;
   }, []);
+  const router = useRouter();
+  useEffect(() => {
+    const onLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
+      const to = new URL(link.href, window.location.href);
+      if (to.origin !== window.location.origin || to.pathname === window.location.pathname || to.pathname.startsWith("/api/")) return;
+      if (!intercept(() => router.push(to.pathname + to.search + to.hash))) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    document.addEventListener("click", onLink, true);
+    return () => document.removeEventListener("click", onLink, true);
+  }, [intercept, router]);
+
   const value = useMemo(() => ({ register, intercept, complete, abandon }), [register, intercept, complete, abandon]);
 
   return <GuardContext.Provider value={value}>{children}</GuardContext.Provider>;

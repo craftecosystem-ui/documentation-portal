@@ -27,6 +27,7 @@
     {"name": "map", "label": "Map", "web": ["/map"], "android": true},
     {"name": "tasks", "label": "My tasks", "web": ["/tasks"], "android": true},
     {"name": "sharing", "label": "Share data access", "web": ["/sharing"], "android": true},
+    {"name": "recordings", "label": "Transcribe recordings", "web": ["/transcribe-recordings", "/transcribe-recordings/[id]"], "android": false},
     {"name": "remote_record", "label": "Record from the other portal", "web": ["/remote/[type]/[id]"], "android": true},
     {"name": "records.browse", "label": "Browse records", "web": [], "android": true},
     {"name": "artisan.list", "label": "Artisans", "web": ["/artisans"], "android": true},

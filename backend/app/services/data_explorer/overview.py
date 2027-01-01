@@ -6,6 +6,7 @@ from urllib.parse import quote
 from fastapi import HTTPException, status
 
 from app.core.db import db
+from app.questionnaire.live import LIVE_MEDIA_SQL
 from app.services.data_explorer import stats, walk
 
 QUESTIONS_MAX = 2000
@@ -25,7 +26,7 @@ _MEDIA_SQL = (
     '(m."transcriptText" IS NOT NULL AND m."transcriptText" <> \'\') AS "hasText", '
     'EXISTS (SELECT 1 FROM "TranscriptVersion" v WHERE v."mediaFileId" = m."id" '
     'AND v."supersededAt" IS NULL AND v."translationStatus" = \'PENDING\') AS "translating" '
-    'FROM "MediaFile" m WHERE m."id" = ANY($1::text[]) AND m."removedAt" IS NULL'
+    'FROM "MediaFile" m WHERE m."id" = ANY($1::text[]) AND ' + LIVE_MEDIA_SQL
 )
 _IN_PROGRESS = frozenset({"QUEUED", "PROCESSING", "PENDING", "RUNNING"})
 

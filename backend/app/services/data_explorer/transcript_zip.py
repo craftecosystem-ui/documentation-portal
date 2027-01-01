@@ -20,7 +20,52 @@ def render_bytes(doc: Any, fmt: str, track: str, timestamps: bool) -> bytes:
         return render.docx(doc, track, timestamps=timestamps)
     if fmt == "srt":
         return render.srt(doc, track).encode("utf-8")
-    return render.vtt(doc, track).encode("utf-8")
+    if fmt == "vtt":
+        return render.vtt(doc, track).encode("utf-8")
+    if fmt == "pdf":
+        return _pdf(doc, track, timestamps)
+    if fmt == "xlsx":
+        return _xlsx(doc, track)
+    return render.copy_all(doc, track, timestamps=timestamps).replace("**", "").replace("## ", "").encode("utf-8")
+
+
+def _pdf(doc: Any, track: str, timestamps: bool) -> bytes:
+    from app.services.report_model import DocumentBuilder, ReportMeta
+    from app.services.report_pdf import render_pdf
+    from app.transcription.transcript import render
+
+    pages = DocumentBuilder(meta=ReportMeta(title=doc.title))
+    pages.heading(doc.title, numbered=False)
+    for part in render.copy_all(doc, track, timestamps=timestamps).split("\n\n")[1:]:
+        pages.para(part.replace("**", "").replace("## ", ""))
+    return render_pdf(pages.build(), lambda _source: None)[0]
+
+
+def _xlsx(doc: Any, track: str) -> bytes:
+    import io
+
+    import xlsxwriter
+
+    from app.transcription.transcript import render
+
+    columns = [
+        ("Start", 10, lambda t: render.timestamp(t.start_ms)),
+        ("End", 10, lambda t: render.timestamp(t.end_ms)),
+        ("Speaker", 20, lambda t: render.clean_name(t.speaker_name)),
+        *([("Original", 70, lambda t: t.text)] if track != "english" else []),
+        *([("English", 70, render.english_of)] if track != "original" else []),
+    ]
+    buffer = io.BytesIO()
+    with xlsxwriter.Workbook(buffer, {"in_memory": True}) as book:
+        sheet = book.add_worksheet("Transcript")
+        bold, wrap = book.add_format({"bold": True}), book.add_format({"text_wrap": True, "valign": "top"})
+        sheet.freeze_panes(1, 0)
+        for column, (title, width, value) in enumerate(columns):
+            sheet.set_column(column, column, width)
+            sheet.write_string(0, column, title, bold)
+            for row, turn in enumerate(doc.turns, start=1):
+                sheet.write_string(row, column, str(value(turn) or "")[:32_000], wrap)
+    return buffer.getvalue()
 
 
 def _timed(doc: Any) -> bool:

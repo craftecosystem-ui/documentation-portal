@@ -252,7 +252,7 @@ export function MediaCaptureField({
                 ? (
                   <>
                     <Check className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
-                    All uploaded — ready to save
+                    Uploaded, not saved yet
                   </>
                 )
                 : staging.failed
