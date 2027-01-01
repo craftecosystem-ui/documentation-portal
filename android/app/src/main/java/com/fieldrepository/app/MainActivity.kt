@@ -5199,12 +5199,14 @@ private fun MediaCaptureSection(
                         }.onFailure { onError(micFailureSentence(context, it, null)) }
                     } else {
                         attempt {
-                            stopHeldTake(context)?.let { file -> media.uris = media.uris + uriForFile(context, file) }
+                            val kept = stopHeldTake(context)
+                            kept?.let { file -> media.uris = media.uris + uriForFile(context, file) }
+                            if (kept != null) onMessage("Audio recording added")
+                            else onError("That recording captured no audio.")
                         }.onFailure { onError(it.apiErrorMessage("Unable to stop audio recording")) }
                         recorder = null
                         recordingFile = null
                         recording = false
-                        onMessage("Audio recording added")
                     }
                 },
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp)
@@ -7996,10 +7998,12 @@ private fun ToolStagesSection(
                         }.onFailure { onError(it.apiErrorMessage("Unable to start stage audio")) }
                     } else {
                         attempt {
-                            stopHeldTake(context)?.let { file -> stages.uris = stages.uris + uriForFile(context, file) }
+                            val kept = stopHeldTake(context)
+                            kept?.let { file -> stages.uris = stages.uris + uriForFile(context, file) }
+                            if (kept != null) onMessage("Stage audio step added")
+                            else onError("That recording captured no audio.")
                         }.onFailure { onError(it.apiErrorMessage("Unable to stop stage audio")) }
                         recorder = null; recordingFile = null; recording = false
-                        onMessage("Stage audio step added")
                     }
                 },
             ) { if (recording) StopSquareLabel("Stop") else Text("Audio step ●") }
@@ -11701,6 +11705,8 @@ private fun AndroidMediaForm(
     var pendingCaptureUri by remember { mutableStateOf<Uri?>(null) }
     var savedMedia by remember { mutableStateOf<List<com.fieldrepository.app.data.MediaFileDto>>(emptyList()) }
     var localMessage by remember { mutableStateOf<String?>(null) }
+    var leftBehind by remember { mutableStateOf<Map<Uri, String>>(emptyMap()) }
+    LaunchedEffect(selectedUris) { leftBehind = leftBehind.filterKeys { it in selectedUris } }
     val addressWaits = location == null && !statedPlace.parked.isEmpty
 
     fun refreshMedia() {
@@ -11806,15 +11812,21 @@ private fun AndroidMediaForm(
                         onError(error.apiErrorMessage("Unable to start audio recording"))
                     }
                 } else {
+                    localMessage = null
                     attempt {
-                        stopHeldTake(context)?.let { file -> selectedUris = selectedUris + uriForFile(context, file) }
+                        val kept = stopHeldTake(context)
+                        kept?.let { file -> selectedUris = selectedUris + uriForFile(context, file) }
+                        if (kept != null) {
+                            localMessage = "Audio recording added to batch"
+                        } else {
+                            onError("That recording captured no audio.")
+                        }
                     }.onFailure { error ->
                         onError(error.apiErrorMessage("Unable to stop audio recording"))
                     }
                     recorder = null
                     recordingFile = null
                     recording = false
-                    localMessage = "Audio recording added to batch"
                 }
             },
             modifier = Modifier.fillMaxWidth()
@@ -11904,12 +11916,14 @@ private fun AndroidMediaForm(
             UriTranscribeChoices(selectedUris)
         }
         localMessage?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
+        if (leftBehind.isNotEmpty()) Text(unopenedFilesSentence(leftBehind.values.toList()), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (addressWaits) Text(ADDRESS_NEEDS_POINT, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         Button(
             onClick = {
                 val mode = linkedMode ?: return@Button
                 scope.launch {
                     uploading = true
+                    leftBehind = emptyMap()
                     val (readable, unopened) = withContext(Dispatchers.IO) { selectedUris.partition { fileOpens(context, it) } }
                     if (readable.isNotEmpty()) {
                         val title = mediaTitle.ifBlank { caption }
@@ -11941,7 +11955,8 @@ private fun AndroidMediaForm(
                         }
                     }
                     if (unopened.isNotEmpty()) {
-                        onError(unopenedFilesSentence(unopened.map { fileNameOf(context, it) ?: "file" }))
+                        val names = unopened.associateWith { fileNameOf(context, it) ?: "file" }
+                        if (readable.isEmpty()) onError(unopenedFilesSentence(names.values.toList())) else leftBehind = names
                     }
                     uploading = false
                 }
