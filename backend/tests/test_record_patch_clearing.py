@@ -169,7 +169,7 @@ def _drive_process(monkeypatch, fields: dict[str, Any], stored: _Row) -> tuple[A
     async def _require_record(_delegate, _record_id):
         return stored
 
-    async def _hydrate(row):
+    async def _hydrate(row, _viewer):
         return row
 
     monkeypatch.setattr(processes, "db", _Client(process=writes))
@@ -276,7 +276,7 @@ def test_moving_a_process_to_another_product_still_checks_that_product_exists(mo
         looked_up.append(record_id)
         return stored
 
-    async def _hydrate(row):
+    async def _hydrate(row, _viewer):
         return row
 
     monkeypatch.setattr(processes, "db", _Client(process=writes, productdocumentation=_Writes()))

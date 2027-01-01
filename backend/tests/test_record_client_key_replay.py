@@ -199,7 +199,7 @@ def _drive_process_replay(monkeypatch, stored, payload_steps, *, sync_allowed: b
             )
         calls.append((process_id, list(steps)))
 
-    async def _hydrate(row):
+    async def _hydrate(row, _viewer):
         return {"id": row.id, "steps": [{"id": s.id} for s in (row.steps or [])]}
 
     monkeypatch.setattr(processes, "db", _Client(process=delegate))

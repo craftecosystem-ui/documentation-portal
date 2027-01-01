@@ -121,6 +121,7 @@ from app.services.records import (
     count_and_page,
     hydrate_relations,
     jsonify_metadata,
+    media_url_owners,
     merge_field_provenance,
     public_encode,
     require_live_interview,
@@ -189,6 +190,9 @@ RELATIONS = (
         include={"question": True, "answeredBy": True},
     ),
     Relation("media", "mediafile", "questionnaireInterviewId", many=True, where={"removedAt": None}),
+)
+_PAGE_RELATIONS = tuple(
+    rel._replace(include={"uploadedBy": True}) if rel.field == "media" else rel for rel in RELATIONS
 )
 
 
@@ -1205,8 +1209,9 @@ async def get_interview(
     interview_id: str, current_user: Any = Depends(get_current_user)
 ) -> dict[str, Any]:
     interview = await require_live_interview(db.questionnaireinterview, interview_id, current_user)
-    await hydrate_relations([interview], RELATIONS)
-    return await completeness_module.attach("interview", public_encode(interview, current_user), client=db)
+    await hydrate_relations([interview], _PAGE_RELATIONS)
+    encoded = public_encode(interview, current_user, media_urls=await media_url_owners(current_user))
+    return await completeness_module.attach("interview", encoded, client=db)
 
 
 @questionnaire_router.patch("/interviews/{interview_id}")

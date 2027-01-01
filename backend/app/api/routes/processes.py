@@ -27,6 +27,7 @@ from app.services.records import (
     contains,
     count_and_page,
     hydrate_relations,
+    media_url_owners,
     merge_field_provenance,
     public_encode,
     require_record,
@@ -52,21 +53,22 @@ RELATIONS = (
 )
 
 
-def _encode_light(process: Any) -> dict[str, Any]:
-    encoded = public_encode(process)
+def _encode_light(process: Any, viewer: Any) -> dict[str, Any]:
+    encoded = public_encode(process, viewer)
     encoded["steps"] = sorted(encoded.get("steps") or [], key=lambda s: s.get("sortOrder", 0))
     return encoded
 
 
-async def _hydrate(process: Any) -> dict[str, Any]:
-    encoded = _encode_light(process)
+async def _hydrate(process: Any, viewer: Any) -> dict[str, Any]:
+    encoded = _encode_light(process, viewer)
     step_ids = [s["id"] for s in encoded["steps"]]
     lookup_ids = [process.id, *step_ids]
     media = await db.mediafile.find_many(
         where={"linkedRecordId": {"in": lookup_ids}, **LIVE_MEDIA},
+        include={"uploadedBy": True},
         order={"createdAt": "asc"},
     )
-    media_encoded = public_encode(media)
+    media_encoded = public_encode(media, viewer, media_urls=await media_url_owners(viewer))
     by_record: dict[str, list[dict[str, Any]]] = {}
     for item in media_encoded:
         by_record.setdefault(item.get("linkedRecordId"), []).append(item)
@@ -136,15 +138,15 @@ async def _sync_steps(process_id: str, steps: list[ProcessStepInput]) -> None:
         await db.processstep.delete_many(where={"id": {"in": removed}})
 
 
-async def _replay_response(process: Any, payload: ProcessCreate) -> dict[str, Any]:
+async def _replay_response(process: Any, payload: ProcessCreate, viewer: Any) -> dict[str, Any]:
     await hydrate_relations([process], RELATIONS)
     stored_steps = getattr(process, "steps", None) or []
     if payload.steps and not stored_steps:
         await _sync_steps(process.id, payload.steps)
         repaired = await db.process.find_unique(where={"id": process.id})
         await hydrate_relations([repaired], RELATIONS)
-        return await _hydrate(repaired)
-    return await _hydrate(process)
+        return await _hydrate(repaired, viewer)
+    return await _hydrate(process, viewer)
 
 
 @router.get("")
@@ -199,7 +201,7 @@ async def list_processes(
         order={"createdAt": "desc"},
         relations=RELATIONS,
     )
-    return page_payload([_encode_light(item) for item in items], total, page, page_size)
+    return page_payload([_encode_light(item, current_user) for item in items], total, page, page_size)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -209,7 +211,7 @@ async def create_process(
 ) -> dict[str, Any]:
     replayed = await client_key_replay(db.process, payload.clientKey, user_id=current_user.id)
     if replayed is not None:
-        return await _replay_response(replayed, payload)
+        return await _replay_response(replayed, payload, current_user)
     await require_record(db.productdocumentation, payload.productId)
     data = clean_data(payload.model_dump(exclude={"steps"}))
     check = await enforce_workshop_submission(current_user, data.get("workshopId"))
@@ -226,17 +228,17 @@ async def create_process(
         )
         if raced is None:
             raise
-        return await _replay_response(raced, payload)
+        return await _replay_response(raced, payload, current_user)
     await _sync_steps(created.id, payload.steps)
     await hydrate_relations([created], RELATIONS)
-    return await _hydrate(created)
+    return await _hydrate(created, current_user)
 
 
 @router.get("/{process_id}")
 async def get_process(process_id: str, current_user: Any = Depends(get_current_user)) -> dict[str, Any]:
     process = await require_record(db.process, process_id)
     await hydrate_relations([process], RELATIONS)
-    return await with_edit_access(await _hydrate(process), process, current_user, "process")
+    return await with_edit_access(await _hydrate(process, current_user), process, current_user, "process")
 
 
 @router.patch("/{process_id}")
@@ -282,7 +284,7 @@ async def update_process(
         await _sync_steps(process_id, payload.steps)
     hydrated = await db.process.find_unique(where={"id": process_id})
     await hydrate_relations([hydrated], RELATIONS)
-    return await _hydrate(hydrated)
+    return await _hydrate(hydrated, current_user)
 
 
 @router.delete("/{process_id}", status_code=status.HTTP_204_NO_CONTENT)
