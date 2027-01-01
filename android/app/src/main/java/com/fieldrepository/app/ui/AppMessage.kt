@@ -80,7 +80,7 @@ fun KeepEndAboveMessage(state: AppMessageState, scroll: ScrollState) {
         val height = state.heightPx
         if (height == 0) return@LaunchedEffect
         repeat(2) { withFrameNanos { } }
-        if (scroll.maxValue - scroll.value in 1..height) scroll.scrollTo(scroll.maxValue)
+        if (!scroll.isScrollInProgress && scroll.maxValue - scroll.value in 1..height) scroll.scrollTo(scroll.maxValue)
     }
 }
 
