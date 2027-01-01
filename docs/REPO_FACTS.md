@@ -141,7 +141,7 @@ no key is skipped wherever it sits.
 | Surface | Files | Cases | Runner |
 |---|---|---|---|
 | Backend unit (`backend/tests/`) | 271 | 1378 `def test_` | `python -m pytest -q` from `backend/` |
-| Web end-to-end (`frontend/e2e/`) | 153 | 524 `test(` | Playwright, `frontend/playwright.config.ts` |
+| Web end-to-end (`frontend/e2e/`) | 153 | 525 `test(` | Playwright, `frontend/playwright.config.ts` |
 | Android unit (`android/app/src/test/`) | 189 | 655 `@Test` | `./gradlew :app:testDebugUnitTest` from `android/` |
 | Android instrumented | 46 | 107 `@Test` | needs a device; on demand only (`.github/workflows/android-emulator.yml`), never a gate |
 
@@ -162,7 +162,7 @@ fidelity gate` and `Android gate`, and does not enforce them on administrators. 
 |---|---|---|---|---|
 | `backend/app` | 455 | 119,449 | 455 | 119,449 |
 | `frontend/app` | 107 | 18,830 | 107 | 18,830 |
-| `frontend/components` | 443 | 85,522 | 443 | 85,522 |
+| `frontend/components` | 443 | 85,537 | 443 | 85,537 |
 | `frontend/lib` | 274 | 54,477 | 274 | 54,477 |
 | `android/app/src/main/java` | 497 | 133,603 | 497 | 133,603 |
 
