@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "framer-motion";
 import {
+  AudioLines,
   Activity,
   Bell,
   Boxes,
@@ -495,7 +496,10 @@ export function DynamicIslandNav() {
       <AppSearchPanel
         open={searchOpen}
         appName={APP_NAME}
-        screens={visibleItems.map((item) => ({ label: item.label, href: item.href, icon: item.icon }))}
+        screens={[
+          ...visibleItems.map((item) => ({ label: item.label, href: item.href, icon: item.icon })),
+          ...(user?.mayTranscribeRecordings ? [{ label: "Transcribe recordings", href: "/transcribe-recordings", icon: AudioLines }] : []),
+        ]}
         onClose={() => setSearchOpen(false)}
       />
       <BottomIslandNav
