@@ -16,7 +16,7 @@ export type Recording = {
   createdAt: string;
   removedAt: string | null;
   daysLeft: number | null;
-  foundIn: { startMs: number; text: string; english: boolean } | null;
+  foundIn: { text: string; english: string | null } | null;
   uploader: Person | null;
   private: boolean;
   mayChange: boolean;

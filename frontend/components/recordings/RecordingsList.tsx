@@ -199,6 +199,7 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
                       {recording.foundIn ? (
                         <span className="block">
                           <Snippet text={recording.foundIn.text} needle={q} />
+                          {recording.foundIn.english ? <span className="block">{recording.foundIn.english}</span> : null}
                         </span>
                       ) : null}
                       {recording.named ? <span className="block truncate">{recording.originalFilename}</span> : null}
