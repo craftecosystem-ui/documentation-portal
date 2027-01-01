@@ -277,14 +277,14 @@ test("the self-hosted runtime path, the copy inside next.config.ts and the pinne
 
   const config = readFileSync(join(FRONTEND, "next.config.ts"), "utf8");
   for (const name of ORT_WASM_FILES) expect(config).toContain(`"${name}"`);
-  expect(config, "a .wasm binary is copied into public/ort and uploaded with every deploy").not.toMatch(/"[^"]+\.wasm"/);
+  expect(config, "a .wasm binary is copied into public/ort and uploaded with every deploy").not.toMatch(/"ort[^"]+\.wasm"/);
   for (const binary of Object.values(ORT_RUNTIME_BINARIES)) {
     expect(binary.artifactId).toBe(`onnxruntime-web-${ORT_WEB_VERSION}`);
     const shipped = join(FRONTEND, "node_modules", "onnxruntime-web", "dist", binary.fileName);
     if (existsSync(shipped)) expect(statSync(shipped).size, `${binary.fileName} pinned size`).toBe(binary.bytes);
   }
-  expect(config).toContain("if (phase === PHASE_PRODUCTION_BUILD || phase === PHASE_DEVELOPMENT_SERVER) copyOrtRuntime();");
-  expect(config).toContain('source: "/ort/:path*"');
+  expect(config).toContain("copyRuntime(\"onnxruntime-web\", \"ort\", ORT_RUNTIME_FILES);");
+  expect(config).toContain('source: "/:runtime(ort|libarchive)/:path*"');
   expect(readFileSync(join(FRONTEND, ".gitignore"), "utf8")).toMatch(/^public\/ort\/$/m);
 
   const sw = join(FRONTEND, "public", "sw.js");
