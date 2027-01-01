@@ -35,8 +35,13 @@ SHARED_KIND = "TRANSCRIBE_RECORDING_SHARED"
 READY_KIND = "TRANSCRIBE_RECORDINGS_READY"
 WAITED_EVERY_SECONDS = 60
 READY_STATUSES = ("COMPLETED", "SKIPPED_DUPLICATE")
+NO_JOB: dict[str, Any] = {
+    "OR": [{"transcriptStatus": None}, {"transcriptStatus": "QUEUED"}],
+    "processingJobs": {"none": {"jobType": "TRANSCRIPTION"}},
+}
 FAILED: dict[str, Any] = {"OR": [
     {"transcriptStatus": {"in": ["FAILED", "UNAVAILABLE"]}},
+    NO_JOB,
     {"insights": {"none": {}}, "processingJobs": {"some": {"jobType": "TRANSCRIPT_INSIGHTS", "status": "FAILED"}}},
 ]}
 _DAY = re.compile(r"(?<!\d)(20\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?!\d)")
@@ -308,11 +313,11 @@ def as_apart(data: dict[str, Any], sha256: str | None, *, private: bool) -> None
     data["transcribeRecording"] = {"create": {"private": private}}
 
 
-async def record_consent(media_id: str, user: Any) -> None:
+async def record_consent(media_id: str, actor_id: str) -> None:
     if not await ledger.current_states(db, ledger.RECORDING, [media_id]):
         await ledger.append(
             db, subject_type=ledger.RECORDING, subject_id=media_id, state="GRANTED",
-            basis=ledger.VERBAL_RECORDED, actor_id=user.id,
+            basis=ledger.VERBAL_RECORDED, actor_id=actor_id,
         )
 
 

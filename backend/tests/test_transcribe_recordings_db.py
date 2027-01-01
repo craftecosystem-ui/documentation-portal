@@ -550,6 +550,35 @@ def test_private_from_the_first_moment() -> None:
     _run(work)
 
 
+@pytest.mark.parametrize("asked", [{}, {"processingRequests": []}, {"processingRequests": None}])
+def test_it_is_transcribed_whatever_the_client_asked_for(asked: dict[str, Any]) -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        body = {
+            "originalFilename": "a.m4a", "mediaType": "AUDIO", "mimeType": "audio/mp4", "sizeBytes": 1000,
+            "objectKey": f"media/{stage.users['owner'].id}/{uuid.uuid4().hex}/a.m4a",
+            "checksum": uuid.uuid4().hex * 2, "transcribeRecording": True, **asked,
+        }
+        made = (await stage.call("owner", "POST", "/media/complete", json=body)).json()
+        jobs = {"mediaFileId": made["id"], "jobType": "TRANSCRIPTION"}
+        assert await db.mediaprocessingjob.count(where=jobs) == 1
+        again = await stage.call("owner", "POST", "/media/complete", json=body)
+        assert again.json()["id"] == made["id"]
+        assert await db.mediaprocessingjob.count(where=jobs) == 1
+
+        await db.mediaprocessingjob.delete_many(where=jobs)
+        await db.mediafile.update(where={"id": made["id"]}, data={"transcribeRequested": False, "transcriptStatus": None})
+        seen = await stage.call("owner", "GET", f"/transcribe-recordings/{made['id']}")
+        assert seen.json()["transcript"]["status"] == insight.NEEDS_ATTENTION, "without a job it waits for nothing"
+        for state, count in {"failed": 1, "waiting": 0}.items():
+            listed = await stage.call("owner", "GET", f"/transcribe-recordings?state={state}")
+            assert listed.json()["total"] == count, state
+        await stage.call("owner", "POST", "/media/complete", json=body)
+        assert await db.mediaprocessingjob.count(where=jobs) == 1
+
+    _run(work)
+
+
 def test_several_are_linked_all_or_none(monkeypatch: pytest.MonkeyPatch) -> None:
     async def work(stage: Stage) -> None:
         await stage.people()

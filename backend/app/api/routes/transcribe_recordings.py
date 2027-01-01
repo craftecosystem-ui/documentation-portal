@@ -22,7 +22,7 @@ STATUSES: dict[str, dict[str, Any]] = {
     "ready": {"transcriptStatus": {"in": list(recordings.READY_STATUSES)}},
     "failed": recordings.FAILED,
     "silent": {"transcriptStatus": "EMPTY"},
-    "waiting": {"OR": [
+    "waiting": {"NOT": [recordings.NO_JOB], "OR": [
         {"transcriptStatus": None},
         {"transcriptStatus": {"notIn": ["COMPLETED", "SKIPPED_DUPLICATE", "FAILED", "UNAVAILABLE", "EMPTY"]}},
     ]},

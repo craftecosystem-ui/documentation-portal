@@ -83,7 +83,7 @@ async def resolve_upload(media: Any, requested: list[str] | None) -> list[str]:
     ]
     if not transcribable(media):
         return others
-    on, source = decide(kind(media), asked_for(requested), await policy())
+    on, source = decide(kind(media), bool(_value(media, "apart")) or asked_for(requested), await policy())
     await record(str(_value(media, "id")), on, source)
     return [*others, TRANSCRIPTION] if on else others
 
@@ -117,7 +117,7 @@ async def save_switches(
 
 
 async def resolve_retry(media: Any, requested: list[str] | None) -> list[str]:
-    if _value(media, "transcribeRequested") is None:
+    if _value(media, "transcribeRequested") is None or _value(media, "apart"):
         return await resolve_upload(media, requested)
     others = [
         str(item) for item in requested or [] if str(item).strip().upper() != TRANSCRIPTION

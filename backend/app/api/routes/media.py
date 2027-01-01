@@ -478,6 +478,8 @@ async def analyze_media_measurement(
 
 
 async def _finish_pending_media(existing: Any, processing_requests: list[str] | None, user_id: str, settings: Any) -> dict[str, Any]:
+    if getattr(existing, "apart", False):
+        await transcribe_recordings.record_consent(existing.id, existing.uploadedById)
     processing_requests = await transcribe_choice.resolve_retry(existing, processing_requests)
     if processing_requests and not (existing.processingJobs or []):
         await enqueue_media_processing_jobs(existing, processing_requests, user_id, settings)
@@ -558,7 +560,7 @@ async def _complete_old(payload: MediaCompleteRequest, current_user: Any) -> dic
             return await _finish_pending_media(racer, processing_requests, current_user.id, settings)
         raise
     if payload.transcribeRecording:
-        await transcribe_recordings.record_consent(created.id, current_user)
+        await transcribe_recordings.record_consent(created.id, current_user.id)
     processing_requests = await transcribe_choice.resolve_upload(created, processing_requests)
     await enqueue_media_processing_jobs(created, processing_requests, current_user.id, settings)
     created = await db.mediafile.find_unique(where={"id": created.id}, include=INCLUDE)

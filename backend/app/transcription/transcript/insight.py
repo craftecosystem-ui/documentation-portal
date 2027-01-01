@@ -208,6 +208,8 @@ def pipeline_status(
         return Status(NO_SPEECH, None, NO_SPEECH_MESSAGE)
     if not has_text and stt_job in _ENDED_JOBS and stored not in _FAILED_TRANSCRIPT_STATUSES:
         return Status(NEEDS_ATTENTION, None, (stt_error or "").strip() or UNFINISHED_MESSAGE)
+    if apart and not has_text and stt_job != "QUEUED" and stored in _WAITING_TRANSCRIPT_STATUSES:
+        return Status(NEEDS_ATTENTION, None, UNFINISHED_MESSAGE)
     if stt_job == "QUEUED" or (not has_text and stored in _WAITING_TRANSCRIPT_STATUSES):
         if budget_paused and not apart:
             reason = "BUDGET_PAUSED"
