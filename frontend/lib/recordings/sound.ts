@@ -1,4 +1,8 @@
-export class NoSound extends Error {}
+export class NoSound extends Error {
+  constructor() {
+    super("This video has no sound.");
+  }
+}
 
 export async function soundOf(video: File, onProgress: (fraction: number) => void): Promise<File> {
   const { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output } = await import("mediabunny");

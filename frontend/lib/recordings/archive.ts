@@ -4,7 +4,7 @@ const LIBRARY_MAX_BYTES = 1024 * 1024 * 1024;
 const MAX_RATIO = 200;
 const BLOCK = 512;
 
-export type ArchiveEntry = { name: string; size: number; modified: Date | null; open: () => Promise<Blob> };
+export type ArchiveEntry = { name: string; size: number; open: () => Promise<Blob>; refused?: string };
 export type ArchiveKind = "zip" | "tar" | "tgz" | "7z" | "rar";
 
 export class ArchiveProblem extends Error {}
@@ -94,8 +94,6 @@ async function listZip(file: Blob): Promise<ArchiveEntry[]> {
     if (at + 46 > list.byteLength || list.getUint32(at, true) !== 0x02014b50) throw new ArchiveProblem(DAMAGED);
     const flags = list.getUint16(at + 8, true);
     const method = list.getUint16(at + 10, true);
-    const time = list.getUint16(at + 12, true);
-    const day = list.getUint16(at + 14, true);
     let packed = list.getUint32(at + 20, true);
     let unpacked = list.getUint32(at + 24, true);
     const nameLength = list.getUint16(at + 28, true);
@@ -125,13 +123,11 @@ async function listZip(file: Blob): Promise<ArchiveEntry[]> {
     at = nameEnd + extraLength + commentLength;
     if (name.endsWith("/") || hidden(name)) continue;
     limits.add(unpacked);
-    const modified = new Date(1980 + (day >> 9), ((day >> 5) & 15) - 1, day & 31, time >> 11, (time >> 5) & 63);
     if (flags & 1) throw new ArchiveProblem(LOCKED);
     if (unpacked > 1024 * 1024 && unpacked > packed * MAX_RATIO) throw new ArchiveProblem(TOO_LARGE);
     entries.push({
       name: plainName(name),
       size: unpacked,
-      modified,
       open: async () => {
         const local = await view(file, header, header + 30);
         if (local.byteLength < 30 || local.getUint32(0, true) !== 0x04034b50) throw new ArchiveProblem(DAMAGED);
@@ -188,7 +184,7 @@ async function listTar(file: Blob): Promise<ArchiveEntry[]> {
     longSize = null;
     if (type !== "0" || hidden(name)) continue;
     limits.add(size);
-    entries.push({ name: plainName(name), size, modified: new Date(octal(head.subarray(136, 148)) * 1000), open: async () => file.slice(body, body + size) });
+    entries.push({ name: plainName(name), size, open: async () => file.slice(body, body + size) });
   }
   if (!entries.length && file.size < BLOCK) throw new ArchiveProblem(DAMAGED);
   return entries;
@@ -216,6 +212,13 @@ async function gunzip(file: Blob): Promise<Blob> {
   });
 }
 
+const openArchives = new Set<{ close: () => Promise<void> }>();
+
+export function closeArchives(): void {
+  for (const archive of openArchives) void archive.close().catch(() => undefined);
+  openArchives.clear();
+}
+
 async function listWithLibrary(file: File): Promise<ArchiveEntry[]> {
   if (file.size > LIBRARY_MAX_BYTES) throw new ArchiveProblem("A 7Z or RAR archive can be at most 1 GB here. Unpack it on your device, then add the files.");
   const { Archive } = await import("libarchive.js");
@@ -223,6 +226,7 @@ async function listWithLibrary(file: File): Promise<ArchiveEntry[]> {
   const archive = await Archive.open(file).catch(() => {
     throw new ArchiveProblem(DAMAGED);
   });
+  openArchives.add(archive);
   if (await archive.hasEncryptedData().catch(() => false)) throw new ArchiveProblem(LOCKED);
   const files = await archive.getFilesArray().catch(() => {
     throw new ArchiveProblem(DAMAGED);
@@ -235,7 +239,7 @@ async function listWithLibrary(file: File): Promise<ArchiveEntry[]> {
     entries.push({
       name: plainName(packed.name),
       size: packed.size,
-      modified: packed.lastModified ? new Date(packed.lastModified / 1e6) : null,
+      refused: packed.size > LIBRARY_MAX_BYTES ? "Larger than 1 GB inside a 7Z or RAR archive. Unpack it on your device, then add it." : undefined,
       open: () =>
         packed.extract().catch(() => {
           throw new ArchiveProblem(DAMAGED);

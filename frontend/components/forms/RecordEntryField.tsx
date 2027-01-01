@@ -8,7 +8,7 @@ import { FieldBlock } from "@/components/tasks/TaskPrimitives";
 import { CappedListNotice } from "@/components/data/CappedListNotice";
 import { useRecordOffPage } from "@/components/forms/recordPickers";
 import { useServerSearchList } from "@/components/forms/useServerSearchList";
-import { ComboBox, Dropdown } from "@/components/ui/Dropdown";
+import { ComboBox } from "@/components/ui/Dropdown";
 import { toolArtisanNames } from "@/lib/toolArtisans";
 import { workshopDisplayTitle } from "@/lib/workshopTitle";
 

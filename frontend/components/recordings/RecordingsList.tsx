@@ -41,6 +41,7 @@ const EMPTY: Record<Shown, [string, string]> = {
   bin: ["The bin is empty", "Deleted recordings stay here for 30 days."]
 };
 const POLL_MS = 15_000;
+const PICK_MAX = 50;
 const BAR_BUTTON = "min-h-10 rounded-full border border-white/25 px-3.5 text-[13px] hover:bg-white/10 max-sm:min-h-12 max-sm:flex-1 max-sm:rounded-md pointer-coarse:min-h-11";
 
 export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean; fresh?: number }) {
@@ -163,6 +164,11 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
             </button>
           </p>
         ) : null}
+        {picked.size >= PICK_MAX ? (
+          <p role="status" className="px-4 pt-4 text-sm text-ink-500">
+            {PICK_MAX} recordings are selected, the most at one time.
+          </p>
+        ) : null}
         {data && !rows.length ? (
           <div className="p-4">
             <EmptyState title={filtered ? "Nothing matches" : EMPTY[show][0]} body={filtered ? "Try other words or another status." : EMPTY[show][1]} />
@@ -183,6 +189,7 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
                         className="h-[18px] w-[18px] accent-purple-700"
                         aria-label={`Select ${recording.title}`}
                         checked={picked.has(recording.id)}
+                        disabled={picked.size >= PICK_MAX && !picked.has(recording.id)}
                         onChange={(event) => tick(recording, event.target.checked)}
                       />
                     )
@@ -240,7 +247,7 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
             Share
           </button>
         ) : null}
-        {chosen.every((row) => row.mayChange) ? (
+        {chosen.every((row) => row.mayChange && !row.link) ? (
           <button type="button" className={BAR_BUTTON} onClick={() => setDialog("link")}>
             Link to a record
           </button>

@@ -1,4 +1,3 @@
-import { sha256Hex } from "@/lib/questionnaire/hashFile";
 import { SPOKEN_AUTO } from "@/lib/transcript/spokenLanguage";
 import { transcribableKind } from "@/lib/transcript/uploadChoice";
 
@@ -48,10 +47,10 @@ function refusal(name: string, size: number, kind: Candidate["kind"], inArchive:
 
 let counter = 0;
 
-function candidate(name: string, size: number, given: string, inArchive: boolean, open: () => Promise<Blob>): Candidate {
+function candidate(name: string, size: number, given: string, inArchive: boolean, open: () => Promise<Blob>, barred?: string): Candidate {
   const type = typeOf(name, given);
   const kind = transcribableKind({ name, size, type, lastModified: 0 });
-  const refused = refusal(name, size, kind, inArchive);
+  const refused = barred ?? refusal(name, size, kind, inArchive);
   counter += 1;
   return {
     key: `candidate-${counter}`,
@@ -79,7 +78,7 @@ export async function candidatesOf(files: readonly File[]): Promise<Candidate[]>
       found.push(candidate(plainName(file.name), file.size, file.type, false, async () => file));
       continue;
     }
-    for (const entry of await listArchive(file)) found.push(candidate(entry.name, entry.size, "", true, entry.open));
+    for (const entry of await listArchive(file)) found.push(candidate(entry.name, entry.size, "", true, entry.open, entry.refused));
   }
   return found;
 }
@@ -89,5 +88,3 @@ export async function fileOf(row: Candidate): Promise<File> {
   if (blob instanceof File && blob.name === row.name && blob.type) return blob;
   return new File([blob], row.name, { type: typeOf(row.name, blob.type) });
 }
-
-export const fingerprint = (file: Blob, onProgress?: (fraction: number) => void) => sha256Hex(file, onProgress);
