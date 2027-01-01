@@ -58,9 +58,9 @@ object TranscriptUiText {
         else -> ""
     }
 
-    fun status(status: String): String = when (status) {
+    fun status(status: String, reason: String? = null): String = when (status) {
         PipelineStatus.WAITING_FOR_CONSENT -> TranscriptStrings.statusWaitingForConsent
-        PipelineStatus.QUEUED -> TranscriptStrings.statusQueued
+        PipelineStatus.QUEUED -> if (reason == "NOT_REQUESTED") TranscriptStrings.statusNotRequested else TranscriptStrings.statusQueued
         PipelineStatus.TRANSCRIBING -> TranscriptStrings.statusTranscribing
         PipelineStatus.TRANSLATING -> TranscriptStrings.statusTranslating
         PipelineStatus.READY -> TranscriptStrings.statusReady

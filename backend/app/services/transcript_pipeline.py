@@ -995,6 +995,7 @@ async def summary_items(media_rows: list[Any], user: Any = None) -> list[dict[st
             "mediaId": str(media.id),
             "status": state.status,
             "statusMessage": state.message or insight.WAITS.get(state.queue_reason or ""),
+            "queueReason": state.queue_reason,
             "translation": {"done": done, "total": total, "percent": round(done * 100 / total) if total else None},
             "languages": [{"code": c, "label": language_label(c)} for c in (version.languages if version else [])],
             "durationMs": version.durationMs if version else None,

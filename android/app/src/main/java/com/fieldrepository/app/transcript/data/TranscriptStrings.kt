@@ -18,6 +18,7 @@ object TranscriptStrings {
     const val statusReady = "Ready"
     const val statusNeedsAttention = "Needs attention"
     const val statusNoSpeech = "No speech"
+    const val statusNotRequested = "Not transcribed"
     const val noSpeechFound = "No speech was found in this recording."
     const val queuePaused = "Transcription is paused."
     const val queueBudgetPaused = "Paused for this month's budget."
@@ -187,6 +188,7 @@ object TranscriptStrings {
         "statusReady" to "Ready",
         "statusNeedsAttention" to "Needs attention",
         "statusNoSpeech" to "No speech",
+        "statusNotRequested" to "Not transcribed",
         "noSpeechFound" to "No speech was found in this recording.",
         "queuePaused" to "Transcription is paused.",
         "queueBudgetPaused" to "Paused for this month's budget.",

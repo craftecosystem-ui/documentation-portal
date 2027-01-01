@@ -7,7 +7,7 @@ export type TranscriptStatus =
   | "NEEDS_ATTENTION"
   | "NO_SPEECH";
 
-export type QueueReason = "PAUSED" | "BUDGET_PAUSED" | "WINDOW" | "WAITING" | null;
+export type QueueReason = "PAUSED" | "BUDGET_PAUSED" | "WINDOW" | "WAITING" | "NOT_REQUESTED" | null;
 
 export type TranslationStatus = "TRANSLATED" | "ALREADY_ENGLISH" | "STALE" | "PENDING" | "FAILED" | "NOT_REQUESTED";
 

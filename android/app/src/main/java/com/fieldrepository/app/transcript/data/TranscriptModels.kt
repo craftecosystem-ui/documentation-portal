@@ -194,6 +194,7 @@ data class TranscriptSummary(
     val badges: List<TranscriptBadge> = emptyList(),
     val translation: TranscriptTranslationProgress? = null,
     val statusMessage: String? = null,
+    val queueReason: String? = null,
 )
 
 @Serializable

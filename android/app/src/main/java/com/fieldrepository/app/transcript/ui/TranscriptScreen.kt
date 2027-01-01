@@ -358,7 +358,7 @@ fun TranscriptEntry(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill(TranscriptUiText.status(s.summary.status), tone = if (s.summary.status == PipelineStatus.READY) PillTone.MODEL else PillTone.PLAIN)
+                Pill(TranscriptUiText.status(s.summary.status, s.summary.queueReason), tone = if (s.summary.status == PipelineStatus.READY) PillTone.MODEL else PillTone.PLAIN)
                 if (s.summary.languages.isNotEmpty()) Pill(s.summary.languages.joinToString(", ") { it.label.ifBlank { it.code } })
                 s.summary.durationMs?.let { Pill(TranscriptFormat.length(it)) }
                 s.summary.badges.forEach { Pill(it.display(), tone = PillTone.QUIET) }

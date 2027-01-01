@@ -23,7 +23,7 @@ const TONE: Record<TranscriptStatus, StatusTone> = {
   NO_SPEECH: "neutral"
 };
 
-const QUEUE: Record<Exclude<QueueReason, null>, TranscriptStringKey> = {
+const QUEUE: Record<Exclude<QueueReason, null | "NOT_REQUESTED">, TranscriptStringKey> = {
   PAUSED: "queuePaused",
   BUDGET_PAUSED: "queueBudgetPaused",
   WINDOW: "queueWindow",
@@ -32,12 +32,12 @@ const QUEUE: Record<Exclude<QueueReason, null>, TranscriptStringKey> = {
 
 export type StatusAction = "retry" | "transcribeNow" | null;
 
-export const statusLabel = (status: TranscriptStatus) => ts(LABEL[status]);
+export const statusLabel = (status: TranscriptStatus, reason: QueueReason = null) => ts(reason === "NOT_REQUESTED" ? "statusNotRequested" : LABEL[status]);
 export const statusTone = (status: TranscriptStatus) => TONE[status];
 
 export function statusNote(transcript: Pick<Transcript, "status" | "queueReason" | "statusMessage">): string | null {
   if (transcript.statusMessage) return transcript.statusMessage;
-  if (transcript.status === "QUEUED" && transcript.queueReason) return ts(QUEUE[transcript.queueReason]);
+  if (transcript.status === "QUEUED" && transcript.queueReason && transcript.queueReason !== "NOT_REQUESTED") return ts(QUEUE[transcript.queueReason]);
   if (transcript.status === "WAITING_FOR_CONSENT") return ts("consentRefused");
   if (transcript.status === "NO_SPEECH") return ts("noSpeechFound");
   return null;

@@ -41,8 +41,8 @@
       {"value": "NEEDS_ATTENTION", "label": "Needs attention", "action": "RETRY"},
       {"value": "NO_SPEECH", "label": "No speech", "action": null}
     ],
-    "pipelineStatusNotes": "WAITING_FOR_CONSENT: a subject refused external processing; nothing was sent. QUEUED also covers 'paused' and 'outside the nightly window' (see view.queueReason). TRANSCRIBE_NOW is shown to admins only (view.permissions.transcribeNow). RETRY is shown to whoever may edit (view.permissions.retry). READY with translation FAILED on some turns still reads READY; those turns carry translation.status FAILED. NO_SPEECH: speech-to-text finished and heard no speech; it is finished, offers no action, and its statusMessage is the noSpeechFound string. A QUEUED left on the recording never outlives its TRANSCRIPTION job: once that job has ended without text the status is NEEDS_ATTENTION.",
-    "queueReason": ["PAUSED", "BUDGET_PAUSED", "WINDOW", "WAITING", null],
+    "pipelineStatusNotes": "WAITING_FOR_CONSENT: a subject refused external processing; nothing was sent. QUEUED also covers 'paused' and 'outside the nightly window' (see view.queueReason); with queueReason NOT_REQUESTED nobody has asked for a transcript and no job exists: show statusNotRequested instead of its label. TRANSCRIBE_NOW is shown to admins only (view.permissions.transcribeNow). RETRY is shown to whoever may edit (view.permissions.retry). READY with translation FAILED on some turns still reads READY; those turns carry translation.status FAILED. NO_SPEECH: speech-to-text finished and heard no speech; it is finished, offers no action, and its statusMessage is the noSpeechFound string. A QUEUED left on the recording never outlives its TRANSCRIPTION job: once that job has ended without text the status is NEEDS_ATTENTION.",
+    "queueReason": ["PAUSED", "BUDGET_PAUSED", "WINDOW", "WAITING", "NOT_REQUESTED", null],
     "translationStatus": [
       {"value": "TRANSLATED", "label": null},
       {"value": "ALREADY_ENGLISH", "label": "Already in English"},

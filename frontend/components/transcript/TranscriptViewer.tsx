@@ -278,7 +278,7 @@ export function TranscriptViewer({ mediaId, audioUrl, fallback = null, questionn
             data-transcript-status={transcript.status}
           >
             {tone === "progress" ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden /> : null}
-            {statusLabel(transcript.status)}
+            {statusLabel(transcript.status, transcript.queueReason)}
           </span>
           {action ? (
             <button

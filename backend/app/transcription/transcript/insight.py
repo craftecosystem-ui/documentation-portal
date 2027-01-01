@@ -160,6 +160,7 @@ UNDER_WAY = frozenset({QUEUED, TRANSCRIBING, TRANSLATING})
 STATUSES = (WAITING_FOR_CONSENT, QUEUED, TRANSCRIBING, TRANSLATING, READY, NEEDS_ATTENTION, NO_SPEECH)
 
 NO_SPEECH_MESSAGE = "No speech was found in this recording."
+NOT_REQUESTED = "NOT_REQUESTED"
 UNFINISHED_MESSAGE = "The transcription didn't finish."
 
 _REFUSED_TRANSCRIPT_STATUSES = {"REFUSED_CONSENT", "AWAITING_CONSENT", "CONSENT_REFUSED"}
@@ -211,6 +212,8 @@ def pipeline_status(
         return Status(NEEDS_ATTENTION, None, (stt_error or "").strip() or UNFINISHED_MESSAGE)
     if apart and not has_text and stt_job != "QUEUED" and stored in _WAITING_TRANSCRIPT_STATUSES:
         return Status(NEEDS_ATTENTION, None, UNFINISHED_MESSAGE)
+    if not has_text and stt_job is None and not stored:
+        return Status(QUEUED, NOT_REQUESTED)
     if stt_job == "QUEUED" or (not has_text and stored in _WAITING_TRANSCRIPT_STATUSES):
         if budget_paused and not apart:
             reason = "BUDGET_PAUSED"

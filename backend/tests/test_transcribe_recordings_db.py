@@ -791,6 +791,19 @@ def test_what_a_recording_waits_for(
     _run(work)
 
 
+def test_a_sound_nobody_asked_to_transcribe_is_not_called_waiting() -> None:
+    def state(stored: str | None, job: str | None) -> tuple[str, str | None]:
+        found = insight.pipeline_status(
+            transcript_status=stored, transcript_error=None, has_text=False, stt_job=job, translate_job=None,
+            translate_error=None, version_ready=False, pending_turns=0, paused=False, budget_paused=False, in_window=True,
+            consent_refused=False,
+        )
+        return found.status, found.queue_reason
+
+    assert state(None, None) == (insight.QUEUED, insight.NOT_REQUESTED)
+    assert state(None, "QUEUED") == state("QUEUED", None) == (insight.QUEUED, "WAITING")
+
+
 def test_at_the_monthly_limit_the_english_waits_and_says_so() -> None:
     state = insight.pipeline_status(
         transcript_status="COMPLETED", transcript_error=None, has_text=True, stt_job="COMPLETED", translate_job="QUEUED",

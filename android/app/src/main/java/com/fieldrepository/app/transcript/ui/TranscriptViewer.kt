@@ -435,7 +435,7 @@ private fun TranscriptHeader(
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(view.title.ifBlank { TranscriptUiText.open }, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            StatusPill(view.status)
+            StatusPill(view.status, view.queueReason)
             if (view.languages.isNotEmpty()) Pill(view.languages.joinToString(", ") { it.label.ifBlank { it.code } })
             view.durationMs?.let { Pill(TranscriptFormat.length(it)) }
             if (view.speakerCount > 0) Pill("${TranscriptStrings.headerSpeakers} ${view.speakerCount}")
@@ -490,7 +490,7 @@ internal fun Pill(text: String, tone: PillTone = PillTone.PLAIN, modifier: Modif
 }
 
 @Composable
-private fun StatusPill(status: String) {
+private fun StatusPill(status: String, reason: String?) {
     val (bg, fg) = when (status) {
         PipelineStatus.READY -> MaterialTheme.field.successContainer to MaterialTheme.field.onSuccessContainer
         PipelineStatus.NEEDS_ATTENTION -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
@@ -503,7 +503,7 @@ private fun StatusPill(status: String) {
     ) {
         Box(Modifier.size(6.dp).background(fg, CircleShape))
         Spacer(Modifier.width(6.dp))
-        Text(TranscriptUiText.status(status), style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1)
+        Text(TranscriptUiText.status(status, reason), style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1)
     }
 }
 
