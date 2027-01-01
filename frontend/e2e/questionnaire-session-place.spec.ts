@@ -333,7 +333,7 @@ for (const failures of [1, 99]) {
     });
     await page.goto("/questionnaire/sessions/s-1");
     await expect(page.getByRole("button", { name: "Session options" })).toBeVisible({ timeout: 20_000 });
+    await expect.poll(() => asked, { timeout: 10_000 }).toBeGreaterThan(1);
     await expect(page).toHaveURL(/\/questionnaire\/sessions\/s-1/);
-    expect(asked).toBeGreaterThan(1);
   });
 }

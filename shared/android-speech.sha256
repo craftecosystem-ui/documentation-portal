@@ -9,7 +9,7 @@ a20f62c432eedf47f660e03d56e0a991374141c788df1d7c3dc9d7523be07bf2  android/app/sr
 7452a07daebe428894b56a6467f8626a1b261d5425174c2a1ed2d9c20dbf81fd  android/app/src/main/java/<pkg>/speech/SpeechPackList.kt
 68a8a5cfbe35c79fa2cef347c80f1ecd11b21f10f061654f98aba4de6ea179ff  android/app/src/main/java/<pkg>/speech/SpeechPackStore.kt
 e1e554c04a5f6665547002516bd2e961f48d504152bf8d93140a888fc43240cd  android/app/src/main/java/<pkg>/speech/SpeechPacks.kt
-07d3a659942a3162a67516db10c2904719ac32bec65215cd4f4e0c0d91926207  android/app/src/main/java/<pkg>/speech/SpeechRecorder.kt
+ef2015f626b39f03ed2797a15fc229d39c6672084a3eb171ebfe6a6158081714  android/app/src/main/java/<pkg>/speech/SpeechRecorder.kt
 ee3b7afa58e8fd1f93abdcc716a35239fac4ef0c4deb8786d988db2064bf915f  android/app/src/main/java/<pkg>/speech/SpeechSession.kt
 df44f8a8675695408d462ca6d73d953f79b7bbab4dd140e1353c6058db28dac9  android/app/src/main/java/<pkg>/speech/SpeechShelf.kt
 5d855f9f7277d1f35e56fa125b203097f12e8dbee62ab5070c9f11ab78ea57f9  android/app/src/main/java/<pkg>/speech/SpeechUnheardDialog.kt

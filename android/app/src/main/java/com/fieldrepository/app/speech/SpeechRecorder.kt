@@ -92,8 +92,7 @@ internal class SpeechRecorder : SpeechSource {
             val read = attempt { from.read(block, 0, block.size, mode) }.getOrDefault(-1)
             if (read <= 0) return read
             if (taken == 0L) began = SystemClock.elapsedRealtime() - read * 1000L / SPEECH_SAMPLE_RATE
-            val wanted = minOf(read.toLong(), limit - taken).toInt()
-            if (wanted > 0) onBlock(FloatArray(wanted) { block[it] / 32_768f })
+            onBlock(FloatArray(read) { block[it] / 32_768f })
             taken += read
             return read
         }

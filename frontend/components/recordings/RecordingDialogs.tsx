@@ -66,10 +66,11 @@ const whatFor = (recordings: Recording[]) => (recordings.length === 1 ? "this re
 const ROW = "flex min-h-10 w-full items-center gap-3 text-left text-sm text-ink-900";
 
 export function DownloadDialog({ recordings, onClose }: DialogProps) {
-  const [files, setFiles] = useState<string[]>(["docx"]);
+  const written = recordings.some((row) => row.transcript?.status === "READY");
+  const [files, setFiles] = useState<string[]>([written ? "docx" : "audio"]);
   const { busy, problem, run } = useSending();
   const one = recordings.length === 1 ? recordings[0] : null;
-  const choices = one && one.transcript?.status !== "READY" ? FILES.slice(0, 1) : FILES;
+  const choices = written ? FILES : FILES.slice(0, 1);
   const download = () => {
     saveUrlToDevice(zipUrl(recordings.map((row) => row.id), files), "");
     onClose();
