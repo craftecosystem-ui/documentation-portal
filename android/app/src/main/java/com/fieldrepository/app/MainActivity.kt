@@ -6305,8 +6305,8 @@ internal fun ArtisanForm(
         val dontsText = joinNumbered(dontsItems)
         if (!validateRequired(listOf(
                 RequiredCheck(name.isBlank(), { nameError = it }, nameFocus),
-                RequiredCheck(place.isBlank(), { placeError = it }, placeFocus),
                 RequiredCheck(!hasCraft, { craftError = it }, craftFocus),
+                RequiredCheck(place.isBlank(), { placeError = it }, placeFocus),
                 RequiredCheck(dosText.isBlank(), { dosError = it }, dosFocus),
                 RequiredCheck(dontsText.isBlank(), { dontsError = it }, dontsFocus)
             ))) { onError("Fill in the highlighted field."); return }
@@ -6699,7 +6699,7 @@ internal fun ArtisanForm(
         if (isEdit) RecordingConsentRow(artisanId = editing.id)
         if (isEdit) SharingConsentRow(artisanId = editing.id)
         if (!isEdit) NewArtisanConsentRows(newConsents)
-        CompletenessAnchor("dos", dosFocus) {
+        CompletenessAnchor("dos", dosFocus) { Box(Modifier.ledTo(dosFocus)) {
             NumberedListInput(
                 label = "Do's",
                 items = dosItems,
@@ -6707,8 +6707,8 @@ internal fun ArtisanForm(
                 focusRequester = dosFocus,
                 helper = "What the artisan has learnt to do. One point per line."
             ) { dosItems = it; dosError = null }
-        }
-        CompletenessAnchor("donts", dontsFocus) {
+        } }
+        CompletenessAnchor("donts", dontsFocus) { Box(Modifier.ledTo(dontsFocus)) {
             NumberedListInput(
                 label = "Don'ts",
                 items = dontsItems,
@@ -6716,7 +6716,7 @@ internal fun ArtisanForm(
                 focusRequester = dontsFocus,
                 helper = "What the artisan avoids. One point per line."
             ) { dontsItems = it; dontsError = null }
-        }
+        } }
         StatusControl(canSetStatus = canSetStatus, value = status) { status = it }
         if (isEdit) {
             RecordMediaSection(repository = repository, context = context, linkedType = "artisan", recordId = editing.id, onError = onError)
@@ -7090,9 +7090,9 @@ private fun ProductForm(
         artisanPickError = if (!notOnRecord && artisanId.isBlank()) ARTISAN_PICK_SENTENCE else null
         val typedOk = validateRequired(listOf(
                 RequiredCheck(productName.isBlank(), { productNameError = it }, productNameFocus),
-                RequiredCheck(craftId.isBlank(), { craftNameError = it }, craftNameFocus),
+                RequiredCheck(craftId.isBlank() && artisanPickError == null, { craftNameError = it }, craftNameFocus),
                 RequiredCheck(artisanName.isBlank() && notOnRecord, { artisanNameError = it }, artisanNameFocus),
-                RequiredCheck(place.isBlank(), { placeError = it }, placeFocus)
+                RequiredCheck(place.isBlank() && artisanPickError == null, { placeError = it }, placeFocus)
             ))
         if (!typedOk || artisanPickError != null) { onError("Fill in the highlighted field."); return }
         recordLocationError(isEdit, media.location, media.stated)?.let { onError(it); return }
@@ -7632,9 +7632,9 @@ private fun ToolForm(
         artisanPickError = if (!notOnRecord && artisanIds.isEmpty()) ARTISAN_PICK_SENTENCE else null
         val typedOk = validateRequired(listOf(
                 RequiredCheck(toolkitName.isBlank(), { toolkitNameError = it }, toolkitNameFocus),
-                RequiredCheck(craftIds.isEmpty(), { craftNameError = it }, craftNameFocus),
+                RequiredCheck(craftIds.isEmpty() && artisanPickError == null, { craftNameError = it }, craftNameFocus),
                 RequiredCheck(artisanName.isBlank() && notOnRecord, { artisanNameError = it }, artisanNameFocus),
-                RequiredCheck(place.isBlank(), { placeError = it }, placeFocus)
+                RequiredCheck(place.isBlank() && artisanPickError == null, { placeError = it }, placeFocus)
             ))
         if (!typedOk || artisanPickError != null) { onError("Fill in the highlighted field."); return }
         recordLocationError(isEdit, media.location, media.stated)?.let { onError(it); return }

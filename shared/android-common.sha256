@@ -47,7 +47,7 @@ f1a0f98dcddce098d7b7554cc1da0e2b247469219a20cd7fe1b3926975c8ee4e  android/app/sr
 ffd0b5094f72c4ce3505e5378ab8eae105937944c5bd8acd51d6f9b962e7c15c  android/app/src/main/java/<pkg>/recordings/ui/RecordingScreen.kt
 f675ba39201661aad2794e50d9fe1b8f259b24a84fbc24fd009adde157da45fd  android/app/src/main/java/<pkg>/recordings/ui/RecordingsScreen.kt
 efefd9ba4d967c8f1dce03c88ef00637df777484dc9c0419eaf55cd0b7694226  android/app/src/main/java/<pkg>/ui/AppMenuDrawer.kt
-d3da3fde7f5204fde9cb4b31cd85a70aa8dd81e44d4261a69e12291014e25fb9  android/app/src/main/java/<pkg>/ui/AppMessage.kt
+19a668f9a5e4d5485110c801f4614894902540f93b85f4c3a56034cb6f6c2b04  android/app/src/main/java/<pkg>/ui/AppMessage.kt
 71407ac04eb2830c11abec95e719ac07f03d2aae363d746e61a070bb9e597cbf  android/app/src/main/java/<pkg>/ui/BannerClearance.kt
 99d29d2e4d6ac8d4d549db67f76274c2ad3be3576d0c9ebd19117bd80c4ec188  android/app/src/main/java/<pkg>/ui/CarryContextBanner.kt
 682cb5fd9f3062967de58c83f7de7d20863c13f67ff95ac6a32796f63535ba17  android/app/src/main/java/<pkg>/ui/CarryContextPrefill.kt

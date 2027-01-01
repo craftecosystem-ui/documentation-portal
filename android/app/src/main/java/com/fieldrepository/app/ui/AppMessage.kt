@@ -97,6 +97,7 @@ object FieldInView {
         private set
     internal var tries by mutableIntStateOf(0)
         private set
+    internal var answered = 0
 
     fun ask(field: Any?) {
         wanted = field
@@ -107,12 +108,12 @@ object FieldInView {
 @Composable
 fun Modifier.ledTo(field: Any): Modifier {
     val spot = remember { BringIntoViewRequester() }
-    val before = remember { FieldInView.tries }
     val tries = FieldInView.tries
     var height by remember { mutableIntStateOf(0) }
     val bar = with(LocalDensity.current) { UNDER_THE_BAR.toPx() }
     LaunchedEffect(tries) {
-        if (tries == before || FieldInView.wanted !== field) return@LaunchedEffect
+        if (tries == FieldInView.answered || FieldInView.wanted !== field) return@LaunchedEffect
+        FieldInView.answered = tries
         withFrameNanos { }
         spot.bringIntoView(Rect(0f, -bar, 1f, height.toFloat()))
     }
