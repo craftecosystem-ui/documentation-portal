@@ -81,7 +81,9 @@ async def enqueue(
         )
         return {"status": "SKIPPED_DUPLICATE", "paused": paused, "jobId": None, "copiedFrom": twin.id}
     job = await _open_job(media_id, db)
+    queued: dict[str, Any] = {"transcriptStatus": QUEUED}
     if job is None:
+        queued["transcriptError"] = None
         data: dict[str, Any] = {
             "jobType": TRANSCRIPTION,
             "status": QUEUED,
@@ -97,7 +99,7 @@ async def enqueue(
             job = await db.mediaprocessingjob.find_first(where={"openKey": data["openKey"]})
             if job is None:
                 raise
-    await db.mediafile.update(where={"id": media_id}, data={"transcriptStatus": QUEUED})
+    await db.mediafile.update(where={"id": media_id}, data=queued)
     return {"status": QUEUED, "paused": paused, "jobId": job.id}
 
 

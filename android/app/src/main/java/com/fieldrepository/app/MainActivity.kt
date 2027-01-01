@@ -5146,6 +5146,9 @@ private fun MediaCaptureSection(
             color = Muted,
             style = MaterialTheme.typography.bodySmall
         )
+        if (media.uris.isNotEmpty()) {
+            Text("${countNoun(media.uris.size, "file")} attached. See the list below.", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
+        }
         ActionRow {
             OutlinedButton(onClick = { pickMedia.launch("*/*") }) { Text("Pick files") }
             OutlinedButton(
