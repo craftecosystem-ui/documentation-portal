@@ -11,6 +11,7 @@ from app.core.deps import (
     removes_links,
     require_record_creator,
 )
+from app.questionnaire.live import LIVE_MEDIA
 from app.schemas.records import (
     TOOL_CRAFT_NAME_MAX,
     ToolArtisanAssign,
@@ -73,7 +74,7 @@ RELATIONS = (
     Relation("craft", "craft", "craftId"),
     Relation("workshop", "workshop", "workshopId"),
     Relation("location", "location", "locationId"),
-    Relation("media", "mediafile", "toolId", many=True),
+    Relation("media", "mediafile", "toolId", many=True, where=LIVE_MEDIA),
     Relation("createdBy", "user", "createdById"),
     Relation("artisanLinks", "toolartisan", "toolId", many=True, include={"artisan": True}),
     Relation("craftLinks", "toolcraft", "toolId", many=True, include={"craft": True}),

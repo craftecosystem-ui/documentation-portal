@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, status
 
 from app.core.db import db
 from app.core.deps import assert_can_delete, get_current_user, require_record_creator
+from app.questionnaire.live import LIVE_MEDIA
 from app.schemas.records import ProductCreate, ProductUpdate
 from app.services import completeness as completeness_module, craft_master
 from app.services.access import guard_record_edit, with_edit_access
@@ -46,7 +47,7 @@ RELATIONS = (
     Relation("craft", "craft", "craftId"),
     Relation("workshop", "workshop", "workshopId"),
     Relation("location", "location", "locationId"),
-    Relation("media", "mediafile", "productId", many=True),
+    Relation("media", "mediafile", "productId", many=True, where=LIVE_MEDIA),
     Relation("createdBy", "user", "createdById"),
 )
 INCLUDE = include_of(RELATIONS)

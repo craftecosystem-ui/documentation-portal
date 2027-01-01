@@ -77,7 +77,7 @@ def _moment(value: Any) -> datetime | None:
 
 
 _MEDIA_COLUMNS = (
-    'm."id", m."removedAt", m."uploadedById", m."derivation", m."linkedRecordType", m."linkedRecordId", '
+    'm."id", m."removedAt", m."apart", m."uploadedById", m."derivation", m."linkedRecordType", m."linkedRecordId", '
     'm."artisanId", m."productId", m."toolId", m."workshopId", m."questionnaireInterviewId"'
 )
 

@@ -28,6 +28,7 @@ from app.services import (
     transcript_pipeline,
     transcript_store,
 )
+from app.services.archive import retrieval
 from app.transcription.transcript import insight, translate
 from app.transcription.transcript.turns import Turn
 from prisma import Json
@@ -855,5 +856,130 @@ def test_an_interview_goes_before_the_recordings_in_both_steps(monkeypatch: pyte
         speech = await db.mediaprocessingjob.find_first(where={"mediaFileId": made["id"], "jobType": "TRANSCRIPTION"})
         assert first[other.id] < first[made["id"]]
         assert speech.priority > 50
+
+    _run(work)
+
+
+@pytest.mark.parametrize("private", [False, True])
+def test_no_other_door_changes_it(private: bool) -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        made = (await stage.upload(private=private)).json()
+        await stage.transcript(made["id"], "neela kapda")
+        job = await db.mediaprocessingjob.find_first(where={"mediaFileId": made["id"], "jobType": "TRANSCRIPTION"})
+        await db.mediaprocessingjob.update(where={"id": job.id}, data={"status": "FAILED", "attempts": 7})
+        reviews = [
+            ("edit", {"fields": {"transcriptText": "changed"}, "approve": True}),
+            ("approve", {"notes": "n"}),
+            ("reject", {"notes": "n"}),
+            ("revise", {"notes": "n"}),
+        ]
+        for who in stage.users:
+            for end, body in reviews:
+                answer = await stage.call(who, "POST", f"/review/media/{made['id']}/{end}", json=body)
+                assert answer.status_code in {403, 404}, (who, end, answer.status_code)
+            if who not in {"owner", "admin", "master"}:
+                for method, path in (("DELETE", f"/media/{made['id']}"), ("POST", f"/media/jobs/{job.id}/retry")):
+                    answer = await stage.call(who, method, path)
+                    assert answer.status_code in {403, 404}, (who, path, answer.status_code)
+        row = await db.mediafile.find_unique(where={"id": made["id"]})
+        assert row.transcriptText == "neela kapda" and row.removedAt is None
+        assert (await db.mediaprocessingjob.find_unique(where={"id": job.id})).attempts == 7
+
+    _run(work)
+
+
+def test_linked_and_then_deleted_it_is_gone_from_its_record_too() -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        owner = stage.users["owner"].id
+        about = {"craftName": "Dabu", "place": "Bagru", "artisanName": "Kamla", "createdById": owner}
+        product = await db.productdocumentation.create(data={**about, "productName": f"Sari {stage.stamp}"})
+        tool = await db.tooldocumentation.create(data={**about, "toolkitName": f"Block {stage.stamp}"})
+        for kind, record, page in (("product", product, "products"), ("tool", tool, "tools")):
+            made = (await stage.upload(name=f"{kind} {stage.stamp}.m4a")).json()
+            await stage.transcript(made["id"], f"neela {stage.stamp}")
+            body = {"ids": [made["id"]], "linkedRecordType": kind, "linkedRecordId": record.id}
+            linked = await stage.call("owner", "POST", "/transcribe-recordings/link", json=body)
+            assert linked.status_code == 200, linked.text
+            assert made["id"] in (await stage.call("professor", "GET", f"/{page}/{record.id}")).text
+            for who in ("stranger", "professor", "ministry"):
+                assert (await stage.call(who, "DELETE", f"/media/{made['id']}")).status_code in {403, 404}, who
+            assert (await stage.call("owner", "DELETE", f"/transcribe-recordings/{made['id']}")).status_code == 204
+            for who in stage.users:
+                assert (await stage.call(who, "GET", f"/media/{made['id']}")).status_code == 404, who
+                assert made["id"] not in (await stage.call(who, "GET", f"/{page}/{record.id}")).text, who
+            assert await _found_in(stage, "professor", (made["id"], f"{kind} {stage.stamp}.m4a")) == []
+            edit = {"fields": {"transcriptText": "changed"}}
+            assert (await stage.call("admin", "POST", f"/review/media/{made['id']}/edit", json=edit)).status_code == 404
+
+    _run(work)
+
+
+def test_answers_read_it_only_for_who_may_open_it() -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        plain, private = (await stage.upload()).json()["id"], (await stage.upload(private=True)).json()["id"]
+        for media_id in (plain, private):
+            await stage.transcript(media_id, "neela kapda")
+        for who, user in stage.users.items():
+            opened = {
+                media_id for media_id in (plain, private)
+                if (await stage.call(who, "GET", f"/transcribe-recordings/{media_id}")).status_code == 200
+            }
+            assert await retrieval.readable_ids_of([plain, private], user) == opened, who
+        assert await retrieval.readable_ids_of([plain, private], stage.users["stranger"]) == set()
+        assert await retrieval.readable_ids_of([private], stage.users["professor"]) == set()
+
+    _run(work)
+
+
+def test_its_words_reach_other_prompts_only_while_it_is_linked() -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        made = (await stage.upload()).json()
+        craft, term = f"craft-{stage.stamp}", f"dabu {stage.stamp}"
+        await transcript_store.add_sightings(made["id"], craft, [insight.Sighting(term, "resist", None, None)], [])
+
+        async def words() -> list[str]:
+            return [row["term"] for row in await transcript_store.glossary_for([craft])]
+
+        assert await words() == []
+        await db.mediafile.update(where={"id": made["id"]}, data={"apart": False})
+        assert await words() == [term]
+        await db.mediafile.update(where={"id": made["id"]}, data={"removedAt": datetime.now(UTC)})
+        assert await words() == []
+
+    _run(work)
+
+
+def test_made_private_only_the_uploaders_own_shares_stay() -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        made = (await stage.upload()).json()
+        for who, by in (("chosen", "owner"), ("stranger", "holder"), ("grantee", None)):
+            data = {"mediaFileId": made["id"], "userId": stage.users[who].id}
+            await db.transcriberecordingshare.create(data={**data, **({"sharedById": stage.users[by].id} if by else {})})
+        one = f"/transcribe-recordings/{made['id']}"
+        assert (await stage.call("owner", "PATCH", one, json={"private": True})).status_code == 200
+        kept = await db.transcriberecordingshare.find_many(where={"mediaFileId": made["id"]})
+        assert [row.userId for row in kept] == [stage.users["chosen"].id]
+        for who in ("stranger", "grantee"):
+            assert (await stage.call(who, "GET", one)).status_code == 404
+
+    _run(work)
+
+
+@pytest.mark.parametrize(("status", "known"), [("ACTIVE", False), ("ACTIVE", True), ("SUSPENDED", False)])
+def test_the_right_follows_a_changed_address(status: str, known: bool) -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        holder, new = stage.users["holder"], f"moved-{stage.stamp}@example.org"
+        await db.accessroster.update(where={"email": holder.email}, data={"status": status})
+        if known:
+            await db.accessroster.create(data={"email": new, "status": "ACTIVE"})
+        answer = await stage.call("master", "PATCH", f"/users/{holder.id}", json={"email": new})
+        assert answer.status_code == 200, answer.text
+        assert (await db.accessroster.find_unique(where={"email": new})).transcribeRecordings is True
 
     _run(work)

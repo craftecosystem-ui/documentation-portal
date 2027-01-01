@@ -12,7 +12,7 @@ from app.core.deps import (
     get_value,
     require_record_creator,
 )
-from app.questionnaire.live import live_session_where
+from app.questionnaire.live import LIVE_MEDIA, live_session_where
 from app.schemas.records import ArtisanCreate, ArtisanUpdate, drop_masked_identity_numbers
 from app.services import (
     aadhaar_fingerprint,
@@ -566,7 +566,7 @@ async def get_artisan_questionnaire(artisan_id: str, _: Any = Depends(get_curren
         ),
         db.questionnaireinterview.find_many(
             where=live_session_where({"artisans": {"some": {"artisanId": artisan_id}}}),
-            include={"artisans": {"include": {"artisan": True}}, "media": True},
+            include={"artisans": {"include": {"artisan": True}}, "media": {"where": LIVE_MEDIA}},
             order={"createdAt": "desc"},
         ),
         db.questionnaire.find_many(),

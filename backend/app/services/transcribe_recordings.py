@@ -13,6 +13,7 @@ from fastapi import Depends, HTTPException, Request, status
 
 from app.core.db import db
 from app.core.deps import get_current_user
+from app.questionnaire.live import is_live
 from app.services import access_roster, naming, transcript_portal
 from app.transcription import ledger
 from prisma import Json
@@ -102,18 +103,17 @@ async def require_right(user: Any) -> None:
 
 
 async def hidden_ids(rows: list[Any], viewer: Any) -> set[str]:
-    apart = [row for row in rows if getattr(row, "apart", False)]
-    if not apart:
+    asked = [str(row.id) for row in rows if not is_live(row)]
+    if not asked:
         return set()
-    hidden = {str(row.id) for row in apart}
-    if not viewer:
-        return hidden
-    live = [str(row.id) for row in apart if row.removedAt is None]
     found = await db.transcriberecording.find_many(
-        where={"mediaFileId": {"in": live}}, include={"media": True, "shares": True}
+        where={"mediaFileId": {"in": asked}}, include={"media": True, "shares": True}
     )
+    hidden = {str(row.id) for row in rows if getattr(row, "apart", False)} | {row.mediaFileId for row in found}
+    if not viewer or not hidden:
+        return hidden
     right = await access_roster.transcribe_right(viewer)
-    return hidden - {row.mediaFileId for row in found if _may_open(row, viewer, right)}
+    return hidden - {row.mediaFileId for row in found if row.media.removedAt is None and _may_open(row, viewer, right)}
 
 
 def _may_open(row: Any, viewer: Any, right: bool) -> bool:
@@ -129,11 +129,11 @@ async def recording_gate(request: Request, user: Any = Depends(get_current_user)
     if not media_id or request.method == "DELETE":
         return
     media = await db.mediafile.find_unique(where={"id": media_id})
-    if media is None or not media.apart:
+    if media is None:
         return
     if media_id in await hidden_ids([media], user):
         raise not_found()
-    if request.method != "GET" and not may_change(user, media):
+    if media.apart and request.method != "GET" and not may_change(user, media):
         raise forbidden("Only the uploader or an admin can change this recording.")
 
 
@@ -145,6 +145,10 @@ async def record_media_only(media_id: str) -> None:
 
 async def find(media_id: str) -> Any | None:
     return await db.transcriberecording.find_unique(where={"mediaFileId": media_id}, include=INCLUDE)
+
+
+async def changeable(media_id: str, user: Any) -> Any | None:
+    return await opened(media_id, user, changing=True) if await find(media_id) else None
 
 
 async def opened(media_id: str, user: Any, *, changing: bool = False, in_bin: bool = False) -> Any:
@@ -421,7 +425,10 @@ async def set_private(row: Any, private: bool) -> None:
     if private:
         await db.transcriptcache.delete_many(where={"sha256": {"in": _sums(row.media)}})
         await db.transcriberecordingshare.delete_many(
-            where={"mediaFileId": row.mediaFileId, "sharedById": {"not": row.media.uploadedById}}
+            where={
+                "mediaFileId": row.mediaFileId,
+                "OR": [{"sharedById": None}, {"sharedById": {"not": row.media.uploadedById}}],
+            }
         )
 
 

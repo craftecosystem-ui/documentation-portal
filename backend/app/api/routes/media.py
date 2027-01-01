@@ -26,7 +26,7 @@ from app.questionnaire import (
     recordings as v2_recordings,
     shims_fr as v2_shims,
 )
-from app.questionnaire.live import LIVE_MEDIA, live_media_where, live_session_where
+from app.questionnaire.live import LIVE_MEDIA, is_live, live_media_where, live_session_where
 from app.questionnaire.schemas import (
     CompleteRequest as V2CompleteRequest,
     MultipartCreateRequest as V2MultipartCreateRequest,
@@ -854,9 +854,12 @@ async def process_media_processing_jobs(
 @router.post("/jobs/{job_id}/retry")
 async def retry_media_processing_job(
     job_id: str,
-    _: Any = Depends(require_content_admin),
+    current_user: Any = Depends(require_content_admin),
 ) -> dict[str, Any]:
     job = await require_record(db.mediaprocessingjob, job_id)
+    media = await db.mediafile.find_unique(where={"id": job.mediaFileId})
+    if media is not None and not is_live(media):
+        await transcribe_recordings.changeable(media.id, current_user)
     updated = await db.mediaprocessingjob.update(
         where={"id": job.id},
         data={
@@ -919,7 +922,7 @@ async def get_media(
 async def delete_media(media_id: str, current_user: Any = Depends(get_current_user)) -> None:
     assert_can_delete(current_user)
     media = await require_record(db.mediafile, media_id)
-    recording = await transcribe_recordings.find(media_id)
+    recording = await transcribe_recordings.changeable(media_id, current_user)
     if recording is not None:
         await transcribe_recordings.remove(recording, current_user)
         return

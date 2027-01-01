@@ -24,7 +24,7 @@ from app.core.deps import (
     values_match,
 )
 from app.questionnaire import review as v2_review, shims_fr as v2_shims
-from app.questionnaire.live import live_media_where
+from app.questionnaire.live import is_live, live_media_where
 from app.schemas.common import APIModel, ReviewAction
 from app.schemas.questionnaire import QuestionnaireInterviewUpdate
 from app.schemas.records import (
@@ -602,7 +602,7 @@ async def set_review_status(
     record_type = canonical_type(record_type)
     delegate, log_type, creator_relation = delegate_for(record_type)
     record = await delegate.find_unique(where={"id": record_id}, include={creator_relation: True})
-    if not record:
+    if not record or not is_live(record):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
     creator = get_value(record, creator_relation)
     if not can_review_record(reviewer, get_value(creator, "role") if creator else None):
@@ -869,7 +869,7 @@ async def latest_review(
 ) -> dict[str, Any]:
     delegate, log_type, creator_relation = delegate_for(record_type)
     record = await delegate.find_unique(where={"id": record_id}, include={creator_relation: True})
-    if not record:
+    if not record or not is_live(record):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
     creator = get_value(record, creator_relation)
     uid = get_value(current_user, "id")
@@ -1026,7 +1026,7 @@ async def edit_reviewed_record(
         ) from exc
 
     record = await delegate.find_unique(where={"id": record_id}, include={creator_relation: True})
-    if not record:
+    if not record or not is_live(record):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
     creator = get_value(record, creator_relation)
     if not can_edit_others_record(

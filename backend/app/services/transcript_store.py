@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.core.db import db
+from app.questionnaire.live import LIVE_MEDIA
 from app.transcription.transcript import insight
 from app.transcription.transcript.turns import Turn, languages_by_share, speaker_order
 from prisma import Json
@@ -297,7 +298,8 @@ async def media_cost(media_id: str) -> tuple[float, float]:
 async def glossary_for(craft_ids: list[str], limit: int = 200) -> list[dict[str, str]]:
     scopes = [c for c in craft_ids if c] or [""]
     rows = await db.transcriptglossaryterm.find_many(
-        where={"scopeKey": {"in": scopes}}, order={"occurrences": "desc"}, take=limit
+        where={"scopeKey": {"in": scopes}, "sightings": {"some": {"mediaFile": {"is": LIVE_MEDIA}}}},
+        order={"occurrences": "desc"}, take=limit
     )
     return [{"term": r.term, "gloss": r.gloss or ""} for r in rows]
 

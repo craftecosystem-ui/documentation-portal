@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.core.config import get_settings
 from app.core.db import db
 from app.core.deps import get_current_user, get_value, role_value
-from app.questionnaire.live import live_media_where
+from app.questionnaire.live import LIVE_MEDIA, live_media_where
 from app.services import cross_portal, search_embeddings, search_query, unified_search as us
 from app.services.concurrency import gather_reads
 from app.services.cross_portal_client import (
@@ -86,7 +86,7 @@ async def global_search(
         planned.append((
             "products_rows",
             db.productdocumentation.find_many(
-                where=product_where, include={"media": True}, skip=skip, take=page_size, order=_ORDER
+                where=product_where, include={"media": {"where": LIVE_MEDIA}}, skip=skip, take=page_size, order=_ORDER
             ),
         ))
     if "tools" in selected:
@@ -94,7 +94,7 @@ async def global_search(
         planned.append((
             "tools_rows",
             db.tooldocumentation.find_many(
-                where=tool_where, include={"media": True, "artisan": True, "artisanLinks": {"include": {"artisan": True}}}, skip=skip, take=page_size, order=_ORDER
+                where=tool_where, include={"media": {"where": LIVE_MEDIA}, "artisan": True, "artisanLinks": {"include": {"artisan": True}}}, skip=skip, take=page_size, order=_ORDER
             ),
         ))
     if "media" in selected:

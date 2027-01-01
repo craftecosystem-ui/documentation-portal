@@ -11,6 +11,7 @@ from app.core.deps import (
     get_current_user,
     require_record_creator,
 )
+from app.questionnaire.live import LIVE_MEDIA
 from app.schemas.records import ProcessCreate, ProcessStepInput, ProcessUpdate
 from app.services.access import guard_record_edit, record_edit_privilege, with_edit_access
 from app.services.pagination import normalize_pagination, page_payload
@@ -62,7 +63,7 @@ async def _hydrate(process: Any) -> dict[str, Any]:
     step_ids = [s["id"] for s in encoded["steps"]]
     lookup_ids = [process.id, *step_ids]
     media = await db.mediafile.find_many(
-        where={"linkedRecordId": {"in": lookup_ids}},
+        where={"linkedRecordId": {"in": lookup_ids}, **LIVE_MEDIA},
         order={"createdAt": "asc"},
     )
     media_encoded = public_encode(media)
