@@ -57,6 +57,8 @@ data class TrayRow(
 }
 
 object TrayRules {
+    fun lines(before: String?, line: String): String = (before?.lines().orEmpty() + line).distinct().joinToString("\n")
+
     const val MAX_BYTES = 1024L * 1024 * 1024
 
     const val NESTED = "An archive inside the archive. Unpack it first, then add it."
@@ -207,11 +209,11 @@ object RecordingTray {
                             val source = ArchiveSource(app, uri, folder(app, user))
                             attempt { Archives.list(source) }.onFailure { source.close() }.getOrThrow() to source
                         }.onSuccess { (files, source) ->
-                            if (files.isEmpty()) said.value = emptyLine(name)
+                            if (files.isEmpty()) say(emptyLine(name))
                             val rows = files.map { TrayRules.row(it.name, it.size, null, archived = true, language = language) }
                             change(app, user) { it + rows }
                             archives += rows to source
-                        }.onFailure { said.value = "$name: ${reasonOf(it)}" }
+                        }.onFailure { say("$name: ${reasonOf(it)}") }
                     } else {
                         val row = TrayRules.row(name, fileSizeOf(app, uri), type, archived = false, language = language)
                         change(app, user) { it + row }
@@ -227,6 +229,8 @@ object RecordingTray {
             }
         }
     }
+
+    private fun say(line: String) = said.update { TrayRules.lines(it, line) }
 
     private fun emptyLine(name: String) = "$name: ${TrayRules.EMPTY_ARCHIVE}"
 
@@ -372,7 +376,7 @@ object RecordingTray {
                         val row = present(user, key)?.takeIf { it.chosen && it.ready } ?: continue
                         attempt { queue(app, row) }
                             .onSuccess { change(app, user) { rows -> rows.filterNot { it.key == key } } }
-                            .onFailure { said.value = "${row.name}: ${reasonOf(it)}" }
+                            .onFailure { say("${row.name}: ${reasonOf(it)}") }
                     }
                 }
             } finally {

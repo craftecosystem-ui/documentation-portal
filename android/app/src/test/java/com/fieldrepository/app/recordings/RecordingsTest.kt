@@ -231,4 +231,12 @@ class RecordingsTest {
         assertEquals(61_000L, one.foundIn?.startMs)
         assertEquals(29, one.daysLeft)
     }
+
+    @Test
+    fun `every archive that is refused is named`() {
+        val first = TrayRules.lines(null, "one.7z: locked")
+        val both = TrayRules.lines(first, "two.7z: locked")
+        assertEquals("one.7z: locked\ntwo.7z: locked", both)
+        assertEquals(both, TrayRules.lines(both, "one.7z: locked"))
+    }
 }
