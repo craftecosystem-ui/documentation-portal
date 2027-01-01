@@ -24,8 +24,15 @@ class OutboxUploadsTest {
     @Test fun `a file the server refused is named`() {
         val tally = outboxTally(seen, waiting = setOf("b"), held = setOf("b"), sent = emptyMap())
         assertEquals("2 of 3 saved", OutboxUploadText.ended(tally))
+        assertEquals("2 of 3 saved", OutboxUploadText.progress(tally))
         assertEquals("two.m4a wasn't saved.", OutboxUploadText.held(tally.held))
         assertNull(OutboxUploadText.held(emptyList()))
+    }
+
+    @Test fun `one file tells how much of it is sent`() {
+        val one = outboxTally(mapOf("a" to OutboxFile("one.m4a", 2048)), waiting = setOf("a"), held = emptySet(), sent = mapOf("a" to 1024L))
+        assertEquals("Uploading", OutboxUploadText.title(one))
+        assertEquals(OutboxUploadText.moved(one), OutboxUploadText.progress(one))
     }
 
     @Test fun `the end names the count`() {

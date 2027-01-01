@@ -77,6 +77,12 @@ object OutboxUploadText {
 
     fun saved(tally: OutboxTally): String = "${tally.saved} of ${tally.total} saved"
 
+    fun moved(tally: OutboxTally): String = "${ExplorerBytes.format(tally.sentBytes)} of ${ExplorerBytes.format(tally.totalBytes)}"
+
+    fun title(tally: OutboxTally): String = if (tally.total == 1) uploading else saved(tally)
+
+    fun progress(tally: OutboxTally): String = if (tally.total == 1) moved(tally) else saved(tally)
+
     fun ended(tally: OutboxTally): String =
         if (tally.held.isEmpty()) "${countNoun(tally.saved, "file")} saved" else saved(tally)
 
@@ -228,7 +234,7 @@ class OutboxUploadWorker(context: Context, params: WorkerParameters) : Coroutine
 
     private fun running(tally: OutboxTally?): Notification = builder()
         .setContentTitle(OutboxUploadText.uploading)
-        .setContentText(tally?.let(OutboxUploadText::saved))
+        .setContentText(tally?.let(OutboxUploadText::progress))
         .setProgress(1000, ((tally?.fraction ?: 0f) * 1000).toInt(), tally == null)
         .setOngoing(true)
         .setCategory(NotificationCompat.CATEGORY_PROGRESS)
