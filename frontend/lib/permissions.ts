@@ -240,7 +240,10 @@ export const ROUTE_GUARDS: RouteGuard[] = [
 ];
 
 function routeMatches(rulePath: string, pathname: string): boolean {
-  return pathname === rulePath || pathname.startsWith(`${rulePath}/`);
+  const rule = rulePath.split("/").filter(Boolean);
+  const actual = pathname.split("/").filter(Boolean);
+  if (actual.length < rule.length) return false;
+  return rule.every((segment, index) => segment.startsWith(":") || segment === actual[index]);
 }
 
 export function routeGuardFor(pathname: string): RouteGuard | null {

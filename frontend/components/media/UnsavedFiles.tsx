@@ -57,7 +57,7 @@ export function UnsavedFiles({ place, names, sending }: { place: string; names: 
     if (key && had && !unsaved) write(key, []);
   }, [had, key, unsaved]);
 
-  const { completeLeave, abandonLeave } = useLeaveGuard(unsaved, () => setAsking(true));
+  const { completeLeave, abandonLeave } = useLeaveGuard(unsaved, () => setAsking(true), true);
 
   return (
     <>

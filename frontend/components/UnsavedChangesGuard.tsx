@@ -8,7 +8,7 @@ export type PendingLeave = () => void;
 export type LeaveInterceptor = (pending?: PendingLeave) => boolean;
 
 type GuardApi = {
-  register: (interceptor: LeaveInterceptor | null) => void;
+  register: (interceptor: LeaveInterceptor | null, links?: boolean) => void;
   intercept: (pending?: PendingLeave) => boolean;
   complete: () => void;
   abandon: () => void;
@@ -19,9 +19,11 @@ const GuardContext = createContext<GuardApi | null>(null);
 export function UnsavedChangesProvider({ children }: { children: React.ReactNode }) {
   const interceptor = useRef<LeaveInterceptor | null>(null);
   const held = useRef<PendingLeave | null>(null);
+  const asksOnLinks = useRef(false);
 
-  const register = useCallback((next: LeaveInterceptor | null) => {
+  const register = useCallback((next: LeaveInterceptor | null, links = false) => {
     interceptor.current = next;
+    asksOnLinks.current = links;
     held.current = null;
   }, []);
   const intercept = useCallback((pending?: PendingLeave) => {
@@ -40,7 +42,7 @@ export function UnsavedChangesProvider({ children }: { children: React.ReactNode
   const router = useRouter();
   useEffect(() => {
     const onLink = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!asksOnLinks.current || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
       if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
       const to = new URL(link.href, window.location.href);
@@ -63,7 +65,7 @@ export function useLeaveInterceptor(): (pending?: PendingLeave) => boolean {
   return useCallback((pending?: PendingLeave) => ctx?.intercept(pending) ?? false, [ctx]);
 }
 
-export function useLeaveGuard(dirty: boolean, onBlocked: (pending?: PendingLeave) => void) {
+export function useLeaveGuard(dirty: boolean, onBlocked: (pending?: PendingLeave) => void, links = false) {
   const ctx = useContext(GuardContext);
   const latest = useRef({ dirty, onBlocked });
 
@@ -77,9 +79,9 @@ export function useLeaveGuard(dirty: boolean, onBlocked: (pending?: PendingLeave
       if (!latest.current.dirty) return false;
       latest.current.onBlocked(pending);
       return true;
-    });
+    }, links);
     return () => ctx.register(null);
-  }, [ctx]);
+  }, [ctx, links]);
 
   const completeLeave = useCallback(() => ctx?.complete(), [ctx]);
   const abandonLeave = useCallback(() => ctx?.abandon(), [ctx]);
