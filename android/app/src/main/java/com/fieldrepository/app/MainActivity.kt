@@ -7264,7 +7264,7 @@ private fun ProductForm(
             }
         }
         }
-        artisanPickError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        artisanPickError?.let { com.fieldrepository.app.ui.FieldErrorInView(it) }
         if (!notOnRecord) {
             ArtisanCardPickerScan(
                 repository = repository,
@@ -7858,7 +7858,7 @@ private fun ToolForm(
                 style = MaterialTheme.typography.bodySmall
             )
         }
-        artisanPickError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        artisanPickError?.let { com.fieldrepository.app.ui.FieldErrorInView(it) }
         if (!notOnRecord) {
             ArtisanCardPickerScan(
                 repository = repository,

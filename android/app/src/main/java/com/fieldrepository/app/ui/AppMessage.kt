@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -21,12 +23,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.platform.testTag
@@ -76,12 +81,25 @@ private const val SUCCESS_SHOWN_MILLIS = 5_000L
 
 @Composable
 fun KeepEndAboveMessage(state: AppMessageState, scroll: ScrollState) {
+    val room = with(LocalDensity.current) { 200.dp.roundToPx() }
     LaunchedEffect(state.heightPx) {
         val height = state.heightPx
         if (height == 0) return@LaunchedEffect
         repeat(2) { withFrameNanos { } }
-        if (!scroll.isScrollInProgress && scroll.maxValue - scroll.value in 1..height) scroll.scrollTo(scroll.maxValue)
+        if (!scroll.isScrollInProgress && scroll.maxValue - scroll.value in 1..height + room) scroll.scrollTo(scroll.value + height)
     }
+}
+
+@Composable
+fun FieldErrorInView(text: String) {
+    val spot = remember { BringIntoViewRequester() }
+    val field = with(LocalDensity.current) { 180.dp.toPx() }
+    val line = with(LocalDensity.current) { 24.dp.toPx() }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        spot.bringIntoView(Rect(0f, -field, 1f, line))
+    }
+    Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.bringIntoViewRequester(spot))
 }
 
 @Composable
