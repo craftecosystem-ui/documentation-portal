@@ -162,7 +162,7 @@ fidelity gate` and `Android gate`, and does not enforce them on administrators. 
 |---|---|---|---|---|
 | `backend/app` | 455 | 119,449 | 455 | 119,449 |
 | `frontend/app` | 107 | 18,830 | 107 | 18,830 |
-| `frontend/components` | 443 | 85,537 | 443 | 85,537 |
+| `frontend/components` | 443 | 85,532 | 443 | 85,532 |
 | `frontend/lib` | 274 | 54,477 | 274 | 54,477 |
 | `android/app/src/main/java` | 497 | 133,603 | 497 | 133,603 |
 
