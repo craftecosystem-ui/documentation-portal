@@ -209,6 +209,7 @@ export function AddRecordings({ onSaved, selecting }: { onSaved: () => void; sel
     if (!unfinished) closeArchives();
   }, [unfinished]);
   useEffect(() => closeArchives, []);
+  const left = shown.filter((row) => !row.ticked).length;
   const allTicked = tickable.length > 0 && tickable.every((row) => row.ticked);
   const sent = rows.filter((row) => row.ticked && !row.refused).length;
   const allPrivate = open.length > 0 && open.every((row) => row.private);
@@ -349,6 +350,19 @@ export function AddRecordings({ onSaved, selecting }: { onSaved: () => void; sel
               );
             })}
           </ul>
+
+          {left && !sending ? (
+            <button
+              type="button"
+              className={rowAction("neutral", "min-h-10 justify-self-start")}
+              onClick={() => {
+                latest.current = latest.current.filter((row) => row.ticked);
+                setRows(latest.current);
+              }}
+            >
+              Take the {left.toLocaleString("en-IN")} unticked off the list
+            </button>
+          ) : null}
 
           {sending || selecting || !(tickable.length || open.length) ? null : (
             <div className="sticky bottom-[calc(var(--bottom-nav-h,0px)+0.75rem)] z-20 flex flex-wrap items-center gap-3 rounded-lg border border-line-200 bg-card p-3 shadow-lg">
