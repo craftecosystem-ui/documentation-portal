@@ -7,6 +7,7 @@ import { ROW_BUTTON, ROW_RETRY, Snippet, transcriptLine, TranscriptRow } from "@
 import { SelectionBar } from "@/components/dataExplorer/SelectionBar";
 import { deleteConfirm, useConfirm } from "@/components/dialogs/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
+import { useListMemory } from "@/components/hooks/useListMemory";
 import { Pagination } from "@/components/Pagination";
 import { SearchInput } from "@/components/SearchInput";
 import { Badge } from "@/components/ui/Badge";
@@ -59,15 +60,33 @@ export function RecordingsList({ shared = false, fresh = 0, onSelecting }: { sha
   const confirm = useConfirm();
   const [dialog, setDialog] = useState<"download" | "link" | "share" | null>(null);
 
+  const memory = useListMemory("transcribe-recordings", { query: typed, applied: q, page, filters: { show: show === "mine" ? "" : show, state } }, !shared && data !== null);
+  const [placed, setPlaced] = useState(shared);
   useEffect(() => {
+    if (shared) return;
+    const before = window.location.search ? memory.recall() : null;
+    if (before) {
+      setShow(TABS.find((tab) => tab.value === before.filters?.show)?.value ?? "mine");
+      setState(STATES.find((entry) => entry.value === before.filters?.state)?.value ?? "");
+      setTyped(before.applied ?? "");
+      setQ(before.applied ?? "");
+      setPage(before.page ?? 1);
+    }
+    setPlaced(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (typed.trim() === q) return;
     const timer = window.setTimeout(() => {
       setQ(typed.trim());
       setPage(1);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [typed]);
+  }, [typed, q]);
 
   useEffect(() => {
+    if (!placed) return;
     let cancelled = false;
     listRecordings({ show, q, state, page })
       .then((found) => {
@@ -84,7 +103,7 @@ export function RecordingsList({ shared = false, fresh = 0, onSelecting }: { sha
     return () => {
       cancelled = true;
     };
-  }, [show, q, state, page, reload, fresh]);
+  }, [placed, show, q, state, page, reload, fresh]);
 
   const rows = useMemo(
     () => (data?.items ?? []).map((recording) => ({ recording, mediaId: recording.id, mediaType: recording.mediaType, summary: recording.transcript, state: show === "bin" ? null : rowState(recording.transcript?.status ?? null, false) })),
