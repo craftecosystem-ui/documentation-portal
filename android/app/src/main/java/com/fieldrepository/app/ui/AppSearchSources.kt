@@ -7,6 +7,7 @@ import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DesignServices
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Inventory2
@@ -27,6 +28,7 @@ import com.fieldrepository.app.data.UnifiedSearchItemDto
 import com.fieldrepository.app.data.UnifiedSearchResponse
 import com.fieldrepository.app.data.knownItems
 import com.fieldrepository.app.data.userMessage
+import com.fieldrepository.app.recordings.data.RecordingsText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -81,6 +83,14 @@ fun appSearchScreenItems(entries: List<NavEntry>, open: (NavDestination) -> Unit
             keywords = listOfNotNull(entry.group?.label)
         ) { open(entry.destination) }
     }
+
+fun appSearchTranscribeItems(allowed: Boolean, open: () -> Unit): List<AppSearchItem> =
+    if (!allowed) emptyList() else listOf(
+        AppSearchItem(
+            AppSearchGroup.SCREENS, "TRANSCRIBE_RECORDINGS", RecordingsText.TITLE, Icons.Filled.GraphicEq,
+            keywords = listOf("transcript", "audio", "video", "speech to text"),
+        ) { open() }
+    )
 
 fun appSearchCachedItems(
     artisans: List<ArtisanDto>,

@@ -240,6 +240,7 @@ import com.fieldrepository.app.ui.appSearchScreenItems
 import com.fieldrepository.app.data.handedToTheOpenCopy
 import com.fieldrepository.app.speech.SpeechShelf
 import com.fieldrepository.app.ui.appSearchSettingItems
+import com.fieldrepository.app.ui.appSearchTranscribeItems
 import com.fieldrepository.app.ui.closeAppMenu
 import com.fieldrepository.app.ui.openAppMenu
 import com.fieldrepository.app.ui.MemoryOnlySignInNotice
@@ -2052,6 +2053,7 @@ private fun HomeScreen(
 
     fun searchLocalItems(): List<AppSearchItem> =
         appSearchScreenItems(visibleNavItems(user, adminView), ::navigate) +
+            appSearchTranscribeItems(user.mayTranscribeRecordings) { attemptExit { message = null; screen = Screen.Recordings } } +
             appSearchSettingItems(speechPacks = SpeechShelf.packs.isNotEmpty()) { target ->
                 attemptExit {
                     message = null
@@ -12032,8 +12034,9 @@ private fun AndroidUriPreview(
             Text("Uploading ${(progress * 100).toInt()}%", color = MaterialTheme.field.onBrandTileMuted, style = MaterialTheme.typography.bodySmall)
         }
         progress != null && progress >= 1f -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Uploaded", color = SuccessGreen, style = MaterialTheme.typography.bodySmall)
-            com.fieldrepository.app.explorer.ui.ExplorerMarkIcon(com.fieldrepository.app.explorer.ui.ExplorerMarkKind.SAVED, SuccessGreen, 14.dp)
+            val ink = if (onTile) MaterialTheme.field.onBrandTile else SuccessGreen
+            Text("Uploaded", color = ink, style = MaterialTheme.typography.bodySmall)
+            com.fieldrepository.app.explorer.ui.ExplorerMarkIcon(com.fieldrepository.app.explorer.ui.ExplorerMarkKind.SAVED, ink, 14.dp)
         }
     }
     if ((failed && onRetry != null) || downloadable) {
