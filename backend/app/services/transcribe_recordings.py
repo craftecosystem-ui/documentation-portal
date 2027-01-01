@@ -14,7 +14,7 @@ from fastapi import Depends, HTTPException, Request, status
 from app.core.db import db
 from app.core.deps import get_current_user
 from app.questionnaire.live import is_live
-from app.services import access_roster, naming, transcript_portal
+from app.services import access_roster, media_mime, naming, transcript_portal
 from app.transcription import ledger
 from prisma import Json
 
@@ -45,6 +45,25 @@ FAILED: dict[str, Any] = {"OR": [
     NO_JOB,
     {"insights": {"none": {}}, "processingJobs": {"some": {"jobType": "TRANSCRIPT_INSIGHTS", "status": "FAILED"}}},
 ]}
+MIME_OF_NAME = {
+    ".m4a": "audio/mp4",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".aac": "audio/aac",
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".flac": "audio/flac",
+    ".amr": "audio/amr",
+    ".weba": "audio/webm",
+    ".mp4": "video/mp4",
+    ".m4v": "video/mp4",
+    ".mov": "video/quicktime",
+    ".webm": "video/webm",
+    ".mkv": "video/x-matroska",
+    ".3gp": "video/3gpp",
+    ".avi": "video/x-msvideo",
+}
 _DAY = re.compile(r"(?<!\d)(20\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?!\d)")
 _SAID_SQL = """
 SELECT DISTINCT ON (t."mediaFileId") t."mediaFileId" AS "id", t."startMs" AS "startMs",
@@ -311,10 +330,20 @@ async def note_made_on(media_id: str, source_path: str | None) -> None:
         await db.mediafile.update(where={"id": media_id}, data={"extraMetadata": Json(metadata)})
 
 
+def kind_from_name(data: dict[str, Any]) -> None:
+    if media_mime.normalized_mime(data.get("mimeType")) not in {"", "application/octet-stream"}:
+        return
+    mime = MIME_OF_NAME.get(PurePosixPath(data.get("originalFilename") or "").suffix.lower())
+    if mime:
+        data["mimeType"] = mime
+        data["mediaType"] = mime.split("/", 1)[0].upper()
+
+
 def as_apart(data: dict[str, Any], sha256: str | None, *, private: bool) -> None:
     for column in (*LINK_COLUMNS, "linkedRecordType", "linkedRecordId"):
         data.pop(column, None)
     data.pop("recordedAt", None)
+    kind_from_name(data)
     metadata = dict(data.get("extraMetadata") or {})
     metadata["madeOn"] = day_in_name(data.get("originalFilename"))
     data["extraMetadata"] = metadata

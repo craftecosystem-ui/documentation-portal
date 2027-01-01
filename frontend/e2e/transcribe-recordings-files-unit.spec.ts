@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { candidatesOf } from "../lib/recordings/candidates";
+import { candidatesOf, fileOf } from "../lib/recordings/candidates";
 
 test("a refused archive is named, and everything chosen with it stays", async () => {
   const refused: string[] = [];
@@ -15,4 +15,13 @@ test("a refused archive is named, and everything chosen with it stays", async ()
   );
   expect(found.map((row) => row.name)).toEqual(["interview.m4a", "second.mp3"]);
   expect(refused).toEqual(["broken.zip", "empty.tar"]);
+});
+
+test("what an archive hands out as plain bytes is sent as the sound or video its name says", async () => {
+  const row = (await candidatesOf([new File(["sound"], "MSG-0144.opus", { type: "application/octet-stream" })], () => undefined))[0];
+  expect((await fileOf(row)).type).toBe("audio/ogg");
+  const video = { ...row, name: "clip.mp4", open: async () => new File(["x"], "clip.mp4", { type: "application/octet-stream" }) };
+  expect((await fileOf(video)).type).toBe("video/mp4");
+  const typed = new File(["x"], "talk.mp4", { type: "audio/mp4" });
+  expect(await fileOf({ ...row, name: "talk.mp4", open: async () => typed })).toBe(typed);
 });

@@ -91,6 +91,7 @@ export async function candidatesOf(files: readonly File[], onRefused: (name: str
 
 export async function fileOf(row: Candidate): Promise<File> {
   const blob = await row.open();
-  if (blob instanceof File && blob.name === row.name && blob.type) return blob;
-  return new File([blob], row.name, { type: typeOf(row.name, blob.type) });
+  const type = typeOf(row.name, blob.type);
+  if (blob instanceof File && blob.name === row.name && blob.type === type) return blob;
+  return new File([blob], row.name, { type });
 }

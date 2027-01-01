@@ -580,6 +580,18 @@ def test_it_is_transcribed_whatever_the_client_asked_for(asked: dict[str, Any]) 
     _run(work)
 
 
+@pytest.mark.parametrize(("name", "mime", "kind", "stored"), [
+    ("MSG.OPUS", "application/octet-stream", "AUDIO", "audio/ogg"),
+    ("clip.mp4", "application/octet-stream", "VIDEO", "video/mp4"),
+    ("notes.bin", "application/octet-stream", "DOCUMENT", "application/octet-stream"),
+    ("talk.mp4", "audio/mp4", "AUDIO", "audio/mp4"),
+])
+def test_an_unpacked_file_without_a_type_is_what_its_name_says(name: str, mime: str, kind: str, stored: str) -> None:
+    data: dict[str, Any] = {"originalFilename": name, "mimeType": mime, "mediaType": kind if mime != "application/octet-stream" else "DOCUMENT"}
+    recordings.as_apart(data, None, private=False)
+    assert (data["mediaType"], data["mimeType"]) == (kind, stored)
+
+
 def test_several_are_linked_all_or_none(monkeypatch: pytest.MonkeyPatch) -> None:
     async def work(stage: Stage) -> None:
         await stage.people()
