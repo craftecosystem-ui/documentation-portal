@@ -160,9 +160,9 @@ fidelity gate` and `Android gate`, and does not enforce them on administrators. 
 
 | Area | Tracked files | Tracked lines | Tree files | Tree lines |
 |---|---|---|---|---|
-| `backend/app` | 455 | 119,455 | 455 | 119,455 |
+| `backend/app` | 455 | 119,458 | 455 | 119,458 |
 | `frontend/app` | 107 | 18,830 | 107 | 18,830 |
-| `frontend/components` | 443 | 85,533 | 443 | 85,533 |
+| `frontend/components` | 443 | 85,542 | 443 | 85,542 |
 | `frontend/lib` | 274 | 54,477 | 274 | 54,477 |
 | `android/app/src/main/java` | 497 | 133,704 | 497 | 133,704 |
 
