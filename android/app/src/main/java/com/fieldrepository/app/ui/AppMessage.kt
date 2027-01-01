@@ -90,6 +90,8 @@ fun KeepEndAboveMessage(state: AppMessageState, scroll: ScrollState) {
     }
 }
 
+private val UNDER_THE_BAR = 160.dp
+
 object FieldInView {
     internal var wanted by mutableStateOf<Any?>(null)
         private set
@@ -107,18 +109,20 @@ fun Modifier.ledTo(field: Any): Modifier {
     val spot = remember { BringIntoViewRequester() }
     val before = remember { FieldInView.tries }
     val tries = FieldInView.tries
+    var height by remember { mutableIntStateOf(0) }
+    val bar = with(LocalDensity.current) { UNDER_THE_BAR.toPx() }
     LaunchedEffect(tries) {
         if (tries == before || FieldInView.wanted !== field) return@LaunchedEffect
         withFrameNanos { }
-        spot.bringIntoView()
+        spot.bringIntoView(Rect(0f, -bar, 1f, height.toFloat()))
     }
-    return bringIntoViewRequester(spot)
+    return bringIntoViewRequester(spot).onSizeChanged { height = it.height }
 }
 
 @Composable
 fun FieldErrorInView(text: String) {
     val spot = remember { BringIntoViewRequester() }
-    val field = with(LocalDensity.current) { 180.dp.toPx() }
+    val field = with(LocalDensity.current) { (UNDER_THE_BAR + 64.dp).toPx() }
     val line = with(LocalDensity.current) { 24.dp.toPx() }
     LaunchedEffect(FieldInView.tries) {
         if (FieldInView.wanted != null) return@LaunchedEffect
