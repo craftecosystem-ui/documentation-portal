@@ -66,7 +66,7 @@ const whatFor = (recordings: Recording[]) => (recordings.length === 1 ? "this re
 const ROW = "flex min-h-10 w-full items-center gap-3 text-left text-sm text-ink-900";
 
 export function DownloadDialog({ recordings, onClose }: DialogProps) {
-  const written = recordings.some((row) => row.transcript?.status === "READY");
+  const written = recordings.some((row) => row.transcript?.status === "READY" || (recordings.length > 1 && row.transcript?.status === "TRANSLATING"));
   const [files, setFiles] = useState<string[]>([written ? "docx" : "audio"]);
   const { busy, problem, run } = useSending();
   const one = recordings.length === 1 ? recordings[0] : null;
