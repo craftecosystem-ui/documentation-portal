@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -452,8 +453,8 @@ fun MediaThumb(
             }
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = MaterialTheme.field.onBrandTile, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-            subtitle?.let { Text(it, color = MaterialTheme.field.onBrandTileMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1) }
+            Text(title, color = MaterialTheme.field.onBrandTile, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, color = MaterialTheme.field.onBrandTileMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         TextButton(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp)) {
             Text("Open", color = MaterialTheme.field.accentOnBrandTile, fontWeight = FontWeight.SemiBold)

@@ -13168,12 +13168,14 @@ private fun QuestionnaireForm(
                     val saveTarget = com.fieldrepository.app.data.LegacyQuestionnaireSave.target(editing?.id, createdId)
                     val updateId = (saveTarget as? com.fieldrepository.app.data.LegacyQuestionnaireSave.Target.Update)?.interviewId
                     if (!repository.isOnline(context)) {
-                        val ok = attempt {
+                        val kept = attempt {
+                            val items = questionnaireOfflineItems()
+                            requireFilesOpen(context, items.map { it.uri })
                             if (updateId != null) {
                                 repository.queueSequence(
                                     context, "questionnaire", updateId, effectiveTitle(),
                                     listOf(OutboxStep("questionnaire.update", updateId, offlineFormJson.encodeToString(updateRequestFor()))),
-                                    questionnaireOfflineItems()
+                                    items
                                 )
                                 return@attempt
                             }
@@ -13190,10 +13192,10 @@ private fun QuestionnaireForm(
                                 responses = responsesToSend,
                                 recordedAt = now
                             )
-                            val items = questionnaireOfflineItems()
                             repository.queueOfflineEntry(context, "questionnaire", offlineFormJson.encodeToString(request),
                                 effectiveTitle(), items)
-                        }.isSuccess
+                        }
+                        val ok = kept.isSuccess
                         if (ok && updateId != null) {
                             media.reset(); qMedia.reset(); questionAudio = emptyMap(); createdId = null
                             draft.clear()
@@ -13214,7 +13216,7 @@ private fun QuestionnaireForm(
                             draft.clear(); onSaved()
                         } else {
                             saveState = SaveState.IDLE
-                            onError("Couldn't save offline")
+                            onError((kept.exceptionOrNull() as? FilesUnopened)?.message ?: "Couldn't save offline")
                         }
                         return@launch
                     }
