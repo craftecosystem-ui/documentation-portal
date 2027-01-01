@@ -8251,6 +8251,7 @@ private fun ProcessForm(
         }
         if (steps.isEmpty()) stepsError = "Add at least one step"
         steps.forEach { step -> step.nameError = null }
+        FieldInView.ask(nameFocus.takeIf { nameError != null })
         val blocked = nameError != null || productError != null || stepsError != null ||
             preMediaError != null || artisanError != null
         if (blocked) { onError("Fill in the highlighted fields."); return }
@@ -8429,7 +8430,7 @@ private fun ProcessForm(
                 }
             }
         }
-        if (artisanError != null) Text(artisanError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        artisanError?.let { com.fieldrepository.app.ui.FieldErrorInView(it) }
         DropdownField(
             label = "Product *",
             options = artisanProducts.map { it.id to it.productName },
@@ -8470,7 +8471,7 @@ private fun ProcessForm(
             artisanId.isNotBlank() && artisanProducts.isNotEmpty() ->
                 Text("${countNoun(artisanProducts.size, "product")}.", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
-        if (productError != null) Text(productError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        productError?.let { if (artisanError == null) com.fieldrepository.app.ui.FieldErrorInView(it) else Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 
         TextInput("What happens in this process", notes, minLines = 3, dictate = dictates("notes"), rich = true, resetKey = editing?.id) { notes = it }
 
