@@ -29,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -140,6 +141,16 @@ internal fun LazyListScope.trayRows(rows: List<TrayRow>) {
             }
         }
     }
+    val left = rows.filterNot { it.chosen }
+    if (left.size > 1) {
+        item(key = "tray.left") {
+            val context = LocalContext.current
+            TextButton(
+                onClick = { RecordingTray.remove(context, left.map { it.key }.toSet()) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("recordings.left"),
+            ) { Text("Take the ${left.size} unticked off the list") }
+        }
+    }
     items(rows, key = { "tray.${it.key}" }) { row ->
         val context = LocalContext.current
         Column(Modifier.fillMaxWidth().testTag("recordings.tray.row")) {
@@ -150,7 +161,7 @@ internal fun LazyListScope.trayRows(rows: List<TrayRow>) {
                     enabled = row.tickable,
                     modifier = Modifier.semantics { contentDescription = row.name },
                 )
-                Column(Modifier.weight(1f).padding(top = 10.dp)) {
+                Column(Modifier.weight(1f).padding(top = 10.dp, bottom = 10.dp)) {
                     Text(
                         row.name,
                         color = if (row.refused == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.field.muted,

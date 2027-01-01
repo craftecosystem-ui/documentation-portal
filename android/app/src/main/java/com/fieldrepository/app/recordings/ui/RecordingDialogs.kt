@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.userMessage
@@ -229,18 +231,20 @@ internal fun ShareRecordingsDialog(recordings: List<Recording>, onDone: (List<Re
 
 @Composable
 internal fun RenameRecordingDialog(recording: Recording, onRename: suspend (String) -> Unit, onDismiss: () -> Unit) {
-    var name by rememberSaveable { mutableStateOf(recording.title) }
+    var name by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(recording.title, TextRange(recording.title.length)))
+    }
     RecordingDialog(
         title = "Rename this recording",
         confirm = "Save",
-        enabled = name.isNotBlank(),
+        enabled = name.text.isNotBlank(),
         onDismiss = onDismiss,
-        onConfirm = { onRename(name.trim()) },
+        onConfirm = { onRename(name.text.trim()) },
     ) {
         Text("The file's own name stays: ${recording.originalFilename}", color = MaterialTheme.field.muted, style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
             value = name,
-            onValueChange = { name = it.take(200) },
+            onValueChange = { if (it.text.length <= 200) name = it },
             label = { Text("Name") },
             modifier = Modifier.fillMaxWidth().testTag("recordings.name"),
         )
