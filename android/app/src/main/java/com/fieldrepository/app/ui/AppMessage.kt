@@ -86,7 +86,10 @@ fun KeepEndAboveMessage(state: AppMessageState, scroll: ScrollState) {
         val height = state.heightPx
         if (height == 0) return@LaunchedEffect
         repeat(2) { withFrameNanos { } }
-        if (!scroll.isScrollInProgress && scroll.maxValue - scroll.value in 1..height + room) scroll.scrollTo(scroll.value + height)
+        if (!scroll.isScrollInProgress && scroll.maxValue - scroll.value in 1..height + room) {
+            scroll.scrollTo(scroll.value + height)
+            if (state.tone == AppMessageTone.ERROR && speaksOfAField(state.text)) FieldInView.again()
+        }
     }
 }
 
@@ -101,6 +104,10 @@ object FieldInView {
 
     fun ask(field: Any?) {
         wanted = field
+        tries++
+    }
+
+    internal fun again() {
         tries++
     }
 }

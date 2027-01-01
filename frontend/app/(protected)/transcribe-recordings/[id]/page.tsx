@@ -81,6 +81,11 @@ export default function RecordingPage() {
     }
   }
 
+  function saveName() {
+    setDialog(null);
+    void act(() => changeRecording(id, { title: name.trim() }));
+  }
+
   async function togglePrivate(on: boolean) {
     if (!recording) return;
     if (on) {
@@ -258,17 +263,26 @@ export default function RecordingPage() {
                   type="button"
                   className="field-button"
                   disabled={!name.trim()}
-                  onClick={() => {
-                    setDialog(null);
-                    void act(() => changeRecording(id, { title: name.trim() }));
-                  }}
+                  onClick={saveName}
                 >
                   Save
                 </button>
               </>
             }
           >
-            <input className="field-input mt-4" aria-label="Name" maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
+            <input
+              className="field-input mt-4"
+              aria-label="Name"
+              maxLength={200}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing && name.trim()) {
+                  event.preventDefault();
+                  saveName();
+                }
+              }}
+            />
           </FieldDialog>
         </>
       ) : null}
