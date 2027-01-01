@@ -6017,7 +6017,14 @@ private fun CraftForm(
             val queuedOffline = attempt {
                 trySaveOffline(repository, context, editing?.id, "craft", offlineFormJson.encodeToString(body),
                     name.trim(), media, name.trim(), "Field media for ${name.trim()}", changed)
-            }.getOrElse { false }
+            }.getOrElse {
+                if (it is FilesUnopened) {
+                    onError(it.message!!)
+                    saving = false
+                    return@launch
+                }
+                false
+            }
             if (queuedOffline) {
                 media.reset()
                 onError("Saved offline. Uploads when you're online.")
@@ -6381,7 +6388,14 @@ internal fun ArtisanForm(
             val queuedOffline = attempt {
                 trySaveOffline(repository, context, editing?.id, "artisan", offlineFormJson.encodeToString(body),
                     name.trim(), media, name.trim(), "Field media for ${name.trim()}", changed)
-            }.getOrElse { false }
+            }.getOrElse {
+                if (it is FilesUnopened) {
+                    onError(it.message!!)
+                    saving = false
+                    return@launch
+                }
+                false
+            }
             if (queuedOffline) {
                 media.reset()
                 onError("Saved offline. Uploads when you're online.")
@@ -6789,7 +6803,14 @@ private fun WorkshopForm(
             val queuedOffline = attempt {
                 trySaveOffline(repository, context, editing?.id, "workshop", offlineFormJson.encodeToString(body),
                     title.trim(), media, title.trim(), "Field media for ${title.trim()}", changed)
-            }.getOrElse { false }
+            }.getOrElse {
+                if (it is FilesUnopened) {
+                    onError(it.message!!)
+                    saving = false
+                    return@launch
+                }
+                false
+            }
             if (queuedOffline) {
                 media.reset()
                 onError("Saved offline. Uploads when you're online.")
@@ -7103,7 +7124,14 @@ private fun ProductForm(
             val queuedOffline = attempt {
                 trySaveOffline(repository, context, editing?.id, "product", offlineFormJson.encodeToString(body),
                     productName.trim(), media, productName.trim(), "Field media for ${productName.trim()}", changed)
-            }.getOrElse { false }
+            }.getOrElse {
+                if (it is FilesUnopened) {
+                    onError(it.message!!)
+                    saving = false
+                    return@launch
+                }
+                false
+            }
             if (queuedOffline) {
                 carry.prune(CarryNode.PRODUCT)
                 carry.remember(sitting)
@@ -7660,16 +7688,17 @@ private fun ToolForm(
                 ),
             )
             if (!repository.isOnline(context)) {
-                val ok = attempt {
+                val kept = attempt {
                     val items = toolOfflineItems()
+                    requireFilesOpen(context, items.map { it.uri })
                     repository.queueOfflineEntry(
                         context, "tool", offlineFormJson.encodeToString(body), toolkitName.trim(), items,
                         kind = if (isEdit) OutboxKind.UPDATE else OutboxKind.CREATE,
                         targetId = editing?.id,
                         changedKeys = changed
                     )
-                }.isSuccess
-                if (ok) {
+                }
+                if (kept.isSuccess) {
                     if (isEdit) {
                         carry.remember(sitting.copy(toolId = editing.id, toolName = toolkitName.trim()))
                     } else {
@@ -7679,7 +7708,7 @@ private fun ToolForm(
                     media.reset(); stages.reset()
                     onError("Saved offline. Uploads when you're online.")
                     draft.clear(); finish(queued = true); saving = false; return@launch
-                } else onError("Couldn't save offline")
+                } else onError((kept.exceptionOrNull() as? FilesUnopened)?.message ?: "Couldn't save offline")
                 saving = false; return@launch
             }
             attempt {
@@ -8262,21 +8291,22 @@ private fun ProcessForm(
             }
             val changed = editChangedKeys(ProcessCreateRequest.serializer(), body, recordBase(ProcessDetailDto.serializer(), editing))
             if (!repository.isOnline(context)) {
-                val ok = attempt {
+                val kept = attempt {
                     val items = processOfflineItems()
+                    requireFilesOpen(context, items.map { it.uri })
                     repository.queueOfflineEntry(
                         context, "process", offlineFormJson.encodeToString(body), name.trim(), items,
                         kind = if (isEdit) OutboxKind.UPDATE else OutboxKind.CREATE,
                         targetId = editing?.id,
                         changedKeys = changed
                     )
-                }.isSuccess
-                if (ok) {
+                }
+                if (kept.isSuccess) {
                     carry.remember(sitting)
                     preMedia.reset(); steps.forEach { it.media.reset() }
                     onError("Saved offline. Uploads when you're online.")
                     draft.clear(); finishProcess(sitting, queued = true)
-                } else onError("Couldn't save offline")
+                } else onError((kept.exceptionOrNull() as? FilesUnopened)?.message ?: "Couldn't save offline")
                 saving = false
                 return@launch
             }
@@ -15034,6 +15064,15 @@ private fun MappingStatTile(label: String, value: Int, modifier: Modifier = Modi
 
 private val offlineFormJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
+private class FilesUnopened(names: List<String>) : Exception(unopenedFilesSentence(names))
+
+private suspend fun requireFilesOpen(context: Context, uris: List<Uri>) {
+    val unopened = withContext(Dispatchers.IO) {
+        uris.filterNot { fileOpens(context, it) }.map { fileNameOf(context, it) ?: "file" }
+    }
+    if (unopened.isNotEmpty()) throw FilesUnopened(unopened)
+}
+
 private suspend fun trySaveOffline(
     repository: FieldRepository,
     context: Context,
@@ -15047,6 +15086,7 @@ private suspend fun trySaveOffline(
     changedKeys: Set<String>? = null
 ): Boolean {
     if (repository.isOnline(context)) return false
+    requireFilesOpen(context, media.uris)
     repository.queueOffline(context, type, payloadJson, label, media.uris, recordName, caption, media.location, editOf = editId, changedKeys = changedKeys)
     return true
 }
