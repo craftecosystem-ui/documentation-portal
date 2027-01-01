@@ -46,6 +46,9 @@ const POLL_MS = 15_000;
 const PICK_MAX = 50;
 const BAR_BUTTON = "min-h-10 rounded-full border border-white/25 px-3.5 text-[13px] hover:bg-white/10 max-sm:min-h-12 max-sm:flex-1 max-sm:rounded-md pointer-coarse:min-h-11";
 
+let wentBackTo: string | null = null;
+if (typeof window !== "undefined") window.addEventListener("popstate", () => (wentBackTo = window.location.pathname));
+
 export function RecordingsList({ shared = false, fresh = 0, onSelecting }: { shared?: boolean; fresh?: number; onSelecting?: (selecting: boolean) => void }) {
   const [show, setShow] = useState<Shown>(shared ? "shared" : "mine");
   const [typed, setTyped] = useState("");
@@ -64,7 +67,10 @@ export function RecordingsList({ shared = false, fresh = 0, onSelecting }: { sha
   const [placed, setPlaced] = useState(shared);
   useEffect(() => {
     if (shared) return;
-    const before = window.location.search ? memory.recall() : null;
+    const returned = window.location.search || wentBackTo === window.location.pathname;
+    wentBackTo = null;
+    if (!returned) memory.startAfresh();
+    const before = returned ? memory.recall() : null;
     if (before) {
       setShow(TABS.find((tab) => tab.value === before.filters?.show)?.value ?? "mine");
       setState(STATES.find((entry) => entry.value === before.filters?.state)?.value ?? "");

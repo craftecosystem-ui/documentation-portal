@@ -274,5 +274,5 @@ export function useListMemory(key: string, state: Omit<ListMemory, "scrollY">, r
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
-  return { recall };
+  return { recall, startAfresh: () => void (recalled.current = null) };
 }
