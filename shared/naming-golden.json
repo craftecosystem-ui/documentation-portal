@@ -747,6 +747,14 @@
   "titles": [
     {
       "input": {
+        "entity": "Recording",
+        "date": "2026-12-28",
+        "subject": "Bank Loan For Looms"
+      },
+      "title": "Recording_2026-12-28_Bank-Loan-For-Looms"
+    },
+    {
+      "input": {
         "participants": [
           "Giriraj Prasad Chhipa"
         ],

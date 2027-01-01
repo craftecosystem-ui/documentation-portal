@@ -133,6 +133,7 @@ class FakeDb:
     def __init__(self) -> None:
         self.writes: list[tuple] = []
         self.mediafile = Delegate(self, "mediafile")
+        self.transcriberecording = Delegate(self, "transcriberecording")
         self.transcriptinsight = Delegate(
             self, "transcriptinsight",
             {"editedAt": None, "editedById": None, "supersededAt": None, "modelVersion": None},
@@ -152,6 +153,7 @@ class FakeDb:
             "transcriptStatus": None,
             "transcriptEditedAt": None,
             "objectKey": "k",
+            "apart": False,
             "createdAt": datetime.now(UTC),
         }
         base.update(columns)

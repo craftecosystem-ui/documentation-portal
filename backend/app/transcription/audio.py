@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from app.transcription import workdir
@@ -23,6 +24,8 @@ RUN_SECONDS = 1800
 MAX_SOURCE_SECONDS = 8 * 3600
 MAX_WAV_BYTES = MAX_SOURCE_SECONDS * SAMPLE_RATE * 2 + 1024 * 1024
 MAX_TRACK_BYTES = 512 * 1024 * 1024
+IST = timezone(timedelta(hours=5, minutes=30))
+FIRST_RECORDERS = 2000
 INPUT_FORMATS = "mov,matroska,ogg,mp3,wav,w64,aac,flac,amr,amrnb,amrwb,caf,asf,avi,aiff,au,mpegts,mpeg,flv"
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "minio", "host.docker.internal"})
 
@@ -83,6 +86,18 @@ def probe_duration_ms(path: str, runner: Runner = _run) -> int | None:
         return int(float(done.stdout.strip()) * 1000)
     except ValueError:
         return None
+
+
+def probe_made_on(path: str, runner: Runner = _run) -> str | None:
+    done = runner(
+        ["ffprobe", "-v", "error", "-show_entries", "format_tags=creation_time", "-of", "default=nw=1:nk=1", *local_input(path)]
+    )
+    try:
+        made = datetime.fromisoformat(done.stdout.strip().splitlines()[0])
+    except IndexError, ValueError:
+        return None
+    day = (made if made.tzinfo else made.replace(tzinfo=UTC)).astimezone(IST)
+    return day.date().isoformat() if day.year >= FIRST_RECORDERS and day <= datetime.now(IST) else None
 
 
 def normalise_to_wav(source: str, target: str, runner: Runner = _run) -> bool:

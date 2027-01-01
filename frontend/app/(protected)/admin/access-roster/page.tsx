@@ -579,10 +579,10 @@ export default function AccessRosterPage() {
                 <tr>
                   <ResizableTh>Person</ResizableTh>
                   <ResizableTh>Access</ResizableTh>
+                  <ResizableTh>Transcribe recordings</ResizableTh>
                   <ResizableTh>Role</ResizableTh>
                   <ResizableTh>Joined</ResizableTh>
                   <ResizableTh>Requests</ResizableTh>
-                  <ResizableTh>Transcribe recordings</ResizableTh>
                   <ResizableTh className="text-right">Actions</ResizableTh>
                 </tr>
               </thead>
@@ -608,6 +608,15 @@ export default function AccessRosterPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3">
+                      <Toggle
+                        hideLabel
+                        label={`Transcribe recordings, ${entry.fullName || entry.email}`}
+                        checked={entry.mayTranscribeRecordings}
+                        disabled={["ADMIN", "MASTER_ADMIN"].includes(entry.accountRole ?? entry.grantedRole)}
+                        onChange={(on) => void setTranscribe(entry, on)}
+                      />
+                    </td>
+                    <td className="px-4 py-3">
                       <div className="text-ink-700">{roleLabel(entry.grantedRole)}</div>
                       {entry.accountRole && entry.accountRole !== entry.grantedRole ? (
                         <div className="text-xs text-ink-500">Account is now {roleLabel(entry.accountRole)}</div>
@@ -625,15 +634,6 @@ export default function AccessRosterPage() {
                       {entry.lastRequestedAt ? (
                         <span className="block text-xs text-ink-500">Last {formatDateTime(entry.lastRequestedAt)}</span>
                       ) : null}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Toggle
-                        hideLabel
-                        label={`Transcribe recordings, ${entry.fullName || entry.email}`}
-                        checked={entry.mayTranscribeRecordings}
-                        disabled={["ADMIN", "MASTER_ADMIN"].includes(entry.accountRole ?? entry.grantedRole)}
-                        onChange={(on) => void setTranscribe(entry, on)}
-                      />
                     </td>
                     <td className="px-4 py-3 text-right">
                       <RowActions>

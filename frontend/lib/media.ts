@@ -823,7 +823,7 @@ type CompleteParams = {
   processingRequests: string[];
   derivedFromId?: string | null;
   derivation?: DerivationPayload | null;
-  recording?: { checksum: string };
+  recording?: { checksum: string; private: boolean };
 };
 
 function resolveProcessing(file: File, requested: string[] | undefined, always: boolean, flag?: boolean): string[] {
@@ -843,6 +843,7 @@ async function completeUpload(file: File, staged: StagedObject, params: Complete
       url: staged.publicUrl,
       checksum: params.recording?.checksum ?? staged.checksum,
       transcribeRecording: params.recording ? true : undefined,
+      private: params.recording?.private || undefined,
       caption: params.caption,
       linkedRecordType: params.linkedRecordType,
       linkedRecordId: params.linkedRecordId,
@@ -985,7 +986,7 @@ export async function uploadMediaFile({
   derivedFromId?: string | null;
   derivation?: DerivationPayload | null;
   onProgress?: (loaded: number, total: number) => void;
-  recording?: { checksum: string };
+  recording?: { checksum: string; private: boolean };
   signal?: AbortSignal;
 }) {
   const [record] = takeStagedFor([file]);

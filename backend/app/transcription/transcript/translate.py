@@ -18,7 +18,7 @@ QUOTES_MAX = 5
 QUOTE_MAX_CHARS = 1_000
 TERMS_MAX = 60
 NAME_MAX_CHARS = 60
-ALIKE = 0.5
+ALIKE = 0.6
 SUMMARISED_RATIO = 0.3
 SUMMARISED_MIN_CHARS = 120
 
@@ -54,14 +54,27 @@ SYSTEM = (
     "Reply with JSON only, in the schema given."
 )
 
-NAMING_PARTS = ("place", "craft", "technique")
+NAMING_PARTS = ("place", "craft", "technique", "topic")
+NAMING_KINDS = ("interview", "group", "recording")
+TOPIC_MAX_WORDS = 5
+STEM = 4
+SAID_MIN_LETTERS = 5
+SAID_WORDS = 3
+COMMON = frozenset(
+    ["about", "after", "again", "always", "because", "before", "being", "could", "doing", "every", "first", "going", "having", "never", "other", "people", "should", "since", "still", "their", "there", "these", "thing", "things", "think", "those", "three", "through", "today", "until", "where", "which", "while", "whose", "without", "would", "years"]
+)
 NAMING = (
     "\nALSO name what the recording is about, in \"naming\": place (the town and district spoken of as where "
-    "this takes place), craft, and technique (the one technique, material or product most of it is about). "
-    "Each has \"name\", short, in Latin letters, and \"heard\", the words of ONE turn it comes from, copied "
-    "exactly. Leave a part out when the recording does not say it. Never guess."
+    "this takes place), craft (the handicraft practised, not a tool and not a place), and technique (the one "
+    "technique, material or product most of it is about). "
+    "Each has \"name\", short, in Latin letters, in English where English has a word for it (loom, not "
+    "kargha), and \"heard\", the words of ONE turn it comes from, copied "
+    "exactly. Leave a part out when the recording does not say it. Never guess. ALWAYS give topic: two to five "
+    "plain English words for what is talked about, made only of words that stand in the transcript or in your "
+    "English of it, e.g. \"Bank Loan For Looms\"; its \"heard\" is the sentence that shows it best. kind is "
+    "\"interview\" when one person asks and ONE other answers, \"group\" when one asks and SEVERAL answer, "
+    "else \"recording\"."
 )
-WITHOUT_ENGLISH = "\nNo turn is to be translated here: return an empty list of translations and give everything else."
 NAMING_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -71,7 +84,8 @@ NAMING_SCHEMA: dict[str, Any] = {
             "required": ["name", "heard"],
         }
         for part in NAMING_PARTS
-    },
+    } | {"kind": {"type": "string", "enum": list(NAMING_KINDS)}},
+    "required": ["kind", "topic"],
 }
 
 RESPONSE_SCHEMA: dict[str, Any] = {
@@ -245,25 +259,63 @@ def _gloss_terms(english: str) -> list[str]:
 def _sounds_alike(name: str, heard: str) -> bool:
     from app.services.naming import field_words
 
-    said = "".join(field_words(heard, ascii_only=True)).casefold()
+    said = [word.casefold() for word in field_words(heard, ascii_only=True)]
     return all(
-        word.casefold() in said or SequenceMatcher(None, word.casefold(), said).ratio() >= ALIKE
+        any(word.casefold() in other or SequenceMatcher(None, word.casefold(), other).ratio() >= ALIKE for other in said)
         for word in field_words(name, ascii_only=True)
     )
 
 
-def parse_naming(data: Any, texts: list[str]) -> dict[str, str]:
+def _said_words(name: str, said: set[str]) -> str | None:
+    from app.services.naming import field_words
+
+    def stands(word: str) -> bool:
+        return any(word.startswith(other[:STEM]) or other.startswith(word[:STEM]) for other in said if len(other) > 2)
+
+    words = [w for w in field_words(name, ascii_only=True) if len(w) <= 3 or stands(w.casefold())][:TOPIC_MAX_WORDS]
+    while words and len(words[0]) <= 3 and words[0].casefold() not in said:
+        words.pop(0)
+    while words and len(words[-1]) <= 3 and words[-1].casefold() not in said:
+        words.pop()
+    return " ".join(words) if any(len(w) > 2 for w in words) else None
+
+
+def _most_said(texts: list[str], place: str) -> str | None:
+    from app.services.naming import field_words
+
+    words = [w.casefold() for text in texts if text.isascii() for w in field_words(text, ascii_only=True)]
+    words = [w for w in words if len(w) >= SAID_MIN_LETTERS and w not in COMMON and w not in place.casefold()]
+    chosen = sorted(set(words), key=lambda w: (-words.count(w), -len(w), words.index(w)))[:SAID_WORDS]
+    return " ".join(sorted(chosen, key=words.index)).title() or None
+
+
+def parse_naming(data: Any, texts: list[str], english: list[str]) -> dict[str, str]:
+    from app.services.naming import field_words, to_ascii
+
+    data = data if isinstance(data, dict) else {}
     spoken = [normalise(text) for text in texts]
     out: dict[str, str] = {}
     for part in NAMING_PARTS:
-        item = data.get(part) if isinstance(data, dict) else None
+        item = data.get(part)
         name = _str(item.get("name"), NAME_MAX_CHARS) if isinstance(item, dict) else None
-        heard = normalise(item.get("heard") or "") if name else ""
-        if not name or not heard or not any(heard in text for text in spoken):
+        if not name or not isinstance(item, dict):
             continue
-        if not name.isascii() or ((part == "place" or heard.isascii()) and not _sounds_alike(name, heard)):
-            continue
-        out[part] = name
+        name = to_ascii(name).strip()
+        if part == "topic":
+            said = {w.casefold() for text in (*texts, *english) for w in field_words(text, ascii_only=True)}
+            name = _said_words(name, said) or ""
+        else:
+            heard = normalise(_str(item.get("heard"), QUOTE_MAX_CHARS) or "")
+            if not heard or not any(heard in text for text in spoken):
+                continue
+            if (part == "place" or heard.isascii()) and not _sounds_alike(name, heard):
+                continue
+        if name:
+            out[part] = name
+    if not out.keys() & {"topic", "technique", "craft"} and (topic := _most_said(english or texts, out.get("place", ""))):
+        out["topic"] = topic
+    if data.get("kind") in NAMING_KINDS:
+        out["kind"] = data["kind"]
     return out
 
 
@@ -335,7 +387,9 @@ def parse_reply(
         "summary": summary,
         "quotes": quotes,
         "terms": terms,
-        "naming": parse_naming(data.get("naming"), list(texts.values())),
+        "naming": parse_naming(
+            data.get("naming"), list(texts.values()), [o.english for o in out.values() if o.english]
+        ),
     }
     return out, extras
 
@@ -347,7 +401,6 @@ def run_pass(
     glossary: list[dict[str, str]] | None = None,
     already_glossed: list[str] | None = None,
     translations_only: bool = False,
-    english: bool = True,
     naming: bool = False,
     post: Callable[..., Any] | None = None,
     models: tuple[str, ...] = gemini.MODELS,
@@ -363,14 +416,18 @@ def run_pass(
             continue
         if is_english(turn.language):
             result.translations[turn.id] = TurnOut(turn.id, ALREADY_ENGLISH, turn.text)
-        elif english:
+        else:
             translate_ids.add(turn.id)
     if not translate_ids and translations_only:
         return result
     already_glossed = list(already_glossed or [])
-    system = SYSTEM + (NAMING if naming else "") + ("" if english else WITHOUT_ENGLISH)
+    system = SYSTEM + (NAMING if naming else "")
     schema = (
-        {**RESPONSE_SCHEMA, "properties": {**RESPONSE_SCHEMA["properties"], "naming": NAMING_SCHEMA}}
+        {
+            **RESPONSE_SCHEMA,
+            "properties": {**RESPONSE_SCHEMA["properties"], "naming": NAMING_SCHEMA},
+            "required": [*RESPONSE_SCHEMA["required"], "naming"],
+        }
         if naming
         else RESPONSE_SCHEMA
     )
@@ -449,7 +506,7 @@ def run_pass(
     result.summary = _merge_summaries(summaries)
     result.quotes = result.quotes[:QUOTES_MAX]
     result.terms = result.terms[:TERMS_MAX]
-    if english and result.primary_language is None and not translate_ids and turns:
+    if result.primary_language is None and not translate_ids and turns:
         result.primary_language = "en"
     return result
 

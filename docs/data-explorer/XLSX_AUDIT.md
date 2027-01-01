@@ -1102,22 +1102,9 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `createdById`: Tools › Created by; Tools › Created by ID
   - `designWorkshopId`: Tools › Design workshop; Tools › Design workshop ID
   - `clientKey`: Tools › Client key
-- **TranscribeRecording**
-  - `mediaFileId`: excluded. missing
-  - `title`: excluded. missing
-  - `titleByPerson`: excluded. missing
-  - `private`: excluded. missing
-- **TranscribeRecordingDownload**
-  - `id`: excluded. missing
-  - `mediaFileId`: excluded. missing
-  - `userId`: excluded. missing
-  - `what`: excluded. missing
-  - `createdAt`: excluded. missing
-- **TranscribeRecordingShare**
-  - `mediaFileId`: excluded. missing
-  - `userId`: excluded. missing
-  - `sharedById`: excluded. missing
-  - `createdAt`: excluded. missing
+- **TranscribeRecording**: excluded. Recordings that belong to no record: in no list, count or export by rule; their own page has the downloads.
+- **TranscribeRecordingDownload**: excluded. Recordings that belong to no record: in no list, count or export by rule; their own page has the downloads.
+- **TranscribeRecordingShare**: excluded. Recordings that belong to no record: in no list, count or export by rule; their own page has the downloads.
 - **TranscriptCache**: excluded. Provider response cache keyed by audio hash.
 - **TranscriptDraftCitation**
   - `recordingId`: Draft citations › Recording ID
@@ -2129,22 +2116,9 @@ The report is built by `backend/app/services/datareport/` (byte-identical in bot
   - `locationId`: Tools › Location; Tools › Location ID
   - `createdById`: Tools › Created by; Tools › Created by ID
   - `clientKey`: Tools › Client key
-- **TranscribeRecording**
-  - `mediaFileId`: excluded. missing
-  - `title`: excluded. missing
-  - `titleByPerson`: excluded. missing
-  - `private`: excluded. missing
-- **TranscribeRecordingDownload**
-  - `id`: excluded. missing
-  - `mediaFileId`: excluded. missing
-  - `userId`: excluded. missing
-  - `what`: excluded. missing
-  - `createdAt`: excluded. missing
-- **TranscribeRecordingShare**
-  - `mediaFileId`: excluded. missing
-  - `userId`: excluded. missing
-  - `sharedById`: excluded. missing
-  - `createdAt`: excluded. missing
+- **TranscribeRecording**: excluded. Recordings that belong to no record: in no list, count or export by rule; their own page has the downloads.
+- **TranscribeRecordingDownload**: excluded. Recordings that belong to no record: in no list, count or export by rule; their own page has the downloads.
+- **TranscribeRecordingShare**: excluded. Recordings that belong to no record: in no list, count or export by rule; their own page has the downloads.
 - **TranscriptCache**: excluded. Provider response cache keyed by audio hash.
 - **TranscriptDraftCitation**
   - `recordingId`: Draft citations › Recording ID

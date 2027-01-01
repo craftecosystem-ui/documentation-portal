@@ -394,7 +394,7 @@ async def update_user(
             decided_by_id=current_user.id,
             joined_at=updated.createdAt,
         )
-        if before is not None and before.transcribeRecordings is not None:
+        if before is not None and getattr(before, "transcribeRecordings", None) is not None:
             await db.accessroster.update(
                 where={"id": moved.id}, data={"transcribeRecordings": before.transcribeRecordings}
             )

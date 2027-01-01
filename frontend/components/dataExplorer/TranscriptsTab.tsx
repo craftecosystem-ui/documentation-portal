@@ -66,6 +66,7 @@ export function transcriptTitle(name: string): string {
 
 function workingLine(summary: TranscriptSummary | null): string {
   if (summary?.status === "TRANSCRIBING") return "Transcribing";
+  if (summary?.status === "QUEUED") return "Waiting its turn";
   return "Transcribed · translating to English";
 }
 
@@ -93,7 +94,7 @@ export function StatePill({ row }: { row: Pick<Row, "state" | "summary"> }) {
 
 export function transcriptLine({ state, summary }: Pick<Row, "state" | "summary">): string | null {
   if (state === "failed") return summary?.statusMessage?.trim() || "The transcript couldn't be made.";
-  if (state === "working") return workingLine(summary);
+  if (state === "working" || state === "waiting") return summary?.statusMessage?.trim() || workingLine(summary);
   if (state === "noSpeech") return statusNote({ status: "NO_SPEECH", queueReason: null, statusMessage: summary?.statusMessage?.trim() || null });
   return [languagesLine(summary?.languages ?? []), speakersLine(summary?.speakerCount ?? 0)].filter(Boolean).join(" · ");
 }
@@ -146,7 +147,7 @@ export function TranscriptRow({
   );
 }
 
-function Snippet({ text, needle }: { text: string; needle: string }) {
+export function Snippet({ text, needle }: { text: string; needle: string }) {
   return (
     <>
       “

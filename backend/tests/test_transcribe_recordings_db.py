@@ -5,6 +5,7 @@ import io
 import json
 import uuid
 import zipfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -15,18 +16,21 @@ from prisma.enums import UserRole
 from qv2_fixtures import needs_db
 
 from app.api.routes import media as media_routes
+from app.core.config import get_settings
 from app.core.db import db
 from app.core.security import create_access_token
 from app.main import app
 from app.services import (
     access_roster,
+    media_queue,
     transcribe_recordings as recordings,
     transcript_insights,
     transcript_pipeline,
     transcript_store,
 )
-from app.transcription.transcript import translate
+from app.transcription.transcript import insight, translate
 from app.transcription.transcript.turns import Turn
+from prisma import Json
 from tests.report_worker import running_worker
 
 pytestmark = needs_db
@@ -66,6 +70,8 @@ class Stage:
         self.users: dict[str, Any] = {}
 
     async def people(self) -> Stage:
+        if await db.questionnaire.find_first(where={"isActive": True}) is None:
+            await db.questionnaire.create(data={"title": f"Questions {self.stamp}", "sortOrder": 1})
         for who, role in {**ROLES, "owner": "RESEARCHER"}.items():
             email = f"{who}-{self.stamp}@example.org"
             self.users[who] = await db.user.create(
@@ -201,6 +207,60 @@ def test_linked_it_is_listed_and_unlinked_it_is_hidden_again() -> None:
         row = await db.mediafile.find_unique(where={"id": made["id"]})
         assert row.apart and row.artisanId is None and row.linkedRecordId is None and row.workshopId is None
         assert await _found_in(stage, "professor", (made["id"],)) == []
+
+    _run(work)
+
+
+def test_a_removed_file_is_in_no_list_and_in_no_count() -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        artisan = await db.artisan.create(
+            data={"name": f"Meena {stage.stamp}", "place": "Bagru", "createdById": stage.users["owner"].id}
+        )
+
+        async def counts() -> list[Any]:
+            stats = (await stage.call("professor", "GET", "/dashboard/stats")).json()
+            return [stats, (await stage.call("owner", "GET", "/dashboard/stats")).json()]
+
+        before = await counts()
+        made = await db.mediafile.create(data={
+            "originalFilename": f"rec {stage.stamp}.m4a", "mediaType": "AUDIO", "mimeType": "audio/mp4",
+            "sizeBytes": 1000, "objectKey": f"media/{stage.users['owner'].id}/{uuid.uuid4().hex}/a.m4a",
+            "bucket": "test", "url": "", "uploadedById": stage.users["owner"].id, "artisanId": artisan.id,
+            "linkedRecordType": "artisan", "linkedRecordId": artisan.id,
+        })
+        await stage.transcript(made.id, f"neela {stage.stamp}")
+        present = await counts()
+        assert present != before
+        assert "/media" in await _found_in(stage, "professor", (made.id,))
+        await db.mediafile.update(where={"id": made.id}, data={"removedAt": datetime.now(UTC)})
+        assert await counts() == before
+        assert await _found_in(stage, "professor", (made.id, f"rec {stage.stamp}", f"neela {stage.stamp}")) == []
+        assert not any((await _inner_listings(made.id)).values())
+
+    _run(work)
+
+
+def test_it_reaches_a_record_only_through_its_own_link() -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        made = (await stage.upload()).json()
+        doors = [
+            ("POST", f"/media/{made['id']}/relink", {"linkedRecordType": "artisan", "linkedRecordId": "none"}),
+            ("POST", f"/questionnaire/media/{made['id']}/file", {}),
+            ("POST", f"/questionnaire/media/{made['id']}/not-needed", {}),
+            ("GET", f"/media/{made['id']}/recording-consent", None),
+        ]
+        for who in ("owner", "admin", "stranger"):
+            for method, path, body in doors:
+                answer = await stage.call(who, method, path, json=body)
+                assert answer.status_code in {403, 404}, (who, path, answer.status_code)
+        for who in ("admin", "professor", "downloader", "grantee", "stranger"):
+            for end in ("download", "preview", "thumbnail", "transcript", "peaks"):
+                answer = await stage.call(who, "GET", f"/data/media/{made['id']}/{end}")
+                assert answer.status_code in {403, 404}, (who, end, answer.status_code)
+        row = await db.mediafile.find_unique(where={"id": made["id"]})
+        assert row.apart and row.linkedRecordId is None
 
     _run(work)
 
@@ -369,16 +429,17 @@ def test_names_and_downloads() -> None:
     async def work(stage: Stage) -> None:
         await stage.people()
         place = f"Bagru {stage.stamp}"
-        one = (await stage.upload(name="AUD-1.m4a", recordedAt="2026-12-28T05:00:00Z")).json()["id"]
-        two = (await stage.upload(name="AUD-2.m4a", recordedAt="2026-12-28T05:00:00Z")).json()["id"]
+        one = (await stage.upload(name="AUD-20261228-WA1.m4a")).json()["id"]
+        two = (await stage.upload(name="AUD-20261228-WA2.m4a")).json()["id"]
         for media_id in (one, two):
             await stage.transcript(media_id, "neela kapda")
             await recordings.name_from_transcript(
-                media_id, {"place": place, "craft": "Hand Block Printing", "technique": "Indigo Vat"}, speakers=2
+                media_id, {"place": place, "craft": "Hand Block Printing", "technique": "Indigo Vat", "kind": "interview"},
+                speakers=2,
             )
         view = (await stage.call("owner", "GET", f"/transcribe-recordings/{one}")).json()
         title = f"Interview_2026-12-28_Bagru-{stage.stamp.capitalize()}_Hand-Block-Printing_Indigo-Vat"
-        assert view["title"].casefold() == title.casefold() and view["originalFilename"] == "AUD-1.m4a"
+        assert view["title"].casefold() == title.casefold() and view["originalFilename"] == "AUD-20261228-WA1.m4a"
         second = (await stage.call("owner", "GET", f"/transcribe-recordings/{two}")).json()
         assert second["title"] == f"{view['title']}_2"
         path = f"/transcribe-recordings/{one}"
@@ -386,9 +447,9 @@ def test_names_and_downloads() -> None:
             file = await stage.call("owner", "GET", f"/transcripts/{one}/download?format={fmt}&track=original")
             assert file.status_code == 200 and view["title"] in file.headers["content-disposition"], file.text
         plain = (await stage.call("owner", "PATCH", path, json={"title": None})).json()
-        assert plain["title"] == "AUD-1" and plain["named"] is False
+        assert plain["title"] == "AUD-20261228-WA1" and plain["named"] is False
         await recordings.name_from_transcript(one, {"place": "Jaipur"}, speakers=1)
-        assert (await stage.call("owner", "GET", path)).json()["title"] == "AUD-1"
+        assert (await stage.call("owner", "GET", path)).json()["title"] == "AUD-20261228-WA1"
         typed = (await stage.call("owner", "PATCH", path, json={"title": f"Dadi / {stage.stamp}"})).json()
         await recordings.name_from_transcript(one, {"place": "Jaipur"}, speakers=1)
         assert typed["title"] == (await stage.call("owner", "GET", path)).json()["title"] == f"Dadi / {stage.stamp}"
@@ -408,11 +469,11 @@ def test_names_and_downloads() -> None:
     "case", NAMES, ids=lambda case: case["id"],
 )
 def test_a_name_holds_only_what_was_said(case: dict[str, Any]) -> None:
-    assert translate.parse_naming(case["reply"], case["turns"]) == case["kept"]
+    assert translate.parse_naming(case["reply"], case["turns"], case.get("english", [])) == case["kept"]
 
 
-@pytest.mark.parametrize("english", [True, False])
-def test_the_name_comes_in_the_one_call_of_the_summary(english: bool) -> None:
+@pytest.mark.parametrize("language", ["en", "hi"])
+def test_the_name_comes_in_the_one_call_of_the_summary(language: str) -> None:
     calls: list[dict[str, Any]] = []
 
     def post(*args: Any, **kw: Any) -> Any:
@@ -420,7 +481,7 @@ def test_the_name_comes_in_the_one_call_of_the_summary(english: bool) -> None:
         raise AssertionError("no second call")
 
     reply = SimpleNamespace(
-        data={"translations": [], "summary": ["Blue cloth."], "primaryLanguage": "hi",
+        data={"translations": [{"id": "t1", "english": "We live in Bagru.", "alreadyEnglish": False}], "summary": ["Blue cloth."], "primaryLanguage": "hi",
               "naming": {"place": {"name": "Bagru", "heard": "बगरू में"}}},
         model="test", cost_usd=0.0, input_tokens=1, output_tokens=1,
     )
@@ -428,8 +489,317 @@ def test_the_name_comes_in_the_one_call_of_the_summary(english: bool) -> None:
         asked: list[dict[str, Any]] = []
         patch.setattr(translate.gemini, "generate_json", lambda **kw: asked.append(kw) or reply)
         result = translate.run_pass(
-            [translate.TurnIn("a", "Speaker 1", "en" if english else "hi", "हम बगरू में रहते हैं")],
-            keys=[], english=english, naming=True, post=post,
+            [translate.TurnIn("a", "Speaker 1", language, "हम बगरू में रहते हैं")],
+            keys=[], naming=True, post=post,
         )
     assert len(asked) == 1 and result.naming == {"place": "Bagru"} and result.summary == ["Blue cloth."]
     assert "naming" in asked[0]["schema"]["properties"] and not calls
+
+
+@pytest.mark.parametrize(
+    ("kind", "speakers", "entity"),
+    [("interview", 2, "Interview"), ("interview", 1, "Recording"), ("group", 4, "Group-Interview"),
+     ("group", 2, "Interview"), ("recording", 3, "Recording"), (None, 2, "Recording")],
+)
+def test_what_a_recording_is_called(kind: str | None, speakers: int, entity: str) -> None:
+    assert recordings.entity_of(kind, speakers) == entity
+
+
+@pytest.mark.parametrize(
+    ("name", "day"),
+    [("AUD-20261228-WA0003.m4a", "2026-12-28"), ("Recording 2026.12.28.mp3", "2026-12-28"), ("recording-38.m4a", None),
+     ("20991231.m4a", None), ("20261341.m4a", None), ("call_120261228.m4a", None)],
+)
+def test_the_day_comes_from_the_name_or_not_at_all(name: str, day: str | None) -> None:
+    assert recordings.day_in_name(name) == day
+
+
+@pytest.mark.parametrize(
+    ("inside", "day"),
+    [("2026-12-27T20:00:00.000000Z\n", "2026-12-28"), ("1904-01-01T00:00:00.000000Z", None), ("", None), ("noon", None)],
+)
+def test_the_day_inside_the_file(inside: str, day: str | None) -> None:
+    from app.transcription import audio
+
+    done = SimpleNamespace(returncode=0, stdout=inside)
+    assert audio.probe_made_on("recording.m4a", lambda _args: done) == day
+
+
+def test_private_from_the_first_moment() -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        sha = uuid.uuid4().hex * 2
+        made = (await stage.upload(private=True, checksum=sha)).json()
+        one = f"/transcribe-recordings/{made['id']}"
+        assert (await stage.call("owner", "GET", one)).json()["private"] is True
+        for who in ("holder", "professor", "stranger", "grantee", "downloader"):
+            assert (await stage.call(who, "GET", one)).status_code == 404
+        assert await recordings.is_private(made["id"])
+        told = await stage.call("holder", "POST", "/transcribe-recordings/check", json={"sha256": [sha]})
+        assert told.json()["items"] == {}
+
+        other = uuid.uuid4().hex * 2
+        later = (await stage.upload(checksum=other)).json()
+        await db.transcriptcache.create(
+            data={"sha256": other, "optionsHash": stage.stamp, "provider": "elevenlabs", "text": "neela", "segments": Json([])}
+        )
+        changed = await stage.call("owner", "PATCH", f"/transcribe-recordings/{later['id']}", json={"private": True})
+        assert changed.status_code == 200
+        assert await db.transcriptcache.count(where={"sha256": other}) == 0
+
+    _run(work)
+
+
+def test_several_are_linked_all_or_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        ids = [(await stage.upload(name=f"{n} {stage.stamp}.m4a")).json()["id"] for n in range(3)]
+        artisan = await db.artisan.create(
+            data={"name": f"Rani {stage.stamp}", "place": "Bagru", "createdById": stage.users["owner"].id}
+        )
+        rows = [await recordings.find(media_id) for media_id in ids]
+        write, written = recordings._set_apart, []
+
+        async def breaks(media_id: str, data: dict[str, Any], **kw: Any) -> None:
+            if len(written) == 2:
+                raise RuntimeError("the line broke")
+            written.append(media_id)
+            await write(media_id, data, **kw)
+
+        monkeypatch.setattr(recordings, "_set_apart", breaks)
+        with pytest.raises(RuntimeError):
+            await recordings.link(rows, "artisan", artisan.id, stage.users["owner"])
+        after = await db.mediafile.find_many(where={"id": {"in": ids}})
+        assert [(m.apart, m.artisanId) for m in after] == [(True, None)] * 3
+        monkeypatch.setattr(recordings, "_set_apart", write)
+        await recordings.link(rows, "artisan", artisan.id, stage.users["owner"])
+        after = await db.mediafile.find_many(where={"id": {"in": ids}})
+        assert [(m.apart, m.artisanId) for m in after] == [(False, artisan.id)] * 3
+
+    _run(work)
+
+
+def test_search_finds_what_was_said_only_for_who_may_open_it() -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        made = (await stage.upload()).json()
+        version = await stage.transcript(made["id"], f"\u0928\u0940\u0932\u093e kapda {stage.stamp}")
+        await db.transcriptturn.update_many(
+            where={"versionId": version.id}, data={"machineEnglish": f"Blue_cloth {stage.stamp}"}
+        )
+        for words in (f"kapda {stage.stamp}", f"blue_cloth {stage.stamp}"):
+            listed = await stage.call("holder", "GET", "/transcribe-recordings", params={"show": "all", "q": words})
+            (item,) = listed.json()["items"]
+            assert item["id"] == made["id"] and item["foundIn"]["english"] == f"Blue_cloth {stage.stamp}"
+        nothing = await stage.call(
+            "holder", "GET", "/transcribe-recordings", params={"show": "all", "q": f"blue%cloth {stage.stamp}"}
+        )
+        assert nothing.json()["items"] == []
+        await stage.call("owner", "PATCH", f"/transcribe-recordings/{made['id']}", json={"private": True})
+        hidden = await stage.call(
+            "holder", "GET", "/transcribe-recordings", params={"show": "all", "q": f"kapda {stage.stamp}"}
+        )
+        assert hidden.json()["items"] == []
+
+    _run(work)
+
+
+def test_one_message_when_all_are_through_and_the_failed_go_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        owner = stage.users["owner"].id
+        ids = [(await stage.upload(name=f"{n} {stage.stamp}.m4a")).json()["id"] for n in range(3)]
+
+        async def notices() -> list[str]:
+            monkeypatch.setattr(recordings, "_last_waited", 0.0)
+            await recordings.tell_who_waited()
+            rows = await db.notification.find_many(
+                where={"userId": owner, "kind": recordings.READY_KIND}, order={"createdAt": "asc"}
+            )
+            return [row.title for row in rows]
+
+        early = datetime.now(UTC) - timedelta(minutes=10)
+        await db.mediafile.update_many(where={"id": {"in": ids}}, data={"createdAt": early})
+        assert await notices() == []
+        for media_id, state in zip(ids, ("COMPLETED", "COMPLETED", "FAILED"), strict=True):
+            await db.mediafile.update(where={"id": media_id}, data={"transcriptStatus": state})
+            await db.mediaprocessingjob.update_many(
+                where={"mediaFileId": media_id},
+                data={"status": state, "openKey": None, "completedAt": datetime.now(UTC)},
+            )
+        assert await notices() == ["2 of 3 recordings are ready, 1 needs a look"]
+        assert len(await notices()) == 1
+
+        failed = await stage.call("owner", "GET", "/transcribe-recordings?state=failed")
+        assert [r["id"] for r in failed.json()["items"]] == [ids[2]]
+        assert (await stage.call("stranger", "POST", "/transcribe-recordings/retry", json={})).status_code == 403
+        assert (await stage.call("holder", "POST", "/transcribe-recordings/retry", json={"show": "all"})).json() == {"count": 0}
+        assert (await stage.call("owner", "POST", "/transcribe-recordings/retry", json={})).json() == {"count": 1}
+        assert await db.mediaprocessingjob.count(where={"mediaFileId": ids[2], "status": "QUEUED"}) == 1
+        assert len(await notices()) == 1
+
+    _run(work)
+
+
+def test_english_is_made_whatever_the_general_switch_says(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def off(*_args: Any, **_kw: Any) -> bool:
+        return False
+
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        monkeypatch.setattr(transcript_insights.app_settings, "load_translation_on", off)
+        made = (await stage.upload()).json()
+        await stage.transcript(made["id"], "neela kapda")
+        job = await transcript_insights.enqueue_after_transcript(made["id"])
+        assert job is not None
+        await transcript_pipeline.stop_automatic_translation()
+        assert (await db.mediaprocessingjob.find_unique(where={"id": job.id})).status == "QUEUED"
+        seen = (await stage.call("owner", "GET", f"/transcripts/{made['id']}")).json()
+        assert "NOT_AUTOMATIC" not in json.dumps(seen)
+
+    _run(work)
+
+
+def test_without_a_key_it_only_waits() -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        made = (await stage.upload()).json()
+        job = await db.mediaprocessingjob.find_first(where={"mediaFileId": made["id"]}, include={"mediaFile": True})
+        await media_queue._apply_transcription_result(
+            job, {"available": False, "status": "UNAVAILABLE", "reason": "no_key", "text": None, "message": "No key."}
+        )
+        job = await db.mediaprocessingjob.find_unique(where={"id": job.id})
+        media = await db.mediafile.find_unique(where={"id": made["id"]})
+        assert (job.status, media.transcriptStatus, media.transcriptError) == ("QUEUED", "QUEUED", "No key.")
+
+    _run(work)
+
+
+@pytest.mark.parametrize(
+    ("parts", "craft", "subject"),
+    [({"technique": "dabu", "topic": "Dabu Printing On Cloth"}, None, "Dabu Printing On Cloth"),
+     ({"technique": "Kantha Sewing", "topic": "Kantha Embroidery Work"}, "Kantha", "Sewing"),
+     ({"technique": "Loom", "topic": "Bank Loan For Looms"}, "Loom", "Bank Loan"),
+     ({"technique": "Indigo Vat", "topic": "Blue Cloth"}, "Hand Block Printing", "Indigo Vat"),
+     ({"technique": "Potter's wheel", "topic": "Clay Pot"}, "Pottery", "Wheel"),
+     ({"technique": "Bandhani", "topic": "Bandhani"}, "Bandhani", None)],
+)
+def test_the_subject_says_something_the_craft_does_not(parts: dict[str, str], craft: str | None, subject: str | None) -> None:
+    assert recordings.subject_of(parts, craft, "Jaipur") == subject
+
+
+def _settings(**change: Any) -> SimpleNamespace:
+    return SimpleNamespace(**{"transcriptionPaused": False, "batchWindowEnabled": False, "transcriptBudgetPausedMonth": None, **change})
+
+
+@pytest.mark.parametrize(
+    ("settings", "recording_runs", "interview_runs", "line"),
+    [
+        (_settings(), True, True, None),
+        (_settings(batchWindowEnabled=True), True, False, None),
+        (_settings(transcriptionPaused=True), False, False, insight.WAITS["PAUSED"]),
+        (_settings(transcriptionPaused=True, transcriptBudgetPausedMonth=insight.month_key()), True, False, None),
+    ],
+)
+def test_what_a_recording_waits_for(
+    monkeypatch: pytest.MonkeyPatch, settings: Any, recording_runs: bool, interview_runs: bool, line: str | None
+) -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        made = (await stage.upload()).json()
+        other = await db.mediafile.create(data={
+            "mediaType": "AUDIO", "originalFilename": f"interview {stage.stamp}.m4a", "mimeType": "audio/mp4", "sizeBytes": 1,
+            "bucket": "t", "objectKey": f"t/{uuid.uuid4().hex}", "url": "http://t/x", "uploadedById": stage.users["owner"].id,
+        })
+        interview = await db.mediaprocessingjob.create(
+            data={"jobType": "TRANSCRIPTION", "status": "QUEUED", "priority": 1, "mediaFileId": other.id}
+        )
+        taken: list[str] = []
+
+        async def lock(job_id: str, _worker: str) -> None:
+            taken.append(job_id)
+
+        async def row() -> Any:
+            return settings
+
+        monkeypatch.setattr(media_queue, "_lock_job", lock)
+        monkeypatch.setattr(media_queue, "load_app_settings", row)
+        monkeypatch.setattr(media_queue, "within_processing_window", lambda found: not found.batchWindowEnabled)
+        monkeypatch.setattr(transcript_pipeline, "_settings_row", row)
+        mine = await db.mediaprocessingjob.find_first(where={"mediaFileId": made["id"], "jobType": "TRANSCRIPTION"})
+        await media_queue.process_next_media_jobs(limit=100_000)
+        assert (mine.id in taken, interview.id in taken) == (recording_runs, interview_runs)
+        path = f"/transcribe-recordings/{made['id']}"
+        assert (await stage.call("owner", "GET", path)).json()["transcript"]["statusMessage"] == line
+        await db.mediafile.update(where={"id": made["id"]}, data={"transcriptStatus": "QUEUED", "transcriptError": "No key."})
+        assert (await stage.call("owner", "GET", path)).json()["transcript"]["statusMessage"] == (line or "No key.")
+
+    _run(work)
+
+
+def test_at_the_monthly_limit_the_english_waits_and_says_so() -> None:
+    state = insight.pipeline_status(
+        transcript_status="COMPLETED", transcript_error=None, has_text=True, stt_job="COMPLETED", translate_job="QUEUED",
+        translate_error=None, version_ready=True, pending_turns=3, paused=True, budget_paused=True, in_window=True,
+        consent_refused=False, apart=True,
+    )
+    assert (state.status, state.message) == ("TRANSLATING", insight.ENGLISH_WAITS)
+
+
+@pytest.mark.parametrize("process", ["main.py", "worker.py"])
+def test_every_queue_process_empties_the_bin_and_tells_who_waited(process: str) -> None:
+    source = (Path(recordings.__file__).parents[1] / process).read_text(encoding="utf-8")
+    assert "await purge_bin()" in source and "await tell_who_waited()" in source
+
+
+def test_deleted_for_good_only_from_the_bin_and_with_its_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        gone: list[str] = []
+        monkeypatch.setattr("app.services.s3.delete_object", gone.append)
+        made = (await stage.upload()).json()
+        path, for_good = f"/transcribe-recordings/{made['id']}", f"/transcribe-recordings/{made['id']}?forGood=true"
+        assert (await stage.call("owner", "DELETE", for_good)).status_code == 404
+        assert (await stage.call("owner", "DELETE", path)).status_code == 204
+        assert (await stage.call("holder", "DELETE", for_good)).status_code in {403, 404}
+        media = await db.mediafile.find_unique(where={"id": made["id"]})
+        assert (await stage.call("owner", "DELETE", for_good)).status_code == 204
+        assert await db.mediafile.find_unique(where={"id": made["id"]}) is None
+        assert await recordings.find(made["id"]) is None
+        assert gone == [media.objectKey]
+
+    _run(work)
+
+
+def test_switched_off_the_page_is_gone_for_everybody(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        made = (await stage.upload()).json()
+        await recordings.share(await recordings.find(made["id"]), [stage.users["chosen"].id], stage.users["owner"])
+        monkeypatch.setattr(get_settings(), "transcribe_recordings_enabled", False)
+        for who in WITH_RIGHT:
+            assert (await stage.call(who, "GET", "/transcribe-recordings")).status_code == 403
+            assert (await stage.call(who, "GET", "/auth/me")).json()["mayTranscribeRecordings"] is False
+        assert (await stage.call("chosen", "GET", f"/transcribe-recordings/{made['id']}")).status_code == 200
+
+    _run(work)
+
+
+def test_an_interview_goes_before_the_recordings_in_both_steps(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work(stage: Stage) -> None:
+        await stage.people()
+        monkeypatch.setattr(transcript_insights, "enabled", lambda: True)
+        made = (await stage.upload()).json()
+        other = await db.mediafile.create(data={
+            "mediaType": "AUDIO", "originalFilename": f"interview {stage.stamp}.m4a", "mimeType": "audio/mp4", "sizeBytes": 1,
+            "bucket": "t", "objectKey": f"t/{uuid.uuid4().hex}", "url": "http://t/x", "uploadedById": stage.users["owner"].id,
+        })
+        first = {}
+        for media_id in (made["id"], other.id):
+            await db.mediafile.update(where={"id": media_id}, data={"transcriptText": "We print.", "transcriptStatus": "COMPLETED"})
+            first[media_id] = (await transcript_insights.enqueue(media_id)).priority
+        speech = await db.mediaprocessingjob.find_first(where={"mediaFileId": made["id"], "jobType": "TRANSCRIPTION"})
+        assert first[other.id] < first[made["id"]]
+        assert speech.priority > 50
+
+    _run(work)

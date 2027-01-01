@@ -172,6 +172,7 @@ async def transcribe_recording(
     bias = languages.bias(spoken)
     store = PrismaTranscriptionStore()
     audio = AudioInput(None if source_path else content, source_path, filename, mime_type)
+    await transcribe_recordings.note_made_on(media_id, source_path)
     sha = None if await transcribe_recordings.is_private(media_id) else await _sha256(media, audio)
     options_hash = dedup.options_hash(
         ai.transcription_options(settings, language_bias=bias, spoken_language=spoken)
@@ -211,7 +212,7 @@ async def transcribe_recording(
         if terms:
             extra["keyterms"] = terms
     extracted: str | None = None
-    if transcription_audio.is_video(_value(media, "mediaType"), mime_type):
+    if transcription_audio.is_video(_value(media, "mediaType"), mime_type) and transcription_audio.ffmpeg_available():
         extracted = await _video_sound(source_path, content)
         if extracted is None:
             return no_sound_result()
@@ -243,7 +244,8 @@ async def transcribe_recording(
         await transcript_pipeline.check_budget()
     if result.get("status") == "RATE_LIMITED" and job is not None:
         await note_throttle(job, result.get("provider"))
-    if sha and result.get("status") == "COMPLETED" and result.get("provider"):
+    shared = sha and not await transcribe_recordings.is_private(media_id)
+    if shared and result.get("status") == "COMPLETED" and result.get("provider"):
         try:
             from app.transcription.contract import Segment, SttResult
 

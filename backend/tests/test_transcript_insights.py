@@ -12,7 +12,7 @@ from transcript_insights_fakes import FakeDb, Row
 
 from app.ai_features import Capability
 from app.ai_features.settings import build_settings
-from app.services import transcript_insights as ti
+from app.services import transcribe_recordings, transcript_insights as ti
 from app.transcription.consent import verdict_for
 
 ENGLISH = "We do dabu printing in our village.\n\nThe mud is soaked overnight. The price is two hundred rupees."
@@ -43,6 +43,7 @@ def fake(monkeypatch):
 
     for module in (ti, media_queue, routes):
         monkeypatch.setattr(module, "db", db)
+    monkeypatch.setattr(transcribe_recordings, "db", db)
     monkeypatch.setattr(ti, "enabled", lambda: True)
     monkeypatch.setattr(ti, "get_settings", lambda: SimpleNamespace(
         media_queue_job_max_attempts=3, openai_chat_model="gpt-6-luna"))

@@ -23,6 +23,7 @@ from app.services.search_indexer import (
     embed_pending as embed_search_documents,
 )
 from app.services.themes import suggest as theme_suggestions
+from app.services.transcribe_recordings import purge_bin, tell_who_waited
 from app.services.weekly_digest import run_weekly_digests
 from app.services.workshop_auto_map import maybe_run_nightly_auto_map
 from app.transcription import workdir
@@ -178,6 +179,8 @@ async def _run() -> None:
                 await usage.purge_expired()
             except Exception:
                 logger.exception("Usage retention purge failed; it runs again later")
+            await purge_bin()
+            await tell_who_waited()
             with suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(stop.wait(), timeout=interval)
     finally:

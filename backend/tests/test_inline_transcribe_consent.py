@@ -7,11 +7,12 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
+from transcribe_recordings_fakes import NO_RECORDINGS
 
 import app.api.routes.media as media_routes
 from app.api.router import api_router
 from app.core import deps
-from app.services import consent_gate
+from app.services import consent_gate, transcribe_recordings
 
 RESEARCHER = SimpleNamespace(id="user-1", email="r@example.test", name="Researcher", role="RESEARCHER")
 def _client_for(user: Any) -> FastAPI:
@@ -76,6 +77,7 @@ def recording(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
         return state["verdict"]
 
     monkeypatch.setattr(media_routes, "require_record", require_record)
+    monkeypatch.setattr(transcribe_recordings, "db", NO_RECORDINGS)
     monkeypatch.setattr(consent_gate, "verdict", verdict)
     return state
 

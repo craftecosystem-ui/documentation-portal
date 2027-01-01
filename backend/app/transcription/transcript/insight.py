@@ -174,6 +174,14 @@ class Status:
     message: str | None = None
 
 
+WAITS = {
+    "PAUSED": "Transcription is paused.",
+    "BUDGET_PAUSED": "Paused for this month's budget.",
+    "WINDOW": "Runs in tonight's window.",
+}
+ENGLISH_WAITS = "Transcribed. The English waits: this month's budget is used up."
+
+
 def pipeline_status(
     *,
     transcript_status: str | None,
@@ -189,6 +197,7 @@ def pipeline_status(
     in_window: bool,
     consent_refused: bool,
     stt_error: str | None = None,
+    apart: bool = False,
 ) -> Status:
     stored = (transcript_status or "").upper()
     if consent_refused or stored in _REFUSED_TRANSCRIPT_STATUSES:
@@ -200,19 +209,19 @@ def pipeline_status(
     if not has_text and stt_job in _ENDED_JOBS and stored not in _FAILED_TRANSCRIPT_STATUSES:
         return Status(NEEDS_ATTENTION, None, (stt_error or "").strip() or UNFINISHED_MESSAGE)
     if stt_job == "QUEUED" or (not has_text and stored in _WAITING_TRANSCRIPT_STATUSES):
-        if budget_paused:
+        if budget_paused and not apart:
             reason = "BUDGET_PAUSED"
-        elif paused:
+        elif paused and not budget_paused:
             reason = "PAUSED"
-        elif not in_window:
+        elif not in_window and not apart:
             reason = "WINDOW"
         else:
             reason = "WAITING"
-        return Status(QUEUED, reason)
+        return Status(QUEUED, reason, transcript_error if apart and reason == "WAITING" else None)
     if not has_text:
         return Status(NEEDS_ATTENTION, None, transcript_error or UNFINISHED_MESSAGE)
     if translate_job in {"QUEUED", "PROCESSING"} or (version_ready and pending_turns):
-        return Status(TRANSLATING)
+        return Status(TRANSLATING, None, ENGLISH_WAITS if budget_paused else None)
     if translate_job == "FAILED" and not version_ready:
         return Status(NEEDS_ATTENTION, None, translate_error or "The translation didn't finish.")
     return Status(READY)

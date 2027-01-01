@@ -229,20 +229,13 @@ async def add_english(media_id: str, body: EnglishBody, user: Any = Depends(get_
 
 @router.post("/{media_id}/retry", dependencies=ENABLED, status_code=status.HTTP_202_ACCEPTED)
 async def retry(media_id: str, user: Any = Depends(get_current_user)) -> dict[str, Any]:
-    from app.services import transcript_insights
-
     media = await _media(media_id, user)
     await transcript_portal.guard_write(user, media)
     may, refusal = await transcript_portal.may_send(media)
     if not may:
         raise _error("CONSENT_REFUSED", refusal or "Consent was refused.", status.HTTP_409_CONFLICT)
     await _take_allowance(user)
-    from app.services import transcript_store
-
-    if await transcript_store.current_version(str(media.id)) is not None or (media.transcriptText or "").strip():
-        await transcript_insights.enqueue(str(media.id), requested_by_id=getattr(user, "id", None))
-    else:
-        await pipeline.requeue_transcription(media)
+    await pipeline.try_again(media, getattr(user, "id", None))
     return await pipeline.build_view(media, user)
 
 

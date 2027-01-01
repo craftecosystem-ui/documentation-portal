@@ -96,7 +96,7 @@ CANDIDATES_SQL = (
     '(SELECT v."durationMs" FROM "TranscriptVersion" v WHERE v."mediaFileId" = m."id" '
     'AND v."durationMs" IS NOT NULL ORDER BY v."version" DESC LIMIT 1)) '
     'AS duration FROM "MediaFile" m WHERE m."mediaType"::text IN (\'AUDIO\', \'VIDEO\') '
-    "AND m.\"removedAt\" IS NULL AND btrim(coalesce(m.\"transcriptText\", '')) = ''"
+    "AND m.\"removedAt\" IS NULL AND NOT m.\"apart\" AND btrim(coalesce(m.\"transcriptText\", '')) = ''"
 )
 
 

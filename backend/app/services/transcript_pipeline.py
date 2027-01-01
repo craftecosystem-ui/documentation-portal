@@ -225,6 +225,8 @@ async def stop_automatic_translation(*, job_id: str | None = None) -> int:
     where: dict[str, Any] = {"jobType": transcript_insights.JOB_TYPE, "requestedById": None}
     if job_id is None:
         where["status"] = "QUEUED"
+        recordings = await db.transcriberecording.find_many()
+        where["mediaFileId"] = {"not_in": [row.mediaFileId for row in recordings]}
     else:
         where["id"] = job_id
     return await db.mediaprocessingjob.update_many(
@@ -300,7 +302,7 @@ def _turns_in(turn_rows: list[Any], labels: dict[str, str]) -> list[translate.Tu
     ]
 
 
-async def _write_insight(media: Any, result: translate.PassResult, turn_rows: list[Any], labels: dict[str, str], user_id: str | None, *, english: bool = True) -> Any:
+async def _write_insight(media: Any, result: translate.PassResult, turn_rows: list[Any], labels: dict[str, str], user_id: str | None) -> Any:
     media_id = str(_value(media, "id"))
     texts = {r.id: _current_english(r) for r in turn_rows}
     for tid, out in result.translations.items():
@@ -309,8 +311,6 @@ async def _write_insight(media: Any, result: translate.PassResult, turn_rows: li
     statuses = [o.status for o in result.translations.values()]
     if statuses and all(s == translate.ALREADY_ENGLISH for s in statuses):
         status, text, note = transcript_insights.NOT_NEEDED, None, transcript_insights.ALREADY_ENGLISH_NOTE
-    elif not english:
-        status, text, note = transcript_insights.NOT_NEEDED, None, None
     else:
         failed = sum(1 for s in statuses if s == translate.FAILED)
         status = (
@@ -378,8 +378,7 @@ async def generate(media: Any, *, user_id: str | None) -> dict[str, Any]:
     has_insight = await transcript_insights.current_insight(media_id) is not None
     wanted = [r for r in turn_rows if r.translationStatus in {"PENDING", "FAILED", "STALE"}]
     recording = await db.transcriberecording.find_unique(where={"mediaFileId": media_id})
-    english = recording is None or user_id is not None or translates_automatically(await _settings_row())
-    translations_only = english and has_insight and bool(wanted) and len(wanted) < len(turn_rows)
+    translations_only = has_insight and bool(wanted) and len(wanted) < len(turn_rows)
     pass_turns = _turns_in(wanted if translations_only else turn_rows, labels)
     context = await context_for(media)
     craft_ids = [c["id"] for c in context["crafts"] if c.get("id")]
@@ -387,7 +386,7 @@ async def generate(media: Any, *, user_id: str | None) -> dict[str, Any]:
     try:
         result = await asyncio.to_thread(
             translate.run_pass, pass_turns, keys=keys, glossary=glossary, translations_only=translations_only,
-            english=english, naming=recording is not None,
+            naming=recording is not None,
         )
     except gemini.GeminiError as exc:
         await transcript_store.record_spend(
@@ -416,14 +415,13 @@ async def generate(media: Any, *, user_id: str | None) -> dict[str, Any]:
         if failed
         else "COMPLETED"
     )
-    if english:
-        await transcript_store.finish_translation(
-            version.id, status=version_status, model=result.model, provider="gemini",
-            cost_usd=result.cost_usd, prompt_version=PROMPT_VERSION,
-        )
+    await transcript_store.finish_translation(
+        version.id, status=version_status, model=result.model, provider="gemini",
+        cost_usd=result.cost_usd, prompt_version=PROMPT_VERSION,
+    )
     insight_row = None
     if not translations_only:
-        insight_row = await _write_insight(media, result, turn_rows, labels, user_id, english=english)
+        insight_row = await _write_insight(media, result, turn_rows, labels, user_id)
         await transcribe_recordings.name_from_transcript(media_id, result.naming, speakers=version.speakerCount or 0)
         await _remember_terms(media_id, context, result.terms, await transcript_store.turns_of(version.id))
     await _index(media_id)
@@ -712,6 +710,7 @@ async def _status_of(
         in_window=schedule.within_window(settings_row),
         consent_refused=refused,
         stt_error=getattr(stt_job, "error", None),
+        apart=bool(_value(media, "apart")),
     )
 
 
@@ -882,7 +881,7 @@ async def build_view(media: Any, user: Any, *, version_number: int | None = None
         stt, gem = await transcript_store.media_cost(media_id)
         cost = {"sttUsd": round(stt, 4), "translationUsd": round(gem, 4), "totalUsd": round(stt + gem, 4)}
     languages = list(version.languages or []) if version is not None else []
-    translating = translates_automatically(settings_row)
+    translating = "recordingTitle" in context or translates_automatically(settings_row)
     spoken = await spoken_language_view(
         media, version, sees_spend=sees_spend, translate=translating
     )
@@ -981,7 +980,7 @@ async def summary_items(media_rows: list[Any], user: Any = None) -> list[dict[st
         out.append({
             "mediaId": str(media.id),
             "status": state.status,
-            "statusMessage": state.message,
+            "statusMessage": state.message or insight.WAITS.get(state.queue_reason or ""),
             "translation": {"done": done, "total": total, "percent": round(done * 100 / total) if total else None},
             "languages": [{"code": c, "label": language_label(c)} for c in (version.languages if version else [])],
             "durationMs": version.durationMs if version else None,
@@ -1231,6 +1230,14 @@ async def spoken_language_suggestion(artisan_ids: list[str], user_id: str | None
 
 async def requeue_transcription(media: Any) -> None:
     await transcript_portal.requeue_transcription(media)
+
+
+async def try_again(media: Any, user_id: str | None) -> None:
+    media_id = str(_value(media, "id"))
+    if await transcript_store.current_version(media_id) is not None or str(_value(media, "transcriptText") or "").strip():
+        await transcript_insights.enqueue(media_id, requested_by_id=user_id)
+    else:
+        await requeue_transcription(media)
 
 
 async def transcribe_now(media: Any) -> dict[str, Any]:

@@ -1,11 +1,12 @@
 "use client";
 
-import { Loader2, Mic, RotateCw, Upload } from "lucide-react";
+import { Loader2, Lock, LockOpen, Mic, RotateCw, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { UnsavedFiles } from "@/components/media/UnsavedFiles";
 import { rowAction } from "@/components/RowActions";
 import { SpokenLanguagePicker } from "@/components/transcript/SpokenLanguagePicker";
+import { Badge } from "@/components/ui/Badge";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { bytes, countNoun } from "@/lib/format";
 import { runPool, UPLOAD_CONCURRENCY, uploadMediaFile } from "@/lib/media";
@@ -119,9 +120,8 @@ export function AddRecordings({ onSaved }: { onSaved: () => void }) {
       setSpokenLanguages([file], row.language);
       await uploadMediaFile({
         file,
-        recordedAt: row.recordedAt?.toISOString(),
         processingRequests: ["TRANSCRIPTION"],
-        recording: { checksum },
+        recording: { checksum, private: row.private },
         signal: stop.current.signal,
         onProgress: (loaded, total) => patch(row.key, { fraction: large ? 0.5 + loaded / total / 2 : loaded / total })
       });
@@ -185,6 +185,8 @@ export function AddRecordings({ onSaved }: { onSaved: () => void }) {
   const tickable = rows.filter((row) => !row.refused && !row.here && (row.step === "listed" || row.step === "checking" || row.step === "failed"));
   const shown = sending ? rows : rows.filter((row) => row.step !== "saved");
   const allTicked = tickable.length > 0 && tickable.every((row) => row.ticked);
+  const sent = rows.filter((row) => row.ticked && !row.refused).length;
+  const allPrivate = open.length > 0 && open.every((row) => row.private);
 
   return (
     <section
@@ -238,6 +240,11 @@ export function AddRecordings({ onSaved }: { onSaved: () => void }) {
 
       {shown.length ? (
         <>
+          {sending ? (
+            <p role="status" className="text-sm font-medium text-ink-900">
+              {totals.saved.toLocaleString("en-IN")} of {sent.toLocaleString("en-IN")} saved
+            </p>
+          ) : null}
           {sending || !tickable.length ? null : <div className="flex flex-wrap items-end justify-between gap-3">
             <label className="flex min-h-10 items-center gap-3 text-sm font-medium text-ink-900">
               <input
@@ -252,6 +259,20 @@ export function AddRecordings({ onSaved }: { onSaved: () => void }) {
                 }}
               />
               All {countNoun(tickable.length, "recording")}
+            </label>
+            <label className="flex min-h-10 items-center gap-3 text-sm text-ink-900 sm:ml-auto">
+              <input
+                type="checkbox"
+                className={TICK}
+                checked={allPrivate}
+                disabled={!open.length}
+                onChange={(event) => {
+                  const keys = new Set(open.map((row) => row.key));
+                  latest.current = latest.current.map((row) => (keys.has(row.key) ? { ...row, private: event.target.checked } : row));
+                  setRows(latest.current);
+                }}
+              />
+              All ticked are private
             </label>
             <SpokenLanguagePicker
               className="w-full sm:w-72"
@@ -271,12 +292,13 @@ export function AddRecordings({ onSaved }: { onSaved: () => void }) {
               const bad = row.step === "failed";
               const free = !row.refused && row.step !== "sending" && row.step !== "saved";
               return (
-                <li key={row.key} className="grid grid-cols-[18px_minmax(0,1fr)] items-center gap-3.5 border-b border-line-200 px-4 py-3 last:border-b-0 sm:grid-cols-[18px_minmax(0,1fr)_16rem]" data-step={row.step}>
+                <li key={row.key} className="grid grid-cols-[18px_minmax(0,1fr)] items-center gap-3.5 border-b border-line-200 px-4 py-3 last:border-b-0 sm:grid-cols-[18px_minmax(0,1fr)_23rem]" data-step={row.step}>
                   <input type="checkbox" className={TICK} aria-label={row.name} checked={row.ticked} disabled={!free || sending} onChange={(event) => patch(row.key, { ticked: event.target.checked })} />
                   <div className="min-w-0">
                     <p className={`truncate text-sm font-semibold ${row.refused ? "text-ink-500" : "text-ink-900"}`} title={row.name}>
                       {row.name}
                     </p>
+                    {row.private && !free ? <Badge tone="attention">Private</Badge> : null}
                     <p className={`text-xs ${bad ? "text-red-700 dark:text-red-300" : row.step === "saved" ? "text-success-600" : "text-ink-500"}`}>{stepLine(row)}</p>
                     {row.step === "sending" ? <ProgressBar percent={Math.round(row.fraction * 100)} className="mt-1.5 max-w-60" fillClassName="transition-all" /> : null}
                   </div>
@@ -288,6 +310,18 @@ export function AddRecordings({ onSaved }: { onSaved: () => void }) {
                           Try again
                         </button>
                       ) : null}
+                      <button
+                        type="button"
+                        className={rowAction("neutral")}
+                        aria-pressed={row.private}
+                        aria-label={`Private: ${row.name}`}
+                        title={row.private ? "Private. Press to let everyone with this page see it." : "Press to make it private."}
+                        disabled={sending}
+                        onClick={() => patch(row.key, { private: !row.private })}
+                      >
+                        {row.private ? <Lock className="h-3.5 w-3.5" aria-hidden /> : <LockOpen className="h-3.5 w-3.5" aria-hidden />}
+                        Private
+                      </button>
                       <SpokenLanguagePicker className="w-full [&>label]:sr-only" label={`Language of ${row.name}`} value={row.language} disabled={sending} onChange={(value) => patch(row.key, { language: value })} />
                     </div>
                   ) : null}

@@ -214,16 +214,26 @@ def clean_text(value: Any, limit: int) -> str | None:
     return text[:limit]
 
 
+ALWAYS_TRANSCRIBE = ("ADMIN", "MASTER_ADMIN")
+
+
 def may_transcribe_recordings(role: str | None, row: Any) -> bool:
-    if role in {"ADMIN", "MASTER_ADMIN"}:
+    if role in ALWAYS_TRANSCRIBE:
         return True
     chosen = getattr(row, "transcribeRecordings", None)
     return role == "PROFESSOR" if chosen is None else bool(chosen)
 
 
 async def transcribe_right(user: Any) -> bool:
+    from app.core.config import get_settings
+
+    if not get_settings().transcribe_recordings_enabled:
+        return False
+    role = role_value(user.role)
+    if role in ALWAYS_TRANSCRIBE:
+        return True
     row = await db.accessroster.find_unique(where={"email": normalise_email(user.email)})
-    return may_transcribe_recordings(role_value(user.role), row)
+    return may_transcribe_recordings(role, row)
 
 
 def roster_payload(row: Any, *, account: Any = None) -> dict[str, Any]:

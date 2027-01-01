@@ -499,7 +499,7 @@ async def enqueue(
     data: dict[str, Any] = {
         "jobType": JOB_TYPE,
         "status": "QUEUED",
-        "priority": priority,
+        "priority": 90 if getattr(media, "apart", False) else priority,
         "maxAttempts": max(get_settings().media_queue_job_max_attempts, 1),
         "mediaFileId": media_id,
     }
@@ -511,8 +511,10 @@ async def enqueue(
 async def enqueue_after_transcript(media_id: str) -> Any | None:
     if not enabled():
         return None
-    recording = await db.transcriberecording.find_unique(where={"mediaFileId": media_id})
-    if recording is None and not await app_settings.load_translation_on():
+    if (
+        not await app_settings.load_translation_on()
+        and await db.transcriberecording.find_unique(where={"mediaFileId": media_id}) is None
+    ):
         return None
     try:
         current = await current_insight(media_id)

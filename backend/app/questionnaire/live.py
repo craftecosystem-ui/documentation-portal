@@ -11,7 +11,7 @@ def live_media_where(where: dict[str, Any] | None = None, *, always: bool = True
     del always
     if not where:
         return dict(LIVE_MEDIA)
-    return {"AND": [where, dict(LIVE_MEDIA)]}
+    return {"AND": [where, *({key: value} for key, value in LIVE_MEDIA.items())]}
 
 
 def is_live(media: Any) -> bool:

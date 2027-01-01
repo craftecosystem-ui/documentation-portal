@@ -56,6 +56,9 @@ failed still leaves the transcript `READY`; that turn reads "Couldn't translate"
 | 0.0.10 (4 Nov) | Video, the per-file choice, the admin auto switches and the backfill switch (off, D40), Refine on the web, summary edit on Android, Gemini-first text defaults, `[unclear]` translations accepted |
 | 0.0.2 (11 Nov) | Scribe v3 (`scribe_v3`) instead of Scribe v2, at the same rate; a refused v3 request retries on `scribe_v2`; old versions keep their model and badge |
 
+Recordings that belong to no record have a page of their own, with their own right and bin:
+[TRANSCRIBE_RECORDINGS.md](TRANSCRIBE_RECORDINGS.md).
+
 ## Where things are
 
 | Piece | File |

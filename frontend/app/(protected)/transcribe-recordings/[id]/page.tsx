@@ -179,7 +179,7 @@ export default function RecordingPage() {
                 </div>
                 <Toggle
                   label="Private"
-                  description={recording.link ? "Unlink it first. A linked recording can't be private." : "Only you, the people you choose and the administrators see it."}
+                  description={recording.link ? "Unlink it first. A linked recording can't be private." : `Only ${recording.uploader && recording.uploader.id !== user?.id ? `${recording.uploader.name}, the people they choose` : "you, the people you choose"} and the administrators see it.`}
                   checked={recording.private}
                   disabled={Boolean(recording.link)}
                   onChange={(on) => void togglePrivate(on)}
@@ -204,7 +204,7 @@ export default function RecordingPage() {
           </section> : null}
           <section className="panel mb-5 p-4">
             <h2 className={HEADING}>Transcript</h2>
-            <TranscriptViewer mediaId={id} video={recording.mediaType === "VIDEO"} />
+            <TranscriptViewer mediaId={id} video={recording.mediaType === "VIDEO"} downloads={false} />
           </section>
           {history ? (
             <section className="panel p-4">

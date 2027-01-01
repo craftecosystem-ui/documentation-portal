@@ -15,6 +15,8 @@ export type Recording = {
   sizeBytes: number;
   createdAt: string;
   removedAt: string | null;
+  daysLeft: number | null;
+  foundIn: { startMs: number; text: string; english: boolean } | null;
   uploader: Person | null;
   private: boolean;
   mayChange: boolean;
@@ -41,7 +43,11 @@ export const checkRecordings = (sha256: string[]) =>
 
 export const changeRecording = (id: string, change: { title?: string | null; private?: boolean }) => apiFetch<Recording>(one(id), send("PATCH", change));
 
+export const retryRecordings = (show: "mine" | "all") => apiFetch<{ count: number }>(`${RECORDINGS_PATH}/retry`, send("POST", { show }));
+
 export const deleteRecording = (id: string) => apiFetch<void>(one(id), send("DELETE"));
+
+export const eraseRecording = (id: string) => apiFetch<void>(`${one(id)}?forGood=true`, send("DELETE"));
 
 export const restoreRecording = (id: string) => apiFetch<Recording>(`${one(id)}/restore`, send("POST"));
 

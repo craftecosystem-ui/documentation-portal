@@ -731,4 +731,4 @@ def test_a_researcher_reads_only_the_takes_the_transcript_rules_let_them_read(mo
         with pytest.raises(Exception) as caught:
             asyncio.run(data_explorer.media_for(researcher, refused, named=False))
         assert getattr(caught.value, "status_code", None) == 404
-    assert all({"removedAt": None} in where["AND"] for where in asked)
+    assert all({"removedAt": None, "apart": False} in where["AND"] for where in asked)

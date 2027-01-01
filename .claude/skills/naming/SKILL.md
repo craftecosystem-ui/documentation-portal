@@ -16,7 +16,7 @@ Portal_Entity_Date[_Time]_Place_Craft_Subject_What[_Sequence][_n].ext
 - `_` separates fields. `-` joins the words inside a field. Nothing else is a separator: no spaces, middle dots, colons, `+`, `&`, brackets, or dots other than the one before the extension (`.sql.gz` is allowed).
 - Fields always appear in this order. Leave out a field that is unknown. Never write `Unknown`, `NA`, or a guess.
 - **Portal:** `DesignWorkshop` (designer-portal) or `FieldRepository` (documentation-portal). Always present.
-- **Entity:** `Workshop`, `Interview`, `Group-Interview`, `Artisan`, `Product`, `Tool`, `Process`, `Questionnaire`, `Dataset`, `Annual-Plan`, `Sanction-Orders`, `Ministry`, `Shared-Data`, `Account`, `Database`, `Android-App`.
+- **Entity:** `Workshop`, `Interview`, `Group-Interview`, `Recording`, `Artisan`, `Product`, `Tool`, `Process`, `Questionnaire`, `Dataset`, `Annual-Plan`, `Sanction-Orders`, `Ministry`, `Shared-Data`, `Account`, `Database`, `Android-App`.
 - **Date:** `YYYY-MM-DD` in IST. Use the capture day for captures and recordings, and the generation day for exports, reports and backups. A plan period (`FY2026-27`) replaces the date.
 - **Time:** `HHMM` in IST, 24-hour. Only for captures and for snapshots that can repeat within a day. Never seconds.
 - **Place:** `Locality-District` (district dropped when it is the locality), else `Locality`, else `District`, else `State`.
@@ -46,6 +46,8 @@ Portal_Entity_Date[_Time]_Place_Craft_Subject_What[_Sequence][_n].ext
 - Generated defaults for interview, session and workshop titles use `Entity_Date_Place_Craft_Subject`. There is no Portal, What or Sequence. Original script is allowed, and the length limit is 120.
   - `Interview_2026-07-01_Bagru-Jaipur_Hand-Block-Printing_Giriraj-Prasad-Chhipa`
   - `Group-Interview_2026-07-01_Bagru-Jaipur_Hand-Block-Printing_6-Artisans`
+  - `Recording_Bank-Loan-For-Looms`
+- The titles of Transcribe recordings are made from what was said. `Interview` only when one person asks and another answers, `Group-Interview` when several answer, otherwise `Recording`. The Subject is the technique, or two to five words for what is talked about. The date comes from inside the file or from its name, never from the disk.
   - `Workshop_2026-06-18_Bagru-Jaipur_Hand-Block-Printing_DW-RJ-0012`
 - Never rewrite a title the user typed. The generated default is the only fallback for a blank title: no `Interview`, `Untitled workshop` and so on.
 

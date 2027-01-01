@@ -107,6 +107,7 @@ def outcome_dict(outcome: ChainOutcome, messages: Messages) -> dict[str, Any]:
             "status": "UNAVAILABLE",
             "text": None,
             "formattedTranscript": None,
+            "reason": "no_key",
             "message": messages.unavailable,
         }
     first_busy = next(

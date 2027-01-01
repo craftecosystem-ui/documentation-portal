@@ -19,8 +19,8 @@ router = APIRouter(prefix="/transcribe-recordings", tags=["transcribe recordings
 
 BATCH_MAX = 50
 STATUSES: dict[str, dict[str, Any]] = {
-    "ready": {"transcriptStatus": {"in": ["COMPLETED", "SKIPPED_DUPLICATE"]}},
-    "failed": {"transcriptStatus": {"in": ["FAILED", "UNAVAILABLE"]}},
+    "ready": {"transcriptStatus": {"in": list(recordings.READY_STATUSES)}},
+    "failed": recordings.FAILED,
     "silent": {"transcriptStatus": "EMPTY"},
     "waiting": {"OR": [
         {"transcriptStatus": None},
@@ -36,6 +36,10 @@ class CheckBody(APIModel):
 class ChangeBody(APIModel):
     title: str | None = Field(default=None, max_length=200)
     private: bool | None = None
+
+
+class AgainBody(APIModel):
+    show: Literal["mine", "all"] = "mine"
 
 
 class ShareBody(APIModel):
@@ -70,8 +74,10 @@ async def list_recordings(
         await recordings.require_right(user)
     page, size, skip = normalize_pagination(page, pageSize)
     parts = [recordings.visible_where(user, mine=show == "mine", shared=show == "shared", in_bin=show == "bin")]
+    found = await recordings.said(q.strip()) if q and len(q.strip()) > 1 else {}
     if q and q.strip():
         parts.append({"OR": [
+            {"mediaFileId": {"in": sorted(found)}},
             {"title": contains(q.strip())},
             {"media": {"is": {"OR": [
                 {"originalFilename": contains(q.strip())},
@@ -86,12 +92,17 @@ async def list_recordings(
         where=where, include=recordings.INCLUDE, skip=skip, take=size,
         order=[{"media": {"createdAt": "desc"}}, {"mediaFileId": "asc"}],
     )
-    return page_payload(await recordings.view(rows, user), total, page, size)
+    return page_payload(await recordings.view(rows, user, found), total, page, size)
 
 
 @router.post("/check")
 async def check(body: CheckBody, user: Any = Depends(right_holder)) -> dict[str, Any]:
     return {"items": await recordings.already_here([h.lower() for h in body.sha256], user)}
+
+
+@router.post("/retry", status_code=status.HTTP_202_ACCEPTED)
+async def try_failed_again(body: AgainBody, user: Any = Depends(right_holder)) -> dict[str, int]:
+    return {"count": await recordings.try_failed_again(user, mine=body.show == "mine")}
 
 
 @router.post("/link")
@@ -166,7 +177,10 @@ async def change(media_id: str, body: ChangeBody, user: Any = Depends(get_curren
 
 
 @router.delete("/{media_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def remove(media_id: str, user: Any = Depends(get_current_user)) -> None:
+async def remove(media_id: str, forGood: bool = False, user: Any = Depends(get_current_user)) -> None:
+    if forGood:
+        await recordings.erase(await recordings.opened(media_id, user, changing=True, in_bin=True))
+        return
     await recordings.remove(await recordings.opened(media_id, user, changing=True), user)
 
 

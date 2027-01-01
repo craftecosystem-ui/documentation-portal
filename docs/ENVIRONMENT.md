@@ -208,6 +208,7 @@ with no restart. Full semantics: [ARCHITECTURE.md §6](ARCHITECTURE.md).
 | `MEDIA_QUEUE_BATCH_SIZE` | No | `3` | No | Jobs claimed per sweep. |
 | `MEDIA_QUEUE_JOB_MAX_ATTEMPTS` | No | `3` | No | Retries before a job is marked failed. Provider throttling (HTTP 429/503) requeues **without** burning an attempt. |
 | `MEDIA_QUEUE_INSIGHTS_CONCURRENCY` | No | `2` | No | The translation lane beside transcription (0.0.5): Gemini jobs in flight at once. |
+| `TRANSCRIBE_RECORDINGS_ENABLED` | No | `true` | No | `false` takes away the tile, the page and the list of Transcribe recordings for everybody, administrators included. Recordings stay stored, people with whom one was shared still open it, and nothing else in the portal changes (`access_roster.py`). |
 
 The transcription working directory is read by `backend/app/transcription/workdir.py`, not by
 `config.py`. Every temporary file a transcription makes (the S3 download, a video's extracted sound,

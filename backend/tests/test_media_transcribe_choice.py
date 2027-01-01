@@ -9,12 +9,14 @@ from typing import Any
 
 import pytest
 from fastapi import HTTPException
+from transcribe_recordings_fakes import NO_RECORDINGS
 
 from app.api.routes import transcription_admin
 from app.services import (
     app_settings,
     media_queue,
     transcribe_choice,
+    transcribe_recordings,
     transcript_backfill,
     transcript_pipeline,
     transcription_jobs,
@@ -60,6 +62,8 @@ def offline_chain(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     async def no_hint(_media: Any) -> str:
         return "auto"
 
+    monkeypatch.setattr(transcribe_recordings, "db", NO_RECORDINGS)
+    monkeypatch.setattr(transcription_audio, "ffmpeg_available", lambda: True)
     monkeypatch.setattr(transcription_jobs, "PrismaTranscriptionStore", _Store)
     monkeypatch.setattr(transcription_jobs, "spoken_language", no_hint)
     monkeypatch.setattr(transcription_jobs.ai, "transcription_options", lambda *_a, **_k: None)
@@ -106,6 +110,18 @@ def test_a_video_with_no_readable_sound_is_never_sent(
     assert result["status"] == "UNAVAILABLE"
     assert result["message"] == transcription_jobs.NO_SOUND_MESSAGE
     assert offline_chain.calls == []
+
+
+def test_without_ffmpeg_a_video_goes_as_it_is(
+    video_clip: Path, offline_chain: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(transcription_audio, "ffmpeg_available", lambda: False)
+    asyncio.run(
+        transcription_jobs.transcribe_recording(
+            _video(), None, source_path=str(video_clip), transcribe=offline_chain.transcribe
+        )
+    )
+    assert len(offline_chain.calls) == 1
 
 
 @pytest.mark.parametrize(

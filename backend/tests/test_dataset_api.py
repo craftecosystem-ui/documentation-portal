@@ -271,7 +271,7 @@ def _where(name: str, **kw: Any) -> dict[str, Any]:
 
 
 def test_media_is_owned_by_its_uploader_not_its_creator(api) -> None:
-    assert _where("media", created_by="u1")["AND"] == [{"removedAt": None}, {"uploadedById": "u1"}]
+    assert _where("media", created_by="u1")["AND"] == [{"removedAt": None, "apart": False}, {"uploadedById": "u1"}]
 
 
 def _rows(n: int) -> list[SimpleNamespace]:

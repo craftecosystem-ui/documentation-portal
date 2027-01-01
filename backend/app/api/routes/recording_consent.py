@@ -9,8 +9,10 @@ from app.core.db import db
 from app.core.deps import get_current_user, get_value, is_admin
 from app.services import recording_consent, transcription_enqueue
 from app.services.access import record_edit_privilege
+from app.services.transcribe_recordings import record_media_only
 
 router = APIRouter(tags=["recording-consent"])
+RECORD_MEDIA = [Depends(record_media_only)]
 
 
 class RecordingConsentIn(BaseModel):
@@ -59,7 +61,7 @@ async def set_artisan_recording_consent(
     return recording_consent.payload(row, body.decision)
 
 
-@router.get("/media/{media_id}/recording-consent")
+@router.get("/media/{media_id}/recording-consent", dependencies=RECORD_MEDIA)
 async def get_media_recording_consent(media_id: str, _: Any = Depends(get_current_user)) -> dict[str, Any]:
     media = await _media_or_404(media_id)
     own = await recording_consent.latest_decision(media_id=media_id)
@@ -67,7 +69,7 @@ async def get_media_recording_consent(media_id: str, _: Any = Depends(get_curren
     return recording_consent.payload(own, decision)
 
 
-@router.put("/media/{media_id}/recording-consent")
+@router.put("/media/{media_id}/recording-consent", dependencies=RECORD_MEDIA)
 async def set_media_recording_consent(
     media_id: str, body: RecordingConsentIn, current_user: Any = Depends(get_current_user)
 ) -> dict[str, Any]:

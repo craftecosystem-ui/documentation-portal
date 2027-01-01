@@ -3,8 +3,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import subprocess
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -14,10 +15,14 @@ from app.core.db import db
 from app.core.deps import get_current_user
 from app.services import access_roster, naming, transcript_portal
 from app.transcription import ledger
+from prisma import Json
 
 logger = logging.getLogger(__name__)
 
 BIN_DAYS = 30
+NAME_STEM = 4
+JOINING = frozenset({"a", "an", "and", "at", "by", "for", "from", "in", "near", "of", "on", "or", "the", "to", "with"})
+TRY_AGAIN_MAX = 500
 PURGE_EVERY_SECONDS = 60 * 60
 LINK_COLUMNS = ("artisanId", "craftId", "workshopId", "productId", "toolId", "questionnaireInterviewId")
 INCLUDE: dict[str, Any] = {
@@ -27,8 +32,45 @@ INCLUDE: dict[str, Any] = {
 NOT_FOUND = "This recording isn't here any more, or it isn't shared with you."
 FILE_KINDS = ("audio", "txt", "md", "docx", "pdf", "xlsx", "srt", "vtt")
 SHARED_KIND = "TRANSCRIBE_RECORDING_SHARED"
+READY_KIND = "TRANSCRIBE_RECORDINGS_READY"
+WAITED_EVERY_SECONDS = 60
+READY_STATUSES = ("COMPLETED", "SKIPPED_DUPLICATE")
+FAILED: dict[str, Any] = {"OR": [
+    {"transcriptStatus": {"in": ["FAILED", "UNAVAILABLE"]}},
+    {"insights": {"none": {}}, "processingJobs": {"some": {"jobType": "TRANSCRIPT_INSIGHTS", "status": "FAILED"}}},
+]}
+_DAY = re.compile(r"(?<!\d)(20\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?!\d)")
+_SAID_SQL = """
+SELECT DISTINCT ON (t."mediaFileId") t."mediaFileId" AS "id", t."startMs" AS "startMs",
+       coalesce(t."editedText", t."machineText") AS "text", coalesce(t."editedEnglish", t."machineEnglish") AS "english"
+  FROM "TranscribeRecording" r
+  JOIN "TranscriptTurn" t ON t."mediaFileId" = r."mediaFileId"
+  JOIN "TranscriptVersion" v ON v."id" = t."versionId" AND v."supersededAt" IS NULL
+ WHERE strpos(lower(coalesce(t."editedText", t."machineText")), lower($1)) > 0
+    OR strpos(lower(coalesce(t."editedEnglish", t."machineEnglish")), lower($1)) > 0
+ ORDER BY t."mediaFileId", t."position"
+"""
+_WAITED_SQL = """
+SELECT m."uploadedById" AS "who", count(DISTINCT m."id")::int AS "all",
+       (count(DISTINCT m."id") FILTER (WHERE m."transcriptStatus" = ANY($2::text[])))::int AS "ready"
+  FROM "TranscribeRecording" r
+  JOIN "MediaFile" m ON m."id" = r."mediaFileId" AND m."removedAt" IS NULL
+  JOIN "MediaProcessingJob" j ON j."mediaFileId" = m."id" AND j."jobType" = 'TRANSCRIPTION'
+ WHERE j."status" IN ('COMPLETED', 'FAILED') AND j."completedAt" > (now() AT TIME ZONE 'UTC') - interval '7 days'
+   AND j."completedAt" > coalesce(
+         (SELECT max(n."createdAt") FROM "Notification" n WHERE n."userId" = m."uploadedById" AND n."kind" = $1), '-infinity')
+   AND NOT EXISTS (
+         SELECT 1 FROM "TranscribeRecording" r2 JOIN "MediaFile" m2 ON m2."id" = r2."mediaFileId"
+          WHERE m2."uploadedById" = m."uploadedById" AND m2."removedAt" IS NULL AND (
+                m2."createdAt" > (now() AT TIME ZONE 'UTC') - interval '2 minutes'
+                OR EXISTS (SELECT 1 FROM "MediaProcessingJob" o WHERE o."mediaFileId" = m2."id"
+                            AND o."jobType" IN ('TRANSCRIPTION', 'TRANSCRIPT_INSIGHTS')
+                            AND o."status" IN ('QUEUED', 'PROCESSING'))))
+ GROUP BY m."uploadedById"
+"""
 
 _last_purge = 0.0
+_last_waited = 0.0
 
 
 def not_found() -> HTTPException:
@@ -77,7 +119,7 @@ def _may_open(row: Any, viewer: Any, right: bool) -> bool:
 
 async def recording_gate(request: Request, user: Any = Depends(get_current_user)) -> None:
     media_id = request.path_params.get("media_id")
-    if not media_id:
+    if not media_id or request.method == "DELETE":
         return
     media = await db.mediafile.find_unique(where={"id": media_id})
     if media is None or not media.apart:
@@ -86,6 +128,12 @@ async def recording_gate(request: Request, user: Any = Depends(get_current_user)
         raise not_found()
     if request.method != "GET" and not may_change(user, media):
         raise forbidden("Only the uploader or an admin can change this recording.")
+
+
+async def record_media_only(media_id: str) -> None:
+    media = await db.mediafile.find_unique(where={"id": media_id})
+    if media is not None and media.apart:
+        raise not_found()
 
 
 async def find(media_id: str) -> Any | None:
@@ -156,7 +204,15 @@ def _person(user: Any) -> dict[str, Any] | None:
     return {"id": user.id, "name": user.name or user.email} if user else None
 
 
-async def view(rows: list[Any], user: Any) -> list[dict[str, Any]]:
+def days_left(removed: datetime) -> int:
+    return max(0, BIN_DAYS - (datetime.now(UTC) - removed).days)
+
+
+async def said(words: str) -> dict[str, dict[str, Any]]:
+    return {str(row.pop("id")): row for row in await db.query_raw(_SAID_SQL, words)}
+
+
+async def view(rows: list[Any], user: Any, found: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     from app.services import transcript_pipeline
     from app.transcription.languages import from_metadata as chosen_language
     from app.transcription.transcript.turns import language_label, short_language
@@ -182,6 +238,8 @@ async def view(rows: list[Any], user: Any) -> list[dict[str, Any]]:
             "sizeBytes": int(file.sizeBytes or 0),
             "createdAt": file.createdAt.isoformat(),
             "removedAt": file.removedAt.isoformat() if file.removedAt else None,
+            "daysLeft": days_left(file.removedAt) if file.removedAt else None,
+            "foundIn": (found or {}).get(row.mediaFileId),
             "uploader": _person(file.uploadedBy),
             "private": row.private,
             "mayChange": mine,
@@ -211,12 +269,43 @@ async def already_here(hashes: list[str], user: Any) -> dict[str, dict[str, Any]
     }
 
 
-def as_apart(data: dict[str, Any], sha256: str | None) -> None:
+def day_in_name(name: str | None) -> str | None:
+    for year, month, day in _DAY.findall(name or ""):
+        try:
+            said_on = date(int(year), int(month), int(day))
+        except ValueError:
+            continue
+        if said_on <= naming.now_ist().date():
+            return said_on.isoformat()
+    return None
+
+
+async def note_made_on(media_id: str, source_path: str | None) -> None:
+    from app.transcription import audio
+
+    row = await db.transcriberecording.find_unique(where={"mediaFileId": media_id}, include={"media": True})
+    if row is None or not source_path:
+        return
+    try:
+        made = await asyncio.to_thread(audio.probe_made_on, source_path)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        logger.warning("the date inside recording %s could not be read (%s)", media_id, type(exc).__name__)
+        return
+    if made:
+        metadata = {**(row.media.extraMetadata or {}), "madeOn": made}
+        await db.mediafile.update(where={"id": media_id}, data={"extraMetadata": Json(metadata)})
+
+
+def as_apart(data: dict[str, Any], sha256: str | None, *, private: bool) -> None:
     for column in (*LINK_COLUMNS, "linkedRecordType", "linkedRecordId"):
         data.pop(column, None)
+    data.pop("recordedAt", None)
+    metadata = dict(data.get("extraMetadata") or {})
+    metadata["madeOn"] = day_in_name(data.get("originalFilename"))
+    data["extraMetadata"] = metadata
     data["apart"] = True
     data["contentSha256"] = sha256
-    data["transcribeRecording"] = {"create": {}}
+    data["transcribeRecording"] = {"create": {"private": private}}
 
 
 async def record_consent(media_id: str, user: Any) -> None:
@@ -245,6 +334,30 @@ async def free_title(title: str, media_id: str) -> str:
     return naming.with_n(title, number)
 
 
+def entity_of(kind: str | None, speakers: int) -> str:
+    if kind == "group" and speakers > 2:
+        return "Group-Interview"
+    return "Interview" if kind in {"interview", "group"} and speakers > 1 else "Recording"
+
+
+def _beside(name: str, others: list[str]) -> str:
+    words = [w for w in naming.field_words(name, ascii_only=False) if len(w) > 1]
+    kept = [w for w in words if not any(w[:NAME_STEM].casefold() == o[:NAME_STEM].casefold() for o in others)]
+    while kept and kept[-1].casefold() in JOINING:
+        kept.pop()
+    while kept and kept[0].casefold() in JOINING:
+        kept.pop(0)
+    return " ".join(kept)
+
+
+def subject_of(parts: dict[str, str], craft: str | None, place: str | None) -> str | None:
+    others = naming.field_words(f"{craft or ''} {place or ''}", ascii_only=False)
+    for part in ("technique", "topic") if craft else ("topic", "technique"):
+        if rest := _beside(parts.get(part) or "", others):
+            return rest
+    return None
+
+
 async def name_from_transcript(media_id: str, parts: dict[str, str] | None, *, speakers: int) -> None:
     from app.services import transcript_pipeline
 
@@ -256,12 +369,12 @@ async def name_from_transcript(media_id: str, parts: dict[str, str] | None, *, s
     place = (context.get("district") or next(iter(context.get("states") or []), None)) or parts.get("place")
     craft = next((c["name"] for c in context.get("crafts") or []), None) or parts.get("craft")
     artisans = [a["name"] for a in context.get("artisans") or []]
-    subject = (artisans[0] if len(artisans) == 1 else None) or parts.get("technique")
+    subject = (artisans[0] if len(artisans) == 1 else None) or subject_of(parts, craft, place)
     if not (place or craft or subject):
         return
     title = naming.session_title({
-        "entity": "Interview" if speakers > 1 else "Recording",
-        "date": row.media.recordedAt,
+        "entity": entity_of(parts.get("kind"), speakers),
+        "date": (row.media.extraMetadata or {}).get("madeOn"),
         "place": place,
         "craft": craft,
         "subject": subject,
@@ -295,6 +408,7 @@ async def set_private(row: Any, private: bool) -> None:
         raise conflict("This recording is linked to a record. Unlink it before you make it private.")
     await db.transcriberecording.update(where={"mediaFileId": row.mediaFileId}, data={"private": private})
     if private:
+        await db.transcriptcache.delete_many(where={"sha256": {"in": _sums(row.media)}})
         await db.transcriberecordingshare.delete_many(
             where={"mediaFileId": row.mediaFileId, "sharedById": {"not": row.media.uploadedById}}
         )
@@ -331,7 +445,7 @@ async def _refuse_a_take(media_id: str) -> None:
 
 
 async def link(rows: list[Any], kind: str, record_id: str, user: Any) -> None:
-    from app.api.routes.media import _relink_delegate, relink_media
+    from app.api.routes.media import _relink_delegate, relink_data
     from app.schemas.media import MediaRelinkRequest
     from app.services.access import record_edit_privilege
 
@@ -345,13 +459,13 @@ async def link(rows: list[Any], kind: str, record_id: str, user: Any) -> None:
         raise conflict("A private recording can't be linked. Turn off Private first.")
     for row in rows:
         await _refuse_a_take(row.mediaFileId)
-    for row in rows:
-        await unlink(row)
-        await relink_media(
-            row.mediaFileId, MediaRelinkRequest(linkedRecordType=kind, linkedRecordId=record_id), user
-        )
-        await _set_apart(row.mediaFileId, {"apart": False})
-        await name_again(row.mediaFileId)
+    wanted = MediaRelinkRequest(linkedRecordType=kind, linkedRecordId=record_id)
+    changes = {row.mediaFileId: await relink_data(row.media, wanted, user) for row in rows}
+    async with db.tx() as tx:
+        for media_id, data in changes.items():
+            await _set_apart(media_id, {**data, "apart": False}, client=tx)
+    for media_id in changes:
+        await name_again(media_id)
 
 
 async def unlink(row: Any) -> None:
@@ -362,8 +476,8 @@ async def unlink(row: Any) -> None:
     )
 
 
-async def _set_apart(media_id: str, data: dict[str, Any]) -> None:
-    await db.mediafile.update_many(where={"OR": [{"id": media_id}, {"derivedFromId": media_id}]}, data=data)
+async def _set_apart(media_id: str, data: dict[str, Any], *, client: Any = db) -> None:
+    await client.mediafile.update_many(where={"OR": [{"id": media_id}, {"derivedFromId": media_id}]}, data=data)
 
 
 async def remove(row: Any, user: Any) -> None:
@@ -384,6 +498,42 @@ async def restore(row: Any) -> None:
         await transcript_portal.requeue_transcription(media)
 
 
+async def try_failed_again(user: Any, *, mine: bool) -> int:
+    from app.services import transcript_pipeline
+
+    rows = await db.transcriberecording.find_many(
+        where={"AND": [visible_where(user, mine=mine, shared=False, in_bin=False), {"media": {"is": FAILED}}]},
+        include={"media": True}, take=TRY_AGAIN_MAX,
+    )
+    count = 0
+    for row in rows:
+        if may_change(user, row.media) and (await transcript_portal.may_send(row.media))[0]:
+            await transcript_pipeline.try_again(row.media, None)
+            count += 1
+    return count
+
+
+async def tell_who_waited() -> None:
+    from app.services import notifications
+
+    global _last_waited
+    if _last_waited and time.monotonic() - _last_waited < WAITED_EVERY_SECONDS:
+        return
+    _last_waited = time.monotonic()
+    try:
+        for row in await db.query_raw(_WAITED_SQL, READY_KIND, list(READY_STATUSES)):
+            every, ready = int(row["all"]), int(row["ready"])
+            if every == 1:
+                title = "Your recording is ready" if ready else "Your recording needs a look"
+            else:
+                title = f"{ready} of {every} recordings are ready"
+                if every > ready:
+                    title += f", {every - ready} {'needs' if every - ready == 1 else 'need'} a look"
+            await notifications.notify(str(row["who"]), READY_KIND, title, None, "/transcribe-recordings")
+    except Exception:
+        logger.exception("the uploaders could not be told that their recordings are through")
+
+
 async def note_download(media_id: str, user: Any, what: str) -> None:
     if await db.transcriberecording.find_unique(where={"mediaFileId": media_id}):
         await db.transcriberecordingdownload.create(data={"mediaFileId": media_id, "userId": user.id, "what": what})
@@ -396,25 +546,33 @@ async def downloads(media_id: str) -> list[dict[str, Any]]:
     return [{"who": _person(r.user), "what": r.what, "at": r.createdAt.isoformat()} for r in rows]
 
 
-async def purge_bin() -> None:
+def _sums(media: Any) -> list[str]:
+    return sorted({str(s).lower() for s in (media.checksum, media.contentSha256) if s})
+
+
+async def erase(row: Any) -> None:
     from app.services.s3 import delete_object
 
+    files = await db.mediafile.find_many(where={"OR": [{"id": row.mediaFileId}, {"derivedFromId": row.mediaFileId}]})
+    await db.transcriptcache.delete_many(where={"sha256": {"in": _sums(row.media)}})
+    await db.mediafile.delete_many(where={"derivedFromId": row.mediaFileId})
+    await db.mediafile.delete(where={"id": row.mediaFileId})
+    for key in {key for file in files for key in (file.objectKey, file.cleanedObjectKey) if key}:
+        if await db.mediafile.find_first(where={"objectKey": key}) is None:
+            await asyncio.to_thread(delete_object, key)
+
+
+async def purge_bin() -> None:
     global _last_purge
     if _last_purge and time.monotonic() - _last_purge < PURGE_EVERY_SECONDS:
         return
     _last_purge = time.monotonic()
     try:
         old = await db.transcriberecording.find_many(
-            where={"media": {"is": {"removedAt": {"lt": datetime.now(UTC) - timedelta(days=BIN_DAYS)}}}}, take=100
+            where={"media": {"is": {"removedAt": {"lt": datetime.now(UTC) - timedelta(days=BIN_DAYS)}}}},
+            include={"media": True}, take=100,
         )
         for row in old:
-            files = await db.mediafile.find_many(
-                where={"OR": [{"id": row.mediaFileId}, {"derivedFromId": row.mediaFileId}]}
-            )
-            await db.mediafile.delete_many(where={"derivedFromId": row.mediaFileId})
-            await db.mediafile.delete(where={"id": row.mediaFileId})
-            for key in {key for file in files for key in (file.objectKey, file.cleanedObjectKey) if key}:
-                if await db.mediafile.find_first(where={"objectKey": key}) is None:
-                    await asyncio.to_thread(delete_object, key)
+            await erase(row)
     except Exception:
         logger.exception("the bin of the recordings could not be emptied")

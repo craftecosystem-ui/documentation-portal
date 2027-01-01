@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { ROW_BUTTON, ROW_RETRY, transcriptLine, TranscriptRow } from "@/components/dataExplorer/TranscriptsTab";
+import { ROW_BUTTON, ROW_RETRY, Snippet, transcriptLine, TranscriptRow } from "@/components/dataExplorer/TranscriptsTab";
 import { SelectionBar } from "@/components/dataExplorer/SelectionBar";
+import { deleteConfirm, useConfirm } from "@/components/dialogs/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { Pagination } from "@/components/Pagination";
 import { SearchInput } from "@/components/SearchInput";
@@ -13,12 +14,12 @@ import { Dropdown } from "@/components/ui/Dropdown";
 import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
 import { rowState, speakersLine } from "@/lib/dataExplorer/preview";
 import type { SelectedItem } from "@/lib/dataExplorer/selection";
-import { formatDateTime } from "@/lib/format";
-import { listRecordings, RECORDINGS_PATH, restoreRecording, type Recording, type Shown } from "@/lib/recordings/api";
+import { countNoun, formatDateTime } from "@/lib/format";
+import { eraseRecording, listRecordings, RECORDINGS_PATH, restoreRecording, retryRecordings, type Recording, type Shown } from "@/lib/recordings/api";
 import { retryTranscript } from "@/lib/transcript/api";
 import type { PageResult } from "@/lib/types";
 
-import { DownloadDialog, LinkDialog } from "./RecordingDialogs";
+import { DownloadDialog, LinkDialog, ShareDialog } from "./RecordingDialogs";
 import { RecordingChips } from "./RecordingChips";
 
 const TABS: { value: Shown; label: string }[] = [
@@ -40,6 +41,7 @@ const EMPTY: Record<Shown, [string, string]> = {
   bin: ["The bin is empty", "Deleted recordings stay here for 30 days."]
 };
 const POLL_MS = 15_000;
+const BAR_BUTTON = "min-h-10 rounded-full border border-white/25 px-3.5 text-[13px] hover:bg-white/10 max-sm:min-h-12 max-sm:flex-1 max-sm:rounded-md pointer-coarse:min-h-11";
 
 export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean; fresh?: number }) {
   const [show, setShow] = useState<Shown>(shared ? "shared" : "mine");
@@ -51,7 +53,8 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
   const [problem, setProblem] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [picked, setPicked] = useState<ReadonlyMap<string, Recording>>(new Map());
-  const [dialog, setDialog] = useState<"download" | "link" | null>(null);
+  const confirm = useConfirm();
+  const [dialog, setDialog] = useState<"download" | "link" | "share" | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -98,6 +101,10 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
     }
   }, []);
 
+  async function erase(recording: Recording) {
+    if (await confirm(deleteConfirm("Delete this recording for good?", `“${recording.title}” and its transcript are deleted now and can't be brought back.`))) await act(() => eraseRecording(recording.id));
+  }
+
   const chosen = [...picked.values()];
   const selection = new Map<string, SelectedItem>(chosen.map((row) => [row.id, { key: row.id, kind: "file", name: row.title, path: "", mediaId: row.id, entry: null }]));
   const tick = (row: Recording, on: boolean) =>
@@ -108,6 +115,7 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
       return next;
     });
   const filtered = Boolean(q || state);
+  const again = (show === "mine" || show === "all") && rows.some((row) => row.state === "failed" && row.recording.mayChange) ? show : null;
   if (shared && !filtered && !rows.length) return null;
 
   return (
@@ -129,8 +137,8 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
               }}
             />
           )}
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
-            <SearchInput value={typed} onChange={setTyped} placeholder={show === "all" ? "Search by name or uploader" : "Search by name"} />
+          <div className={`grid gap-3 ${again ? "sm:grid-cols-[minmax(0,1fr)_12rem_auto]" : "sm:grid-cols-[minmax(0,1fr)_12rem]"}`}>
+            <SearchInput value={typed} onChange={setTyped} placeholder={show === "all" ? "Search by name, uploader or what was said" : "Search by name or what was said"} />
             <Dropdown
               value={state}
               onChange={(next) => {
@@ -140,6 +148,11 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
               options={STATES}
               ariaLabel="Status"
             />
+            {again ? (
+              <button type="button" className={ROW_RETRY} onClick={() => void act(() => retryRecordings(again))}>
+                Try all failed again
+              </button>
+            ) : null}
           </div>
         </div>
         {problem ? (
@@ -176,9 +189,14 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
                   }
                   line={
                     <>
+                      {recording.foundIn ? (
+                        <span className="block">
+                          <Snippet text={recording.foundIn.text} needle={q} />
+                        </span>
+                      ) : null}
                       {recording.named ? <span className="block truncate">{recording.originalFilename}</span> : null}
                       <span className="block truncate">
-                        {[show === "mine" ? null : recording.uploader?.name, formatDateTime(recording.removedAt ?? recording.createdAt), row.state === "ready" ? speakersLine(row.summary?.speakerCount ?? 0) : transcriptLine(row)].filter(Boolean).join(" · ")}
+                        {[show === "mine" ? null : recording.uploader?.name, formatDateTime(recording.removedAt ?? recording.createdAt), recording.daysLeft === null ? row.state === "ready" ? speakersLine(row.summary?.speakerCount ?? 0) : transcriptLine(row) : `${countNoun(recording.daysLeft, "day")} left`].filter(Boolean).join(" · ")}
                       </span>
                       <span className="mt-1 flex flex-wrap gap-1.5 empty:hidden">
                         {recording.language ? <Badge>{recording.language.detected ? `${recording.language.label}, detected` : recording.language.label}</Badge> : null}
@@ -188,9 +206,14 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
                   }
                 >
                   {show === "bin" ? (
-                    <button type="button" className={ROW_BUTTON} onClick={() => void act(() => restoreRecording(recording.id))}>
-                      Put back
-                    </button>
+                    <>
+                      <button type="button" className={ROW_BUTTON} onClick={() => void act(() => restoreRecording(recording.id))}>
+                        Put back
+                      </button>
+                      <button type="button" className={ROW_BUTTON} onClick={() => void erase(recording)}>
+                        Delete for good
+                      </button>
+                    </>
                   ) : (
                     <>
                       {row.state === "failed" && recording.mayChange ? (
@@ -210,25 +233,34 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
         )}
         {data ? <Pagination page={data.page} pages={data.pages} total={data.total} onPage={setPage} /> : null}
       </section>
+      {chosen.length ? <div className="h-24 sm:hidden" aria-hidden /> : null}
       <SelectionBar selection={selection} sized={null} onClear={() => setPicked(new Map())} onDownload={() => setDialog("download")}>
-        {chosen.length && chosen.every((row) => row.mayChange) ? (
-          <button type="button" className="min-h-10 rounded-full border border-white/25 px-3.5 text-[13px] hover:bg-white/10 max-sm:min-h-12 max-sm:flex-1 max-sm:rounded-md pointer-coarse:min-h-11" onClick={() => setDialog("link")}>
+        {!shared && chosen.every((row) => row.mayChange || !row.private) ? (
+          <button type="button" className={BAR_BUTTON} onClick={() => setDialog("share")}>
+            Share
+          </button>
+        ) : null}
+        {chosen.every((row) => row.mayChange) ? (
+          <button type="button" className={BAR_BUTTON} onClick={() => setDialog("link")}>
             Link to a record
           </button>
         ) : null}
       </SelectionBar>
       {dialog === "download" ? <DownloadDialog recordings={chosen} onClose={() => setDialog(null)} /> : null}
-      {dialog === "link" ? (
-        <LinkDialog
-          recordings={chosen}
-          onClose={() => setDialog(null)}
-          onDone={() => {
-            setDialog(null);
-            setPicked(new Map());
-            setReload((count) => count + 1);
-          }}
-        />
-      ) : null}
+      {dialog === "link" || dialog === "share"
+        ? [dialog === "link" ? LinkDialog : ShareDialog].map((Dialog) => (
+            <Dialog
+              key={dialog}
+              recordings={chosen}
+              onClose={() => setDialog(null)}
+              onDone={() => {
+                setDialog(null);
+                setPicked(new Map());
+                setReload((count) => count + 1);
+              }}
+            />
+          ))
+        : null}
     </>
   );
 }

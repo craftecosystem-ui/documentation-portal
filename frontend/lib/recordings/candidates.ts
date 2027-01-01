@@ -20,7 +20,6 @@ export type Candidate = {
   name: string;
   size: number;
   kind: "AUDIO" | "VIDEO" | null;
-  recordedAt: Date | null;
   open: () => Promise<Blob>;
   refused: string | null;
   note: string | null;
@@ -28,6 +27,7 @@ export type Candidate = {
   sha256: string | null;
   ticked: boolean;
   language: string;
+  private: boolean;
   step: Step;
   fraction: number;
   error: string | null;
@@ -36,13 +36,6 @@ export type Candidate = {
 export function typeOf(name: string, given = ""): string {
   if (given && given !== "application/octet-stream") return given;
   return TYPES[name.split(".").pop()?.toLowerCase() ?? ""] ?? given;
-}
-
-export function dayInName(name: string): Date | null {
-  const match = /(?:^|\D)(20\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?:\D|$)/.exec(name);
-  if (!match) return null;
-  const day = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
-  return day.getDate() === Number(match[3]) && day.getTime() <= Date.now() ? day : null;
 }
 
 function refusal(name: string, size: number, kind: Candidate["kind"], inArchive: boolean): string | null {
@@ -55,7 +48,7 @@ function refusal(name: string, size: number, kind: Candidate["kind"], inArchive:
 
 let counter = 0;
 
-function candidate(name: string, size: number, given: string, recordedAt: Date | null, inArchive: boolean, open: () => Promise<Blob>): Candidate {
+function candidate(name: string, size: number, given: string, inArchive: boolean, open: () => Promise<Blob>): Candidate {
   const type = typeOf(name, given);
   const kind = transcribableKind({ name, size, type, lastModified: 0 });
   const refused = refusal(name, size, kind, inArchive);
@@ -65,7 +58,6 @@ function candidate(name: string, size: number, given: string, recordedAt: Date |
     name,
     size,
     kind,
-    recordedAt: dayInName(name) ?? recordedAt,
     open,
     refused,
     note: !refused && size > RECORDING_MAX_BYTES ? "Larger than 1 GB: only its sound is taken." : null,
@@ -73,6 +65,7 @@ function candidate(name: string, size: number, given: string, recordedAt: Date |
     sha256: null,
     ticked: !refused,
     language: SPOKEN_AUTO,
+    private: false,
     step: refused ? "listed" : "checking",
     fraction: 0,
     error: null
@@ -83,19 +76,18 @@ export async function candidatesOf(files: readonly File[]): Promise<Candidate[]>
   const found: Candidate[] = [];
   for (const file of files) {
     if (!archiveKind(file.name)) {
-      found.push(candidate(plainName(file.name), file.size, file.type, file.lastModified ? new Date(file.lastModified) : null, false, async () => file));
+      found.push(candidate(plainName(file.name), file.size, file.type, false, async () => file));
       continue;
     }
-    for (const entry of await listArchive(file)) found.push(candidate(entry.name, entry.size, "", entry.modified, true, entry.open));
+    for (const entry of await listArchive(file)) found.push(candidate(entry.name, entry.size, "", true, entry.open));
   }
   return found;
 }
 
 export async function fileOf(row: Candidate): Promise<File> {
   const blob = await row.open();
-  const lastModified = row.recordedAt?.getTime() ?? Date.now();
   if (blob instanceof File && blob.name === row.name && blob.type) return blob;
-  return new File([blob], row.name, { type: typeOf(row.name, blob.type), lastModified });
+  return new File([blob], row.name, { type: typeOf(row.name, blob.type) });
 }
 
 export const fingerprint = (file: Blob, onProgress?: (fraction: number) => void) => sha256Hex(file, onProgress);

@@ -522,7 +522,7 @@ async def _complete_old(payload: MediaCompleteRequest, current_user: Any) -> dic
     await _assert_upload_landed(payload.objectKey)
 
     await redirect_merged_artisans(payload)
-    data = clean_data(payload.model_dump(exclude={"processingRequests", "transcribeRecording", *media_derivation.UPLOAD_FIELDS}))
+    data = clean_data(payload.model_dump(exclude={"processingRequests", "transcribeRecording", "private", *media_derivation.UPLOAD_FIELDS}))
     data = await attach_location(data)
     if derived is not None:
         media_derivation.apply(data, *derived)
@@ -547,9 +547,9 @@ async def _complete_old(payload: MediaCompleteRequest, current_user: Any) -> dic
     data.setdefault("status", "PENDING")
     pin_pending_if_late(data, current_user, check=check)
 
-    jsonify_metadata(data)
     if payload.transcribeRecording:
-        transcribe_recordings.as_apart(data, payload.checksum)
+        transcribe_recordings.as_apart(data, payload.checksum, private=payload.private)
+    jsonify_metadata(data)
     try:
         created = await db.mediafile.create(data=data, include=INCLUDE)
     except UniqueViolationError:
@@ -705,13 +705,7 @@ async def list_orphan_media(current_user: Any = Depends(require_content_admin)) 
     return await _public(rows, current_user)
 
 
-@router.post("/{media_id}/relink")
-async def relink_media(
-    media_id: str,
-    payload: MediaRelinkRequest,
-    current_user: Any = Depends(require_content_admin),
-) -> dict[str, Any]:
-    media = await require_record(db.mediafile, media_id)
+async def relink_data(media: Any, payload: MediaRelinkRequest, _user: Any) -> dict[str, Any]:
     await redirect_merged_artisans(payload)
     rec_type = payload.linkedRecordType.lower()
     delegate = _relink_delegate(rec_type)
@@ -720,6 +714,25 @@ async def relink_media(
     target = await delegate.find_unique(where={"id": payload.linkedRecordId})
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target record not found")
+    data: dict[str, Any] = {
+        "linkedRecordType": rec_type,
+        "linkedRecordId": payload.linkedRecordId,
+        **dict.fromkeys(transcribe_recordings.LINK_COLUMNS),
+    }
+    data.update(media_relation_data(rec_type, payload.linkedRecordId))
+    inherit_parent_workshop(data, target, replace=True)
+    return data
+
+
+@router.post("/{media_id}/relink", dependencies=[Depends(transcribe_recordings.record_media_only)])
+async def relink_media(
+    media_id: str,
+    payload: MediaRelinkRequest,
+    current_user: Any = Depends(require_content_admin),
+) -> dict[str, Any]:
+    media = await require_record(db.mediafile, media_id)
+    data = await relink_data(media, payload, current_user)
+    rec_type = data["linkedRecordType"]
     take = await db.questionnairerecording.find_unique(where={"mediaFileId": media.id})
     if take is not None:
         if rec_type not in ("questionnaire", "questionnaireinterview", "questionnaire_session"):
@@ -730,13 +743,6 @@ async def relink_media(
         await v2_recordings.relink_take(take.id, payload.linkedRecordId, current_user)
         moved = await db.mediafile.find_unique(where={"id": media.id}, include=INCLUDE)
         return await _public(moved, current_user)
-    data: dict[str, Any] = {
-        "linkedRecordType": rec_type,
-        "linkedRecordId": payload.linkedRecordId,
-        **dict.fromkeys(transcribe_recordings.LINK_COLUMNS),
-    }
-    data.update(media_relation_data(rec_type, payload.linkedRecordId))
-    inherit_parent_workshop(data, target, replace=True)
     updated = await db.mediafile.update(where={"id": media.id}, data=data, include=INCLUDE)
     return await _public(updated, current_user)
 

@@ -72,9 +72,10 @@ export type TranscriptViewerProps = {
   chips?: ReactNode;
   initiallyOpen?: boolean;
   video?: boolean;
+  downloads?: boolean;
 };
 
-export function TranscriptViewer({ mediaId, audioUrl, fallback = null, questionnaire, initiallyOpen = true, chips = null, video }: TranscriptViewerProps) {
+export function TranscriptViewer({ mediaId, audioUrl, fallback = null, questionnaire, initiallyOpen = true, chips = null, video, downloads = true }: TranscriptViewerProps) {
   const [transcript, setTranscript] = useState<Transcript | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -590,7 +591,7 @@ export function TranscriptViewer({ mediaId, audioUrl, fallback = null, questionn
               <CheckSquare className="h-4 w-4" aria-hidden />
               {selecting ? ts("doneSelecting") : ts("selectTurns")}
             </button>
-            <MenuButton
+            {downloads ? <MenuButton
               label={ts("download")}
               ariaLabel={ts("download")}
               icon={<Download className="h-4 w-4" aria-hidden />}
@@ -606,7 +607,7 @@ export function TranscriptViewer({ mediaId, audioUrl, fallback = null, questionn
                 { id: "srt", label: ts("downloadSrt"), onSelect: () => void download("srt") },
                 { id: "vtt", label: ts("downloadVtt"), onSelect: () => void download("vtt") }
               ]}
-            />
+            /> : null}
             {transcript.permissions.mapSpeakers && transcript.speakers.length ? (
               <button
                 type="button"

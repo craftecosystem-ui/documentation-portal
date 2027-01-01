@@ -16,7 +16,7 @@ export default function TranscribeRecordingsPage() {
     <UploadsProvider>
       <PageHeader
         title="Transcribe recordings"
-        description="For recordings that belong to no record. They stay on this page and appear nowhere else, unless you link them to a record."
+        description="For recordings that belong to no record. They appear nowhere else until you link them to one."
         icon={<AudioLines className="h-5 w-5" aria-hidden />}
       />
       <AddRecordings onSaved={saved} />

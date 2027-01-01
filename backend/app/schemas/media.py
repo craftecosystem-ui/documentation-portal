@@ -118,3 +118,4 @@ class MediaCompleteRequest(APIModel):
     derivedFromId: str | None = Field(default=None, min_length=1, max_length=64)
     derivation: dict[str, Any] | None = None
     transcribeRecording: Literal[True] | None = None
+    private: bool = False

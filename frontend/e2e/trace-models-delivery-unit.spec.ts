@@ -277,7 +277,11 @@ test("the self-hosted runtime path, the copy inside next.config.ts and the pinne
 
   const config = readFileSync(join(FRONTEND, "next.config.ts"), "utf8");
   for (const name of ORT_WASM_FILES) expect(config).toContain(`"${name}"`);
-  expect(config, "a .wasm binary is copied into public/ort and uploaded with every deploy").not.toMatch(/"ort[^"]+\.wasm"/);
+  expect(
+    [...config.matchAll(/"([^"]+\.wasm)"/g)].map((found) => found[1]),
+    "only the archive reader's .wasm is copied into public/ and uploaded with every deploy"
+  ).toEqual(["libarchive.wasm"]);
+  expect(statSync(join(FRONTEND, "node_modules", "libarchive.js", "dist", "libarchive.wasm")).size).toBeLessThan(2 * 1024 * 1024);
   for (const binary of Object.values(ORT_RUNTIME_BINARIES)) {
     expect(binary.artifactId).toBe(`onnxruntime-web-${ORT_WEB_VERSION}`);
     const shipped = join(FRONTEND, "node_modules", "onnxruntime-web", "dist", binary.fileName);

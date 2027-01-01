@@ -64,9 +64,7 @@ export function UploadTray() {
             <div className="min-w-0 flex-1">
               <p className="truncate font-display text-sm font-bold text-ink-900">
                 {aggregate
-                  ? `Uploading ${aggregate.fileCount} file${aggregate.fileCount === 1 ? "" : "s"} across ${sections.length} section${
-                      sections.length === 1 ? "" : "s"
-                    }`
+                  ? `Uploading ${aggregate.fileCount} file${aggregate.fileCount === 1 ? "" : "s"}${sections.length > 1 ? ` across ${sections.length} sections` : ""}`
                   : `${completed.length} file${completed.length === 1 ? "" : "s"} uploaded on this page`}
               </p>
               <p className="truncate text-xs text-ink-500" title={aggregate?.currentFileName}>

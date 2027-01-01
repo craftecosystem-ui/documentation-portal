@@ -6,7 +6,9 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from transcribe_recordings_fakes import NO_RECORDINGS
 
+from app.services import transcribe_recordings
 from app.transcription import languages
 from app.transcription.contract import SttOptions
 from app.transcription.providers import elevenlabs
@@ -44,6 +46,7 @@ def test_a_recording_is_transcribed_in_the_language_chosen_for_it(monkeypatch: p
         sent["call"] = kwargs
         return {"status": "FAILED", "message": "offline"}
 
+    monkeypatch.setattr(transcribe_recordings, "db", NO_RECORDINGS)
     monkeypatch.setattr(transcription_jobs, "PrismaTranscriptionStore", _Store)
     monkeypatch.setattr(transcription_jobs, "db", SimpleNamespace(mediafile=_Media()))
     monkeypatch.setattr(transcription_jobs.ai, "transcription_options", _options)

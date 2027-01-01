@@ -379,6 +379,13 @@ jobs:
             refresh_lists
             aptget install -y --no-install-recommends libatomic1
           fi
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            if [ "$(df --output=avail -m / | tail -1)" -lt 2048 ]; then
+              echo "::warning::ffmpeg is not installed: less than 2 GB free. Videos and long recordings are transcribed without it where the provider takes them."
+            elif ! { refresh_lists && aptget install -y --no-install-recommends ffmpeg; }; then
+              echo "::warning::ffmpeg could not be installed. Videos and long recordings are transcribed without it where the provider takes them."
+            fi
+          fi
 
           want="$WANT"
           target="$app/venvs/$want"

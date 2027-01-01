@@ -12,6 +12,8 @@ import { apiFetch } from "@/lib/api";
 import { countNoun } from "@/lib/format";
 import { fileUrl, linkRecordings, shareRecording, zipUrl, type Recording } from "@/lib/recordings/api";
 import { saveUrlToDevice } from "@/lib/saveToDevice";
+import { fetchTranscriptFile, saveBlob, TRANSCRIPT_ROUTES } from "@/lib/transcript/api";
+import type { DownloadFormat } from "@/lib/transcript/contract";
 
 const FILES = [
   { kind: "audio", label: "The recording itself" },
@@ -55,52 +57,73 @@ function Problem({ children }: { children: string | null }) {
   );
 }
 
-function Footer({ onClose, busy, disabled, label, onPress }: { onClose: () => void; busy: boolean; disabled: boolean; label: string; onPress: () => void }) {
-  return (
-    <>
-      <button type="button" className="field-button-secondary" disabled={busy} onClick={onClose}>
-        Cancel
-      </button>
-      <button type="button" className="field-button" disabled={busy || disabled} onClick={onPress}>
-        {busy ? "Working…" : label}
-      </button>
-    </>
-  );
-}
+const footer = ({ onClose, busy, disabled, label, onPress }: { onClose: () => void; busy: boolean; disabled: boolean; label: string; onPress: () => void }) => (
+  <>
+    <button type="button" className="field-button-secondary" disabled={busy} onClick={onClose}>
+      Cancel
+    </button>
+    <button type="button" className="field-button" disabled={busy || disabled} onClick={onPress}>
+      {busy ? "Working…" : label}
+    </button>
+  </>
+);
 
 const whatFor = (recordings: Recording[]) => (recordings.length === 1 ? "this recording" : countNoun(recordings.length, "recording"));
 
+const ROW = "flex min-h-10 w-full items-center gap-3 text-left text-sm text-ink-900";
+
 export function DownloadDialog({ recordings, onClose }: DialogProps) {
   const [files, setFiles] = useState<string[]>(["docx"]);
-  const alone = recordings.length === 1 && files.length === 1 && files[0] === "audio";
+  const { busy, problem, run } = useSending();
+  const one = recordings.length === 1 ? recordings[0] : null;
+  const choices = one && one.transcript?.status !== "READY" ? FILES.slice(0, 1) : FILES;
   const download = () => {
-    saveUrlToDevice(alone ? fileUrl(recordings[0].id) : zipUrl(recordings.map((row) => row.id), files), "");
+    saveUrlToDevice(zipUrl(recordings.map((row) => row.id), files), "");
     onClose();
   };
+  const downloadOne = (id: string, kind: string) =>
+    run(async () => {
+      if (kind === "audio") saveUrlToDevice(fileUrl(id), "");
+      else {
+        const format = kind as DownloadFormat;
+        const file = await fetchTranscriptFile(TRANSCRIPT_ROUTES.download(id, format, "both"), `transcript.${format}`);
+        saveBlob(file.blob, file.fileName);
+      }
+      onClose();
+    });
   return (
     <FieldDialog
       open
       onClose={onClose}
+      busy={busy}
       icon={<Download className="h-4 w-4" aria-hidden />}
       title={`Download ${whatFor(recordings)}`}
-      description={alone ? undefined : "Everything ticked comes as one ZIP. A recording without a transcript comes without one."}
-      footer={<Footer onClose={onClose} busy={false} disabled={!files.length} label="Download" onPress={download} />}
+      description={one ? undefined : "Everything ticked comes as one ZIP. A recording without a transcript comes without one."}
+      footer={one ? undefined : footer({ onClose, busy: false, disabled: !files.length, label: "Download", onPress: download })}
     >
       <ul className="mt-3 grid">
-        {FILES.map((file) => (
+        {choices.map((file) => (
           <li key={file.kind}>
-            <label className="flex min-h-10 cursor-pointer items-center gap-3 text-sm text-ink-900">
-              <input
-                type="checkbox"
-                className="h-[18px] w-[18px] accent-purple-700"
-                checked={files.includes(file.kind)}
-                onChange={(event) => setFiles((current) => (event.target.checked ? [...current, file.kind] : current.filter((kind) => kind !== file.kind)))}
-              />
-              {file.label}
-            </label>
+            {one ? (
+              <button type="button" className={`${ROW} rounded-md px-2 hover:bg-surface-50`} disabled={busy} onClick={() => void downloadOne(one.id, file.kind)}>
+                <Download className="h-4 w-4 text-ink-500" aria-hidden />
+                {file.label}
+              </button>
+            ) : (
+              <label className={`${ROW} cursor-pointer`}>
+                <input
+                  type="checkbox"
+                  className="h-[18px] w-[18px] accent-purple-700"
+                  checked={files.includes(file.kind)}
+                  onChange={(event) => setFiles((current) => (event.target.checked ? [...current, file.kind] : current.filter((kind) => kind !== file.kind)))}
+                />
+                {file.label}
+              </label>
+            )}
           </li>
         ))}
       </ul>
+      <Problem>{problem}</Problem>
     </FieldDialog>
   );
 }
@@ -125,13 +148,13 @@ export function LinkDialog({ recordings, onClose, onDone }: Changing) {
           : `Everyone who can see the record will then see ${one ? "this recording and its transcript" : "these recordings and their transcripts"}.`
       }
       footer={
-        <Footer
-          onClose={onClose}
-          busy={busy}
-          disabled={!type || !id || hidden > 0}
-          label="Link"
-          onPress={() => void run(async () => onDone((await linkRecordings(recordings.map((row) => row.id), type, id)).items))}
-        />
+        footer({
+          onClose,
+          busy,
+          disabled: !type || !id || hidden > 0,
+          label: "Link",
+          onPress: () => void run(async () => onDone((await linkRecordings(recordings.map((row) => row.id), type, id)).items))
+        })
       }
     >
       {hidden ? null : (
@@ -160,7 +183,6 @@ export function ShareDialog({ recordings, onClose, onDone }: Changing) {
   const [people, setPeople] = useState<SelectOption[] | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   const { busy, problem, run } = useSending();
-  const [recording] = recordings;
   useEffect(() => {
     let cancelled = false;
     apiFetch<{ id: string; name: string; email?: string }[]>("/users/directory")
@@ -174,7 +196,7 @@ export function ShareDialog({ recordings, onClose, onDone }: Changing) {
       cancelled = true;
     };
   }, []);
-  const have = new Set([recording.uploader?.id, ...recording.shares.map((share) => share.id)]);
+  const have = (id: string) => recordings.every((row) => row.uploader?.id === id || row.shares.some((share) => share.id === id));
   return (
     <FieldDialog
       open
@@ -182,16 +204,22 @@ export function ShareDialog({ recordings, onClose, onDone }: Changing) {
       busy={busy}
       icon={<Share2 className="h-4 w-4" aria-hidden />}
       title={`Share ${whatFor(recordings)}`}
-      description="They can open, play and download this recording, nothing else. They are told at once."
+      description={`They can open, play and download ${recordings.length === 1 ? "this recording" : "these recordings"}, nothing else. They are told at once.`}
       footer={
-        <Footer onClose={onClose} busy={busy} disabled={!chosen.length} label="Share" onPress={() => void run(async () => onDone([await shareRecording(recording.id, chosen)]))} />
+        footer({
+          onClose,
+          busy,
+          disabled: !chosen.length,
+          label: "Share",
+          onPress: () => void run(async () => onDone(await Promise.all(recordings.map((row) => shareRecording(row.id, chosen)))))
+        })
       }
     >
       <div className="mt-4">
         <SearchableMultiSelect
           values={chosen}
           onChange={setChosen}
-          options={(people ?? []).filter((person) => !have.has(person.value))}
+          options={(people ?? []).filter((person) => !have(person.value))}
           placeholder={people ? "Choose people" : "Loading…"}
           emptyLabel="Nobody else to choose"
           ariaLabel="People to share with"

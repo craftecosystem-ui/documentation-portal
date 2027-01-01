@@ -76,5 +76,8 @@
  "Theme": "Researchers' coding scheme; exported by the theme export, not the data report.",
  "ThemeCodebook": "Researchers' coding scheme; exported by the theme export, not the data report.",
  "ThemeSuggestionRun": "Queue state of theme suggestion runs.",
- "ThemeTag": "Researchers' coding of passages and answers; exported by the theme export, not the data report."
+ "ThemeTag": "Researchers' coding of passages and answers; exported by the theme export, not the data report.",
+ "TranscribeRecording": "Recordings that belong to no record: in no list, count or export by rule; their own page has the downloads.",
+ "TranscribeRecordingShare": "Recordings that belong to no record: in no list, count or export by rule; their own page has the downloads.",
+ "TranscribeRecordingDownload": "Recordings that belong to no record: in no list, count or export by rule; their own page has the downloads."
 }

@@ -6,11 +6,13 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from transcribe_recordings_fakes import NO_RECORDINGS
 
 from app.api.routes import transcription_admin
 from app.services import (
     app_settings,
     media_queue,
+    transcribe_recordings,
     transcript_backfill,
     transcript_insights,
     transcript_pipeline,
@@ -32,6 +34,7 @@ def test_no_automatic_translation_is_queued_while_transcribe_only(monkeypatch: p
     async def tripwire(*_a: Any, **_k: Any) -> Any:
         raise AssertionError("a translation was queued while transcribe only")
 
+    monkeypatch.setattr(transcript_insights, "db", NO_RECORDINGS)
     monkeypatch.setattr(transcript_insights, "enabled", lambda: True)
     monkeypatch.setattr(app_settings, "load_app_settings", load)
     monkeypatch.setattr(transcript_insights, "current_insight", tripwire)
@@ -58,6 +61,7 @@ def _insights_job_wiring(monkeypatch: pytest.MonkeyPatch, requester: str | None,
     async def reached_async(*_a: Any, **_k: Any) -> Any:
         raise _Reached
 
+    monkeypatch.setattr(transcribe_recordings, "db", NO_RECORDINGS)
     monkeypatch.setattr(transcript_insights, "job_requester", requested)
     monkeypatch.setattr(media_queue, "load_app_settings", load)
     monkeypatch.setattr(transcript_pipeline, "stop_automatic_translation", stop)
