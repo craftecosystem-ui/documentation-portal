@@ -321,3 +321,19 @@ test("closing Edit details asks before it throws away what was typed, and closes
   await expect(dialog).toHaveCount(0);
   expect(fake.calledWith("PATCH", "/questionnaire/sessions/s-1")).toHaveLength(0);
 });
+
+for (const failures of [1, 99]) {
+  test(`an interview stays open when its settings request fails ${failures === 1 ? "once" : "every time"}`, async ({ page }) => {
+    const fake = new QuestionnaireFake();
+    await fake.install(page);
+    let asked = 0;
+    await page.route(/\/questionnaire\/config(\?|$)/, (route) => {
+      asked += 1;
+      return asked <= failures ? route.fulfill({ status: 500, json: { detail: "Internal Server Error" } }) : route.fallback();
+    });
+    await page.goto("/questionnaire/sessions/s-1");
+    await expect(page.getByRole("button", { name: "Session options" })).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL(/\/questionnaire\/sessions\/s-1/);
+    expect(asked).toBeGreaterThan(1);
+  });
+}
