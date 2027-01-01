@@ -6,6 +6,7 @@ import com.fieldrepository.app.explorer.data.ExplorerItem
 import com.fieldrepository.app.explorer.data.ExplorerJobKind
 import com.fieldrepository.app.explorer.data.ExplorerPaths
 import com.fieldrepository.app.explorer.data.ExplorerRequest
+import com.fieldrepository.app.transcript.data.PipelineStatus
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -80,6 +81,13 @@ object RecordingsText {
         val where = recording.link?.let { " It is linked to ${(kind ?: "the record").lowercase()} “${it.name}” and disappears there too." }.orEmpty()
         return "It goes to the bin for 30 days, with its transcript.$where"
     }
+
+    fun deleteForGoodQuestion(recording: Recording): String =
+        "“${recording.title}” and its transcript are deleted now and can't be brought back."
+
+    fun waitingReason(recording: Recording): String? = recording.transcript
+        ?.takeIf { it.status == PipelineStatus.NEEDS_ATTENTION || PipelineStatus.working(it.status) || it.status == PipelineStatus.WAITING_FOR_CONSENT }
+        ?.statusMessage?.trim()?.ifEmpty { null }
 
     fun downloaded(what: String): String = what.split(", ").joinToString(", ") { if (it == RecordingFile.AUDIO.wire) "recording" else it }
 }

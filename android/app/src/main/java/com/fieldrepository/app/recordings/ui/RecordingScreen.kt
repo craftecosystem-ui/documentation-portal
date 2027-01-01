@@ -40,6 +40,7 @@ import com.fieldrepository.app.recordings.data.DownloadNote
 import com.fieldrepository.app.recordings.data.Recording
 import com.fieldrepository.app.recordings.data.RecordingChange
 import com.fieldrepository.app.recordings.data.RecordingsText
+import com.fieldrepository.app.recordings.data.remove
 import com.fieldrepository.app.recordings.portal.RecordingsPortal
 import com.fieldrepository.app.transcript.ui.TranscriptEntry
 import com.fieldrepository.app.ui.AppToggle
@@ -49,7 +50,6 @@ import com.fieldrepository.app.ui.Text
 import com.fieldrepository.app.ui.field
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import retrofit2.HttpException
 
 private enum class RecordingAsk { DOWNLOAD, SHARE, LINK, RENAME, PRIVATE, DELETE }
 
@@ -209,8 +209,7 @@ fun RecordingScreen(
             destructive = true,
             onDismiss = close,
             onConfirm = {
-                val answer = api.delete(id)
-                if (!answer.isSuccessful) throw HttpException(answer)
+                api.remove(id)
                 close()
                 onGone()
             },

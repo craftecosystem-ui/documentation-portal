@@ -39,8 +39,10 @@ internal fun failed(recording: Recording): Boolean = recording.transcript?.statu
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RecordingPills(recording: Recording, links: RecordingLinks?) {
+    val reason = RecordingsText.waitingReason(recording)
+    reason?.let { Text(it, color = MaterialTheme.field.body, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("recordings.reason")) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        recording.transcript?.let { Pill(TranscriptUiText.status(it.status), if (it.status == PipelineStatus.READY) PillTone.MODEL else PillTone.PLAIN) }
+        recording.transcript?.takeIf { reason == null || failed(recording) }?.let { Pill(TranscriptUiText.status(it.status), if (it.status == PipelineStatus.READY) PillTone.MODEL else PillTone.PLAIN) }
         recording.language?.let { Pill(it.shown) }
         recording.transcript?.durationMs?.let { Pill(TranscriptFormat.length(it)) }
         if (recording.isPrivate) Pill("Private", PillTone.QUIET)
@@ -58,6 +60,7 @@ internal fun RecordingRow(
     ticked: Boolean = false,
     onTick: ((Boolean) -> Unit)? = null,
     onRestore: () -> Unit = {},
+    onDeleteForGood: () -> Unit = {},
     onRetry: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().testTag("recordings.row")) {
@@ -84,7 +87,6 @@ internal fun RecordingRow(
                     listOfNotNull(
                         recording.uploader?.shown.takeIf { shown != RecordingsShown.MINE },
                         RecordingsText.at(recording.removedAt ?: recording.createdAt),
-                        recording.transcript?.statusMessage?.trim()?.ifEmpty { null }.takeIf { failed(recording) },
                     ).joinToString(" · "),
                     color = MaterialTheme.field.muted,
                     style = MaterialTheme.typography.bodySmall,
@@ -92,7 +94,12 @@ internal fun RecordingRow(
                 RecordingPills(recording, links)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     if (shown == RecordingsShown.BIN) {
-                        if (recording.mayChange) TextButton(onClick = onRestore) { Text("Put back") }
+                        if (recording.mayChange) {
+                            TextButton(onClick = onDeleteForGood, modifier = Modifier.testTag("recordings.delete.for.good")) {
+                                Text("Delete for good", color = MaterialTheme.colorScheme.error)
+                            }
+                            TextButton(onClick = onRestore) { Text("Put back") }
+                        }
                     } else {
                         if (failed(recording) && recording.mayChange) TextButton(onClick = onRetry) { Text("Try again") }
                         TextButton(onClick = onOpen, modifier = Modifier.testTag("recordings.open")) { Text("Open") }

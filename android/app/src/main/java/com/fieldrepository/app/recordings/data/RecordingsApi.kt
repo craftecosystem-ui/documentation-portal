@@ -3,6 +3,7 @@ package com.fieldrepository.app.recordings.data
 import com.fieldrepository.app.transcript.data.TranscriptSummary
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import retrofit2.HttpException
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -120,7 +121,7 @@ interface RecordingsApi {
     suspend fun change(@Path("id") id: String, @Body body: JsonObject): Recording
 
     @DELETE("transcribe-recordings/{id}")
-    suspend fun delete(@Path("id") id: String): Response<Unit>
+    suspend fun delete(@Path("id") id: String, @Query("forGood") forGood: Boolean?): Response<Unit>
 
     @POST("transcribe-recordings/{id}/restore")
     suspend fun restore(@Path("id") id: String): Recording
@@ -139,4 +140,9 @@ interface RecordingsApi {
 
     @GET("users/directory")
     suspend fun people(): List<RecordingPerson>
+}
+
+suspend fun RecordingsApi.remove(id: String, forGood: Boolean = false) {
+    val answer = delete(id, true.takeIf { forGood })
+    if (!answer.isSuccessful) throw HttpException(answer)
 }

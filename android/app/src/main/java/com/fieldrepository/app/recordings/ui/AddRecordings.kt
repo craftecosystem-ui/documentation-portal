@@ -132,7 +132,7 @@ internal fun LazyListScope.trayRows(rows: List<TrayRow>) {
                             name = "all ticked",
                             tag = "recordings.language.all",
                         ) { code -> RecordingTray.edit(context, keys) { it.copy(language = code) } }
-                        PrivateChip(chosen.all { it.isPrivate }, "All ticked private", "recordings.private.all") { on ->
+                        PrivateChip(chosen.all { it.isPrivate }, "All ticked are private", "recordings.private.all") { on ->
                             RecordingTray.edit(context, keys) { it.copy(isPrivate = on) }
                         }
                     }

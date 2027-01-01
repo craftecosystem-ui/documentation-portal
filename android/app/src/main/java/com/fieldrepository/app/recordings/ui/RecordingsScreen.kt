@@ -47,6 +47,7 @@ import com.fieldrepository.app.recordings.data.RecordingTray
 import com.fieldrepository.app.recordings.data.RecordingsShown
 import com.fieldrepository.app.recordings.data.RecordingsText
 import com.fieldrepository.app.recordings.data.RetryBody
+import com.fieldrepository.app.recordings.data.remove
 import com.fieldrepository.app.recordings.portal.RecordingsPortal
 import com.fieldrepository.app.transcript.portal.TranscriptPortal
 import com.fieldrepository.app.ui.FieldCircularProgressIndicator
@@ -139,6 +140,20 @@ internal fun LazyListScope.recordingRows(state: RecordingsListState, links: Reco
                     .onFailure { state.problem = it.userMessage(DID_NOT_WORK) }
             }
         }
+        var erasing by remember { mutableStateOf(false) }
+        if (erasing) {
+            RecordingDialog(
+                title = "Delete this recording for good?",
+                confirm = "Delete for good",
+                destructive = true,
+                onDismiss = { erasing = false },
+                onConfirm = {
+                    RecordingsPortal.api(context).remove(recording.id, forGood = true)
+                    erasing = false
+                    state.reload++
+                },
+            ) { Text(RecordingsText.deleteForGoodQuestion(recording)) }
+        }
         RecordingRow(
             recording = recording,
             shown = state.shown,
@@ -146,6 +161,7 @@ internal fun LazyListScope.recordingRows(state: RecordingsListState, links: Reco
             ticked = recording.id in state.picked,
             onTick = { on -> state.picked = if (on) state.picked + (recording.id to recording) else state.picked - recording.id },
             onOpen = { onOpen(recording.id) },
+            onDeleteForGood = { erasing = true },
             onRestore = { act { RecordingsPortal.api(context).restore(recording.id) } },
             onRetry = { act { TranscriptPortal.backend(context).retry(recording.id) } },
         )
@@ -238,7 +254,7 @@ fun RecordingsScreen(user: UserDto, links: RecordingLinks, onBack: () -> Unit, o
                             list.page = 1
                         },
                         singleLine = true,
-                        label = { Text(if (list.shown == RecordingsShown.ALL) "Search by name, uploader or words" else "Search by name or words") },
+                        label = { Text(if (list.shown == RecordingsShown.ALL) "Search by name, uploader or what was said" else "Search by name or what was said") },
                         modifier = Modifier.fillMaxWidth().testTag("recordings.search"),
                     )
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -266,7 +282,7 @@ fun RecordingsScreen(user: UserDto, links: RecordingLinks, onBack: () -> Unit, o
                                             .onFailure { list.problem = it.userMessage(DID_NOT_WORK) }
                                     }
                                 },
-                            ) { Text("Try all again") }
+                            ) { Text("Try all failed again") }
                         }
                     }
                 }

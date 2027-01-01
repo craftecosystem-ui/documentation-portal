@@ -18,7 +18,9 @@ import com.fieldrepository.app.recordings.data.TrayRow
 import com.fieldrepository.app.recordings.data.TrayRules
 import com.fieldrepository.app.recordings.ui.startLabel
 import com.fieldrepository.app.recordings.ui.trayLine
+import com.fieldrepository.app.transcript.data.PipelineStatus
 import com.fieldrepository.app.transcript.data.SpokenLanguages
+import com.fieldrepository.app.transcript.data.TranscriptSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -160,6 +162,15 @@ class RecordingsTest {
         assertTrue(RecordingsText.deleteQuestion(recording(link = RecordingLink("artisan", "a1", "Asha")), "Artisan").contains("linked to artisan “Asha”"))
         assertEquals("1 day left", RecordingsText.daysLeft(1))
         assertEquals("29 days left", RecordingsText.daysLeft(29))
+    }
+
+    @Test fun `a row says why it waits, and nothing once it is ready`() {
+        fun row(status: String, said: String?) = recording().copy(transcript = TranscriptSummary(mediaId = "r1", status = status, statusMessage = said))
+        assertEquals("Transcription is paused.", RecordingsText.waitingReason(row(PipelineStatus.QUEUED, "Transcription is paused.")))
+        assertEquals("The English waits.", RecordingsText.waitingReason(row(PipelineStatus.TRANSLATING, " The English waits. ")))
+        assertNull(RecordingsText.waitingReason(row(PipelineStatus.QUEUED, " ")))
+        assertNull(RecordingsText.waitingReason(row(PipelineStatus.READY, "Transcription is paused.")))
+        assertEquals("“Recording_Bank-Loan” and its transcript are deleted now and can't be brought back.", RecordingsText.deleteForGoodQuestion(recording()))
     }
 
     @Test fun `one file comes as itself and several as one archive`() {
