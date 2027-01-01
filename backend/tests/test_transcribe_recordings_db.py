@@ -632,6 +632,16 @@ def test_search_finds_what_was_said_only_for_who_may_open_it() -> None:
             listed = await stage.call("holder", "GET", "/transcribe-recordings", params={"show": "all", "q": words})
             (item,) = listed.json()["items"]
             assert item["id"] == made["id"] and (item["foundIn"]["text"], item["foundIn"]["english"]) == held
+        in_english = (await stage.upload(name=f"english {stage.stamp}.m4a")).json()
+        version = await stage.transcript(in_english["id"], f"We dye twice {stage.stamp}")
+        await db.transcriptturn.update_many(
+            where={"versionId": version.id}, data={"machineEnglish": f"We dye twice {stage.stamp}"}
+        )
+        listed = await stage.call(
+            "holder", "GET", "/transcribe-recordings", params={"show": "all", "q": f"dye twice {stage.stamp}"}
+        )
+        (item,) = listed.json()["items"]
+        assert (item["foundIn"]["text"], item["foundIn"]["english"]) == (f"We dye twice {stage.stamp}", None)
         nothing = await stage.call(
             "holder", "GET", "/transcribe-recordings", params={"show": "all", "q": f"blue%cloth {stage.stamp}"}
         )

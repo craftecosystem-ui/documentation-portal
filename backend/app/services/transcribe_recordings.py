@@ -49,7 +49,7 @@ _DAY = re.compile(r"(?<!\d)(20\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[0
 _SAID_SQL = """
 SELECT DISTINCT ON (t."mediaFileId") t."mediaFileId" AS "id", t."startMs" AS "startMs",
        CASE WHEN strpos(lower(w."text"), lower($1)) > 0 THEN w."text" ELSE w."english" END AS "text",
-       CASE WHEN strpos(lower(w."text"), lower($1)) > 0 THEN w."english" END AS "english"
+       CASE WHEN strpos(lower(w."text"), lower($1)) > 0 THEN nullif(w."english", w."text") END AS "english"
   FROM "TranscribeRecording" r
   JOIN "TranscriptTurn" t ON t."mediaFileId" = r."mediaFileId"
   JOIN "TranscriptVersion" v ON v."id" = t."versionId" AND v."supersededAt" IS NULL
