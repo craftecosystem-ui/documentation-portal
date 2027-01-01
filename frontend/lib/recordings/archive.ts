@@ -213,6 +213,50 @@ async function gunzip(file: Blob): Promise<Blob> {
   });
 }
 
+function rarLocked(bytes: Uint8Array): boolean {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const is = (...sign: number[]) => sign.every((value, at) => bytes[at] === value);
+  if (is(0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00)) {
+    for (let at = 7; at + 11 <= bytes.length; ) {
+      const type = bytes[at + 2], flags = view.getUint16(at + 3, true), size = view.getUint16(at + 5, true);
+      if (type === 0x73 && flags & 0x80) return true;
+      if (type === 0x74) return (flags & 0x04) !== 0;
+      if (size < 7) return false;
+      at += size + (flags & 0x8000 ? view.getUint32(at + 7, true) : 0);
+    }
+    return false;
+  }
+  if (!is(0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00)) return false;
+  let at = 8;
+  const number = () => {
+    let value = 0;
+    for (let scale = 1; at < bytes.length; scale *= 128) {
+      const byte = bytes[at++];
+      value += (byte & 127) * scale;
+      if (byte < 128) break;
+    }
+    return value;
+  };
+  while (at + 7 < bytes.length) {
+    at += 4;
+    const length = number(), end = at + length, type = number(), flags = number();
+    if (type === 4) return true;
+    const extra = flags & 1 ? number() : 0, data = flags & 2 ? number() : 0;
+    if (type === 2) {
+      for (at = end - extra; at < end; ) {
+        const size = number(), next = at + size;
+        if (number() === 1) return true;
+        if (!size) break;
+        at = next;
+      }
+      return false;
+    }
+    if (!length) return false;
+    at = end + data;
+  }
+  return false;
+}
+
 const openArchives = new Set<{ close: () => Promise<void> }>();
 
 export function closeArchives(): void {
@@ -222,6 +266,7 @@ export function closeArchives(): void {
 
 async function listWithLibrary(file: File): Promise<ArchiveEntry[]> {
   if (file.size > LIBRARY_MAX_BYTES) throw new ArchiveProblem("A 7Z or RAR archive can be at most 1 GB here. Unpack it on your device, then add the files.");
+  if (rarLocked(new Uint8Array(await file.slice(0, 64 * 1024).arrayBuffer()))) throw new ArchiveProblem(LOCKED);
   const { Archive } = await import("libarchive.js");
   Archive.init({ workerUrl: process.env.NEXT_PUBLIC_ARCHIVE_WORKER });
   const archive = await Archive.open(file).catch(() => {

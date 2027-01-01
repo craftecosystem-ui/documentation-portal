@@ -15,6 +15,8 @@ import { saveUrlToDevice } from "@/lib/saveToDevice";
 import { fetchTranscriptFile, saveBlob, TRANSCRIPT_ROUTES } from "@/lib/transcript/api";
 import type { DownloadFormat } from "@/lib/transcript/contract";
 
+import { Problem, TICK } from "./RecordingChips";
+
 const FILES = [
   { kind: "audio", label: "The recording itself" },
   { kind: "docx", label: "Transcript, Word (.docx)" },
@@ -46,15 +48,6 @@ function useSending() {
     }
   };
   return { busy, problem, run };
-}
-
-function Problem({ children }: { children: string | null }) {
-  if (!children) return null;
-  return (
-    <p role="alert" className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
-      {children}
-    </p>
-  );
 }
 
 const footer = ({ onClose, busy, disabled, label, onPress }: { onClose: () => void; busy: boolean; disabled: boolean; label: string; onPress: () => void }) => (
@@ -113,7 +106,7 @@ export function DownloadDialog({ recordings, onClose }: DialogProps) {
               <label className={`${ROW} cursor-pointer`}>
                 <input
                   type="checkbox"
-                  className="h-[18px] w-[18px] accent-purple-700"
+                  className={TICK}
                   checked={files.includes(file.kind)}
                   onChange={(event) => setFiles((current) => (event.target.checked ? [...current, file.kind] : current.filter((kind) => kind !== file.kind)))}
                 />
@@ -123,7 +116,9 @@ export function DownloadDialog({ recordings, onClose }: DialogProps) {
           </li>
         ))}
       </ul>
-      <Problem>{problem}</Problem>
+      <div className="mt-3 empty:hidden">
+        <Problem>{problem}</Problem>
+      </div>
     </FieldDialog>
   );
 }
@@ -174,7 +169,9 @@ export function LinkDialog({ recordings, onClose, onDone }: Changing) {
           <RecordEntryField type={type} value={id} onChange={setId} entries={entries} label="Record" />
         </div>
       )}
-      <Problem>{problem}</Problem>
+      <div className="mt-3 empty:hidden">
+        <Problem>{problem}</Problem>
+      </div>
     </FieldDialog>
   );
 }
@@ -182,6 +179,7 @@ export function LinkDialog({ recordings, onClose, onDone }: Changing) {
 export function ShareDialog({ recordings, onClose, onDone }: Changing) {
   const [people, setPeople] = useState<SelectOption[] | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
+  const [unread, setUnread] = useState(false);
   const { busy, problem, run } = useSending();
   useEffect(() => {
     let cancelled = false;
@@ -190,7 +188,7 @@ export function ShareDialog({ recordings, onClose, onDone }: Changing) {
         if (!cancelled) setPeople(rows.map((row) => ({ value: row.id, label: row.name || row.email || "Someone" })));
       })
       .catch(() => {
-        if (!cancelled) setPeople([]);
+        if (!cancelled) setUnread(true);
       });
     return () => {
       cancelled = true;
@@ -220,13 +218,15 @@ export function ShareDialog({ recordings, onClose, onDone }: Changing) {
           values={chosen}
           onChange={setChosen}
           options={(people ?? []).filter((person) => !have(person.value))}
-          placeholder={people ? "Choose people" : "Loading…"}
-          emptyLabel="Nobody else to choose"
+          placeholder={people ? "Choose people" : unread ? "The list of people didn't load." : "Loading…"}
+          emptyLabel={unread ? "The list of people didn't load. Close this and try again." : "Nobody else to choose"}
           ariaLabel="People to share with"
           searchable
         />
       </div>
-      <Problem>{problem}</Problem>
+      <div className="mt-3 empty:hidden">
+        <Problem>{problem}</Problem>
+      </div>
     </FieldDialog>
   );
 }

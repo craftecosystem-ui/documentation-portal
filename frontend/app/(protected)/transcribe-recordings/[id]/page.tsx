@@ -9,10 +9,11 @@ import { deleteConfirm, useConfirm } from "@/components/dialogs/ConfirmDialog";
 import { FieldDialog } from "@/components/dialogs/FieldDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { DownloadDialog, LinkDialog, ShareDialog } from "@/components/recordings/RecordingDialogs";
-import { RecordingChips } from "@/components/recordings/RecordingChips";
+import { Problem, RecordingChips } from "@/components/recordings/RecordingChips";
 import { rowAction } from "@/components/RowActions";
 import { LINK_TYPE_LABEL } from "@/components/forms/RecordEntryField";
 import { TranscriptViewer } from "@/components/transcript/TranscriptViewer";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { Toggle } from "@/components/ui/Toggle";
 import { bytes, formatDateTime } from "@/lib/format";
 import { isAdmin } from "@/lib/permissions";
@@ -87,7 +88,7 @@ export default function RecordingPage() {
       const lose = recording.shares.filter((share) => share.sharedBy?.id !== recording.uploader?.id).map((share) => share.name);
       const ok = await confirm({
         title: "Make this recording private?",
-        body: `Only ${recording.uploader?.name ?? "its uploader"}, the administrators${keep.length ? ` and ${keep.join(", ")}` : ""} will see it.`,
+        body: `Only ${[recording.uploader?.name ?? "its uploader", ...keep].join(", ")} and the administrators will see it.`,
         note: lose.length ? `${lose.join(", ")} will no longer see it: someone else shared it with them.` : undefined,
         confirmLabel: "Make private"
       });
@@ -131,11 +132,15 @@ export default function RecordingPage() {
           ) : undefined
         }
       />
-      {problem ? (
-        <p role="alert" className="mb-5 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
-          {problem}
-        </p>
-      ) : null}
+      <div className="mb-5 empty:hidden">
+        <Problem>{problem}</Problem>
+      </div>
+      {recording || problem ? null : (
+        <div className="grid gap-5" role="status" aria-label="Loading the recording">
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      )}
       {recording ? (
         <>
           {recording.mayChange || recording.private || recording.link || recording.shares.length ? <section className="panel mb-5 grid gap-4 p-4">

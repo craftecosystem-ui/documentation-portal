@@ -11,6 +11,7 @@ import { Pagination } from "@/components/Pagination";
 import { SearchInput } from "@/components/SearchInput";
 import { Badge } from "@/components/ui/Badge";
 import { Dropdown } from "@/components/ui/Dropdown";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
 import { rowState, speakersLine } from "@/lib/dataExplorer/preview";
 import type { SelectedItem } from "@/lib/dataExplorer/selection";
@@ -20,7 +21,7 @@ import { retryTranscript } from "@/lib/transcript/api";
 import type { PageResult } from "@/lib/types";
 
 import { DownloadDialog, LinkDialog, ShareDialog } from "./RecordingDialogs";
-import { RecordingChips } from "./RecordingChips";
+import { RecordingChips, TICK } from "./RecordingChips";
 
 const TABS: { value: Shown; label: string }[] = [
   { value: "mine", label: "My uploads" },
@@ -44,14 +45,15 @@ const POLL_MS = 15_000;
 const PICK_MAX = 50;
 const BAR_BUTTON = "min-h-10 rounded-full border border-white/25 px-3.5 text-[13px] hover:bg-white/10 max-sm:min-h-12 max-sm:flex-1 max-sm:rounded-md pointer-coarse:min-h-11";
 
-export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean; fresh?: number }) {
+export function RecordingsList({ shared = false, fresh = 0, onSelecting }: { shared?: boolean; fresh?: number; onSelecting?: (selecting: boolean) => void }) {
   const [show, setShow] = useState<Shown>(shared ? "shared" : "mine");
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
   const [state, setState] = useState("");
   const [page, setPage] = useState(1);
   const [data, setData] = useState<PageResult<Recording> | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ text: string; loading: boolean } | null>(null);
+  const [seen, setSeen] = useState(!shared);
   const [reload, setReload] = useState(0);
   const [picked, setPicked] = useState<ReadonlyMap<string, Recording>>(new Map());
   const confirm = useConfirm();
@@ -71,10 +73,13 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
       .then((found) => {
         if (cancelled) return;
         setData(found);
+        if (found.items.length) setSeen(true);
         setProblem(null);
       })
       .catch((error: unknown) => {
-        if (!cancelled) setProblem(error instanceof Error && error.message ? error.message : "The recordings didn't load.");
+        if (cancelled) return;
+        setSeen(true);
+        setProblem({ text: error instanceof Error && error.message ? error.message : "The recordings didn't load.", loading: true });
       });
     return () => {
       cancelled = true;
@@ -98,7 +103,7 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
       await work();
       setReload((count) => count + 1);
     } catch (error) {
-      setProblem(error instanceof Error && error.message ? error.message : "That didn't work. Try again.");
+      setProblem({ text: error instanceof Error && error.message ? error.message : "That didn't work. Try again.", loading: false });
     }
   }, []);
 
@@ -117,7 +122,9 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
     });
   const filtered = Boolean(q || state);
   const again = (show === "mine" || show === "all") && rows.some((row) => row.state === "failed" && row.recording.mayChange) ? show : null;
-  if (shared && !filtered && !rows.length) return null;
+  const selecting = chosen.length > 0;
+  useEffect(() => onSelecting?.(selecting), [onSelecting, selecting]);
+  if (!seen) return null;
 
   return (
     <>
@@ -158,10 +165,12 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
         </div>
         {problem ? (
           <p role="alert" className="mx-4 mt-4 flex flex-wrap items-center gap-2 rounded-md bg-error-100 px-4 py-2 text-sm text-red-900">
-            <span className="flex-1">{problem}</span>
-            <button type="button" className={ROW_BUTTON} onClick={() => setReload((count) => count + 1)}>
-              Try now
-            </button>
+            <span className="flex-1">{problem.text}</span>
+            {problem.loading ? (
+              <button type="button" className={ROW_BUTTON} onClick={() => setReload((count) => count + 1)}>
+                Try now
+              </button>
+            ) : null}
           </p>
         ) : null}
         {picked.size >= PICK_MAX ? (
@@ -175,6 +184,13 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
           </div>
         ) : (
           <ul aria-busy={!data || undefined}>
+            {data || problem
+              ? null
+              : [0, 1, 2].map((row) => (
+                  <li key={row} className="border-b border-line-200 px-[18px] py-3.5 last:border-b-0">
+                    <Skeleton className="h-11 w-full" />
+                  </li>
+                ))}
             {rows.map((row) => {
               const { recording } = row;
               return (
@@ -184,18 +200,20 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
                   title={<span className="whitespace-normal [overflow-wrap:anywhere]">{recording.title}</span>}
                   tick={
                     show === "bin" ? null : (
-                      <input
-                        type="checkbox"
-                        className="h-[18px] w-[18px] accent-purple-700"
-                        aria-label={`Select ${recording.title}`}
-                        checked={picked.has(recording.id)}
-                        disabled={picked.size >= PICK_MAX && !picked.has(recording.id)}
-                        onChange={(event) => tick(recording, event.target.checked)}
-                      />
+                      <label className="-m-[13px] grid h-11 w-11 place-items-center">
+                        <input
+                          type="checkbox"
+                          className={TICK}
+                          aria-label={`Select ${recording.title}`}
+                          checked={picked.has(recording.id)}
+                          disabled={picked.size >= PICK_MAX && !picked.has(recording.id)}
+                          onChange={(event) => tick(recording, event.target.checked)}
+                        />
+                      </label>
                     )
                   }
                   line={
-                    <>
+                    <span className="block whitespace-normal [overflow-wrap:anywhere]">
                       {recording.foundIn ? (
                         <span className="block">
                           <Snippet text={recording.foundIn.text} needle={q} />
@@ -203,14 +221,15 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
                         </span>
                       ) : null}
                       {recording.named ? <span className="block truncate">{recording.originalFilename}</span> : null}
-                      <span className="block truncate">
-                        {[show === "mine" ? null : recording.uploader?.name, formatDateTime(recording.removedAt ?? recording.createdAt), recording.daysLeft === null ? row.state === "ready" ? speakersLine(row.summary?.speakerCount ?? 0) : transcriptLine(row) : `${countNoun(recording.daysLeft, "day")} left`].filter(Boolean).join(" · ")}
+                      <span className="block">
+                        {[show === "mine" ? null : recording.uploader?.name, formatDateTime(recording.removedAt ?? recording.createdAt), recording.daysLeft !== null ? `${countNoun(recording.daysLeft, "day")} left` : row.state === "ready" ? speakersLine(row.summary?.speakerCount ?? 0) : null].filter(Boolean).join(" · ")}
                       </span>
+                      {row.state && row.state !== "ready" ? <span className="block">{transcriptLine(row)}</span> : null}
                       <span className="mt-1 flex flex-wrap gap-1.5 empty:hidden">
                         {recording.language ? <Badge>{recording.language.detected ? `${recording.language.label}, detected` : recording.language.label}</Badge> : null}
                         <RecordingChips recording={recording} />
                       </span>
-                    </>
+                    </span>
                   }
                 >
                   {show === "bin" ? (
@@ -242,7 +261,7 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
         {data ? <Pagination page={data.page} pages={data.pages} total={data.total} noun="recording" onPage={setPage} /> : null}
       </section>
       {chosen.length ? <div className="h-24 sm:hidden" aria-hidden /> : null}
-      <SelectionBar selection={selection} sized={null} onClear={() => setPicked(new Map())} onDownload={() => setDialog("download")}>
+      <SelectionBar hint="tap boxes" selection={selection} sized={null} onClear={() => setPicked(new Map())} onDownload={() => setDialog("download")}>
         {!shared && chosen.every((row) => row.mayChange || !row.private) ? (
           <button type="button" className={BAR_BUTTON} onClick={() => setDialog("share")}>
             Share
@@ -250,7 +269,7 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
         ) : null}
         {chosen.every((row) => row.mayChange && !row.link) ? (
           <button type="button" className={BAR_BUTTON} onClick={() => setDialog("link")}>
-            Link to a record
+            Link
           </button>
         ) : null}
       </SelectionBar>

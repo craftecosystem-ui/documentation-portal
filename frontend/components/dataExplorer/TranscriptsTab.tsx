@@ -50,7 +50,7 @@ export const ROW_BUTTON =
 
 const ROW_GRID = "grid-cols-[44px_minmax(0,1fr)_140px_160px_220px] gap-3.5";
 const ROW_GRID_MD = "md:grid-cols-[44px_minmax(0,1fr)_140px_160px_220px]";
-const TICK_GRID_MD = "md:grid-cols-[18px_44px_minmax(0,1fr)_90px_160px_auto]";
+const TICK_GRID_MD = "md:grid-cols-[18px_44px_minmax(0,1fr)_90px_160px_170px]";
 
 const PILL = "inline-flex min-h-6 items-center rounded-full px-2 text-[11px] font-semibold";
 

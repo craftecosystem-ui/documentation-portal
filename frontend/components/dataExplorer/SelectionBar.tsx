@@ -43,6 +43,7 @@ export function SelectionBar({
   onSelectAll,
   total = null,
   shareUrl = null,
+  hint = "long-press or tap boxes",
   children = null
 }: {
   selection: Selection;
@@ -53,6 +54,7 @@ export function SelectionBar({
   onSelectAll?: (() => void) | null;
   total?: number | null;
   shareUrl?: string | null;
+  hint?: string;
   children?: ReactNode;
 }) {
   const [shared, setShared] = useState(false);
@@ -81,7 +83,7 @@ export function SelectionBar({
         </button>
         <div className="min-w-0 flex-1">
           <p className="text-[17px] leading-6 font-bold text-ink-900">{selection.size.toLocaleString("en-IN")} selected</p>
-          <p className="truncate text-xs text-ink-500">{[size, "long-press or tap boxes"].filter(Boolean).join(" · ")}</p>
+          <p className="truncate text-xs text-ink-500">{[size, hint].filter(Boolean).join(" · ")}</p>
         </div>
         {onSelectAll ? (
           <button type="button" className="min-h-10 shrink-0 rounded-[10px] px-3 text-[13px] font-semibold text-purple-700 dark:text-purple-300" onClick={onSelectAll}>

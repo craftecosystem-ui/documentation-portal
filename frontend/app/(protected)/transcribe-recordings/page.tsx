@@ -11,6 +11,7 @@ import { UploadsProvider } from "@/lib/uploads";
 
 export default function TranscribeRecordingsPage() {
   const [fresh, setFresh] = useState(0);
+  const [selecting, setSelecting] = useState(false);
   const saved = useCallback(() => setFresh((count) => count + 1), []);
   return (
     <UploadsProvider>
@@ -19,9 +20,9 @@ export default function TranscribeRecordingsPage() {
         description="For recordings that belong to no record. They appear nowhere else until you link them to one."
         icon={<AudioLines className="h-5 w-5" aria-hidden />}
       />
-      <AddRecordings onSaved={saved} />
-      <RecordingsList fresh={fresh} />
-      <UploadTray />
+      <AddRecordings onSaved={saved} selecting={selecting} />
+      <RecordingsList fresh={fresh} onSelecting={setSelecting} />
+      {selecting ? null : <UploadTray />}
     </UploadsProvider>
   );
 }
