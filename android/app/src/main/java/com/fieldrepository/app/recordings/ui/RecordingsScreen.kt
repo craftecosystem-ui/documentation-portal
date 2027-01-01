@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,7 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -411,9 +415,23 @@ fun SharedRecordings(links: RecordingLinks, onOpen: (String) -> Unit, onMessage:
     var seen by rememberSaveable { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<OpenDialog?>(null) }
     LaunchedEffect(rows.isNotEmpty()) { if (rows.isNotEmpty()) seen = true }
+    val heading = remember { BringIntoViewRequester() }
+    val room = with(LocalDensity.current) { 96.dp.toPx() }
+    LaunchedEffect(page) {
+        if (!state.turned || page?.page != state.page) return@LaunchedEffect
+        withFrameNanos { }
+        heading.bringIntoView(Rect(0f, -room, 1f, room))
+        state.turned = false
+    }
     if (!seen && rows.isEmpty()) return
     Column(modifier.fillMaxWidth().testTag("recordings.shared"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Recordings shared with you", display = true, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+        Text(
+            "Recordings shared with you",
+            display = true,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.bringIntoViewRequester(heading),
+        )
         ListFilters(state, onMessage)
         if (picked.isNotEmpty()) {
             SelectionBar(

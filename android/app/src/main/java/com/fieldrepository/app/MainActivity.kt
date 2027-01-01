@@ -1396,6 +1396,7 @@ private fun RepositoryApp(
                 LocalBannerClearance provides bannerReserve
             ) { HomeScreen(
                 repository = repository,
+                waitingToSend = pendingUploads,
                 user = user!!,
                 preferences = preferences,
                 onPreferencesChanged = onPreferencesChanged,
@@ -1624,7 +1625,8 @@ private fun HomeScreen(
     user: UserDto,
     preferences: AppPreferences,
     onPreferencesChanged: (AppPreferences) -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    waitingToSend: Int = 0,
 ) {
     val scope = rememberCoroutineScope()
     var stats by remember { mutableStateOf<DashboardStats?>(null) }
@@ -1829,6 +1831,13 @@ private fun HomeScreen(
 
     fun refreshLookups() {
         scope.launch { loadLookups() }
+    }
+
+    var waitingBefore by remember { mutableIntStateOf(waitingToSend) }
+    LaunchedEffect(waitingToSend) {
+        val sent = waitingToSend < waitingBefore
+        waitingBefore = waitingToSend
+        if (sent) refreshLookups()
     }
 
     LaunchedEffect(Unit) {

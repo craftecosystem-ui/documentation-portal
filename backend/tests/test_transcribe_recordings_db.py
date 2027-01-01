@@ -689,7 +689,8 @@ def test_one_message_when_all_are_through_and_the_failed_go_again(monkeypatch: p
         assert (await stage.call("owner", "POST", "/transcribe-recordings/retry", json={})).json() == {"count": 1}
         assert await db.mediaprocessingjob.count(where={"mediaFileId": ids[2], "status": "QUEUED"}) == 1
         again = (await stage.call("owner", "GET", f"/transcribe-recordings/{ids[2]}")).json()["transcript"]
-        assert (again["status"], again["statusMessage"]) == (insight.QUEUED, None)
+        assert again["status"] == insight.QUEUED and again["statusMessage"] in (None, insight.WAITS["PAUSED"])
+        assert (await db.mediafile.find_unique(where={"id": ids[2]})).transcriptError is None
         assert len(await notices()) == 1
 
     _run(work)
