@@ -260,6 +260,11 @@ function useEdgeTab(
   );
 }
 
+function movedElsewhere(before: Element | null): boolean {
+  const now = document.activeElement;
+  return now !== before && now != null && now.matches("input, textarea, select, button, a[href], [contenteditable='true']");
+}
+
 function useFilterBoxFocus(triggerRef: React.RefObject<HTMLButtonElement | null>) {
   return useCallback(
     (node: HTMLInputElement | null) => {
@@ -350,8 +355,10 @@ export function SearchableSelect({
 
   const closeAndMoveOn = useCallback(
     (advance: boolean) => {
+      const before = document.activeElement;
       close();
       requestAnimationFrame(() => {
+        if (movedElsewhere(before)) return;
         if (advance && focusNextField(wrapperRef.current)) return;
         triggerRef.current?.focus({ preventScroll: true });
       });
@@ -623,8 +630,10 @@ export function SearchableMultiSelect({
 
   const closeAndMoveOn = useCallback(
     (advance: boolean) => {
+      const before = document.activeElement;
       close();
       requestAnimationFrame(() => {
+        if (movedElsewhere(before)) return;
         if (advance && focusNextField(wrapperRef.current)) return;
         triggerRef.current?.focus({ preventScroll: true });
       });

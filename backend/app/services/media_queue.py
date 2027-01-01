@@ -172,6 +172,7 @@ async def enqueue_media_processing_jobs(
     media_id = str(_value(media, "id"))
     target_data = _target_data(media)
     created_jobs: list[Any] = []
+    queued: dict[str, Any] = {"transcriptStatus": QUEUED}
     for request in sorted(requests):
         existing = await db.mediaprocessingjob.find_first(
             where={"mediaFileId": media_id, "jobType": request, "status": {"in": [QUEUED, PROCESSING]}}
@@ -199,9 +200,11 @@ async def enqueue_media_processing_jobs(
                 created_jobs.append(raced)
             continue
         created_jobs.append(job)
+        if request == TRANSCRIPTION:
+            queued["transcriptError"] = None
 
     if TRANSCRIPTION in requests:
-        await db.mediafile.update(where={"id": media_id}, data={"transcriptStatus": QUEUED})
+        await db.mediafile.update(where={"id": media_id}, data=queued)
 
     if MEASUREMENT in requests:
         await _mark_measurement_queued(media_id, target_data)
