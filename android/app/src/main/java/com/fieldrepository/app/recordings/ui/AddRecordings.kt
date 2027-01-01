@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fieldrepository.app.data.countNoun
 import com.fieldrepository.app.explorer.data.ExplorerBytes
 import com.fieldrepository.app.recordings.data.RecordingTray
@@ -78,6 +79,7 @@ internal fun startLabel(rows: List<TrayRow>): String {
 @Composable
 internal fun AddRecordingsCard(rows: List<TrayRow>, opening: Boolean, problem: String?, onSaved: () -> Unit) {
     val context = LocalContext.current
+    val soundsSent by RecordingTray.soundsSent.collectAsStateWithLifecycle()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         RecordingTray.add(context, uris)
     }
@@ -109,6 +111,7 @@ internal fun AddRecordingsCard(rows: List<TrayRow>, opening: Boolean, problem: S
         )
         problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
         OutboxUploadCard(onSaved = onSaved)
+        soundsSent?.let { Text(it, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("recordings.sounds")) }
     }
 }
 

@@ -99,7 +99,13 @@ object TrayRules {
         return TrayRow(UUID.randomUUID().toString(), name, size, type, refused = refused, ticked = refused == null, language = language)
     }
 
-    fun returned(rows: List<TrayRow>, kept: (String) -> Boolean): List<TrayRow> = rows.map { row ->
+    private val SAID_ONCE = setOf(
+        NESTED, NO_SOUND, EMPTY, EMPTY_ARCHIVE, ArchiveRules.LOCKED, ArchiveRules.DAMAGED, ArchiveRules.TOO_LARGE, ArchiveRules.TOO_MANY,
+    )
+
+    fun soundSent(name: String) = "${name.substringBeforeLast('.')}: only its sound is sent. Keep the video."
+
+    fun returned(rows: List<TrayRow>, kept: (String) -> Boolean): List<TrayRow> = rows.filterNot { it.refused in SAID_ONCE }.map { row ->
         when {
             row.refused != null -> row
             row.path == null || row.soundOnly || !kept(row.path) -> row.copy(refused = CUT_OFF, ticked = false, path = null)
@@ -123,6 +129,7 @@ object RecordingTray {
     private val state = MutableStateFlow<List<TrayRow>>(emptyList())
     private val busy = MutableStateFlow(0)
     private val said = MutableStateFlow<String?>(null)
+    private val sounds = MutableStateFlow<String?>(null)
 
     @Volatile
     private var owner: String? = null
@@ -130,6 +137,7 @@ object RecordingTray {
     val rows: StateFlow<List<TrayRow>> = state.asStateFlow()
     val opening: StateFlow<Int> = busy.asStateFlow()
     val problem: StateFlow<String?> = said.asStateFlow()
+    val soundsSent: StateFlow<String?> = sounds.asStateFlow()
 
     private fun folder(context: Context, user: String) = File(context.filesDir, "recordings/$user").apply { mkdirs() }
 
@@ -147,6 +155,7 @@ object RecordingTray {
                 state.value = rows
             }
             said.value = null
+            sounds.value = null
             val named = rows.mapNotNull { it.path }.toSet()
             folder(app, user).listFiles()?.forEach { if (it.isFile && it.name != "tray.json" && it.absolutePath !in named) it.delete() }
         }
@@ -199,6 +208,7 @@ object RecordingTray {
                 return@launch
             }
             said.value = null
+            sounds.value = null
             val plain = mutableListOf<Pair<String, Uri>>()
             val archives = mutableListOf<Pair<List<TrayRow>, ArchiveSource>>()
             try {
@@ -377,7 +387,10 @@ object RecordingTray {
                     for (key in keys) {
                         val row = present(user, key)?.takeIf { it.chosen && it.ready } ?: continue
                         attempt { queue(app, row) }
-                            .onSuccess { change(app, user) { rows -> rows.filterNot { it.key == key } } }
+                            .onSuccess {
+                                if (row.soundTaken) sounds.update { TrayRules.lines(it, TrayRules.soundSent(row.name)) }
+                                change(app, user) { rows -> rows.filterNot { it.key == key } }
+                            }
                             .onFailure { say("${row.name}: ${reasonOf(it)}") }
                     }
                 }

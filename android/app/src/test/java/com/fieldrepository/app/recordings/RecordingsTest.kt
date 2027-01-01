@@ -101,6 +101,7 @@ class RecordingsTest {
         assertFalse(row.soundOnly)
         assertTrue(row.ready)
         assertEquals("Larger than 1 GB: only its sound is taken. Keep the video.", trayLine(row))
+        assertEquals("visit: only its sound is sent. Keep the video.", TrayRules.soundSent(row.name))
     }
 
     @Test fun `the type comes from the phone, else from the ending`() {
@@ -130,11 +131,14 @@ class RecordingsTest {
 
     @Test fun `a file cut off while it was kept is named on return`() {
         val rows = TrayRules.returned(listOf(line("half.m4a"), kept("whole.m4a", "a"), line("list.pdf")), kept = { true })
-        assertEquals(listOf(TrayRules.CUT_OFF, null, TrayRules.NO_SOUND), rows.map { it.refused })
+        assertEquals(listOf(TrayRules.CUT_OFF, null), rows.map { it.refused })
         assertTrue(rows[1].ready)
         assertEquals(TrayRules.CUT_OFF, TrayRules.returned(listOf(kept("gone.m4a", "a")), kept = { false }).single().refused)
         val film = line("film.mp4", size = gigabyte + 1).copy(path = "/tray/film.mp4", sha256 = "f")
         assertEquals(TrayRules.CUT_OFF, TrayRules.returned(listOf(film), kept = { true }).single().refused)
+        val locked = line("one.m4a").copy(refused = ArchiveRules.LOCKED)
+        val unopened = line("two.m4a").copy(refused = TrayRules.NOT_OPENED)
+        assertEquals(listOf(unopened), TrayRules.returned(listOf(locked, unopened), kept = { true }))
     }
 
     @Test fun `fifty are the most that go at once`() {
@@ -156,6 +160,8 @@ class RecordingsTest {
         assertEquals(listOf(RecordingFile.AUDIO), RecordingsText.filesFor(listOf(recording(), recording("r2"))))
         assertEquals(listOf(RecordingFile.AUDIO), RecordingsText.filesFor(listOf(recording(), row("QUEUED"))))
         assertEquals(RecordingFile.entries, RecordingsText.filesFor(listOf(recording("r2"), row("READY"))))
+        assertEquals(RecordingFile.entries, RecordingsText.filesFor(listOf(recording("r2"), row("TRANSLATING"))))
+        assertEquals(listOf(RecordingFile.AUDIO), RecordingsText.filesFor(listOf(row("TRANSLATING"))))
     }
 
     @Test fun `a recording already linked is not linked again`() {

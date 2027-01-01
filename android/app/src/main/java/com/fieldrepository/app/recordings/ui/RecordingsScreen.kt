@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +35,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -78,7 +80,13 @@ internal class RecordingsListState(start: RecordingsShown) {
     var refusal by mutableStateOf<String?>(null)
     var reload by mutableIntStateOf(0)
     var picked by mutableStateOf<Map<String, Recording>>(emptyMap())
+    var turned by mutableStateOf(false)
     val filtered: Boolean get() = typed.isNotBlank() || status.isNotEmpty()
+
+    fun turn(to: Int) {
+        page = to
+        turned = true
+    }
 
     fun show(next: RecordingsShown) {
         if (next == shown) return
@@ -286,9 +294,9 @@ private fun PickedDialog(dialog: OpenDialog?, state: RecordingsListState, links:
 private fun PageRow(state: RecordingsListState) {
     val page = state.found?.takeIf { it.pages > 1 } ?: return
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton(enabled = page.page > 1, onClick = { state.page = page.page - 1 }) { Text("Previous") }
+        TextButton(enabled = page.page > 1, onClick = { state.turn(page.page - 1) }) { Text("Previous") }
         Text("Page ${page.page} of ${page.pages}", color = MaterialTheme.field.muted, style = MaterialTheme.typography.bodySmall)
-        TextButton(enabled = page.page < page.pages, onClick = { state.page = page.page + 1 }) { Text("Next") }
+        TextButton(enabled = page.page < page.pages, onClick = { state.turn(page.page + 1) }) { Text("Next") }
     }
 }
 
@@ -306,6 +314,13 @@ internal fun RecordingsScreen(user: UserDto, list: RecordingsListState, links: R
     val right = user.mayTranscribeRecordings
     val picked = list.picked.values.toList()
     LaunchedEffect(user.id) { RecordingTray.open(context) }
+    val place = rememberLazyListState()
+    LaunchedEffect(list.found) {
+        val found = list.found?.takeIf { list.turned && it.page == list.page } ?: return@LaunchedEffect
+        withFrameNanos { }
+        place.scrollToItem((place.layoutInfo.totalItemsCount - found.items.size - 2).coerceAtLeast(0))
+        list.turned = false
+    }
 
     Scaffold(
         topBar = {
@@ -335,6 +350,7 @@ internal fun RecordingsScreen(user: UserDto, list: RecordingsListState, links: R
         },
     ) { padding ->
         LazyColumn(
+            state = place,
             modifier = Modifier.fillMaxSize().padding(padding).testTag("recordings.page"),
             contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

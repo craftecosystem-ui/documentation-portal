@@ -2150,6 +2150,7 @@ private fun HomeScreen(
             }
             CompositionLocalProvider(
                 com.fieldrepository.app.ui.LocalAppNotice provides { showMessage(it, AppMessageTone.SUCCESS) },
+                com.fieldrepository.app.ui.LocalFieldFilled provides { appMessage.fieldFilled() },
                 LocalScreenMemory provides screenMemory,
                 LocalLayoutDirection provides LayoutDirection.Ltr,
                 LocalUnsavedGuard provides unsavedGuard,
@@ -2292,6 +2293,8 @@ private fun HomeScreen(
         val pageImeOpen by rememberIslandImeVisible()
         val clearance = LocalIslandClearance.current
         val pageReserve = pageBottomReserve(islandReserve, bannerReserve)
+        val messageReserve = with(LocalDensity.current) { appMessage.heightPx.toDp() }
+        com.fieldrepository.app.ui.KeepEndAboveMessage(appMessage, pageScroll)
         SideEffect { clearance?.value = islandReserve }
         DisposableEffect(clearance) { onDispose { clearance?.value = 0.dp } }
         val showBack = screen !is Screen.Dashboard
@@ -2326,7 +2329,7 @@ private fun HomeScreen(
                 state = pageList,
                 connection = quickReturn.connection,
                 topPadding = pageTop,
-                bottomPadding = pageReserve,
+                bottomPadding = pageReserve + messageReserve,
                 header = pageHeader
             )
             when (val s = screen) {
@@ -2357,7 +2360,7 @@ private fun HomeScreen(
                 .nestedScroll(quickReturn.connection)
                 .then(if (questionnaireViewport) Modifier else Modifier.verticalScroll(pageScroll))
                 .padding(top = pageTop)
-                .padding(bottom = pageReserve),
+                .padding(bottom = pageReserve + messageReserve),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
 
@@ -6236,6 +6239,8 @@ internal fun ArtisanForm(
     var duplicateShown by remember(editing) { mutableStateOf<List<DuplicateCandidateDto>?>(null) }
     var duplicateAcked by remember(editing) { mutableStateOf<Set<String>>(emptySet()) }
     var pehchanError by remember { mutableStateOf<String?>(null) }
+    val fieldFilled = com.fieldrepository.app.ui.LocalFieldFilled.current
+    LaunchedEffect(aadhaar, pehchanNumber) { fieldFilled() }
     var dateOfBirthError by remember { mutableStateOf<String?>(null) }
     var craftStartDateError by remember { mutableStateOf<String?>(null) }
     var aadhaarDuplicate by remember(editing) { mutableStateOf<String?>(null) }

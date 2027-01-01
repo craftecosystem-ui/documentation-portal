@@ -43,6 +43,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -226,6 +227,8 @@ fun rememberFormDraft(
 fun FormDraftAutosave(draft: FormDraft, dirty: Boolean, label: String, debounceMillis: Long = 700) {
     val context = LocalContext.current.applicationContext
     val dirtyNow by rememberUpdatedState(dirty)
+    val fieldFilled = LocalFieldFilled.current
+    LaunchedEffect(draft) { snapshotFlow { draft.snapshot() }.drop(1).collect { fieldFilled() } }
     SideEffect {
         draft.dirty = dirty
         draft.label = label
