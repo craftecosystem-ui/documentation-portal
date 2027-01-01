@@ -44,8 +44,8 @@ aae68d09889ef52c16aeae78bdcdc177648a1a7d939560b5c44d850d829f362e  android/app/sr
 dde76dc7f7d1254b6037273cf8f69054da01b5c0e2e4ea1790dc3f9141cdf1e9  android/app/src/main/java/<pkg>/recordings/ui/AddRecordings.kt
 4f00271b63944b78055548281afa543bbb402461e6afecd179a2b33a62405924  android/app/src/main/java/<pkg>/recordings/ui/RecordingDialogs.kt
 3cac65ba28085feca15bfc9d7af0ee79f4b49328f11fd9e9a74e4c9bb6205cd1  android/app/src/main/java/<pkg>/recordings/ui/RecordingRow.kt
-3ac8b0530dfbe53f1d1d948ef901577cddf8e88d45e4985d082b4f8ed87d7250  android/app/src/main/java/<pkg>/recordings/ui/RecordingScreen.kt
-926d2825acb289255ca8c3bed6b435d1e464a96dee8541f4b55f21ffbab6d317  android/app/src/main/java/<pkg>/recordings/ui/RecordingsScreen.kt
+870448b55ff97b2f8666da56b1bcf1e461168e40bae9adf489ac9173b21fe12f  android/app/src/main/java/<pkg>/recordings/ui/RecordingScreen.kt
+af36da1c81d9c42e5034d942ba214198e207b5895070403d2d5a0a8c1e203557  android/app/src/main/java/<pkg>/recordings/ui/RecordingsScreen.kt
 efefd9ba4d967c8f1dce03c88ef00637df777484dc9c0419eaf55cd0b7694226  android/app/src/main/java/<pkg>/ui/AppMenuDrawer.kt
 0d163f13bd24def4d42cef6019fa4f7884c5ad0ddcefa9f8a836960446956e6d  android/app/src/main/java/<pkg>/ui/AppMessage.kt
 71407ac04eb2830c11abec95e719ac07f03d2aae363d746e61a070bb9e597cbf  android/app/src/main/java/<pkg>/ui/BannerClearance.kt
@@ -68,7 +68,7 @@ ed561d051cc5ae3858d89f5fd0575701bb88fed44d75a58fe499db9b0926063e  android/app/sr
 30165c9bba1160bab47e101c76db892b36b099e098b2ad0bf340c54f6c4a7fdc  android/app/src/main/java/<pkg>/ui/MapZoom.kt
 993ad1398c9ab8d81b6218a2a5117f07bc6c442d43f46b907041edea805db0e6  android/app/src/main/java/<pkg>/ui/NotificationsScreen.kt
 6f2be776abf90dd1626c0117fa711dc717e6b546993f0465949e4f68f4b68924  android/app/src/main/java/<pkg>/ui/OidcProviderMarks.kt
-85044827c96f40b1b7f460885f64dd5d33ff991c4a5232d1e29962f28364c08e  android/app/src/main/java/<pkg>/ui/OutboxUploadCard.kt
+851029b117f4ea13404b5da8e87cecfc54a77f77236b1567aa34537efc899723  android/app/src/main/java/<pkg>/ui/OutboxUploadCard.kt
 03da4e12add393a1b40df3456cf7feeee79bac724ea9cc430b94a1631a00ba58  android/app/src/main/java/<pkg>/ui/PasswordReveal.kt
 6409cacbc5fde48c792b3569bb5c868de82fb57fd4a593a9e545ffc1f60c0861  android/app/src/main/java/<pkg>/ui/PermissionGate.kt
 e34d6ce1e716d94072acc67554b74a1d340aeac47948fc8461a93fe40afc42fc  android/app/src/main/java/<pkg>/ui/PlaceSearchBox.kt

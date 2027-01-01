@@ -36,6 +36,7 @@ import com.fieldrepository.app.data.UserDto
 import com.fieldrepository.app.data.attempt
 import com.fieldrepository.app.data.userMessage
 import com.fieldrepository.app.explorer.data.ExplorerBytes
+import com.fieldrepository.app.explorer.data.ExplorerDownloads
 import com.fieldrepository.app.recordings.data.DownloadNote
 import com.fieldrepository.app.recordings.data.Recording
 import com.fieldrepository.app.recordings.data.RecordingChange
@@ -49,6 +50,9 @@ import com.fieldrepository.app.ui.LoadFailedCard
 import com.fieldrepository.app.ui.Text
 import com.fieldrepository.app.ui.field
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private enum class RecordingAsk { DOWNLOAD, SHARE, LINK, RENAME, PRIVATE, DELETE }
@@ -73,6 +77,9 @@ fun RecordingScreen(
     var busy by remember { mutableStateOf(false) }
     var loads by remember { mutableIntStateOf(0) }
     val waits = recording?.let(::waitsForTranscript) == true
+    LaunchedEffect(id) {
+        ExplorerDownloads.store(context).jobs.map { jobs -> jobs.count { it.active } }.distinctUntilChanged().drop(1).collect { loads++ }
+    }
     LaunchedEffect(id, loads) {
         attempt { api.one(id) }
             .onSuccess {

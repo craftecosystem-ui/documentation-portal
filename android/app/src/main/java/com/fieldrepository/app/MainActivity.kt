@@ -146,7 +146,7 @@ import androidx.compose.material3.OutlinedButton
 import com.fieldrepository.app.ui.FieldCheckbox
 import androidx.compose.material3.OutlinedTextField
 import com.fieldrepository.app.ui.rememberSyncedTextFieldState
-import com.fieldrepository.app.ui.rememberUploadStart
+import com.fieldrepository.app.ui.uploadStarter
 import com.fieldrepository.app.ui.trace.TracePanel
 import com.fieldrepository.app.ui.ActionRow
 import com.fieldrepository.app.ui.ReviewFeedbackCopy
@@ -5944,7 +5944,7 @@ private fun CraftForm(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val startUploads = rememberUploadStart()
+    val startUploads = uploadStarter()
     val draft = rememberFormDraft(repository, "craft", editing?.id)
     val media = rememberMediaCaptureState()
     val isEdit = editing != null
@@ -6133,7 +6133,7 @@ internal fun ArtisanForm(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val startUploads = rememberUploadStart()
+    val startUploads = uploadStarter()
     val draft = rememberFormDraft(repository, "artisan", editing?.id, prefill.draftParentId(), prefill.draftParentLabel())
     val media = rememberMediaCaptureState()
     val isEdit = editing != null
@@ -6703,7 +6703,7 @@ private fun WorkshopForm(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val startUploads = rememberUploadStart()
+    val startUploads = uploadStarter()
     val draft = rememberFormDraft(repository, "workshop", editing?.id, prefill.draftParentId(), prefill.draftParentLabel())
     var refusal by remember(editing) { mutableStateOf<String?>(null) }
     val media = rememberMediaCaptureState()
@@ -6912,7 +6912,7 @@ private fun ProductForm(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val startUploads = rememberUploadStart()
+    val startUploads = uploadStarter()
     val draft = rememberFormDraft(repository, "product", editing?.id, prefill.draftParentId(), prefill.draftParentLabel())
     val media = rememberMediaCaptureState()
     val isEdit = editing != null
@@ -7353,7 +7353,7 @@ private fun ToolForm(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val startUploads = rememberUploadStart()
+    val startUploads = uploadStarter()
     val draft = rememberFormDraft(repository, "tool", editing?.id, prefill.draftParentId(), prefill.draftParentLabel())
     val media = rememberMediaCaptureState()
     val stages = rememberMediaCaptureState()
@@ -8050,7 +8050,7 @@ private fun ProcessForm(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val startUploads = rememberUploadStart()
+    val startUploads = uploadStarter()
     val draft = rememberFormDraft(repository, "process", editing?.id)
     val isEdit = editing != null
     val access = editing?.editAccess
@@ -11684,7 +11684,7 @@ private fun AndroidMediaForm(
     val statedPlace = remember { StatedPlaceState() }
     statedPlace.draftInto(draft, "location") { location }
     var uploading by remember { mutableStateOf(false) }
-    val startUploads = rememberUploadStart()
+    val startUploads = uploadStarter()
     var recording by remember { mutableStateOf(false) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordingFile by remember { mutableStateOf<File?>(null) }
@@ -12266,7 +12266,7 @@ private fun QuestionnaireForm(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val startUploads = rememberUploadStart()
+    val startUploads = uploadStarter()
     val draft = rememberFormDraft(repository, "questionnaire", editing?.id, prefill.draftParentId(), prefill.draftParentLabel())
     val isEdit = editing != null
     var syncing by remember { mutableStateOf(false) }

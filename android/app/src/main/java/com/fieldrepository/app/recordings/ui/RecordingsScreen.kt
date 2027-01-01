@@ -56,7 +56,7 @@ import com.fieldrepository.app.ui.SearchableSelectField
 import com.fieldrepository.app.ui.SelectOption
 import com.fieldrepository.app.ui.Text
 import com.fieldrepository.app.ui.field
-import com.fieldrepository.app.ui.rememberUploadStart
+import com.fieldrepository.app.ui.uploadStarter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -191,7 +191,7 @@ fun RecordingsScreen(user: UserDto, links: RecordingLinks, onBack: () -> Unit, o
     val tray by RecordingTray.rows.collectAsStateWithLifecycle()
     val opening by RecordingTray.opening.collectAsStateWithLifecycle()
     val trayProblem by RecordingTray.problem.collectAsStateWithLifecycle()
-    val beginUploads = rememberUploadStart()
+    val beginUploads = uploadStarter()
     var consent by rememberSaveable { mutableStateOf(true) }
     var dialog by remember { mutableStateOf<OpenDialog?>(null) }
     val list = rememberRecordingsList(RecordingsShown.MINE)

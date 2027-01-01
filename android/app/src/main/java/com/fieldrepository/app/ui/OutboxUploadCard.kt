@@ -39,7 +39,7 @@ const val ADDRESS_NEEDS_POINT =
     "The address needs a map point. Use the location, a pin or coordinates, or clear the address fields."
 
 @Composable
-fun rememberUploadStart(): () -> Unit {
+fun uploadStarter(): () -> Unit {
     val context = LocalContext.current
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     return {
