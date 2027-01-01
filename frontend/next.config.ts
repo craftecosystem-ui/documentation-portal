@@ -99,11 +99,7 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Content-Type", value: "application/json" }]
       },
       {
-        source: "/ort/:path*",
-        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
-      },
-      {
-        source: "/libarchive/:path*",
+        source: "/:runtime(ort|libarchive)/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
       },
       {
@@ -124,12 +120,10 @@ const nextConfig: NextConfig = {
   }
 };
 
-function copyOrtRuntime(): void {
-  copyRuntime("onnxruntime-web", "ort", ORT_RUNTIME_FILES);
-}
-
 export default function config(phase: string): NextConfig {
-  if (phase === PHASE_PRODUCTION_BUILD || phase === PHASE_DEVELOPMENT_SERVER) copyOrtRuntime();
-  if (phase === PHASE_PRODUCTION_BUILD || phase === PHASE_DEVELOPMENT_SERVER) copyRuntime("libarchive.js", "libarchive", ARCHIVE_RUNTIME_FILES);
+  if (phase === PHASE_PRODUCTION_BUILD || phase === PHASE_DEVELOPMENT_SERVER) {
+    copyRuntime("onnxruntime-web", "ort", ORT_RUNTIME_FILES);
+    copyRuntime("libarchive.js", "libarchive", ARCHIVE_RUNTIME_FILES);
+  }
   return nextConfig;
 }
