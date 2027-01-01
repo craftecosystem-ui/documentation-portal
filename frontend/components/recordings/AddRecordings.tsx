@@ -129,7 +129,7 @@ export function AddRecordings({ onSaved }: { onSaved: () => void }) {
       setSpokenLanguages([file], row.language);
       await uploadMediaFile({
         file,
-        processingRequests: ["TRANSCRIPTION"],
+        alwaysTranscribe: true,
         recording: { checksum, private: row.private },
         signal: stop.current.signal,
         onProgress: (loaded, total) => patch(row.key, { fraction: large ? 0.5 + loaded / total / 2 : loaded / total })
