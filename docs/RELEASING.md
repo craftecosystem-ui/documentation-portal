@@ -42,6 +42,7 @@ flowchart LR
 | 0.0.11 | 48 | 27 Dec 2026 | an upload that breaks off continues from the parts already sent, and a refused discard shows its reason |
 | 0.0.12 | 49 | 28 Dec 2026 | tracing can ignore surface texture, off unless somebody turns it on |
 | 0.0.13 | 50 | 31 Dec 2026 | dictation without a connection, and drafts that keep every field |
+| 0.0.14 | 51 | 1 Jan 2027 | transcribe recordings: one page for recordings that belong to no record |
 
 The first line, 0.0.1 (code 22, 21 Oct 2026) to 0.0.16 (code 36, 9 Nov 2026), is in
 [RELEASE.md](RELEASE.md).
