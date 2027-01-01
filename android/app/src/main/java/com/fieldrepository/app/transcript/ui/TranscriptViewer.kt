@@ -156,6 +156,7 @@ fun TranscriptViewer(
     headerExtra: (@Composable () -> Unit)? = null,
     playingOriginal: Boolean = false,
     onPlayOriginal: ((Boolean) -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
 ) {
     var tab by rememberSaveable { mutableStateOf(TranscriptTab.ORIGINAL) }
     var selecting by rememberSaveable { mutableStateOf(false) }
@@ -284,6 +285,7 @@ fun TranscriptViewer(
                                 onCopyAll = { track, timestamps -> copied(TranscriptFormat.all(view, track, timestamps)) },
                                 onSelect = { selecting = true },
                                 onDownload = { format, track, timestamps -> host.download(format, track, timestamps) },
+                                onDownloadPress = onDownload,
                                 onSheet = { sheet = it },
                                 hasFill = host.acceptDraft != null && view.permissions.autodraft,
                                 reading = reading,
@@ -513,6 +515,7 @@ private fun Toolbar(
     onCopyAll: (CopyTrack, Boolean) -> Unit,
     onSelect: () -> Unit,
     onDownload: (String, CopyTrack, Boolean) -> Unit,
+    onDownloadPress: (() -> Unit)?,
     onSheet: (Sheet) -> Unit,
     hasFill: Boolean,
     reading: Boolean = false,
@@ -523,6 +526,7 @@ private fun Toolbar(
 ) {
     var copyMenu by remember { mutableStateOf(false) }
     var downloadMenu by remember { mutableStateOf(false) }
+    val pressDownload = onDownloadPress ?: { downloadMenu = true }
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -542,7 +546,7 @@ private fun Toolbar(
                 modifier = Modifier.testTag("transcript.reading.copy")
             )
             Box {
-                AssistChip(onClick = { downloadMenu = true }, label = { Text(TranscriptStrings.download) }, modifier = Modifier.testTag("transcript.reading.download"))
+                AssistChip(onClick = pressDownload, label = { Text(TranscriptStrings.download) }, modifier = Modifier.testTag("transcript.reading.download"))
                 DropdownMenu(expanded = downloadMenu, onDismissRequest = { downloadMenu = false }) {
                     listOf("md" to TranscriptStrings.downloadMarkdownNoTimestamps, "docx" to TranscriptStrings.downloadWordNoTimestamps).forEach { (format, label) ->
                         DropdownMenuItem(
@@ -585,7 +589,7 @@ private fun Toolbar(
         }
         if (!selecting && !reading) AssistChip(onClick = onSelect, label = { Text(TranscriptStrings.selectTurns) }, modifier = Modifier.testTag("transcript.select"))
         if (!reading) Box {
-            AssistChip(onClick = { downloadMenu = true }, label = { Text(TranscriptStrings.download) }, modifier = Modifier.testTag("transcript.download"))
+            AssistChip(onClick = pressDownload, label = { Text(TranscriptStrings.download) }, modifier = Modifier.testTag("transcript.download"))
             DropdownMenu(expanded = downloadMenu, onDismissRequest = { downloadMenu = false }) {
                 listOf(
                     DownloadChoice("md", CopyTrack.BOTH, TranscriptStrings.downloadMarkdown, true),

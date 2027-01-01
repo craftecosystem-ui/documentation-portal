@@ -18,6 +18,7 @@ enum class ScreenId(val wire: String) {
     MAP("map"),
     TASKS("tasks"),
     SHARING("sharing"),
+    RECORDINGS("recordings"),
     REMOTE_RECORD("remote_record"),
     RECORDS_BROWSE("records.browse"),
     ARTISAN_LIST("artisan.list"),

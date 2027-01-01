@@ -103,6 +103,7 @@ fun TranscriptDialog(
     onDismiss: () -> Unit,
     acceptDraft: ((AutoDraft, String) -> Unit)? = null,
     headerExtra: (@Composable () -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
 ) {
     TrackScreen(ScreenId.TRANSCRIPT_VIEW)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -114,7 +115,7 @@ fun TranscriptDialog(
                     }
                     Text(TranscriptUiText.open, style = MaterialTheme.typography.titleMedium)
                 }
-                TranscriptScreen(mediaId, audio, acceptDraft, headerExtra)
+                TranscriptScreen(mediaId, audio, acceptDraft, headerExtra, onDownload)
             }
         }
     }
@@ -126,6 +127,7 @@ fun TranscriptScreen(
     audio: Uri?,
     acceptDraft: ((AutoDraft, String) -> Unit)? = null,
     headerExtra: (@Composable () -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val repository = remember(mediaId) { TranscriptPortal.repository(context) }
@@ -184,6 +186,7 @@ fun TranscriptScreen(
                 offline = s.loaded.offline, waitingEdits = s.loaded.waitingEdits, failures = s.failures, headerExtra = headerExtra,
                 playingOriginal = playingOriginal,
                 onPlayOriginal = if (cleaned) { on -> playingOriginal = on } else null,
+                onDownload = onDownload,
             )
         }
     }
@@ -330,6 +333,7 @@ fun TranscriptEntry(
     modifier: Modifier = Modifier,
     acceptDraft: ((AutoDraft, String) -> Unit)? = null,
     headerExtra: (@Composable () -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
     legacy: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -368,7 +372,7 @@ fun TranscriptEntry(
         }
         else -> legacy()
     }
-    if (open) TranscriptDialog(mediaId, audio, onDismiss = { open = false }, acceptDraft = acceptDraft, headerExtra = headerExtra)
+    if (open) TranscriptDialog(mediaId, audio, onDismiss = { open = false }, acceptDraft = acceptDraft, headerExtra = headerExtra, onDownload = onDownload)
 }
 
 fun copyToClipboard(context: Context, text: String) {

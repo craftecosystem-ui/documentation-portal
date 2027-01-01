@@ -252,6 +252,7 @@ dependencies {
     implementation("androidx.camera:camera-view:1.7.0")
 
     implementation("com.anyascii:anyascii:0.3.3")
+    implementation("me.zhanghai.android.libarchive:library:1.1.7")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 

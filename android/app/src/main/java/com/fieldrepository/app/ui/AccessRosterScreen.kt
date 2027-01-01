@@ -50,6 +50,7 @@ import com.fieldrepository.app.data.FieldRepository
 import com.fieldrepository.app.data.UserDto
 import com.fieldrepository.app.data.apiErrorMessage
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.recordings.data.RecordingsText
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.testTag
 import com.fieldrepository.app.data.PageResponse
@@ -456,6 +457,19 @@ fun AccessRosterScreen(
                                 .onFailure { error = it.apiErrorMessage("Unable to restore this entry") }
                             busyId = null
                         }
+                    },
+                    onTranscribe = { on ->
+                        scope.launch {
+                            busyId = entry.id
+                            error = null
+                            attempt { repository.allowTranscribing(entry.id, on) }
+                                .onSuccess {
+                                    notice = "${it.fullName?.ifBlank { null } ?: it.email} can ${if (on) "now" else "no longer"} use ${RecordingsText.TITLE}."
+                                    reload()
+                                }
+                                .onFailure { error = it.apiErrorMessage("Unable to change this entry") }
+                            busyId = null
+                        }
                     }
                 )
             }
@@ -545,7 +559,8 @@ private fun RosterRow(
     entry: AccessRosterDto,
     busy: Boolean,
     onSuspend: () -> Unit,
-    onRestore: () -> Unit
+    onRestore: () -> Unit,
+    onTranscribe: (Boolean) -> Unit
 ) {
     ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = SurfaceCard)) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -572,6 +587,12 @@ private fun RosterRow(
             entry.notes?.takeIf { it.isNotBlank() }?.let {
                 Text(it, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
+            AppToggle(
+                label = RecordingsText.TITLE,
+                checked = entry.mayTranscribeRecordings,
+                onCheckedChange = onTranscribe,
+                enabled = !busy && (entry.accountRole ?: entry.grantedRole) !in setOf("ADMIN", "MASTER_ADMIN")
+            )
             if (entry.status == "ACTIVE") {
                 ActionRow {
                     OutlinedButton(

@@ -580,6 +580,9 @@ class FieldRepository(
     suspend fun rejectAccessRosterEntry(id: String): AccessRosterDto =
         api.updateAccessRosterEntry(id, AccessRosterUpdateBody(status = "REJECTED"))
 
+    suspend fun allowTranscribing(id: String, on: Boolean): AccessRosterDto =
+        api.updateAccessRosterEntry(id, AccessRosterUpdateBody(transcribeRecordings = on))
+
     suspend fun suspendAccessRosterEntry(id: String): AccessRosterDto = api.suspendAccessRosterEntry(id)
     suspend fun dataAccessTiers(): List<DataAccessTierInfo> = api.dataAccessTiers()
     suspend fun dataAccessGrants(): MyGrantsDto = api.dataAccessGrants()
@@ -1800,7 +1803,7 @@ class FieldRepository(
         onProgress: ((sent: Long, total: Long) -> Unit)? = null
     ): MediaFileDto {
         val mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream"
-        val originalName = displayName(context, uri) ?: "field-media-${System.currentTimeMillis()}"
+        val originalName = fileNameOf(context, uri) ?: "field-media-${System.currentTimeMillis()}"
         val mediaType = inferMediaType(mimeType)
         return uploadResolved(
             context = context,
@@ -1937,7 +1940,7 @@ class FieldRepository(
         onProgress: ((sent: Long, total: Long) -> Unit)? = null
     ): StagedMedia {
         val mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream"
-        val originalName = displayName(context, uri) ?: "field-media-${System.currentTimeMillis()}"
+        val originalName = fileNameOf(context, uri) ?: "field-media-${System.currentTimeMillis()}"
         val extension = originalName.substringAfterLast('.', "").takeIf { it.isNotBlank() }
         val mediaType = inferMediaType(mimeType)
         val source = withContext(Dispatchers.IO) { resolveUploadSource(context, uri) }
@@ -2293,6 +2296,22 @@ class FieldRepository(
         items: List<OfflineMediaSpec>
     ) = queueOfflineEntry(context, recordType, "", label, items, kind = OutboxKind.ATTACH, targetId = recordId)
 
+    suspend fun queueRecording(context: Context, media: PendingMedia) = OfflineOutbox.enqueue(
+        context,
+        PendingEntry(
+            id = java.util.UUID.randomUUID().toString(),
+            type = "media",
+            payloadJson = "",
+            label = media.originalFilename,
+            media = listOf(media),
+            createdAt = Instant.now().toString(),
+            kind = OutboxKind.ATTACH,
+            targetId = "",
+            createdId = "",
+            ownerUserId = currentUserId(),
+        )
+    )
+
     suspend fun queueSequence(
         context: Context,
         type: String,
@@ -2590,6 +2609,15 @@ class FieldRepository(
                     )
                     return@launch
                 }
+                if (!File(pm.localPath).isFile) {
+                    landed.add(
+                        FileOutcome.Refused(
+                            index,
+                            "\"${pm.originalFilename}\" is no longer on this phone. Attach it again if you still have it."
+                        )
+                    )
+                    return@launch
+                }
                 try {
                     uploadLocalFile(context, pm, target.first, target.second, OfflineOutbox.partResume(context, entry.id, pm))
                     OfflineOutbox.markMediaUploaded(context, entry.id, index)
@@ -2730,8 +2758,7 @@ class FieldRepository(
         resume: PartResume
     ) {
         val file = File(pm.localPath)
-        if (!file.exists()) return
-        val filename = mediaFilename(
+        val filename = if (pm.recording) pm.originalFilename else mediaFilename(
             recordType = linkedRecordType,
             recordName = pm.recordName,
             mediaType = pm.mediaType,
@@ -2751,7 +2778,7 @@ class FieldRepository(
             source = source,
             linkedRecordType = linkedRecordType,
             linkedRecordId = linkedRecordId,
-            onProgress = null,
+            onProgress = { sent, _ -> OutboxUploads.sent(pm.localPath, sent) },
             resume = resume
         )
         completeLanded(target, resume) {
@@ -2765,7 +2792,7 @@ class FieldRepository(
                     linkedRecordType = linkedRecordType,
                     linkedRecordId = linkedRecordId
                 ),
-                target.checksum
+                pm.checksum ?: target.checksum
             )
         }
         StagedJournal.drop(target.objectKey)
@@ -2906,14 +2933,6 @@ class FieldRepository(
         fun reset() = digest.reset()
         fun update(bytes: ByteArray, length: Int) = digest.update(bytes, 0, length)
         fun hex(): String = "sha256:" + digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-    }
-
-    private fun displayName(context: Context, uri: Uri): String? {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (nameIndex >= 0 && cursor.moveToFirst()) return cursor.getString(nameIndex)
-        }
-        return uri.lastPathSegment
     }
 
     private fun inferMediaType(mimeType: String): String = when {
@@ -3153,14 +3172,16 @@ internal fun PendingMedia.completeRequest(
     bucket = bucket,
     url = url,
     caption = caption.blankToNull(),
-    linkedRecordType = linkedRecordType,
+    linkedRecordType = linkedRecordType.takeUnless { recording },
     linkedRecordId = linkedRecordId.blankToNull(),
-    recordedAt = capturedAt ?: Instant.now().toString(),
+    recordedAt = if (recording) null else capturedAt ?: Instant.now().toString(),
     location = location,
     processingRequests = processing ?: UploadTranscribe.legacy(mediaType),
     extraMetadata = SpokenLanguages.metadata(null, spokenLanguage, mediaType),
     derivedFromId = derivedFromId.blankToNull(),
-    derivation = derivation
+    derivation = derivation,
+    transcribeRecording = true.takeIf { recording },
+    isPrivate = true.takeIf { isPrivate },
 )
 
 internal fun replayRefusedFilesSentence(refused: List<String>, unlinked: Boolean): String {

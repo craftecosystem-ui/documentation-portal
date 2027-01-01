@@ -44,6 +44,9 @@ object TranscriptStrings {
     const val downloadWord = "Word (.docx)"
     const val downloadMarkdownNoTimestamps = "Markdown, without timestamps"
     const val downloadWordNoTimestamps = "Word, without timestamps"
+    const val downloadPdf = "PDF (.pdf)"
+    const val downloadText = "Plain text (.txt)"
+    const val downloadTable = "Table (.xlsx)"
     const val downloadSrt = "Subtitles (.srt)"
     const val downloadVtt = "Subtitles (.vtt)"
     const val trackOriginal = "Original"
@@ -210,6 +213,9 @@ object TranscriptStrings {
         "downloadWord" to "Word (.docx)",
         "downloadMarkdownNoTimestamps" to "Markdown, without timestamps",
         "downloadWordNoTimestamps" to "Word, without timestamps",
+        "downloadPdf" to "PDF (.pdf)",
+        "downloadText" to "Plain text (.txt)",
+        "downloadTable" to "Table (.xlsx)",
         "downloadSrt" to "Subtitles (.srt)",
         "downloadVtt" to "Subtitles (.vtt)",
         "trackOriginal" to "Original",

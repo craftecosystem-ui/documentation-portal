@@ -65,6 +65,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.fieldrepository.app.data.AadhaarAtRest
 import com.fieldrepository.app.data.OfflineOutbox
 import com.fieldrepository.app.data.attempt
+import com.fieldrepository.app.data.fileNameOf
 import com.fieldrepository.app.data.userMessage
 import com.fieldrepository.app.data.PendingEntry
 import com.fieldrepository.app.data.PendingMedia
@@ -151,16 +152,6 @@ fun localMediaFileName(name: String?, mimeType: String?, now: LocalDateTime): St
     }
     val isAudio = mimeType.orEmpty().trim().lowercase(Locale.ROOT).startsWith("audio/")
     return "${if (isAudio) "voice-note" else "media"}-${mediaFileStamp(now)}.$extension"
-}
-
-private fun displayNameOf(context: Context, uri: Uri): String? {
-    val queried = attempt {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (index >= 0 && cursor.moveToFirst() && !cursor.isNull(index)) cursor.getString(index) else null
-        }
-    }.getOrNull()
-    return queried?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment
 }
 
 private fun mimeTypeOf(context: Context, uri: Uri, hint: String?): String =
@@ -314,7 +305,7 @@ fun MediaDownloadButton(
             scope.launch {
                 val (fileName, mime) = withContext(Dispatchers.IO) {
                     val mime = mimeTypeOf(context, source, mimeType)
-                    localMediaFileName(name ?: displayNameOf(context, source), mime, LocalDateTime.now()) to mime
+                    localMediaFileName(name ?: fileNameOf(context, source), mime, LocalDateTime.now()) to mime
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     attempt { saveToDownloads(context, source, fileName, mime) }

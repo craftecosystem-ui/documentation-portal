@@ -97,7 +97,7 @@ fun SpokenLanguagePicker(
 }
 
 @Composable
-private fun SpokenLanguageDialog(value: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun SpokenLanguageDialog(value: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     val shown = remember(query) { SpokenLanguages.filter(query) }
     val featured = SpokenLanguages.languages.count { it.featured }

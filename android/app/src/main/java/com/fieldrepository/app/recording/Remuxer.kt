@@ -13,9 +13,11 @@ import java.security.MessageDigest
 object Remuxer {
     data class Result(val file: File, val durationMs: Long, val sizeBytes: Long, val sha256: String)
 
-    fun remux(adts: File, m4a: File): Result {
+    fun remux(adts: File, m4a: File): Result = remux(m4a) { it.setDataSource(adts.absolutePath) }
+
+    fun remux(m4a: File, source: (MediaExtractor) -> Unit): Result {
         val extractor = MediaExtractor()
-        extractor.setDataSource(adts.absolutePath)
+        source(extractor)
         val track = (0 until extractor.trackCount).first { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
         extractor.selectTrack(track)
         val format = extractor.getTrackFormat(track)
