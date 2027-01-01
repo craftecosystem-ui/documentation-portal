@@ -89,6 +89,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -6113,7 +6114,7 @@ private fun CraftForm(
             placeholder = if (categoryId.isBlank()) "Choose a category first" else "Choose a sub-category",
             includeNone = false,
             enabled = categoryId.isNotBlank(),
-            modifier = Modifier.focusRequester(subCategoryFocus)
+            modifier = Modifier.requiredSpot(subCategoryFocus)
         ) { picked ->
             subCategoryId = picked
             subCategoryError = null
@@ -6549,7 +6550,7 @@ internal fun ArtisanForm(
             isError = craftError != null,
             supportingText = craftError,
             refresh = { repository.craftCatalogue(craftListContext) },
-            modifier = Modifier.focusRequester(craftFocus),
+            modifier = Modifier.requiredSpot(craftFocus),
             onChange = { ids ->
                 craftId = ids.firstOrNull().orEmpty()
                 craftError = null
@@ -7307,7 +7308,7 @@ private fun ProductForm(
                 isError = craftNameError != null,
                 supportingText = craftNameError,
                 refresh = { repository.craftCatalogue(craftListContext) },
-                modifier = Modifier.focusRequester(craftNameFocus),
+                modifier = Modifier.requiredSpot(craftNameFocus),
                 onChange = { ids ->
                     val id = ids.firstOrNull().orEmpty()
                     craftId = id
@@ -7886,7 +7887,7 @@ private fun ToolForm(
             isError = craftNameError != null,
             supportingText = craftNameError,
             refresh = { repository.craftCatalogue(craftListContext) },
-            modifier = Modifier.focusRequester(craftNameFocus),
+            modifier = Modifier.requiredSpot(craftNameFocus),
         ) { next ->
             craftNameError = null
             onCraftsChanged(next.toSet())
@@ -15491,6 +15492,8 @@ private fun RequiredInput(
         below = { if (titleCased) TitleCaseHint(value) },
     )
 }
+
+private fun Modifier.requiredSpot(focus: FocusRequester): Modifier = focusRequester(focus).focusable()
 
 private class RequiredCheck(
     val isBlank: Boolean,
