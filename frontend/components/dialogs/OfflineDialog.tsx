@@ -29,7 +29,8 @@ export function OfflineDialog({ open, onDismiss }: { open: boolean; onDismiss: (
       }
     >
       <p className="mt-2 text-sm leading-6 text-ink-500">
-        Queued entries live in this browser — don’t clear its data until they’ve sent.
+        Queued entries live in this browser — don’t clear its data until they’ve sent. Files that are chosen
+        but not sent yet stay only on their page, so keep that page open.
       </p>
     </FieldDialog>
   );

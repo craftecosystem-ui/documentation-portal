@@ -22,6 +22,7 @@ export type ConfirmOptions = {
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: DialogTone;
+  icon?: ReactNode;
 };
 
 const TONE_ICON: Record<DialogTone, ReactNode> = {
@@ -38,6 +39,7 @@ export function ConfirmDialog({
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
   tone = "neutral",
+  icon = TONE_ICON[tone],
   busy = false,
   onConfirm,
   onCancel
@@ -57,7 +59,7 @@ export function ConfirmDialog({
       onClose={onCancel}
       role={tone === "neutral" ? "dialog" : "alertdialog"}
       tone={tone}
-      icon={TONE_ICON[tone]}
+      icon={icon}
       busy={busy}
       title={title}
       description={body}

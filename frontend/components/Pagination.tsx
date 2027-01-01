@@ -3,15 +3,17 @@ export function Pagination({
   page,
   pages,
   total,
+  noun = "record",
   onPage
 }: {
   page: number;
   pages: number;
   total: number;
+  noun?: string;
   onPage: (page: number) => void;
 }) {
   if (total <= 0) return null;
-  const countLabel = `${total.toLocaleString("en-IN")} ${total === 1 ? "record" : "records"}`;
+  const countLabel = `${total.toLocaleString("en-IN")} ${noun}${total === 1 ? "" : "s"}`;
   return (
     <div className="flex flex-col gap-2 border-t border-line-200 px-4 py-3 text-sm text-ink-700 sm:flex-row sm:items-center sm:justify-between">
       <span>{pages > 1 ? `Page ${page} of ${pages} · ${countLabel}` : countLabel}</span>

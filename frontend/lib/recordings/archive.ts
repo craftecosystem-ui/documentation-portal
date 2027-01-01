@@ -11,6 +11,7 @@ export class ArchiveProblem extends Error {}
 
 const DAMAGED = "This archive is damaged or unfinished. Ask for it again, or unpack it and add the files.";
 const LOCKED = "This archive has a password. Unpack it on your device, then add the files.";
+const NO_NAMES = "No file names can be read here. The archive is empty, or has a password that hides them.";
 const TOO_MANY = `This archive holds more than ${ARCHIVE_MAX_ENTRIES.toLocaleString("en-IN")} files. Split it into smaller ones.`;
 const TOO_LARGE = "This archive is too large once unpacked. Split it into smaller ones.";
 
@@ -231,6 +232,7 @@ async function listWithLibrary(file: File): Promise<ArchiveEntry[]> {
   const files = await archive.getFilesArray().catch(() => {
     throw new ArchiveProblem(DAMAGED);
   });
+  if (!files.length) throw new ArchiveProblem(NO_NAMES);
   const limits = new Limits();
   const entries: ArchiveEntry[] = [];
   for (const { file: packed, path } of files) {
@@ -241,8 +243,8 @@ async function listWithLibrary(file: File): Promise<ArchiveEntry[]> {
       size: packed.size,
       refused: packed.size > LIBRARY_MAX_BYTES ? "Larger than 1 GB inside a 7Z or RAR archive. Unpack it on your device, then add it." : undefined,
       open: () =>
-        packed.extract().catch(() => {
-          throw new ArchiveProblem(DAMAGED);
+        packed.extract().catch((error: unknown) => {
+          throw new ArchiveProblem(/encrypt|passw|passphrase|crypt/i.test(String(error)) ? LOCKED : DAMAGED);
         })
     });
   }

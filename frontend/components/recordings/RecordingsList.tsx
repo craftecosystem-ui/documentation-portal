@@ -82,8 +82,8 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
   }, [show, q, state, page, reload, fresh]);
 
   const rows = useMemo(
-    () => (data?.items ?? []).map((recording) => ({ recording, mediaId: recording.id, mediaType: recording.mediaType, summary: recording.transcript, state: rowState(recording.transcript?.status ?? null, false) })),
-    [data]
+    () => (data?.items ?? []).map((recording) => ({ recording, mediaId: recording.id, mediaType: recording.mediaType, summary: recording.transcript, state: show === "bin" ? null : rowState(recording.transcript?.status ?? null, false) })),
+    [data, show]
   );
   const moving = show !== "bin" && rows.some((row) => row.state === "working" || row.state === "waiting");
   useEffect(() => {
@@ -238,7 +238,7 @@ export function RecordingsList({ shared = false, fresh = 0 }: { shared?: boolean
             })}
           </ul>
         )}
-        {data ? <Pagination page={data.page} pages={data.pages} total={data.total} onPage={setPage} /> : null}
+        {data ? <Pagination page={data.page} pages={data.pages} total={data.total} noun="recording" onPage={setPage} /> : null}
       </section>
       {chosen.length ? <div className="h-24 sm:hidden" aria-hidden /> : null}
       <SelectionBar selection={selection} sized={null} onClear={() => setPicked(new Map())} onDownload={() => setDialog("download")}>

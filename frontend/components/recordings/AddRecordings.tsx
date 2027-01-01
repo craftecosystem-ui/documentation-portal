@@ -23,7 +23,7 @@ const ACCEPT = "audio/*,video/*,.m4a,.opus,.amr,.zip,.7z,.rar,.tar,.tar.gz,.tgz"
 const SECTION = "recordings";
 const TICK = "h-[18px] w-[18px] accent-purple-700";
 
-const messageOf = (error: unknown, otherwise: string) => (error instanceof Error && error.message ? error.message : otherwise);
+const messageOf = (error: unknown, otherwise: string) => (!navigator.onLine ? "Waiting for the connection." : error instanceof TypeError ? "The connection was lost. Try again." : error instanceof Error && error.message ? error.message : otherwise);
 
 function stepLine(row: Candidate): string {
   if (row.refused) return row.refused;
@@ -272,7 +272,7 @@ export function AddRecordings({ onSaved }: { onSaved: () => void }) {
                   setRows(latest.current);
                 }}
               />
-              All {countNoun(tickable.length, "recording")}
+              {tickable.length === 1 ? "" : "All "}{countNoun(tickable.length, "recording")}
             </label>
             <label className="flex min-h-10 items-center gap-3 text-sm text-ink-900 sm:ml-auto">
               <input

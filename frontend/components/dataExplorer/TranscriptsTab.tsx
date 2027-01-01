@@ -70,8 +70,10 @@ function workingLine(summary: TranscriptSummary | null): string {
   return "Transcribed · translating to English";
 }
 
-export function StatePill({ row }: { row: Pick<Row, "state" | "summary"> }) {
+export function StatePill({ row }: { row: Pick<Row, "summary"> & { state: RowState | null } }) {
   switch (row.state) {
+    case null:
+      return null;
     case "ready":
       return (
         <span className={`${PILL} gap-1 bg-success-100 text-success-600 dark:bg-[#123b25] dark:text-green-200`}>
@@ -92,7 +94,7 @@ export function StatePill({ row }: { row: Pick<Row, "state" | "summary"> }) {
   }
 }
 
-export function transcriptLine({ state, summary }: Pick<Row, "state" | "summary">): string | null {
+export function transcriptLine({ state, summary }: Pick<Row, "summary"> & { state: RowState | null }): string | null {
   if (state === "failed") return summary?.statusMessage?.trim() || "The transcript couldn't be made.";
   if (state === "working" || state === "waiting") return summary?.statusMessage?.trim() || workingLine(summary);
   if (state === "noSpeech") return statusNote({ status: "NO_SPEECH", queueReason: null, statusMessage: summary?.statusMessage?.trim() || null });
@@ -106,7 +108,7 @@ export function TranscriptRow({
   tick = null,
   children
 }: {
-  row: Pick<Row, "mediaId" | "mediaType" | "state" | "summary">;
+  row: Pick<Row, "mediaId" | "mediaType" | "summary"> & { state: RowState | null };
   title: ReactNode;
   line: ReactNode;
   tick?: ReactNode;

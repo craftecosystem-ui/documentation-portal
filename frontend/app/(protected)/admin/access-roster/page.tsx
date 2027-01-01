@@ -575,7 +575,7 @@ export default function AccessRosterPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1180px] text-left text-sm">
-              <thead className="bg-surface-50 text-xs uppercase text-ink-500">
+              <thead className="bg-surface-50 text-xs text-ink-500">
                 <tr>
                   <ResizableTh>Person</ResizableTh>
                   <ResizableTh>Access</ResizableTh>

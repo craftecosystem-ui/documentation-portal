@@ -1,5 +1,6 @@
 "use client";
 
+import { AlertTriangle } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/AuthProvider";
@@ -79,7 +80,8 @@ export function UnsavedFiles({ place, names, sending }: { place: string; names: 
       ) : null}
       <ConfirmDialog
         open={asking}
-        tone="warning"
+        tone="danger"
+        icon={<AlertTriangle className="h-4 w-4" aria-hidden />}
         title={`Leave? ${countNoun(names.length, "file")} ${names.length === 1 ? "isn't" : "aren't"} saved yet`}
         body={sending ? "The upload stops when you leave this page. What is saved stays saved." : "You would have to choose them again."}
         confirmLabel="Leave"
