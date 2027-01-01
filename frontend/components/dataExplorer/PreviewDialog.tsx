@@ -346,6 +346,7 @@ function PreviewBody({
   onMinimise,
   closerRef,
   embedded = false,
+  playNow = false,
   emptyText
 }: {
   entry: TreeEntry;
@@ -360,6 +361,7 @@ function PreviewBody({
   onMinimise?: (track: MiniTrack) => void;
   closerRef: MutableRefObject<(() => void) | null>;
   embedded?: boolean;
+  playNow?: boolean;
   emptyText?: string | null;
 }) {
   const tabsId = useId();
@@ -379,6 +381,7 @@ function PreviewBody({
   const listRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const seeded = useRef(false);
+  const begun = useRef(false);
   const [position, setPosition] = useState(startMs && startMs > 0 ? startMs : 0);
   const [duration, setDuration] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -678,6 +681,10 @@ function PreviewBody({
       seeded.current = true;
     }
     element.playbackRate = rate;
+    if (playNow && !begun.current) {
+      begun.current = true;
+      void element.play().catch(() => undefined);
+    }
   };
 
   const audioElement =
@@ -1410,7 +1417,7 @@ export function PreviewDialog({
   );
 }
 
-export function PreviewInline({ entry, onDownload, emptyText }: { entry: TreeEntry; onDownload: (request: DownloadRequest) => void; emptyText?: string | null }) {
+export function PreviewInline({ entry, onDownload, playNow, emptyText }: { entry: TreeEntry; onDownload: (request: DownloadRequest) => void; playNow?: boolean; emptyText?: string | null }) {
   const closerRef = useRef<(() => void) | null>(null);
   return (
     <PreviewBody
@@ -1423,6 +1430,7 @@ export function PreviewInline({ entry, onDownload, emptyText }: { entry: TreeEnt
       onDownload={onDownload}
       closerRef={closerRef}
       embedded
+      playNow={playNow}
       emptyText={emptyText}
     />
   );

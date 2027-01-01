@@ -19,6 +19,7 @@ export type TakePlayer = {
   isOpen: (slot: string, key: string) => boolean;
   toggle: (slot: string, key: string) => void;
   show: (slot: string, key: string) => void;
+  starts: boolean;
   close: () => void;
   showFull: (entry: TreeEntry) => void;
   onDownload: (request: DownloadRequest) => void;
@@ -27,6 +28,7 @@ export type TakePlayer = {
 
 export function useTakePlayer(collapse: unknown): TakePlayer {
   const [open, setOpen] = useState<OpenTake | null>(null);
+  const [starts, setStarts] = useState(false);
   const [full, setFull] = useState<TreeEntry | null>(null);
   const [held, setHeld] = useState(collapse);
   const [requests, setRequests] = useState<DownloadRequest[]>([]);
@@ -35,8 +37,14 @@ export function useTakePlayer(collapse: unknown): TakePlayer {
     if (collapse) setOpen(null);
   }
   const isOpen = useCallback((slot: string, key: string) => Boolean(open && open.slot === slot && open.key === key), [open]);
-  const toggle = useCallback((slot: string, key: string) => setOpen((current) => nextOpen(current, slot, key)), []);
-  const show = useCallback((slot: string, key: string) => setOpen({ slot, key }), []);
+  const toggle = useCallback((slot: string, key: string) => {
+    setStarts(true);
+    setOpen((current) => nextOpen(current, slot, key));
+  }, []);
+  const show = useCallback((slot: string, key: string) => {
+    setStarts(false);
+    setOpen({ slot, key });
+  }, []);
   const close = useCallback(() => setOpen(null), []);
   const showFull = useCallback((entry: TreeEntry) => {
     setOpen(null);
@@ -53,7 +61,7 @@ export function useTakePlayer(collapse: unknown): TakePlayer {
       <PreviewDialog entry={full} siblings={full ? [full] : []} onNavigate={() => undefined} onClose={() => setFull(null)} recordHref={null} onDownload={onDownload} />
     </>
   );
-  return { isOpen, toggle, show, close, showFull, onDownload, overlay };
+  return { isOpen, toggle, show, starts, close, showFull, onDownload, overlay };
 }
 
 function useLocalUrl(blobKey: string | null | undefined): string | null | undefined {
@@ -83,10 +91,10 @@ function useLocalUrl(blobKey: string | null | undefined): string | null | undefi
 function TakePreview({ item, player }: { item: TakeItem; player: TakePlayer }) {
   const [heldBlob] = useState(item.recording ? null : (item.blobKey ?? null));
   const local = useLocalUrl(heldBlob);
-  if (item.recording && (!heldBlob || local === null)) return <PreviewInline entry={takeEntry(item.recording)} onDownload={player.onDownload} />;
+  if (item.recording && (!heldBlob || local === null)) return <PreviewInline entry={takeEntry(item.recording)} onDownload={player.onDownload} playNow={player.starts} />;
   if (local === undefined) return <p className="p-4 text-sm text-ink-500">{qs("loading")}</p>;
   if (!local) return <p className="p-4 text-sm text-ink-500">{qs("transcriptAfterUpload")}</p>;
-  return <PreviewInline entry={localTakeEntry(item, local)} onDownload={player.onDownload} emptyText={qs("transcriptAfterUpload")} />;
+  return <PreviewInline entry={localTakeEntry(item, local)} onDownload={player.onDownload} playNow={player.starts} emptyText={qs("transcriptAfterUpload")} />;
 }
 
 export const REVEAL_MARGINS =

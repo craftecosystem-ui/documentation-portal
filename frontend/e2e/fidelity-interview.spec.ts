@@ -456,6 +456,16 @@ async function previewReady(scope: Locator) {
   await expect(scope.getByTestId("preview-controls")).toBeVisible({ timeout: 30_000 });
   await expect(scope.locator("[data-line]").first()).toBeVisible({ timeout: 30_000 });
   await expect(scope.getByTestId("preview-seek").locator("i").first()).toBeVisible({ timeout: 30_000 });
+  const media = scope.locator("audio, video");
+  if (await media.count()) {
+    await media.first().evaluate(async (element: HTMLMediaElement) => {
+      if (!element.readyState && !element.error) {
+        await Promise.race([new Promise((done) => element.addEventListener("loadedmetadata", done, { once: true })), new Promise((done) => setTimeout(done, 3000))]);
+      }
+      element.pause();
+      element.currentTime = 0;
+    });
+  }
 }
 
 capture("TakeOpen", "question take open in place", async (page, width, theme) => {
