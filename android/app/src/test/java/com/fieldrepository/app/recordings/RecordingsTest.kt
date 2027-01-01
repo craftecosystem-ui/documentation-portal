@@ -153,7 +153,9 @@ class RecordingsTest {
         assertEquals(listOf(RecordingFile.AUDIO), RecordingsText.filesFor(listOf(recording())))
         assertEquals(listOf(RecordingFile.AUDIO), RecordingsText.filesFor(listOf(row("QUEUED"))))
         assertEquals(RecordingFile.entries, RecordingsText.filesFor(listOf(row("READY"))))
-        assertEquals(RecordingFile.entries, RecordingsText.filesFor(listOf(recording(), recording("r2"))))
+        assertEquals(listOf(RecordingFile.AUDIO), RecordingsText.filesFor(listOf(recording(), recording("r2"))))
+        assertEquals(listOf(RecordingFile.AUDIO), RecordingsText.filesFor(listOf(recording(), row("QUEUED"))))
+        assertEquals(RecordingFile.entries, RecordingsText.filesFor(listOf(recording("r2"), row("READY"))))
     }
 
     @Test fun `a recording already linked is not linked again`() {

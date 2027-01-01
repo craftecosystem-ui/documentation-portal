@@ -42,10 +42,8 @@ object RecordingsText {
         else -> TranscriptUiText.status(status)
     }
 
-    fun filesFor(recordings: List<Recording>): List<RecordingFile> {
-        val one = recordings.singleOrNull() ?: return RecordingFile.entries
-        return if (one.transcript?.status == PipelineStatus.READY) RecordingFile.entries else listOf(RecordingFile.AUDIO)
-    }
+    fun filesFor(recordings: List<Recording>): List<RecordingFile> =
+        if (recordings.any { it.transcript?.status == PipelineStatus.READY }) RecordingFile.entries else listOf(RecordingFile.AUDIO)
 
     fun linkable(recordings: List<Recording>): Boolean = recordings.all { it.mayChange && it.link == null }
 
