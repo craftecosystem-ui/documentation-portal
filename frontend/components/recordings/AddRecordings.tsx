@@ -94,8 +94,9 @@ export function AddRecordings({ onSaved, selecting }: { onSaved: () => void; sel
     setProblem(null);
     setOpening(true);
     try {
-      const found = await candidatesOf(files);
-      if (!found.length) setProblem("There is no file in this archive.");
+      const refused: string[] = [];
+      const found = await candidatesOf(files, (name, error) => refused.push(`${name}: ${messageOf(error, "This file couldn't be opened.")}`));
+      setProblem(refused.join("\n") || null);
       const kept = latest.current.filter((row) => row.step !== "saved");
       const spoken = kept.length ? language : SPOKEN_AUTO;
       setLanguage(spoken);
@@ -105,8 +106,6 @@ export function AddRecordings({ onSaved, selecting }: { onSaved: () => void; sel
       checks.current = checks.current.then(async () => {
         for (const row of added) if (!row.refused) await check(row);
       });
-    } catch (error) {
-      setProblem(messageOf(error, "This file couldn't be opened."));
     } finally {
       setOpening(false);
     }

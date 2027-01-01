@@ -2,7 +2,7 @@ import { SPOKEN_AUTO } from "@/lib/transcript/spokenLanguage";
 import { transcribableKind } from "@/lib/transcript/uploadChoice";
 
 import type { AlreadyHere } from "./api";
-import { archiveKind, listArchive, plainName } from "./archive";
+import { archiveKind, ArchiveProblem, listArchive, plainName } from "./archive";
 
 export const RECORDING_MAX_BYTES = 1024 * 1024 * 1024;
 
@@ -71,14 +71,20 @@ function candidate(name: string, size: number, given: string, inArchive: boolean
   };
 }
 
-export async function candidatesOf(files: readonly File[]): Promise<Candidate[]> {
+export async function candidatesOf(files: readonly File[], onRefused: (name: string, error: unknown) => void): Promise<Candidate[]> {
   const found: Candidate[] = [];
   for (const file of files) {
     if (!archiveKind(file.name)) {
       found.push(candidate(plainName(file.name), file.size, file.type, false, async () => file));
       continue;
     }
-    for (const entry of await listArchive(file)) found.push(candidate(entry.name, entry.size, "", true, entry.open, entry.refused));
+    try {
+      const entries = await listArchive(file);
+      if (!entries.length) throw new ArchiveProblem("There is no file in this archive.");
+      for (const entry of entries) found.push(candidate(entry.name, entry.size, "", true, entry.open, entry.refused));
+    } catch (error) {
+      onRefused(plainName(file.name), error);
+    }
   }
   return found;
 }

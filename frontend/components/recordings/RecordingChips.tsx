@@ -9,7 +9,7 @@ export const TICK = "h-[18px] w-[18px] accent-purple-700";
 export function Problem({ children }: { children: string | null }) {
   if (!children) return null;
   return (
-    <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+    <p role="alert" className="whitespace-pre-line rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 [overflow-wrap:anywhere] dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
       {children}
     </p>
   );
