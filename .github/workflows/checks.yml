@@ -1231,6 +1231,9 @@ jobs:
       - name: Deploy wait against stubbed Checks runs and pull requests
         run: shellcheck -x scripts/ci/wait_for_checks.sh scripts/ci/test_wait_for_checks.sh && bash scripts/ci/test_wait_for_checks.sh
 
+      - name: Carried results against stubbed runs, and the gates that accept them
+        run: python3 scripts/ci/test_carry_results.py -v
+
       - name: Release gate harness, read-only client and summary
         run: shellcheck -x scripts/release_gate/run.sh && python3 scripts/release_gate/test_gate.py -v
 

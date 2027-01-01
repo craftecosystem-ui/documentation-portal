@@ -101,7 +101,7 @@ fast-forwarding it to the release's short-lived branch, so the commit on `main` 
 request whose Checks ran in full. The script takes that run, and the deploy starts at once instead of
 waiting about eight minutes for the push run, when the run's event is `pull_request`, its `head_sha`
 is the exact commit, it ran in this repository from this repository's branch, it completed `success`
-with each of the three gating jobs `success`, a pull request into `main` from that branch has that
+with each of the three gating jobs `success` and no other job skipped, a pull request into `main` from that branch has that
 commit as its head, and `compare/<that pull request's base>...<commit>` shows the base is an ancestor,
 so the run's merge ref had the same tree. Any API or `jq` failure counts as no proof, never as a pass.
 With a proof it runs `peer_checkout.sh` against `designer-portal@main`, so a lone push still stops the
@@ -262,7 +262,7 @@ not named in `GATING_JOBS`, so a deploy does not wait on them:
 | **Web outbox against a real stack** | the web outbox replaying against a real API and database on the runner |
 | **Questionnaire unify backfill** | the questionnaire backfill before and after the U0 migration, then the deferred migrations, on an empty Postgres |
 | **Questionnaire parity (both portals)** | the shared manifests, the schema fragment and `shared/questionnaire-features.json`, checked against a checkout of designer-portal, and `shared/trace-engine.sha256` against designer-portal's copy (a warning while that checkout predates it) |
-| **Deploy scripts** | shellcheck, `backend/deploy/test_blue_green.sh` (the release logic against stubs), `scripts/ci/test_backup_freshness.sh` (the backup verdict against fixed clocks), `scripts/ci/test_peer_checkout.sh` (the peer checkout against a local peer that pushes late, moves on or differs) `scripts/ci/test_await_backend_release.sh` (the Android publish gate against stubbed deploy runs and `/health`) and `scripts/ci/test_wait_for_checks.sh` (the deploy wait against stubbed Checks runs and pull requests) |
+| **Deploy scripts** | shellcheck, `backend/deploy/test_blue_green.sh` (the release logic against stubs), `scripts/ci/test_backup_freshness.sh` (the backup verdict against fixed clocks), `scripts/ci/test_peer_checkout.sh` (the peer checkout against a local peer that pushes late, moves on or differs) `scripts/ci/test_await_backend_release.sh` (the Android publish gate against stubbed deploy runs and `/health`), `scripts/ci/test_wait_for_checks.sh` (the deploy wait against stubbed Checks runs and pull requests) and `scripts/ci/test_carry_results.py` (§1.13) |
 | **Shared-file manifests** | `scripts/sync_data_report.py --check`, `scripts/sync_field_voices.py --check` and `scripts/sync_trace_engine.py --check`, the same verdict a local run gives |
 | **Comment stripper** | `scripts/tools/strip_comments.py`: its self-test, a stripped copy that still parses (Python, TypeScript, shell), then `--check`, which fails when any comment is left in code (since 4 Nov 2026). Since 0.0.12 (5 Nov 2026) a quoted heredoc that feeds a shell, such as `ssh host 'bash -s' <<'REMOTE'` or a `cat <<'REMOTE'` group piped into one, is read as shell code, so its comments are stripped and checked too, while shebangs, `shellcheck` directives, unquoted heredocs and data heredocs stay; `scripts/tools/verify_strip_workflows.py` then runs `bash -n` over every POSIX `run:` script and every such heredoc body, committed and stripped |
 
@@ -646,12 +646,14 @@ any other label also restarts the pull request's run in its current tier, and ca
 progress.
 
 Heavy jobs test `needs.changes.outputs.tier != 'fast'`, so if `Changed areas` fails they still run.
-In the full tier no path filter applies: every job runs. A job that reads the picker's `routes`
+In the full tier no path filter applies: every job runs, except a job that keeps its green result
+from an earlier push of the same pull request (§1.13). A job that reads the picker's `routes`
 falls back to the hosted label when `Changed areas` produced no routes.
 
 **The gate.** Checks ends in `Checks gate` and Design fidelity in `Design fidelity gate`. Each gate
 runs `if: always()`, needs every other job in its workflow, and fails when any of them failed or was
-cancelled. In the full tier it also fails when any of them was skipped. If `Changed areas` failed,
+cancelled. In the full tier it also fails when any of them was skipped, unless an earlier
+push's green result was carried over (§1.13; never in Checks). If `Changed areas` failed,
 the gate treats the run as full. These two gates are the only checks branch protection should
 require. Checks and Design fidelity have no workflow-level `paths:` filter, so their gates always
 report.
@@ -899,6 +901,66 @@ Why Corretto rather than Zulu, the other vendor that publishes every version the
 Nothing else here fetches from Adoptium. There is no Gradle toolchain provisioning (foojay), no
 `packages.adoptium.net` apt source and no `eclipse-temurin` image. Going back is the same one-word
 change, once Adoptium has published its findings.
+
+### 1.13 After a small push, a green job keeps its result (2027-01-01)
+
+Every push to a pull request into `main` starts the full tier again. Since 2027-01-01 a long job is
+skipped on that push when it was green on an earlier push of the same pull request and nothing it
+reads has changed since. `scripts/ci/carry_results.py` decides this in the `Changed areas` job, and
+the run's summary names each carried job with a link to the run that did the work. The script, its
+table of jobs and its test are identical in both portals, and `peer_checkout.sh` compares them.
+
+| Workflow | Job | Keeps its result when the pushes since changed only |
+|---|---|---|
+| Design fidelity | `Boards and the web build at board size` | prose, `android/`, `backend/` |
+| Design fidelity | `Android screens at board size` | prose, `backend/`, `frontend/` |
+| Design fidelity | `Take-interview screens on the web` | prose, `android/` |
+| Design fidelity | `Take-interview screens on an Android` phone and tablet, together | prose, `frontend/` |
+| Design fidelity | `Board and build side by side` | prose, and all six jobs were green in one run |
+| Android build | `Android Lint` | prose, `backend/`, `frontend/` |
+| Performance bench | `Hot endpoints, before and after` | prose, `android/`, `frontend/` |
+| Trace runtime APK size | both builds and the comparison, together | prose, `backend/`, `frontend/` |
+
+Prose is `.claude/`, `README.md`, `docs/` without `docs/design-fidelity/`, and the hash lists
+`shared/*.sha256`. Two folders never count as unread, because `backend/app/services/report_map.py`
+looks for the map outlines there: `frontend/public/boundaries/` and `android/app/src/main/res/raw/`.
+The table lists what a job does **not** read, so any path it does not know, a new folder or a CI
+script among them, runs the job.
+
+**When a result is carried.** All of this must hold, and any doubt runs every job:
+
+- The event is a new push (`synchronize`), in the run's first attempt, to a pull request into `main`
+  from a branch of this repository.
+- `main` holds nothing the branch lacks, and the same was true of the earlier push, so both runs
+  tested exactly their branch's tree and a plain `git diff` between the two commits is the whole
+  difference.
+- The earlier commit is an ancestor of the new one, and its run is this workflow's own pull request
+  run, for this pull request, in this repository, at most 24 hours old.
+- The job itself ended `success` there. A run that was cancelled later still counts for the jobs it
+  had finished. A skipped job never counts, so a result always points at the run that did the work.
+  A failure on a newer push is never covered by an older green.
+- The pull request does not change that workflow file, `.github/actions/` or the script itself. Then
+  nothing is carried in that workflow for the life of the pull request.
+
+`Board and build side by side` fetches the pictures of a carried job from the run named for it.
+
+**What the gates accept.** `Design fidelity gate` and `Android gate` fail on a failed or cancelled job
+as before, and on a skipped one unless `Changed areas` succeeded and named that job with the run and
+commit it was green on.
+
+**What never keeps its result.** Every job in Checks runs on every push, and so do the Android `build`
+job and CodeQL:
+
+- The deploys trust a pull request's Checks run (§1). `wait_for_checks.sh` takes a run as proof
+  only when every job in it succeeded, so one skipped job of any name sends the deploy to the
+  push run instead. The same rule decides whether `Android build` builds again after the deploy, so
+  a release whose last push carried `Android Lint` builds once more there. Nothing waits for it.
+- The backend, web and Android unit tests also read the other portal's branch, which no diff of this
+  repository shows, and sources across the whole repository.
+- CodeQL takes about two minutes and records its findings per commit.
+
+**To run everything on the last commit**, choose *Re-run all jobs* on that workflow's run, or add any
+label to the pull request, which restarts Checks, Design fidelity and Trace runtime APK size.
 
 ## 2. Required repository secrets
 
@@ -1442,6 +1504,7 @@ parts that are not are exactly the parts that were wrong before.
 | The measured figures in §1 (`1019 passed`, `104 specs`, `4 problems`) | Dated, and measured on a laptop rather than a runner. Totals move the day anybody adds a test or a document; re-run the §4 commands and re-date them, or delete them. The only numbers the workflow itself enforces are floors, not targets. |
 | Vercel project settings (Root Directory, Git link, `createDeployments`, Node.js Version) | **UNVERIFIED from here** — dashboard state. §3 and §6 say what they must be. At deploy time the workflow **asserts** Root Directory and the project's name (since 2026-10-09, only `field-repository` may be published to), and **warns** on a Node.js Version that differs from `engines.node` in `frontend/package.json`, then prints the runtime the built functions carry; the Git link and `createDeployments` are checked by nothing. |
 | The deploy wait | `scripts/ci/wait_for_checks.sh`, run by `wait-for-checks` in both deploy workflows and by the `Changed areas` job of a push run, and identical in designer-portal (`peer_checkout.sh` compares it). `GATING_JOBS` in each caller must hold the same three names as `checks.yml`'s jobs (`grep -n "GATING_JOBS" .github/workflows/*.yml`). A renamed job makes both waits time out, with every poll naming the job it is still waiting for. `scripts/ci/test_wait_for_checks.sh` runs it against stubbed runs and pull requests in the Deploy scripts job. |
+| The carried results (§1.13) | `scripts/ci/carry_results.py` holds the table and the rules, and `scripts/ci/test_carry_results.py` runs in the Deploy scripts job: it tries each rule against a small repository and stubbed runs, and checks that every job in the table exists under that name, is wired to the decision and does not read the other portal. When a job starts to read a new place, take that place out of its `unread` list. |
 | The production domain serving the new deployment | Asserted after every publish, not measured here: the deploy job reads which deployment `field-repository.vercel.app` resolves to, promotes the upload out of a rollback, and fails if production is still elsewhere (§1, the three assertions). That a rollback turns auto-assignment off is Vercel's documented behaviour, linked there; that `field-repository.vercel.app` is a project domain rather than a hand-set alias was measured on 2026-10-09 (**Project → Settings → Domains**). |
 | The action pins (§5) | `grep -nE "^\s*(- )?uses:" .github/workflows/*.yml` — every hit must read `owner/repo@<40-hex SHA> # vX.Y.Z`. To check one against its comment, or to redo one by hand: `gh api repos/<owner>/<repo>/git/ref/tags/<vX.Y.Z> --jq .object`. A `commit` object's `sha` is the pin; a `tag` object is an annotated tag, so read the commit it points at with `gh api repos/<owner>/<repo>/git/tags/<sha> --jq .object`. Only the SHA runs and only the comment gets read, so a comment that names a different release from its SHA is the bug. |
 | The backend dependency lock (§1) | `backend/requirements.lock` is generated: its header is the command, with the Python version (3.15) and the platform it was resolved for. Re-run the command in §1 and diff — an empty diff on the same day means it is current. `grep -n "requirements.lock" .github/workflows/checks.yml .github/workflows/deploy-backend.yml backend/Dockerfile` finds every place that installs it. |

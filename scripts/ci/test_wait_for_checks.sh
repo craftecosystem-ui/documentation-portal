@@ -72,6 +72,13 @@ serve "repos/${repo}/actions/runs/8/jobs?per_page=100" "$(gating_jobs success su
 expect 0 "a pull request run that skipped a gating job proves nothing, and the push run decides" "Checks passed for ${sha} — run 8$"
 expect 1 "a pull request run that skipped a gating job does not let the push run skip" "No successful pull request run" proof
 
+scenario "$(run 7 pull_request integration/features success),$(run 8 push main success)"
+carried="$(gating_jobs success success)"
+serve "repos/${repo}/actions/runs/7/jobs?per_page=100" "${carried%]\}},{\"name\":\"Backend integration tests (2 of 3)\",\"status\":\"completed\",\"conclusion\":\"skipped\"}]}"
+serve "repos/${repo}/actions/runs/8/jobs?per_page=100" "$(gating_jobs success success)"
+expect 0 "a pull request run that skipped any other job proves nothing, and the push run decides" "Checks passed for ${sha} — run 8$"
+expect 1 "a pull request run that skipped any other job does not let the push run skip" "No successful pull request run" proof
+
 scenario "$(run 7 pull_request integration/features success o/fork),$(run 8 push main failure)"
 serve "repos/${repo}/actions/runs/7/jobs?per_page=100" "$(gating_jobs success success)"
 serve "repos/${repo}/actions/runs/8/jobs?per_page=100" "$(gating_jobs failure success)"

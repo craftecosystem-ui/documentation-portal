@@ -54,6 +54,7 @@ pull_request_proof() {
     fi
     jobs="$(gh api "${api}/runs/${id}/jobs?per_page=100" 2>/dev/null)" || continue
     [ "$(grade <<< "$jobs" 2>/dev/null)" = "pass " ] || continue
+    [ "$(jq -r 'all(.jobs[]; .conclusion == "success")' <<< "$jobs" 2>/dev/null)" = true ] || continue
     pulls="$(gh api "repos/${REPO}/pulls?state=all&base=${BASE_BRANCH}&head=${REPO%%/*}:${branch}&per_page=100" 2>/dev/null)" || continue
     base="$(jq -r --arg sha "$SHA" --arg repo "$REPO" --arg into "$BASE_BRANCH" '
       [ .[] | select(.head.sha == $sha and .head.repo.full_name == $repo and .base.repo.full_name == $repo and .base.ref == $into) | .base.sha ]
