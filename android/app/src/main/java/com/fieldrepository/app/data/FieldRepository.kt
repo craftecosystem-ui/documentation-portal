@@ -2310,7 +2310,7 @@ class FieldRepository(
             createdId = "",
             ownerUserId = currentUserId(),
         )
-    )
+    ).also { val _ = attempt { OutboxUploads.refresh(context) } }
 
     suspend fun queueSequence(
         context: Context,
@@ -2336,46 +2336,55 @@ class FieldRepository(
         steps: List<OutboxStep> = emptyList(),
         changedKeys: Set<String>? = null
     ) = withContext(Dispatchers.IO) {
-        val media = items.map { spec ->
-            OfflineOutbox.stageMedia(
-                context = context,
-                uri = spec.uri,
-                caption = spec.caption,
-                recordName = spec.recordName,
-                customSegment = spec.customSegment,
-                overrideBaseName = spec.overrideBaseName,
-                batchIndex = spec.batchIndex,
-                processing = spec.processing,
-                stageStep = spec.stageStep,
-                linkedType = spec.linkedType,
-                stepIndex = spec.stepIndex,
-                location = spec.location,
-                derivedFromId = spec.derivedFromId,
-                derivation = spec.derivation
-            ).let { staged -> staged.copy(upload = StagedObjects.adopt(spec.uri.toString()) { key -> StagedJournal.checksumFor(key) }) }
-        }
-        OfflineOutbox.enqueue(
-            context,
-            PendingEntry(
-                id = java.util.UUID.randomUUID().toString(),
-                type = type,
-                payloadJson = payloadJson,
-                label = label,
-                media = media,
-                createdAt = Instant.now().toString(),
-                kind = kind,
-                targetId = targetId,
-                createdId = if (kind == OutboxKind.ATTACH) targetId else null,
-                ownerUserId = currentUserId(),
-                idempotencyKey = idempotencyKey ?: if (kind == OutboxKind.CREATE || kind == OutboxKind.ACTION) {
-                    java.util.UUID.randomUUID().toString()
-                } else {
-                    null
-                },
-                steps = steps,
-                changedKeys = if (kind == OutboxKind.UPDATE) changedKeys else null
+        val media = mutableListOf<PendingMedia>()
+        try {
+            items.forEach { spec ->
+                media += OfflineOutbox.stageMedia(
+                    context = context,
+                    uri = spec.uri,
+                    caption = spec.caption,
+                    recordName = spec.recordName,
+                    customSegment = spec.customSegment,
+                    overrideBaseName = spec.overrideBaseName,
+                    batchIndex = spec.batchIndex,
+                    processing = spec.processing,
+                    stageStep = spec.stageStep,
+                    linkedType = spec.linkedType,
+                    stepIndex = spec.stepIndex,
+                    location = spec.location,
+                    derivedFromId = spec.derivedFromId,
+                    derivation = spec.derivation
+                ).let { staged -> staged.copy(upload = StagedObjects.adopt(spec.uri.toString()) { key -> StagedJournal.checksumFor(key) }) }
+            }
+            OfflineOutbox.enqueue(
+                context,
+                PendingEntry(
+                    id = java.util.UUID.randomUUID().toString(),
+                    type = type,
+                    payloadJson = payloadJson,
+                    label = label,
+                    media = media,
+                    createdAt = Instant.now().toString(),
+                    kind = kind,
+                    targetId = targetId,
+                    createdId = if (kind == OutboxKind.ATTACH) targetId else null,
+                    ownerUserId = currentUserId(),
+                    idempotencyKey = idempotencyKey ?: if (kind == OutboxKind.CREATE || kind == OutboxKind.ACTION) {
+                        java.util.UUID.randomUUID().toString()
+                    } else {
+                        null
+                    },
+                    steps = steps,
+                    changedKeys = if (kind == OutboxKind.UPDATE) changedKeys else null
+                )
             )
-        )
+        } catch (e: Throwable) {
+            media.forEach { val _ = attempt { File(it.localPath).delete() } }
+            throw e
+        }
+        if (kind == OutboxKind.ATTACH) {
+            val _ = attempt { OutboxUploads.refresh(context) }
+        }
         queuedActions(kind, type, steps.size, media.size).forEach { trackAction(it) }
         BackgroundSync.requestSoon(context)
     }
@@ -2403,6 +2412,7 @@ class FieldRepository(
         val signedIn = currentUserId()
         if (signedIn != null && sweptStagedObjects.getAndSet(signedIn) != signedIn) {
             AppScope.io.launch { val _ = attempt { sweepStagedObjects(context) } }
+            AppScope.io.launch { val _ = attempt { OfflineOutbox.reclaimOrphanMedia(context) } }
         }
         return syncMutex.withLock {
             val queue = OfflineOutbox.all(context).replayableBy(currentUserId())
@@ -2620,6 +2630,7 @@ class FieldRepository(
                 }
                 try {
                     uploadLocalFile(context, pm, target.first, target.second, OfflineOutbox.partResume(context, entry.id, pm))
+                    OutboxUploads.saved(context, pm.localPath)
                     OfflineOutbox.markMediaUploaded(context, entry.id, index)
                     landed.add(FileOutcome.Uploaded(index))
                 } catch (e: CancellationException) {

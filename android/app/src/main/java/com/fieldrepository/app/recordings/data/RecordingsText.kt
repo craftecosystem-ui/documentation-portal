@@ -31,6 +31,10 @@ enum class RecordingFile(val wire: String, val label: String) {
 }
 
 object RecordingsText {
+    const val AT_ONCE = 50
+
+    fun selected(count: Int): String = if (count < AT_ONCE) "$count selected" else "$count selected, the most at a time"
+
     const val PATH = "/transcribe-recordings"
     const val TITLE = "Transcribe recordings"
     const val ABOUT = "For recordings that belong to no record. They stay on this page and appear nowhere else, unless you link them to a record."

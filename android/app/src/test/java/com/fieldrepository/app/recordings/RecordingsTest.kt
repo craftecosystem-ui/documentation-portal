@@ -125,6 +125,13 @@ class RecordingsTest {
         assertEquals(listOf(TrayRules.CUT_OFF, null, TrayRules.NO_SOUND), rows.map { it.refused })
         assertTrue(rows[1].ready)
         assertEquals(TrayRules.CUT_OFF, TrayRules.returned(listOf(kept("gone.m4a", "a")), kept = { false }).single().refused)
+        val film = line("film.mp4", size = gigabyte + 1).copy(path = "/tray/film.mp4", sha256 = "f")
+        assertEquals(TrayRules.CUT_OFF, TrayRules.returned(listOf(film), kept = { true }).single().refused)
+    }
+
+    @Test fun `fifty are the most that go at once`() {
+        assertEquals("49 selected", RecordingsText.selected(49))
+        assertEquals("50 selected, the most at a time", RecordingsText.selected(50))
     }
 
     @Test fun `start counts what is ready`() {

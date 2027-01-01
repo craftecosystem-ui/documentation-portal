@@ -409,6 +409,9 @@ internal fun locationSubtitle(heading: String): String {
     return where + "A map pin fills in the state, district and pincode."
 }
 
+private fun requiredLabel(label: String, required: Boolean): String =
+    if (required) "$label *" else label
+
 @Composable
 internal fun LocationFieldsSection(
     repository: FieldRepository,
@@ -766,7 +769,7 @@ internal fun LocationFieldsSection(
         }
 
         SearchableSelectField(
-            label = "State / union territory *",
+            label = requiredLabel("State / union territory", required && !isEdit),
             options = remember(place.state, reference) {
                 stateOptions(place.state, reference).asSelectOptions()
             },
@@ -783,7 +786,7 @@ internal fun LocationFieldsSection(
         )
 
         SearchableSelectField(
-            label = "District *",
+            label = requiredLabel("District", required && !isEdit),
             options = remember(districts) { districts.asSelectOptions() },
             selectedValue = place.district,
             enabled = place.state.isNotBlank() && districts.isNotEmpty(),

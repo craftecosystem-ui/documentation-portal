@@ -3898,6 +3898,7 @@ private fun RegisterUnsavedGuard(dirty: Boolean, draft: FormDraft, onSave: () ->
 }
 
 internal class MediaCaptureState {
+    var startUploads: () -> Unit = {}
     var uris by mutableStateOf<List<Uri>>(emptyList())
     var location by mutableStateOf<LocationRequest?>(null)
     var measurementUri by mutableStateOf<Uri?>(null)
@@ -3929,7 +3930,10 @@ internal class MediaCaptureState {
 }
 
 @Composable
-private fun rememberMediaCaptureState(): MediaCaptureState = remember { MediaCaptureState() }
+private fun rememberMediaCaptureState(): MediaCaptureState {
+    val start = rememberUploadStart()
+    return remember { MediaCaptureState() }.also { it.startUploads = start }
+}
 
 private fun startEagerUpload(
     repository: FieldRepository,
@@ -4052,6 +4056,11 @@ private fun List<ArtisanDto>.placeOf(artisanId: String?, isEdit: Boolean): Inher
     )
 }
 
+private fun addressLeftOut(media: List<MediaCaptureState>): String? =
+    media.firstNotNullOfOrNull { recordLocationError(isEdit = true, it.location, it.stated) }
+
+private fun addressLeftOut(media: MediaCaptureState): String? = addressLeftOut(listOf(media))
+
 private fun LocationDto.toRequest(): LocationRequest =
     LocationRequest(
         latitude = latitude,
@@ -4127,6 +4136,23 @@ internal fun sameCoordinate(next: LocationRequest, previous: LocationRequest?): 
         kotlin.math.abs(next.latitude - previous.latitude) < 1e-6 &&
         kotlin.math.abs(next.longitude - previous.longitude) < 1e-6
 
+private fun MediaCaptureState.specs(
+    recordName: String?,
+    caption: (Int) -> String?,
+    segment: (Int) -> String? = { null },
+    stageStep: (Int) -> Int? = { null },
+): List<OfflineMediaSpec> = uris.mapIndexed { index, uri ->
+    OfflineMediaSpec(
+        uri = uri,
+        caption = caption(index),
+        recordName = recordName?.trim(),
+        customSegment = segment(index),
+        batchIndex = if (stageStep(index) == null) index + 1 else 1,
+        stageStep = stageStep(index),
+        location = location,
+    )
+}
+
 private suspend fun uploadAttachments(
     repository: FieldRepository,
     context: Context,
@@ -4135,89 +4161,42 @@ private suspend fun uploadAttachments(
     recordId: String,
     titleHint: String?,
     caption: String?,
-    customSegment: String? = null
-) {
-    val failures = mutableListOf<String>()
-    val failedUris = mutableListOf<Pair<Int, Uri>>()
-    media.uris.forEachIndexed { index, uri ->
-        val staged = media.stagedDeferred[uri]?.let { runCatching { it.await() }.getOrNull() } ?: media.staged[uri]
-        val result = attempt {
-            if (staged != null) {
-                repository.completeStaged(
-                    staged = staged,
-                    linkedRecordType = recordType,
-                    linkedRecordId = recordId,
-                    recordName = titleHint,
-                    caption = caption,
-                    location = media.location,
-                    batchIndex = index + 1,
-                    customSegment = customSegment,
-                    processingRequests = TranscribeChoices.processingFor(uri.toString(), staged.mediaType),
-                    spokenLanguage = SpokenLanguageChoices.forKey(uri.toString())
-                )
-            } else {
-                repository.uploadMedia(
-                    context = context,
-                    uri = uri,
-                    linkedRecordType = recordType,
-                    linkedRecordId = recordId,
-                    caption = caption,
-                    location = media.location,
-                    titleHint = titleHint,
-                    batchIndex = index + 1,
-                    customSegment = customSegment
-                )
-            }
-        }
-        if (result.isFailure) {
-            val error = result.exceptionOrNull()
-            if (error is kotlinx.coroutines.CancellationException) throw error
-            failures.add(fileNameOf(context, uri) ?: "file ${index + 1}")
-            failedUris.add(index to uri)
-        }
-    }
-    if (failedUris.isNotEmpty() && queueFailedAttachments(
-            repository, context, recordType, recordId, titleHint,
-            failedUris.map { (index, uri) ->
-                OfflineMediaSpec(
-                    uri = uri, caption = caption, recordName = titleHint, customSegment = customSegment,
-                    batchIndex = index + 1, location = media.location
-                )
-            }
-        )
-    ) return
-    if (failures.isNotEmpty()) {
-        val allFailed = failures.size == media.uris.size
-        val failed = failedUris.map { it.second }.toSet()
-        media.uris.filterNot { it in failed }.forEach { media.forget(it) }
-        media.uris = media.uris.filter { it in failed }
-        val prefix = if (allFailed) "All ${countNoun(failures.size, "media file")} failed to upload" else "${countNoun(failures.size, "media file")} failed to upload"
-        throw IllegalStateException(
-            "$prefix (${failures.joinToString(", ")}). The record was saved — re-attach from \"Update existing\"."
-        )
-    }
-}
+    customSegment: String? = null,
+    stages: List<OfflineMediaSpec> = emptyList()
+) = handOver(
+    repository, context, media.startUploads, recordType, recordId, titleHint,
+    media.specs(titleHint, caption = { caption }, segment = { customSegment }) + stages
+)
 
-private suspend fun queueFailedAttachments(
+private suspend fun handOver(
     repository: FieldRepository,
     context: Context,
+    startUploads: () -> Unit,
     recordType: String,
     recordId: String,
     label: String?,
     items: List<OfflineMediaSpec>
-): Boolean {
-    if (items.isEmpty()) return true
-    val queued = attempt {
-        repository.queueAttachments(context, recordType, recordId, label?.trim().orEmpty().ifBlank { "Attachments" }, items)
-    }.isSuccess
-    if (queued) {
-        Toast.makeText(
-            context.applicationContext,
-            "Saved. ${countNoun(items.size, "file")} will attach when you're online.",
-            Toast.LENGTH_LONG
-        ).show()
+) {
+    if (items.isEmpty()) return
+    val (readable, unopened) = withContext(Dispatchers.IO) { items.partition { fileOpens(context, it.uri) } }
+    if (readable.isNotEmpty()) {
+        attempt {
+            withContext(Dispatchers.IO) { OutboxUploads.requireRoom(context, readable.sumOf { fileSizeOf(context, it.uri) ?: 0L }) }
+            repository.queueAttachments(context, recordType, recordId, label?.trim().orEmpty().ifBlank { "Attachments" }, readable)
+        }.onFailure { error ->
+            throw IllegalStateException(
+                "The record is saved, but its ${countNoun(readable.size, "file")} ${if (readable.size == 1) "isn't" else "aren't"}. ${error.apiErrorMessage("They couldn't be kept on this phone.")} Attach them again from \"Update existing\"."
+            )
+        }
+        startUploads()
+        Toast.makeText(context.applicationContext, "Saved. ${countNoun(readable.size, "file")} will upload, even with the app closed.", Toast.LENGTH_LONG).show()
     }
-    return queued
+    if (unopened.isNotEmpty()) {
+        val names = unopened.map { fileNameOf(context, it.uri) ?: "file" }
+        throw IllegalStateException(
+            "The record is saved. ${countNoun(names.size, "file")} couldn't be opened: ${names.joinToString(", ")}. Attach ${if (names.size == 1) "it" else "them"} again from \"Update existing\"."
+        )
+    }
 }
 
 private suspend fun queueSmallWrite(
@@ -5079,6 +5058,7 @@ private fun MediaCaptureSection(
     enableMeasurement: Boolean = false,
     emphasizeVideo: Boolean = false,
     beforeLocation: (@Composable () -> Unit)? = null,
+    placeAsked: Boolean = true,
     locationHeading: String = ARTISAN_LOCATION_HEADING,
     inheritPlace: InheritedPlace? = null,
     showKeepShootingToggle: Boolean = true,
@@ -5248,7 +5228,8 @@ private fun MediaCaptureSection(
             onMessage = onMessage,
             heading = locationHeading,
             inherit = inheritPlace,
-            stated = media.stated
+            stated = media.stated,
+            required = placeAsked
         )
         if (enableMeasurement) {
             HorizontalDivider()
@@ -6006,6 +5987,7 @@ private fun CraftForm(
                 RequiredCheck(name.isBlank(), { nameError = it }, nameFocus),
                 RequiredCheck(subCategoryId.isBlank(), { subCategoryError = it }, subCategoryFocus)
             ))) { onError("Fill in the highlighted field."); return }
+        addressLeftOut(media)?.let { onError(it); return }
         scope.launch {
             if (!workshop.confirmSubmission()) return@launch
             saving = true
@@ -6125,7 +6107,7 @@ private fun CraftForm(
         if (isEdit) {
             RecordMediaSection(repository = repository, context = context, linkedType = "craft", recordId = editing.id, onError = onError)
         }
-        MediaCaptureSection(repository = repository, media = media, locationHeading = "Craft location", onMessage = onError, onError = onError)
+        MediaCaptureSection(repository = repository, media = media, locationHeading = "Craft location", placeAsked = false, onMessage = onError, onError = onError)
         SaveRefusalNote(refusal)
         SaveButtons(
             state = if (saving) SaveState.SAVING else SaveState.IDLE,
@@ -7693,36 +7675,10 @@ private fun ToolForm(
                     createOrKeep(repository, context, "tool", offlineFormJson.encodeToString(body), toolkitName.trim(),
                         { toolOfflineItems() }) { key -> repository.createTool(body, key) }.id
                 }
-                uploadAttachments(repository, context, media, "tool", toolId, toolkitName, "Field media for ${toolkitName.trim()}")
-                val stagesLeft = mutableListOf<OfflineMediaSpec>()
-                stages.uris.forEachIndexed { index, uri ->
-                    attempt {
-                        repository.uploadMedia(
-                            context = context,
-                            uri = uri,
-                            linkedRecordType = "tool",
-                            linkedRecordId = toolId,
-                            caption = "Process stage step ${index + 1} for ${toolkitName.trim()}",
-                            location = stages.location,
-                            titleHint = toolkitName,
-                            batchIndex = 1,
-                            stageStep = index + 1
-                        )
-                    }.onFailure { error ->
-                        if (error is kotlinx.coroutines.CancellationException) throw error
-                        stagesLeft.add(
-                            OfflineMediaSpec(
-                                uri = uri, caption = "Process stage step ${index + 1} for ${toolkitName.trim()}",
-                                recordName = toolkitName.trim(), stageStep = index + 1, location = stages.location
-                            )
-                        )
-                    }
-                }
-                if (!queueFailedAttachments(repository, context, "tool", toolId, toolkitName, stagesLeft)) {
-                    throw IllegalStateException(
-                        "Tool saved, but ${countNoun(stagesLeft.size, "capture")} didn't upload. Re-attach from \"Update existing\"."
-                    )
-                }
+                uploadAttachments(
+                    repository, context, media, "tool", toolId, toolkitName, "Field media for ${toolkitName.trim()}",
+                    stages = stages.specs(toolkitName, caption = { "Process stage step ${it + 1} for ${toolkitName.trim()}" }, stageStep = { it + 1 })
+                )
                 toolId
             }.onSuccess { toolId ->
                 carry.remember(sitting.copy(toolId = toolId, toolName = toolkitName.trim()))
@@ -8231,6 +8187,7 @@ private fun ProcessForm(
         val blocked = nameError != null || productError != null || stepsError != null ||
             preMediaError != null || artisanError != null
         if (blocked) { onError("Fill in the highlighted fields."); return }
+        addressLeftOut(listOf(preMedia).filter { preProcessAvailable } + steps.map { it.media })?.let { onError(it); return }
 
         scope.launch {
             if (!workshop.confirmSubmission()) return@launch
@@ -8309,56 +8266,26 @@ private fun ProcessForm(
             attempt {
                 val detail = if (isEdit) repository.updateProcess(editing.id, body, changed) else createOrKeep(repository, context, "process", offlineFormJson.encodeToString(body), name.trim(),
                     { processOfflineItems() }) { key -> repository.createProcess(body, key) }
+                val troubles = mutableListOf<Throwable>()
                 if (preProcessAvailable) {
-                    uploadAttachments(repository, context, preMedia, "process", detail.id, name, "Pre-process media for ${name.trim()}", customSegment = "PRE")
+                    attempt {
+                        uploadAttachments(repository, context, preMedia, "process", detail.id, name, "Pre-process media for ${name.trim()}", customSegment = "PRE")
+                    }.onFailure(troubles::add)
                 }
                 detail.steps.forEachIndexed { index, serverStep ->
                     val local = steps.getOrNull(index) ?: return@forEachIndexed
-                    val stepLeft = mutableListOf<OfflineMediaSpec>()
-                    local.media.uris.forEachIndexed { fileIndex, uri ->
-                        val segment = processStepSegment(index + 1, serverStep.stepType, fileIndex)
-                        val staged = local.media.stagedDeferred[uri]?.let { runCatching { it.await() }.getOrNull() } ?: local.media.staged[uri]
-                        attempt { if (staged != null) {
-                            repository.completeStaged(
-                                staged = staged,
-                                linkedRecordType = "processstep",
-                                linkedRecordId = serverStep.id,
-                                recordName = name,
-                                caption = "Process step ${serverStep.name.ifBlank { "${index + 1}" }}",
-                                location = local.media.location,
-                                batchIndex = fileIndex + 1,
-                                customSegment = segment,
-                                processingRequests = TranscribeChoices.processingFor(uri.toString(), staged.mediaType),
-                                spokenLanguage = SpokenLanguageChoices.forKey(uri.toString())
+                    attempt {
+                        handOver(
+                            repository, context, preMedia.startUploads, "processstep", serverStep.id, name,
+                            local.media.specs(
+                                name,
+                                caption = { "Process step ${serverStep.name.ifBlank { "${index + 1}" }}" },
+                                segment = { processStepSegment(index + 1, serverStep.stepType, it) }
                             )
-                        } else {
-                            repository.uploadMedia(
-                                context = context,
-                                uri = uri,
-                                linkedRecordType = "processstep",
-                                linkedRecordId = serverStep.id,
-                                caption = "Process step ${serverStep.name.ifBlank { "${index + 1}" }}",
-                                location = local.media.location,
-                                titleHint = name,
-                                batchIndex = fileIndex + 1,
-                                customSegment = segment
-                            )
-                        } }.onFailure { error ->
-                            if (error is kotlinx.coroutines.CancellationException) throw error
-                            stepLeft.add(
-                                OfflineMediaSpec(
-                                    uri = uri, caption = "Process step ${serverStep.name.ifBlank { "${index + 1}" }}", recordName = name.trim(),
-                                    customSegment = segment, batchIndex = fileIndex + 1, location = local.media.location
-                                )
-                            )
-                        }
-                    }
-                    if (!queueFailedAttachments(repository, context, "processstep", serverStep.id, name, stepLeft)) {
-                        throw IllegalStateException(
-                            "Process saved, but ${countNoun(stepLeft.size, "file")} didn't upload. Re-attach from \"Update existing\"."
                         )
-                    }
+                    }.onFailure(troubles::add)
                 }
+                troubles.firstOrNull()?.let { throw it }
             }.onSuccess {
                 carry.remember(sitting)
                 preMedia.reset()
@@ -8503,7 +8430,7 @@ private fun ProcessForm(
                     )
                 }
             }
-            MediaCaptureSection(repository = repository, media = preMedia, emphasizeVideo = true, onMessage = onError, onError = onError)
+            MediaCaptureSection(repository = repository, media = preMedia, emphasizeVideo = true, placeAsked = false, onMessage = onError, onError = onError)
             if (preMediaError != null) Text(preMediaError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
 
@@ -8554,6 +8481,7 @@ private fun ProcessForm(
                         repository = repository,
                         media = step.media,
                         emphasizeVideo = true,
+                        placeAsked = false,
                         showKeepShootingToggle = false,
                         beforeLocation = {
                             AppToggle(

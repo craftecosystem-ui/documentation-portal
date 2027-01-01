@@ -25,6 +25,7 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,13 +34,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Serializable
-data class OutboxFile(val name: String, val bytes: Long)
+data class OutboxFile(val name: String, val bytes: Long, val saved: Boolean = false)
+
+@Serializable
+data class OutboxSeen(val owner: String, val files: Map<String, OutboxFile> = emptyMap())
+
+fun outboxSeen(before: Map<String, OutboxFile>, waiting: Map<String, OutboxFile>, held: Set<String>): Map<String, OutboxFile> =
+    before.filter { (path, file) -> file.saved || path in waiting || path in held } + waiting.filterKeys { it !in before }
 
 data class OutboxTally(
     val saved: Int,
@@ -58,13 +66,13 @@ fun outboxTally(
     held: Set<String>,
     sent: Map<String, Long>,
 ): OutboxTally {
-    val moved = seen.filterKeys { it !in held }
+    val moved = seen.filter { (path, file) -> file.saved || path !in held }
     return OutboxTally(
-        saved = moved.count { it.key !in waiting },
+        saved = moved.count { it.value.saved },
         total = seen.size,
-        sentBytes = moved.entries.sumOf { (path, file) -> if (path in waiting) (sent[path] ?: 0L).coerceIn(0L, file.bytes) else file.bytes },
+        sentBytes = moved.entries.sumOf { (path, file) -> if (!file.saved && path in waiting) (sent[path] ?: 0L).coerceIn(0L, file.bytes) else file.bytes },
         totalBytes = moved.values.sumOf { it.bytes },
-        held = seen.filterKeys { it in held }.values.map { it.name },
+        held = seen.filter { (path, file) -> !file.saved && path in held }.values.map { it.name },
     )
 }
 
@@ -115,6 +123,9 @@ object OutboxUploads {
     @Volatile
     internal var running = false
 
+    @Volatile
+    private var shownFor: String? = null
+
     fun sent(path: String, bytes: Long) {
         sent[path] = bytes
     }
@@ -126,37 +137,62 @@ object OutboxUploads {
 
     private fun seenFile(context: Context) = File(context.filesDir, "outbox-uploads.json")
 
-    private fun readSeen(context: Context): Map<String, OutboxFile> =
-        attempt { json.decodeFromString<Map<String, OutboxFile>>(seenFile(context).readText()) }.getOrDefault(emptyMap())
+    private fun readSeen(context: Context): OutboxSeen? =
+        attempt { json.decodeFromString<OutboxSeen>(seenFile(context).readText()) }.getOrNull()
 
-    suspend fun refresh(context: Context): Set<String> = lock.withLock {
-        val app = context.applicationContext
-        val userId = TokenStore(app).getUser()?.id
-        val mine = OfflineOutbox.all(app).filter { it.ownerUserId == null || it.ownerUserId == userId }
-        val (failed, going) = mine.partition { it.failure != null }
-        fun List<PendingEntry>.files() = flatMap { entry ->
-            entry.media.filterIndexed { index, _ -> index !in entry.uploadedMedia }
-        }
-        val waiting = going.files().associate { it.localPath to OutboxFile(it.originalFilename, File(it.localPath).length()) }
-        val before = readSeen(app)
-        val seen = before + waiting.filterKeys { it !in before }
-        if (seen != before) {
-            val _ = attempt { seenFile(app).writeText(json.encodeToString(seen)) }
-        }
-        val held = failed.files().map { it.localPath }.toSet()
-        if (seen.isNotEmpty()) {
-            val tally = outboxTally(seen, waiting.keys, held, sent)
-            val before = state.value?.takeIf { it.waiting > 0 }?.saved ?: 0
-            if (tally.saved > before && state.value != tally) landed.value += tally.saved - before
-            state.value = tally
-        }
-        waiting.keys
+    private fun writeSeen(context: Context, seen: OutboxSeen) {
+        val _ = attempt { seenFile(context).writeText(json.encodeToString(seen)) }
     }
 
-    suspend fun finish(context: Context): OutboxTally? = lock.withLock {
-        val ended = state.value.takeIf { seenFile(context).delete() }
-        sent.clear()
-        ended
+    private fun signedIn(context: Context): String? = TokenStore(context).getUser()?.id
+
+    suspend fun saved(context: Context, path: String) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val app = context.applicationContext
+            val seen = readSeen(app) ?: return@withLock
+            val file = seen.files[path] ?: return@withLock
+            writeSeen(app, seen.copy(files = seen.files + (path to file.copy(saved = true))))
+        }
+    }
+
+    suspend fun refresh(context: Context): Set<String> = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val app = context.applicationContext
+            val owner = signedIn(app)
+            if (owner != shownFor) {
+                shownFor = owner
+                state.value = null
+            }
+            if (owner == null) return@withLock emptySet()
+            val mine = OfflineOutbox.all(app).filter { it.ownerUserId == null || it.ownerUserId == owner }
+            val (failed, going) = mine.partition { it.failure != null }
+            fun List<PendingEntry>.files() = flatMap { entry ->
+                entry.media.filterIndexed { index, _ -> index !in entry.uploadedMedia }
+            }
+            val waiting = going.files().associate { it.localPath to OutboxFile(it.originalFilename, File(it.localPath).length()) }
+            val held = failed.files().map { it.localPath }.toSet()
+            val before = readSeen(app)?.takeIf { it.owner == owner }?.files.orEmpty()
+            val seen = outboxSeen(before, waiting, held)
+            if (seen != before) writeSeen(app, OutboxSeen(owner, seen))
+            if (seen.isNotEmpty()) {
+                val tally = outboxTally(seen, waiting.keys, held, sent)
+                val savedBefore = state.value?.takeIf { it.waiting > 0 }?.saved ?: 0
+                if (tally.saved > savedBefore && state.value != tally) landed.value += tally.saved - savedBefore
+                state.value = tally
+            } else if (before.isNotEmpty()) {
+                state.value = null
+            }
+            waiting.keys
+        }
+    }
+
+    suspend fun finish(context: Context): OutboxTally? = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (signedIn(context) == null) return@withLock null
+            val ended = state.value.takeIf { seenFile(context).delete() }
+            sent.clear()
+            ended?.takeIf { it.total > 0 }
+        }
     }
 
     fun start(context: Context) {
@@ -197,7 +233,7 @@ class OutboxUploadWorker(context: Context, params: WorkerParameters) : Coroutine
                         delay(1_000)
                         val _ = attempt {
                             OutboxUploads.refresh(app)
-                            setForeground(getForegroundInfo())
+                            redraw()
                         }
                     }
                 }
@@ -213,6 +249,7 @@ class OutboxUploadWorker(context: Context, params: WorkerParameters) : Coroutine
             }
         } finally {
             OutboxUploads.running = false
+            NotificationManagerCompat.from(app).cancel(RUNNING_ID)
         }
         if (waiting.isNotEmpty()) return Result.retry()
         return ended()
@@ -232,11 +269,18 @@ class OutboxUploadWorker(context: Context, params: WorkerParameters) : Coroutine
         }
     }
 
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun redraw() {
+        if (!LocalAlerts.permitted(app)) return
+        NotificationManagerCompat.from(app).notify(RUNNING_ID, running(OutboxUploads.now.value))
+    }
+
     private fun running(tally: OutboxTally?): Notification = builder()
         .setContentTitle(OutboxUploadText.uploading)
         .setContentText(tally?.let(OutboxUploadText::progress))
         .setProgress(1000, ((tally?.fraction ?: 0f) * 1000).toInt(), tally == null)
         .setOngoing(true)
+        .setTimeoutAfter(LEFT_ALONE_MS)
         .setCategory(NotificationCompat.CATEGORY_PROGRESS)
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         .build()
@@ -274,5 +318,6 @@ class OutboxUploadWorker(context: Context, params: WorkerParameters) : Coroutine
         const val CHANNEL = "uploads"
         const val RUNNING_ID = 0x4F_0001
         const val ENDED_ID = 0x4F_0002
+        const val LEFT_ALONE_MS = 60_000L
     }
 }

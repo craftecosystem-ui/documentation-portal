@@ -384,6 +384,20 @@ object OfflineOutbox {
     suspend fun failed(context: Context): List<PendingEntry> =
         withContext(Dispatchers.IO) { mutex.withLock { read(context).filter { it.failure != null } } }
 
+    suspend fun reclaimOrphanMedia(
+        context: Context,
+        graceMillis: Long = 24L * 60 * 60 * 1000,
+    ): Int = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val referenced = read(context).flatMap { entry -> entry.media.map { it.localPath } }.toSet()
+            val cutoff = System.currentTimeMillis() - graceMillis
+            mediaDir(context).listFiles().orEmpty().count { file ->
+                file.isFile && file.absolutePath !in referenced && file.lastModified() <= cutoff &&
+                    attempt { file.delete() }.getOrDefault(false)
+            }
+        }
+    }
+
     suspend fun remove(context: Context, entry: PendingEntry) = withContext(Dispatchers.IO) {
         mutex.withLock { write(context, read(context).filterNot { it.id == entry.id }) }
         entry.media.forEach { val _ = attempt { File(it.localPath).delete() } }
@@ -418,10 +432,16 @@ object OfflineOutbox {
         val extension = originalName.substringAfterLast('.', "").takeIf { it.isNotBlank() }
         val target = File(mediaDir(context), UUID.randomUUID().toString() + (extension?.let { ".$it" } ?: ""))
         attempt {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(target).use { output -> input.copyTo(output, 64 * 1024) }
-            }
-        }.onFailure { val _ = attempt { target.delete() } }.getOrThrow() ?: throw IllegalStateException("Unable to read the captured media for offline storage")
+            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(target).use { output ->
+                    val bytes = input.copyTo(output, 64 * 1024)
+                    output.flush()
+                    output.fd.sync()
+                    bytes
+                }
+            } ?: 0L
+            check(copied > 0L && target.length() == copied) { "Unable to read the captured media for offline storage" }
+        }.onFailure { val _ = attempt { target.delete() } }.getOrThrow()
         return PendingMedia(
             localPath = target.absolutePath,
             originalFilename = originalName,

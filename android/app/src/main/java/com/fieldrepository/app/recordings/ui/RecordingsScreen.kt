@@ -160,7 +160,10 @@ internal fun LazyListScope.recordingRows(state: RecordingsListState, links: Reco
             shown = state.shown,
             links = links,
             ticked = recording.id in state.picked,
-            onTick = { on -> state.picked = if (on) state.picked + (recording.id to recording) else state.picked - recording.id },
+            onTick = { on ->
+                if (!on) state.picked -= recording.id
+                else if (state.picked.size < RecordingsText.AT_ONCE) state.picked += recording.id to recording
+            },
             onOpen = { onOpen(recording.id) },
             onDeleteForGood = { erasing = true },
             onRestore = { act { RecordingsPortal.api(context).restore(recording.id) } },
@@ -304,7 +307,7 @@ fun RecordingsScreen(user: UserDto, links: RecordingLinks, onBack: () -> Unit, o
 private fun SelectionBar(picked: List<Recording>, onClear: () -> Unit, onDownload: () -> Unit, onShare: () -> Unit, onLink: () -> Unit) {
     BottomBar {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${picked.size} selected", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+            Text(RecordingsText.selected(picked.size), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
             TextButton(onClick = onClear) { Text("Clear") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

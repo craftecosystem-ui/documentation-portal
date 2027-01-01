@@ -20,6 +20,7 @@ import java.io.FileNotFoundException
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -97,7 +99,7 @@ object TrayRules {
     fun returned(rows: List<TrayRow>, kept: (String) -> Boolean): List<TrayRow> = rows.map { row ->
         when {
             row.refused != null -> row
-            row.path == null || !kept(row.path) -> row.copy(refused = CUT_OFF, ticked = false, path = null)
+            row.path == null || row.soundOnly || !kept(row.path) -> row.copy(refused = CUT_OFF, ticked = false, path = null)
             else -> row.copy(checked = row.sha256 != null)
         }
     }
@@ -114,6 +116,7 @@ object RecordingTray {
     private val copying = Mutex()
     private val sending = Mutex()
     private val writing = Any()
+    private val saving = Any()
     private val state = MutableStateFlow<List<TrayRow>>(emptyList())
     private val busy = MutableStateFlow(0)
     private val said = MutableStateFlow<String?>(null)
@@ -129,51 +132,70 @@ object RecordingTray {
 
     private fun file(context: Context, user: String) = File(folder(context, user), "tray.json")
 
-    fun open(context: Context) {
+    suspend fun open(context: Context): Unit = withContext(Dispatchers.IO) {
         val app = context.applicationContext
-        val user = RecordingsPortal.userId(app) ?: return
-        synchronized(writing) {
-            if (owner == user) return
+        val user = RecordingsPortal.userId(app) ?: return@withContext
+        synchronized(saving) {
+            if (owner == user) return@withContext
             val kept = attempt { json.decodeFromString<List<TrayRow>>(file(app, user).readText()) }.getOrDefault(emptyList())
-            owner = user
-            state.value = TrayRules.returned(kept) { File(it).isFile }
+            val rows = TrayRules.returned(kept) { File(it).isFile }
+            synchronized(writing) {
+                owner = user
+                state.value = rows
+            }
             said.value = null
-            val named = state.value.mapNotNull { it.path }.toSet()
+            val named = rows.mapNotNull { it.path }.toSet()
             folder(app, user).listFiles()?.forEach { if (it.isFile && it.name != "tray.json" && it.absolutePath !in named) it.delete() }
         }
     }
 
-    private fun change(context: Context, user: String, edit: (List<TrayRow>) -> List<TrayRow>) = synchronized(writing) {
-        if (owner != user) return@synchronized
-        state.update(edit)
+    private fun show(user: String, edit: (List<TrayRow>) -> List<TrayRow>) = synchronized(writing) {
+        if (owner == user) state.update(edit)
+    }
+
+    private fun store(context: Context, user: String) = synchronized(saving) {
+        val rows = synchronized(writing) { state.value.takeIf { owner == user } } ?: return@synchronized
         val target = file(context.applicationContext, user)
         val next = File(target.parentFile, "tray.next")
         val _ = attempt {
-            next.writeText(json.encodeToString(state.value))
+            next.writeText(json.encodeToString(rows))
             java.nio.file.Files.move(next.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         }
     }
 
+    private fun change(context: Context, user: String, edit: (List<TrayRow>) -> List<TrayRow>) {
+        show(user, edit)
+        store(context, user)
+    }
+
     fun edit(context: Context, keys: Set<String>, edit: (TrayRow) -> TrayRow) {
         val user = owner ?: return
-        change(context, user) { rows -> rows.map { if (it.key in keys) edit(it) else it } }
+        show(user) { rows -> rows.map { if (it.key in keys) edit(it) else it } }
+        AppScope.io.launch { store(context, user) }
     }
 
     fun remove(context: Context, keys: Set<String>) {
         val user = owner ?: return
         val gone = state.value.filter { it.key in keys }.mapNotNull { it.path }
-        change(context, user) { rows -> rows.filterNot { it.key in keys } }
-        gone.forEach { File(it).delete() }
+        show(user) { rows -> rows.filterNot { it.key in keys } }
+        AppScope.io.launch {
+            store(context, user)
+            gone.forEach { File(it).delete() }
+        }
     }
 
     fun add(context: Context, uris: List<Uri>, language: String = SpokenLanguages.AUTO) {
         if (uris.isEmpty()) return
         val app = context.applicationContext
-        open(app)
-        val user = owner ?: return
-        said.value = null
         busy.update { it + 1 }
         AppScope.io.launch {
+            open(app)
+            val user = owner
+            if (user == null) {
+                busy.update { it - 1 }
+                return@launch
+            }
+            said.value = null
             val plain = mutableListOf<Pair<String, Uri>>()
             val archives = mutableListOf<Pair<List<TrayRow>, ArchiveSource>>()
             try {
