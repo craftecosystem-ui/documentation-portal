@@ -1737,7 +1737,7 @@ private fun HomeScreen(
         if (text.isNullOrBlank()) return
         val bannerShowing = bannerDrawn(bannerClearanceState?.value ?: 0.dp)
         if (bannerAlreadySays(text, tone, bannerShowing)) return
-        appMessage.show(text, tone, onRetry)
+        appMessage.show(text, if (text.startsWith(SAVED_OFFLINE)) AppMessageTone.SUCCESS else tone, onRetry)
     }
 
     fun openRecordView(mode: EntryMode, recordId: String) {
@@ -2149,6 +2149,7 @@ private fun HomeScreen(
                 remember { screenMemories.arrive(here, restoring = scrollRestoreFor == here) }
             }
             CompositionLocalProvider(
+                com.fieldrepository.app.ui.LocalAppNotice provides { showMessage(it, AppMessageTone.SUCCESS) },
                 LocalScreenMemory provides screenMemory,
                 LocalLayoutDirection provides LayoutDirection.Ltr,
                 LocalUnsavedGuard provides unsavedGuard,
@@ -6027,7 +6028,7 @@ private fun CraftForm(
             }
             if (queuedOffline) {
                 media.reset()
-                onError("Saved offline. Uploads when you're online.")
+                onError("$SAVED_OFFLINE Uploads when you're online.")
                 draft.clear(); finish(null, queued = true)
                 saving = false
                 return@launch
@@ -6398,7 +6399,7 @@ internal fun ArtisanForm(
             }
             if (queuedOffline) {
                 media.reset()
-                onError("Saved offline. Uploads when you're online.")
+                onError("$SAVED_OFFLINE Uploads when you're online.")
                 draft.clear(); finishQueued()
                 saving = false
                 return@launch
@@ -6813,7 +6814,7 @@ private fun WorkshopForm(
             }
             if (queuedOffline) {
                 media.reset()
-                onError("Saved offline. Uploads when you're online.")
+                onError("$SAVED_OFFLINE Uploads when you're online.")
                 draft.clear(); onDone()
                 saving = false
                 return@launch
@@ -7136,7 +7137,7 @@ private fun ProductForm(
                 carry.prune(CarryNode.PRODUCT)
                 carry.remember(sitting)
                 media.reset()
-                onError("Saved offline. Uploads when you're online.")
+                onError("$SAVED_OFFLINE Uploads when you're online.")
                 draft.clear(); finish(null, queued = true)
                 saving = false
                 return@launch
@@ -7706,7 +7707,7 @@ private fun ToolForm(
                         carry.remember(sitting)
                     }
                     media.reset(); stages.reset()
-                    onError("Saved offline. Uploads when you're online.")
+                    onError("$SAVED_OFFLINE Uploads when you're online.")
                     draft.clear(); finish(queued = true); saving = false; return@launch
                 } else onError((kept.exceptionOrNull() as? FilesUnopened)?.message ?: "Couldn't save offline")
                 saving = false; return@launch
@@ -8304,7 +8305,7 @@ private fun ProcessForm(
                 if (kept.isSuccess) {
                     carry.remember(sitting)
                     preMedia.reset(); steps.forEach { it.media.reset() }
-                    onError("Saved offline. Uploads when you're online.")
+                    onError("$SAVED_OFFLINE Uploads when you're online.")
                     draft.clear(); finishProcess(sitting, queued = true)
                 } else onError((kept.exceptionOrNull() as? FilesUnopened)?.message ?: "Couldn't save offline")
                 saving = false
@@ -9642,7 +9643,7 @@ private fun FeedbackScreen(repository: FieldRepository, onError: (String) -> Uni
                         val payload = offlineFormJson.encodeToString(request)
                         if (queueSmallWrite(repository, context, null, idempotent = true, type = "feedback", payloadJson = payload, label = "App feedback")) {
                             status = ActionStatus.SUCCESS
-                            onError("Saved offline. Sends when you're online.")
+                            onError("$SAVED_OFFLINE Sends when you're online.")
                             saving = false
                             return@launch
                         }
@@ -9652,7 +9653,7 @@ private fun FeedbackScreen(repository: FieldRepository, onError: (String) -> Uni
                                 if (it !is kotlinx.coroutines.CancellationException) {
                                     if (queueSmallWrite(repository, context, it, idempotent = true, type = "feedback", payloadJson = payload, label = "App feedback")) {
                                         status = ActionStatus.SUCCESS
-                                        onError("Saved offline. Sends when you're online.")
+                                        onError("$SAVED_OFFLINE Sends when you're online.")
                                     } else {
                                         status = ActionStatus.ERROR
                                         onError(it.apiErrorMessage("Unable to save your feedback"))
@@ -11640,7 +11641,7 @@ private fun RecordCollabSection(
                         if (queueSmallWrite(repository, context, null, idempotent = false, type = "comment",
                                 payloadJson = offlineFormJson.encodeToString(body), label = "Comment")) {
                             draft = ""
-                            onError("Saved offline. Posts when you're online.")
+                            onError("$SAVED_OFFLINE Posts when you're online.")
                             busy = false
                             return@launch
                         }
@@ -13200,7 +13201,7 @@ private fun QuestionnaireForm(
                             media.reset(); qMedia.reset(); questionAudio = emptyMap(); createdId = null
                             draft.clear()
                             saveState = SaveState.SAVED
-                            onError("Saved offline. Uploads when you're online.")
+                            onError("$SAVED_OFFLINE Uploads when you're online.")
                             delay(SAVED_CONFIRM_MS)
                             onSaved()
                             return@launch
@@ -14591,7 +14592,7 @@ private fun MyTasksScreen(
                 tasks = tasks.map {
                     if (it.id == task.id) it.copy(status = status ?: it.status, progressCount = progressCount ?: it.progressCount) else it
                 }
-                onMessage("Saved offline. Updates when you're online.")
+                onMessage("$SAVED_OFFLINE Updates when you're online.")
                 return true
             }
             if (keepOnDevice(null)) { busyId = null; return@launch }
@@ -15115,7 +15116,9 @@ private fun OfflineNotice(
     }
 }
 
-private class KeptOnDevice : Exception("Saved offline. Uploads when you're online.")
+private const val SAVED_OFFLINE = "Saved offline."
+
+private class KeptOnDevice : Exception("$SAVED_OFFLINE Uploads when you're online.")
 
 private suspend fun <T> createOrKeep(
     repository: FieldRepository,
