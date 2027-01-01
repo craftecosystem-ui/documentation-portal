@@ -63,7 +63,7 @@ internal fun trayLine(row: TrayRow): String {
     row.refused?.let { return it }
     row.here?.let { here -> return "Already here as “${here.title}”${here.uploader?.let { ", from ${it.shown}" }.orEmpty()}" }
     row.twin?.let { return "The same file as $it" }
-    if (row.soundOnly) return "Larger than 1 GB: only its sound is taken."
+    if (row.soundOnly || row.soundTaken) return "Larger than 1 GB: only its sound is taken. Keep the video."
     if (row.path == null) return "Keeping it on this device"
     if (!row.checked) return "Checking whether it is here already"
     return ExplorerBytes.format(row.size).orEmpty()

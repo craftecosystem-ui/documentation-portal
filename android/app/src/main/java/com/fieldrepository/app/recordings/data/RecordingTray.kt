@@ -49,6 +49,7 @@ data class TrayRow(
     val ticked: Boolean = true,
     val language: String = SpokenLanguages.AUTO,
     val isPrivate: Boolean = false,
+    val soundTaken: Boolean = false,
 ) {
     val tickable: Boolean get() = refused == null && here == null
     val chosen: Boolean get() = tickable && ticked
@@ -342,6 +343,7 @@ object RecordingTray {
                         path = target.absolutePath,
                         size = sound.sizeBytes,
                         sha256 = sound.sha256,
+                        soundTaken = true,
                     )
                 } else {
                     it

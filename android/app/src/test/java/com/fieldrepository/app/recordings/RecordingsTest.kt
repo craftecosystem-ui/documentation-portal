@@ -91,8 +91,16 @@ class RecordingsTest {
         val video = line("visit.mp4", size = gigabyte + 1)
         assertNull(video.refused)
         assertTrue(video.soundOnly)
-        assertEquals("Larger than 1 GB: only its sound is taken.", trayLine(video))
+        assertEquals("Larger than 1 GB: only its sound is taken. Keep the video.", trayLine(video))
         assertFalse(line("visit.mp4", size = gigabyte).soundOnly)
+    }
+
+    @Test fun `a long video still says so once its sound is out`() {
+        val sound = kept("visit.m4a", "a").copy(soundTaken = true)
+        val row = TrayRules.checked(listOf(sound), sound.key, null, emptyMap()).single()
+        assertFalse(row.soundOnly)
+        assertTrue(row.ready)
+        assertEquals("Larger than 1 GB: only its sound is taken. Keep the video.", trayLine(row))
     }
 
     @Test fun `the type comes from the phone, else from the ending`() {
